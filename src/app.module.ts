@@ -7,6 +7,7 @@ import configuration from './config/configuration.js';
 import { validateEnvironment } from './config/validation.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { HomeModule } from './modules/home/home.module.js';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { HealthModule } from './modules/health/health.module.js';
     DatabaseModule,
     // Feature modules
     HealthModule,
+    HomeModule,
   ],
   providers: [
     {

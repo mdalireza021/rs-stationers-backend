@@ -111,6 +111,27 @@ describe('Rs Stationers API (e2e)', () => {
     });
   });
 
+  describe('GET /api/v1/home/applandingsettings', () => {
+    it('is public and returns the mobile app envelope instead of the standard one', async () => {
+      const res = await request(http)
+        .get('/api/v1/home/applandingsettings')
+        .expect(200);
+
+      const body = res.body as Record<string, unknown>;
+      expect(Object.keys(body)).toEqual(['Data', 'Message', 'ErrorList']);
+      expect(body).toMatchObject({
+        Message: '',
+        ErrorList: [''],
+        Data: {
+          AndriodForceUpdate: false,
+          CurrencyNavSelector: { CurrentCurrencyId: 6 },
+          LanguageNavSelector: { CurrentLanguageId: 2, UseImages: false },
+        },
+      });
+      expect(body).not.toHaveProperty('success');
+    });
+  });
+
   describe('error handling', () => {
     it('returns 404 in the error envelope for unknown routes', async () => {
       const res = await request(http).get('/api/v1/unknown?q=1').expect(404);
@@ -194,6 +215,7 @@ describe('Rs Stationers API (e2e)', () => {
         version: '1.0',
       });
       expect(document.paths).toHaveProperty('/api/v1/health');
+      expect(document.paths).toHaveProperty('/api/v1/home/applandingsettings');
       expect(document.components?.securitySchemes).toHaveProperty('bearer');
     });
 

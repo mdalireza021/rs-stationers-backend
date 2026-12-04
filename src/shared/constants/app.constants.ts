@@ -6,6 +6,7 @@ export const VALIDATION_ERROR_MESSAGE = 'Validation failed';
 /** Swagger tags, one per feature module. */
 export const API_TAGS = {
   HEALTH: 'Health',
+  HOME: 'Home',
 } as const;
 
 /** Name of the bearer security scheme registered in Swagger. */

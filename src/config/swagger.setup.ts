@@ -22,6 +22,7 @@ export function setupSwagger(app: INestApplication, path: string): void {
     );
 
   builder.addTag(API_TAGS.HEALTH, 'Service availability and dependencies');
+  builder.addTag(API_TAGS.HOME, 'Mobile app landing and home page settings');
 
   const documentFactory = () =>
     SwaggerModule.createDocument(app, builder.build());

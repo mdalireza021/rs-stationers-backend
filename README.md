@@ -248,7 +248,8 @@ src/
 │   ├── database.module.ts      # MongooseModule.forRootAsync
 │   └── database.constants.ts   # Pool/timeout/retry settings, ready-state map
 ├── modules/
-│   └── health/                 # GET /api/v1/health
+│   ├── health/                 # GET /api/v1/health
+│   └── home/                   # GET /api/v1/home/applandingsettings (mobile app, legacy envelope)
 └── shared/
     └── constants/              # App-wide constants (messages, Swagger tags)
 test/
