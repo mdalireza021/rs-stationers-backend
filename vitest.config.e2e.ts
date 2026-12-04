@@ -1,0 +1,23 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: { tsconfigPaths: true },
+  test: {
+    globals: true,
+    root: './',
+    // Nest loads reflect-metadata at runtime; tests that import decorated
+    // classes without Nest need it too.
+    setupFiles: ['reflect-metadata'],
+    include: ['**/*.e2e-spec.ts'],
+    // Deterministic configuration for the e2e suite, independent of a local .env.
+    env: {
+      NODE_ENV: 'test',
+      APP_NAME: 'Rs Stationers',
+      API_PREFIX: 'api/v1',
+      MONGODB_URI: 'mongodb://localhost:27017/rs_stationers_test',
+      SWAGGER_ENABLED: 'true',
+      SWAGGER_PATH: 'api/docs',
+      CORS_ORIGINS: 'http://localhost:3000,http://localhost:3001',
+    },
+  },
+});

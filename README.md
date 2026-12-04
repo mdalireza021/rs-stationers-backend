@@ -1,0 +1,326 @@
+# Rs Stationers – Backend API
+
+REST API for **Rs Stationers**, an e-commerce platform for stationery and office supplies.
+
+This NestJS service is the **single source of truth** for business logic and data. The upcoming
+Next.js website and Flutter mobile app both consume the same REST API; neither should hold core
+business rules.
+
+> Status: foundation only. Configuration, MongoDB connectivity, response/error conventions,
+> Swagger and a health check are in place. Products, auth, carts, orders, payments, and other features are
+> not implemented yet.
+
+---
+
+## Technology stack
+
+| Concern        | Choice                                                        |
+| -------------- | ------------------------------------------------------------- |
+| Runtime        | Node.js 22 LTS (ESM)                                          |
+| Framework      | NestJS 12 (Express platform)                                  |
+| Language       | TypeScript 6 (strict)                                         |
+| Database / ODM | MongoDB (local or Atlas) via Mongoose 9 + `@nestjs/mongoose`  |
+| Configuration  | `@nestjs/config` + class-validator environment schema         |
+| Validation     | class-validator / class-transformer (global `ValidationPipe`) |
+| API docs       | `@nestjs/swagger` (OpenAPI 3)                                 |
+| Security       | Helmet, configurable CORS                                     |
+| Quality        | ESLint 10 + typescript-eslint, Prettier, Vitest, Supertest    |
+| Hosting target | Vercel (zero-config NestJS support)                           |
+
+## Prerequisites
+
+- **Node.js 22.x** (`.nvmrc` is provided: `nvm use`). Node 20 has reached end of life, and Mongoose 9
+  needs at least 20.19.
+- **npm 10.9+**. If `npm install` crashes with `Cannot read properties of null (reading 'edgesOut')`
+  when adding packages, that is an npm 10 bug; run it with `npx npm@11 install <pkg>`.
+- **MongoDB**: a local MongoDB 6+ server, or a MongoDB Atlas cluster.
+
+## Getting started
+
+```bash
+nvm use                 # Node 22
+npm install
+cp .env.example .env    # then set MONGODB_URI
+npm run start:dev
+```
+
+You can then open:
+
+- Health: <http://localhost:3000/api/v1/health>
+- Swagger UI: <http://localhost:3000/api/docs>
+- OpenAPI JSON: <http://localhost:3000/api/docs-json>
+
+The app refuses to start when the environment is invalid or MongoDB is unreachable. It retries the
+connection twice, then exits with a clear error.
+
+## Environment variables
+
+All variables are validated at startup by [`src/config/validation.schema.ts`](src/config/validation.schema.ts).
+An invalid value stops the app with a message listing every problem.
+
+| Variable          | Required | Default         | Description                                                     |
+| ----------------- | -------- | --------------- | --------------------------------------------------------------- |
+| `MONGODB_URI`     | **yes**  | –               | `mongodb://` or `mongodb+srv://` connection string              |
+| `NODE_ENV`        | no       | `development`   | `development`, `production` or `test`                           |
+| `PORT`            | no       | `3000`          | HTTP port (Vercel sets this itself)                             |
+| `API_PREFIX`      | no       | `api/v1`        | Global route prefix                                             |
+| `API_VERSION`     | no       | `1`             | Current API version number                                      |
+| `APP_NAME`        | no       | `Rs Stationers` | Used in health output, logs and the MongoDB `appName`           |
+| `SWAGGER_ENABLED` | no       | `true`          | `true`/`false`. When `false` the docs routes are not registered |
+| `SWAGGER_PATH`    | no       | `api/docs`      | Swagger UI path (JSON at `<path>-json`)                         |
+| `CORS_ORIGINS`    | no       | _(none)_        | Comma-separated allowed browser origins                         |
+
+`.env` is git-ignored. Never commit real credentials.
+
+## MongoDB setup
+
+**Local (macOS, Homebrew):**
+
+1. Install MongoDB Community from MongoDB's official tap. Homebrew 7+ requires you to trust
+   third-party tap formulas first:
+
+   ```bash
+   brew tap mongodb/brew
+   brew trust --formula mongodb/brew/mongodb-community
+   brew trust --formula mongodb/brew/mongodb-database-tools
+   brew install mongodb-community        # mongod, mongosh, database tools
+   ```
+
+2. Run it as a background service, which also starts at login:
+
+   | Action  | Command                                                |
+   | ------- | ------------------------------------------------------ |
+   | Start   | `brew services start mongodb/brew/mongodb-community`   |
+   | Stop    | `brew services stop mongodb/brew/mongodb-community`    |
+   | Restart | `brew services restart mongodb/brew/mongodb-community` |
+   | Status  | `brew services list`                                   |
+   | Ping    | `mongosh --quiet --eval 'db.runCommand({ ping: 1 })'`  |
+   | Logs    | `tail -f /opt/homebrew/var/log/mongodb/mongo.log`      |
+
+   To run it only when needed instead, use `mongod --config /opt/homebrew/etc/mongod.conf` in a
+   terminal and stop it with `Ctrl+C`.
+
+   Data is in `/opt/homebrew/var/mongodb`. The default config binds to `127.0.0.1` with no
+   authentication, so use it for local development only.
+
+3. Use the default URI from `.env.example`:
+
+   ```
+   MONGODB_URI=mongodb://localhost:27017/rs_stationers
+   ```
+
+**GUI: MongoDB Compass**
+
+```bash
+brew install --cask mongodb-compass
+```
+
+Open Compass and connect to `mongodb://localhost:27017`. The `rs_stationers` database appears after
+the first document is written. A connection's **Performance** tab shows live operations,
+connections and slow queries; the API's connections are labelled with `APP_NAME` ("Rs Stationers").
+
+Docker works too: `docker run -d -p 27017:27017 --name mongo mongo:8`.
+
+**Atlas:**
+
+1. Create a cluster and a database user with read/write access to the `rs_stationers` database.
+2. Under _Network Access_, allow your IP address. For Vercel, allow `0.0.0.0/0` or use Vercel's
+   static IPs or Secure Compute, because Vercel functions have no fixed egress IP by default.
+3. Use the SRV string and include the database name:
+
+```
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/rs_stationers?retryWrites=true&w=majority
+```
+
+Connection behaviour ([`src/database/database.module.ts`](src/database/database.module.ts)):
+
+- One application-wide connection, created when the app boots and injected through `@nestjs/mongoose`.
+- `serverSelectionTimeoutMS=5000`, `maxPoolSize=10` (small pools suit serverless instances), and the
+  `appName` is set for Atlas monitoring.
+- `autoIndex` is on outside production only. In production, create indexes deliberately.
+- Connection events are logged. Credentials are masked in every logged or thrown error.
+- No collections are created yet.
+
+## API conventions
+
+All routes are served under the global prefix: `/api/v1/...`.
+
+**Success** (added by `ResponseTransformInterceptor`):
+
+```json
+{
+  "success": true,
+  "message": "Request completed successfully",
+  "data": {},
+  "timestamp": "2026-12-04T09:00:00.000Z"
+}
+```
+
+- `@ResponseMessage('...')` sets `message` for a route.
+- `@SkipResponseWrap()` returns the handler result untouched. Use it for streams, file downloads, redirects,
+  or webhooks that expect a specific body. `StreamableFile` results are never wrapped.
+- HTTP status codes are kept as set by the handler (`@HttpCode`, 201 for POST, and so on).
+
+**Error** (from `AllExceptionsFilter`):
+
+```json
+{
+  "success": false,
+  "message": "Validation failed",
+  "statusCode": 400,
+  "timestamp": "2026-12-04T09:00:00.000Z",
+  "path": "/api/v1/products",
+  "errors": ["name should not be empty"]
+}
+```
+
+- `errors` appears only when there are details, such as validation messages.
+- Unknown errors become `500`. Their message is shown outside production only, and the stack is logged
+  server-side.
+- The `path` field never includes the query string.
+
+**Validation:** a global `ValidationPipe` runs with `whitelist`, `forbidNonWhitelisted` and `transform`.
+Unknown properties are rejected with 400. Note that `@IsOptional()` also lets `null` through; use
+`@ValidateIf((_, v) => v !== undefined)` when a field may be omitted but must not be null.
+
+### Health check
+
+`GET /api/v1/health` checks the connection state and pings MongoDB.
+
+```bash
+curl -i http://localhost:3000/api/v1/health
+```
+
+`200 OK`
+
+```json
+{
+  "success": true,
+  "message": "Rs Stationers API is running",
+  "data": {
+    "application": "Rs Stationers",
+    "environment": "development",
+    "database": "connected"
+  },
+  "timestamp": "2026-12-04T09:00:00.000Z"
+}
+```
+
+`503 Service Unavailable` (database not reachable)
+
+```json
+{
+  "success": false,
+  "message": "Rs Stationers API is unhealthy",
+  "statusCode": 503,
+  "timestamp": "2026-12-04T09:00:00.000Z",
+  "path": "/api/v1/health",
+  "errors": ["Database is disconnected"]
+}
+```
+
+### Swagger
+
+Served at `/api/docs` when `SWAGGER_ENABLED=true`. A bearer-token security scheme named `bearer` is
+already registered; protect future endpoints with `@ApiBearerAuth('bearer')`. Consider setting
+`SWAGGER_ENABLED=false` in production if the API should not be publicly documented.
+
+## Project structure
+
+```
+src/
+├── main.ts                     # Entry point (local + Vercel): create app, configure, listen
+├── app.module.ts               # Root module: config, database, feature modules, global pipe/filter/interceptor
+├── app.setup.ts                # HTTP setup shared by main.ts and e2e tests (helmet, CORS, prefix, logger, Swagger)
+├── common/
+│   ├── decorators/             # @ResponseMessage, @SkipResponseWrap
+│   ├── dto/                    # Swagger DTOs for the response envelopes
+│   ├── filters/                # AllExceptionsFilter (error envelope)
+│   ├── interceptors/           # ResponseTransformInterceptor (success envelope)
+│   ├── interfaces/             # ApiSuccessResponse / ApiErrorResponse
+│   ├── middleware/             # Request logging
+│   └── utils/                  # Credential redaction
+├── config/
+│   ├── configuration.ts        # Typed AppConfig built from the validated env
+│   ├── validation.schema.ts    # Environment schema + validateEnvironment()
+│   └── swagger.setup.ts        # OpenAPI document and UI
+├── database/
+│   ├── database.module.ts      # MongooseModule.forRootAsync
+│   └── database.constants.ts   # Pool/timeout/retry settings, ready-state map
+├── modules/
+│   └── health/                 # GET /api/v1/health
+└── shared/
+    └── constants/              # App-wide constants (messages, Swagger tags)
+test/
+└── app.e2e-spec.ts             # HTTP-level tests with a stubbed MongoDB connection
+```
+
+### Adding a feature module
+
+1. Create `src/modules/<feature>/` with `<feature>.module.ts`, `<feature>.controller.ts`,
+   `<feature>.service.ts`, `dto/`, and `schemas/` (Mongoose `@Schema` classes).
+2. Register schemas with `MongooseModule.forFeature([...])` inside the feature module.
+3. Keep controllers thin (HTTP in, DTO validation, call a service). Business rules and queries live
+   in the service, or in a repository class when queries grow.
+4. Import the module in `AppModule`, and add a Swagger tag in `shared/constants/app.constants.ts` and
+   `config/swagger.setup.ts`.
+5. Relative imports must end in `.js` (the project is ESM).
+
+## Scripts
+
+| Script                | Purpose                                                   |
+| --------------------- | --------------------------------------------------------- |
+| `npm run start`       | Compile and run once                                      |
+| `npm run start:dev`   | Watch mode                                                |
+| `npm run start:debug` | Watch mode with the Node inspector                        |
+| `npm run build`       | Compile to `dist/`                                        |
+| `npm run start:prod`  | Run the compiled app (`node dist/main`)                   |
+| `npm run lint`        | ESLint with auto-fix (`lint:check` without fixing)        |
+| `npm run format`      | Prettier write (`format:check` to verify only)            |
+| `npm run test`        | Unit tests (Vitest, `src/**/*.spec.ts`)                   |
+| `npm run test:e2e`    | HTTP e2e tests (`test/*.e2e-spec.ts`); no database needed |
+| `npm run test:cov`    | Unit tests with coverage                                  |
+
+## Deploying to Vercel
+
+Vercel deploys NestJS with zero configuration. It detects `src/main.ts`, and the whole app runs as a
+single Vercel Function on Fluid compute. No `vercel.json` or custom serverless adapter is needed, and
+`main.ts` keeps calling `app.listen(PORT)`.
+
+1. Push the repository to GitHub, GitLab or Bitbucket, and import it in Vercel. You can also run
+   `vercel deploy` with Vercel CLI 48.4+.
+2. In _Project Settings → Environment Variables_, set at least:
+   - `MONGODB_URI` (Atlas SRV string)
+   - `NODE_ENV=production`
+   - `CORS_ORIGINS` (your Next.js domains)
+   - `SWAGGER_ENABLED` (`true` or `false`)
+3. Make sure Atlas network access allows Vercel (see _MongoDB setup_).
+4. The Node.js version comes from `"engines": { "node": "22.x" }` in `package.json`.
+5. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.
+
+How it behaves on serverless:
+
+- **Connection reuse:** the Nest app and its Mongoose pool are created once per function instance at
+  cold start, then reused by every warm invocation. There is no per-request connection.
+- **No in-memory state:** instances are short-lived and can run in parallel. Anything that must
+  persist (carts, sessions, rate-limit counters) belongs in MongoDB or another shared store, never in
+  process memory.
+- **Cold starts** include the MongoDB handshake. If Atlas is unreachable at cold start, that invocation
+  fails after the retries and the next invocation tries again.
+- Function limits apply, such as bundle size and maximum duration. Use Vercel Cron Jobs for scheduled
+  work.
+
+Local Vercel emulation: `vercel dev` (CLI 48.4+).
+
+## Testing
+
+```bash
+npm run lint:check && npm run format:check
+npm test
+npm run test:e2e
+npm run build
+```
+
+The e2e suite boots the real `AppModule` with the same HTTP setup as production. Only the MongoDB
+connection is replaced by a stub, so it runs anywhere. It covers the health check (200 and 503),
+404, validation and malformed-JSON errors, 500 handling, Helmet headers, CORS, and Swagger.

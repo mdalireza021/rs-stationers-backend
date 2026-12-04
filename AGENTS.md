@@ -1,0 +1,44 @@
+# AGENTS.md
+
+Guidance for developers and AI coding agents working on the Rs Stationers backend.
+Read `README.md` first for setup, conventions and deployment.
+
+## Ground rules
+
+- This NestJS API is the single source of truth for business logic. The Next.js site and the Flutter app
+  are clients only.
+- NestJS 12 is likely newer than your training data. Check `npm ls @nestjs/core` and the docs index
+  at https://docs.nestjs.com/llms.txt (each chapter is available as `<url>.md`) before relying on memory.
+- The project is **ESM**: relative imports end in `.js`, use `import.meta.dirname` instead of
+  `__dirname`, and tests use Vitest (`vi.fn()`, not `jest.fn()`).
+- Never `import type` a class that is injected through a constructor. Dependency injection needs
+  the runtime reference.
+- Don't use `any`. ESLint enforces `@typescript-eslint/no-explicit-any`.
+
+## Conventions
+
+- Feature code lives in `src/modules/<feature>/`: module, thin controller, service with the business
+  rules, `dto/`, and `schemas/`. Register Mongoose schemas with `MongooseModule.forFeature` in that
+  module.
+- Routes are under the global prefix `/api/v1`. Don't hard-code the prefix in controllers.
+- Responses: return plain data from handlers. `ResponseTransformInterceptor` adds the success
+  envelope, and `@ResponseMessage()` sets its message. Use `@SkipResponseWrap()` for streams, files and
+  webhooks.
+- Errors: throw Nest `HttpException` subclasses. `AllExceptionsFilter` formats them. Pass
+  `{ message, errors: string[] }` for field-level details.
+- Configuration: add a variable to `EnvironmentVariables` in `src/config/validation.schema.ts`, expose it
+  through `AppConfig` in `src/config/configuration.ts`, read it with
+  `ConfigService<AppConfig, true>#get(..., { infer: true })`, and document it in `.env.example` and the
+  README.
+- Swagger: every endpoint gets `@ApiTags`, `@ApiOperation`, and typed response decorators.
+- Serverless (Vercel): keep no persistent state in process memory, and keep one shared Mongoose
+  connection (never connect per request).
+
+## Before finishing a change
+
+```bash
+npm run format && npm run lint && npm test && npm run test:e2e && npm run build
+```
+
+Cover new behaviour with focused unit tests next to the code (`*.spec.ts`). Extend `test/app.e2e-spec.ts`
+only for cross-cutting HTTP behaviour.
