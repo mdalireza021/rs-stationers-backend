@@ -13,6 +13,9 @@ export interface AppConfig {
   database: {
     uri: string;
   };
+  auth: {
+    jwtSecret: string;
+  };
   swagger: {
     enabled: boolean;
     path: string;
@@ -47,6 +50,9 @@ export default function configuration(): AppConfig {
     },
     database: {
       uri: env.MONGODB_URI,
+    },
+    auth: {
+      jwtSecret: env.JWT_SECRET,
     },
     swagger: {
       enabled: env.SWAGGER_ENABLED,

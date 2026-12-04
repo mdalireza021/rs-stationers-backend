@@ -28,7 +28,7 @@ const toBoolean = ({ value }: { value: unknown }): unknown => {
 
 /**
  * Schema for the process environment. Defaults apply when a variable is unset;
- * MONGODB_URI is the only required variable.
+ * MONGODB_URI and JWT_SECRET are required.
  */
 export class EnvironmentVariables {
   @IsEnum(Environment)
@@ -61,6 +61,14 @@ export class EnvironmentVariables {
       'MONGODB_URI must be a mongodb:// or mongodb+srv:// connection string',
   })
   MONGODB_URI: string;
+
+  /**
+   * HS256 secret that customer `Token` headers are signed with. Kept exactly as
+   * given, because tokens may be issued by another service with this secret.
+   */
+  @IsString()
+  @IsNotEmpty({ message: 'JWT_SECRET is required' })
+  JWT_SECRET: string;
 
   @Transform(toBoolean)
   @IsBoolean({ message: 'SWAGGER_ENABLED must be "true" or "false"' })

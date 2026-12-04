@@ -2,7 +2,8 @@ import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import {
   API_TAGS,
-  BEARER_AUTH_NAME,
+  CLIENT_HEADERS,
+  SECURITY_SCHEMES,
 } from '../shared/constants/app.constants.js';
 
 /** Registers Swagger UI at `path` and the OpenAPI JSON at `${path}-json`. */
@@ -11,14 +12,25 @@ export function setupSwagger(app: INestApplication, path: string): void {
     .setTitle('Rs Stationers API')
     .setDescription('Official REST API for Rs Stationers E-commerce Platform')
     .setVersion('1.0')
-    .addBearerAuth(
+    .addApiKey(
       {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        description: 'Access token sent as `Authorization: Bearer <token>`.',
+        type: 'apiKey',
+        in: 'header',
+        name: CLIENT_HEADERS.DEVICE_ID,
+        description:
+          'Required on every endpoint except health checks: a stable id of the calling device.',
       },
-      BEARER_AUTH_NAME,
+      SECURITY_SCHEMES.DEVICE_ID,
+    )
+    .addApiKey(
+      {
+        type: 'apiKey',
+        in: 'header',
+        name: CLIENT_HEADERS.TOKEN,
+        description:
+          'Customer JWT (HS256, `CustomerId` claim), sent only when the customer is signed in. Raw token, no `Bearer` prefix.',
+      },
+      SECURITY_SCHEMES.TOKEN,
     );
 
   builder.addTag(API_TAGS.HEALTH, 'Service availability and dependencies');

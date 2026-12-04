@@ -9,5 +9,24 @@ export const API_TAGS = {
   HOME: 'Home',
 } as const;
 
-/** Name of the bearer security scheme registered in Swagger. */
-export const BEARER_AUTH_NAME = 'bearer';
+/**
+ * Headers every client sends. Names are as clients send them; Node lowercases
+ * incoming header names, so read them through the `*_KEY` values.
+ */
+export const CLIENT_HEADERS = {
+  /** Required on every route except health checks. */
+  DEVICE_ID: 'deviceId',
+  DEVICE_ID_KEY: 'deviceid',
+  /** Customer JWT, sent only when the customer is signed in. */
+  TOKEN: 'Token',
+  TOKEN_KEY: 'token',
+} as const;
+
+/** `User-Agent` prefix the Flutter app sends, e.g. `rsstationers.flutter/v1`. */
+export const FLUTTER_APP_USER_AGENT_PREFIX = 'rsstationers.flutter/';
+
+/** Names of the security schemes registered in Swagger. */
+export const SECURITY_SCHEMES = {
+  DEVICE_ID: 'deviceId',
+  TOKEN: 'token',
+} as const;

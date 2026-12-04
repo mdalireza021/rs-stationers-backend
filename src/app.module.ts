@@ -1,11 +1,13 @@
 import { Module, ValidationPipe } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
+import { ClientHeadersGuard } from './common/guards/client-headers.guard.js';
 import { ResponseTransformInterceptor } from './common/interceptors/response-transform.interceptor.js';
 import configuration from './config/configuration.js';
 import { validateEnvironment } from './config/validation.schema.js';
 import { DatabaseModule } from './database/database.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { HomeModule } from './modules/home/home.module.js';
 
@@ -18,11 +20,14 @@ import { HomeModule } from './modules/home/home.module.js';
       validate: validateEnvironment,
     }),
     DatabaseModule,
+    AuthModule,
     // Feature modules
     HealthModule,
     HomeModule,
   ],
   providers: [
+    // Requires the deviceId header on every route without @SkipDeviceId().
+    { provide: APP_GUARD, useClass: ClientHeadersGuard },
     {
       provide: APP_PIPE,
       useValue: new ValidationPipe({

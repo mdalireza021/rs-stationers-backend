@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Global, Module, Post } from '@nestjs/common';
+import { CurrentUser, Public } from '@nestjs/authentication';
+import { JwtService } from '@nestjs/jwt';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -7,6 +9,12 @@ import { IsNotEmpty, IsString } from 'class-validator';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import {
+  Client,
+  SkipDeviceId,
+} from '../src/common/decorators/client-headers.decorators.js';
+import type { ClientInfo } from '../src/common/interfaces/client-info.interface.js';
+import type { AuthenticatedCustomer } from '../src/modules/auth/interfaces/authenticated-customer.interface.js';
 import { configureApp } from '../src/app.setup.js';
 import { DatabaseModule } from '../src/database/database.module.js';
 
@@ -35,13 +43,26 @@ class CreateSampleDto {
 @Controller('e2e-sample')
 class SampleController {
   @Post()
+  @Public()
+  @SkipDeviceId()
   create(@Body() dto: CreateSampleDto): CreateSampleDto {
     return dto;
   }
 
   @Get('boom')
+  @Public()
+  @SkipDeviceId()
   boom(): never {
     throw new Error('database password is hunter2');
+  }
+
+  /** Default route: deviceId and a valid Token are both required. */
+  @Get('me')
+  me(
+    @CurrentUser() customer: AuthenticatedCustomer,
+    @Client() client: ClientInfo,
+  ): { customer: AuthenticatedCustomer; client: ClientInfo } {
+    return { customer, client };
   }
 }
 
@@ -51,6 +72,17 @@ class SampleModule {}
 describe('Rs Stationers API (e2e)', () => {
   let app: NestExpressApplication;
   let http: App;
+  let jwt: JwtService;
+
+  const DEVICE_ID = 're3324terewq2121';
+  const signToken = (customerId: number, expiresInSeconds = 3600): string =>
+    jwt.sign(
+      {
+        CustomerId: customerId,
+        exp: Math.floor(Date.now() / 1000) + expiresInSeconds,
+      },
+      { algorithm: 'HS256' },
+    );
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -67,6 +99,7 @@ describe('Rs Stationers API (e2e)', () => {
     app.useLogger(false);
     await app.init();
     http = app.getHttpServer();
+    jwt = app.get(JwtService);
   });
 
   afterAll(async () => {
@@ -115,6 +148,7 @@ describe('Rs Stationers API (e2e)', () => {
     it('is public and returns the mobile app envelope instead of the standard one', async () => {
       const res = await request(http)
         .get('/api/v1/home/applandingsettings')
+        .set('deviceId', DEVICE_ID)
         .expect(200);
 
       const body = res.body as Record<string, unknown>;
@@ -129,6 +163,86 @@ describe('Rs Stationers API (e2e)', () => {
         },
       });
       expect(body).not.toHaveProperty('success');
+    });
+
+    it('also serves signed-in customers', async () => {
+      await request(http)
+        .get('/api/v1/home/applandingsettings')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', signToken(6039754))
+        .expect(200);
+    });
+
+    it('returns 400 without a deviceId header', async () => {
+      const res = await request(http)
+        .get('/api/v1/home/applandingsettings')
+        .expect(400);
+
+      expect(res.body).toMatchObject({
+        success: false,
+        statusCode: 400,
+        message: 'Invalid request headers',
+        errors: ['deviceId header is required'],
+      });
+    });
+
+    it('returns 401 for an invalid or expired Token', async () => {
+      for (const token of ['not-a-jwt', signToken(1, -60)]) {
+        const res = await request(http)
+          .get('/api/v1/home/applandingsettings')
+          .set('deviceId', DEVICE_ID)
+          .set('Token', token)
+          .expect(401);
+
+        expect(res.body).toMatchObject({
+          success: false,
+          statusCode: 401,
+          message: 'Invalid or expired token',
+        });
+      }
+    });
+  });
+
+  describe('client headers on a route that requires a customer', () => {
+    it('returns 401 without a Token', async () => {
+      const res = await request(http)
+        .get('/api/v1/e2e-sample/me')
+        .set('deviceId', DEVICE_ID)
+        .expect(401);
+
+      expect(res.body).toMatchObject({ success: false, statusCode: 401 });
+    });
+
+    it('exposes the customer and client info to the handler', async () => {
+      const res = await request(http)
+        .get('/api/v1/e2e-sample/me')
+        .set('deviceId', DEVICE_ID)
+        .set('User-Agent', 'rsstationers.flutter/v1')
+        .set('Content-Type', 'application/json')
+        .set('Token', signToken(6039754))
+        .expect(200);
+
+      expect((res.body as { data: unknown }).data).toEqual({
+        customer: { customerId: 6039754 },
+        client: {
+          deviceId: DEVICE_ID,
+          userAgent: 'rsstationers.flutter/v1',
+          isMobileApp: true,
+        },
+      });
+    });
+
+    it('allows the custom headers in CORS preflight requests', async () => {
+      const res = await request(http)
+        .options('/api/v1/home/applandingsettings')
+        .set('Origin', 'http://localhost:3001')
+        .set('Access-Control-Request-Method', 'GET')
+        .set('Access-Control-Request-Headers', 'deviceid,token')
+        .expect(204);
+
+      expect(res.headers['access-control-allow-headers']).toBe(
+        'deviceid,token',
+      );
     });
   });
 
@@ -216,7 +330,13 @@ describe('Rs Stationers API (e2e)', () => {
       });
       expect(document.paths).toHaveProperty('/api/v1/health');
       expect(document.paths).toHaveProperty('/api/v1/home/applandingsettings');
-      expect(document.components?.securitySchemes).toHaveProperty('bearer');
+      expect(document.components?.securitySchemes).toMatchObject({
+        deviceId: { type: 'apiKey', in: 'header', name: 'deviceId' },
+        token: { type: 'apiKey', in: 'header', name: 'Token' },
+      });
+      expect(
+        document.paths['/api/v1/home/applandingsettings'].get?.security,
+      ).toEqual([{ deviceId: [], token: [] }, { deviceId: [] }]);
     });
 
     it('serves Swagger UI with its assets', async () => {

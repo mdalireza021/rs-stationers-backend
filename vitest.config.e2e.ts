@@ -15,6 +15,7 @@ export default defineConfig({
       APP_NAME: 'Rs Stationers',
       API_PREFIX: 'api/v1',
       MONGODB_URI: 'mongodb://localhost:27017/rs_stationers_test',
+      JWT_SECRET: 'e2e-test-secret-that-is-at-least-32-bytes-long',
       SWAGGER_ENABLED: 'true',
       SWAGGER_PATH: 'api/docs',
       CORS_ORIGINS: 'http://localhost:3000,http://localhost:3001',

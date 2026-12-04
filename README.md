@@ -61,6 +61,7 @@ An invalid value stops the app with a message listing every problem.
 | Variable          | Required | Default         | Description                                                     |
 | ----------------- | -------- | --------------- | --------------------------------------------------------------- |
 | `MONGODB_URI`     | **yes**  | –               | `mongodb://` or `mongodb+srv://` connection string              |
+| `JWT_SECRET`      | **yes**  | –               | HS256 secret customer `Token` headers are signed with (as-is)   |
 | `NODE_ENV`        | no       | `development`   | `development`, `production` or `test`                           |
 | `PORT`            | no       | `3000`          | HTTP port (Vercel sets this itself)                             |
 | `API_PREFIX`      | no       | `api/v1`        | Global route prefix                                             |
@@ -221,9 +222,28 @@ curl -i http://localhost:3000/api/v1/health
 
 ### Swagger
 
-Served at `/api/docs` when `SWAGGER_ENABLED=true`. A bearer-token security scheme named `bearer` is
-already registered; protect future endpoints with `@ApiBearerAuth('bearer')`. Consider setting
+Served at `/api/docs` when `SWAGGER_ENABLED=true`. Two API-key security schemes are registered for
+the client headers: `deviceId` and `token`. Use **Authorize** to set them once for every request.
+Document an endpoint's headers with `@ApiClientHeaders('optional' | 'required')`. Consider setting
 `SWAGGER_ENABLED=false` in production if the API should not be publicly documented.
+
+### Request headers
+
+Clients send these headers on every request:
+
+| Header         | Required                   | Purpose                                                                                     |
+| -------------- | -------------------------- | ------------------------------------------------------------------------------------------- |
+| `deviceId`     | **yes** (except `/health`) | Stable device id: 1-128 letters, digits, `.`, `_`, `:` or `-`. Missing or invalid is a 400. |
+| `Content-Type` | with a body                | `application/json`                                                                          |
+| `User-Agent`   | no                         | `rsstationers.flutter/v1` identifies the Flutter app (`isMobileApp`)                        |
+| `Token`        | when signed in             | Customer JWT (HS256 with `JWT_SECRET`, `CustomerId` and `exp` claims). Invalid is a 401.     |
+
+- `ClientHeadersGuard` (global) checks `deviceId`. Opt a route out with `@SkipDeviceId()`, for
+  infrastructure routes only. Read the values in a handler with `@Client()`.
+- `@nestjs/authentication` (global guard, `src/modules/auth`) verifies `Token`. **Every route requires a
+  signed-in customer by default.** Use `@Authenticate({ optional: true })` for routes guests may call
+  (a `Token` that is sent must still be valid), or `@Public()` to skip authentication entirely. Read
+  the customer with `@CurrentUser()` (`{ customerId }`) or `AuthenticationContext`.
 
 ## Project structure
 
@@ -233,7 +253,8 @@ src/
 ├── app.module.ts               # Root module: config, database, feature modules, global pipe/filter/interceptor
 ├── app.setup.ts                # HTTP setup shared by main.ts and e2e tests (helmet, CORS, prefix, logger, Swagger)
 ├── common/
-│   ├── decorators/             # @ResponseMessage, @SkipResponseWrap
+│   ├── decorators/             # @ResponseMessage, @SkipResponseWrap, @SkipDeviceId, @Client, @ApiClientHeaders
+│   ├── guards/                 # ClientHeadersGuard (deviceId header)
 │   ├── dto/                    # Swagger DTOs for the response envelopes
 │   ├── filters/                # AllExceptionsFilter (error envelope)
 │   ├── interceptors/           # ResponseTransformInterceptor (success envelope)
@@ -248,6 +269,7 @@ src/
 │   ├── database.module.ts      # MongooseModule.forRootAsync
 │   └── database.constants.ts   # Pool/timeout/retry settings, ready-state map
 ├── modules/
+│   ├── auth/                   # Customer Token verification (@nestjs/authentication + @nestjs/jwt)
 │   ├── health/                 # GET /api/v1/health
 │   └── home/                   # GET /api/v1/home/applandingsettings (mobile app, legacy envelope)
 └── shared/

@@ -1,11 +1,16 @@
 import { Controller, Get } from '@nestjs/common';
+import { Authenticate } from '@nestjs/authentication';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiClientHeaders } from '../../common/decorators/client-headers.decorators.js';
 import { SkipResponseWrap } from '../../common/decorators/response.decorators.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
 import { AppLandingSettingsResponseDto } from './dto/app-landing-settings.dto.js';
 import { HomeService } from './home.service.js';
 
 @ApiTags(API_TAGS.HOME)
+// Guests and signed-in customers alike; a Token that is sent must be valid.
+@Authenticate({ optional: true })
+@ApiClientHeaders('optional')
 @Controller('home')
 export class HomeController {
   constructor(private readonly homeService: HomeService) {}
@@ -16,7 +21,7 @@ export class HomeController {
   @ApiOperation({
     summary: 'Get application landing page settings',
     description:
-      'Public. Returns the settings the mobile app needs on launch: homepage sections, app versions and force-update flags, store features, and the available currencies and languages. Every property may be null.',
+      'Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Returns the settings the mobile app needs on launch: homepage sections, app versions and force-update flags, store features, and the available currencies and languages. Every property may be null.',
   })
   @ApiOkResponse({
     description: 'The application landing page settings.',

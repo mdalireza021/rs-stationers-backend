@@ -2,9 +2,11 @@ import { Environment, validateEnvironment } from './validation.schema.js';
 
 describe('validateEnvironment', () => {
   const MONGODB_URI = 'mongodb://localhost:27017/rs_stationers';
+  const JWT_SECRET = 'unit-test-secret';
+  const required = { MONGODB_URI, JWT_SECRET };
 
-  it('applies defaults when only MONGODB_URI is set', () => {
-    const env = validateEnvironment({ MONGODB_URI });
+  it('applies defaults when only the required variables are set', () => {
+    const env = validateEnvironment(required);
 
     expect(env).toMatchObject({
       NODE_ENV: Environment.Development,
@@ -20,7 +22,7 @@ describe('validateEnvironment', () => {
 
   it('converts string values to numbers and booleans', () => {
     const env = validateEnvironment({
-      MONGODB_URI,
+      ...required,
       PORT: '8080',
       SWAGGER_ENABLED: 'false',
     });
@@ -32,7 +34,9 @@ describe('validateEnvironment', () => {
   it('accepts MongoDB Atlas SRV connection strings', () => {
     const uri =
       'mongodb+srv://user:pass@cluster0.example.mongodb.net/rs?retryWrites=true';
-    expect(validateEnvironment({ MONGODB_URI: uri }).MONGODB_URI).toBe(uri);
+    expect(
+      validateEnvironment({ JWT_SECRET, MONGODB_URI: uri }).MONGODB_URI,
+    ).toBe(uri);
   });
 
   it('fails with a message naming every invalid variable', () => {
@@ -42,12 +46,24 @@ describe('validateEnvironment', () => {
         PORT: 'abc',
         SWAGGER_ENABLED: 'yes',
       }),
-    ).toThrow(/NODE_ENV[\s\S]*PORT[\s\S]*MONGODB_URI[\s\S]*SWAGGER_ENABLED/);
+    ).toThrow(
+      /NODE_ENV[\s\S]*PORT[\s\S]*MONGODB_URI[\s\S]*JWT_SECRET[\s\S]*SWAGGER_ENABLED/,
+    );
   });
 
   it('rejects a non-MongoDB connection string', () => {
     expect(() =>
-      validateEnvironment({ MONGODB_URI: 'postgres://localhost/db' }),
+      validateEnvironment({
+        JWT_SECRET,
+        MONGODB_URI: 'postgres://localhost/db',
+      }),
     ).toThrow(/MONGODB_URI must be a mongodb:\/\/ or mongodb\+srv:\/\//);
+  });
+
+  it('requires JWT_SECRET and keeps it exactly as given', () => {
+    expect(() => validateEnvironment({ MONGODB_URI })).toThrow(
+      /JWT_SECRET: .*JWT_SECRET is required/,
+    );
+    expect(validateEnvironment(required).JWT_SECRET).toBe(JWT_SECRET);
   });
 });
