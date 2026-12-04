@@ -14,3 +14,11 @@ export interface ApiErrorResponse {
   /** Field-level details, e.g. validation messages. */
   errors?: string[];
 }
+
+/** Error body of the mobile app's routes: its `Data` / `Message` / `ErrorList` envelope. */
+export interface MobileErrorResponse {
+  Data: null;
+  Message: string;
+  /** Field-level details, or the message itself when there are none. */
+  ErrorList: string[];
+}

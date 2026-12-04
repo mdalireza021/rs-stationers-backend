@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Global, Module, Post } from '@nestjs/common';
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { JwtService } from '@nestjs/jwt';
-import { getConnectionToken } from '@nestjs/mongoose';
+import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -17,6 +17,19 @@ import type { ClientInfo } from '../src/common/interfaces/client-info.interface.
 import type { AuthenticatedCustomer } from '../src/modules/auth/interfaces/authenticated-customer.interface.js';
 import { configureApp } from '../src/app.setup.js';
 import { DatabaseModule } from '../src/database/database.module.js';
+import { RevokedToken } from '../src/modules/auth/schemas/revoked-token.schema.js';
+import {
+  CustomerRepository,
+  LOGIN_LOCKOUT_MS,
+  MAX_FAILED_LOGIN_ATTEMPTS,
+} from '../src/modules/customer/customer.repository.js';
+import type {
+  CustomerContactField,
+  CustomerWithPassword,
+} from '../src/modules/customer/customer.repository.js';
+import type { CustomerProfile } from '../src/modules/customer/interfaces/customer-profile.interface.js';
+import { Counter } from '../src/modules/customer/schemas/counter.schema.js';
+import { Customer } from '../src/modules/customer/schemas/customer.schema.js';
 
 /**
  * The HTTP layer is tested against AppModule with the MongoDB connection
@@ -69,6 +82,211 @@ class SampleController {
 @Module({ controllers: [SampleController] })
 class SampleModule {}
 
+/** Stands in for MongoDB: same behaviour as CustomerRepository, kept in memory. */
+class InMemoryCustomerRepository implements Pick<
+  CustomerRepository,
+  | 'create'
+  | 'findForLogin'
+  | 'recordFailedLogin'
+  | 'resetFailedLogins'
+  | 'findByCustomerId'
+  | 'updateProfile'
+  | 'findTakenContactField'
+> {
+  private customers = new Map<number, CustomerWithPassword>();
+  private lastId = 0;
+
+  clear(): void {
+    this.customers.clear();
+    this.lastId = 0;
+  }
+
+  /** Test helper: pretends the account was created at another time. */
+  setCreatedAt(customerId: number, createdAt: Date): void {
+    const customer = this.customers.get(customerId);
+    if (customer) customer.createdAt = createdAt;
+  }
+
+  create(profile: CustomerProfile, passwordHash: string): Promise<Customer> {
+    const now = new Date();
+    const customerId = ++this.lastId;
+    this.customers.set(customerId, {
+      ...profile,
+      customerId,
+      passwordHash,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return this.findByCustomerId(customerId) as Promise<Customer>;
+  }
+
+  findForLogin(email: string): Promise<CustomerWithPassword | null> {
+    const customer = [...this.customers.values()].find(
+      (c) => c.email === email,
+    );
+    return Promise.resolve(customer ? structuredClone(customer) : null);
+  }
+
+  recordFailedLogin(customerId: number, now: Date): Promise<void> {
+    const customer = this.customers.get(customerId);
+    if (
+      customer &&
+      ++customer.failedLoginAttempts >= MAX_FAILED_LOGIN_ATTEMPTS
+    ) {
+      customer.failedLoginAttempts = 0;
+      customer.lockedUntil = new Date(now.getTime() + LOGIN_LOCKOUT_MS);
+    }
+    return Promise.resolve();
+  }
+
+  resetFailedLogins(customerId: number): Promise<void> {
+    const customer = this.customers.get(customerId);
+    if (customer) {
+      customer.failedLoginAttempts = 0;
+      customer.lockedUntil = null;
+    }
+    return Promise.resolve();
+  }
+
+  findByCustomerId(customerId: number): Promise<Customer | null> {
+    const customer = this.customers.get(customerId);
+    if (!customer) return Promise.resolve(null);
+    const copy: Customer = structuredClone(customer);
+    delete copy.passwordHash;
+    return Promise.resolve(copy);
+  }
+
+  updateProfile(
+    customerId: number,
+    profile: CustomerProfile,
+  ): Promise<Customer | null> {
+    const customer = this.customers.get(customerId);
+    if (!customer) return Promise.resolve(null);
+    this.customers.set(customerId, {
+      ...customer,
+      ...profile,
+      updatedAt: new Date(),
+    });
+    return this.findByCustomerId(customerId);
+  }
+
+  findTakenContactField(
+    profile: Pick<CustomerProfile, CustomerContactField>,
+    exceptCustomerId?: number,
+  ): Promise<CustomerContactField | null> {
+    for (const field of ['email', 'phone'] as const) {
+      const value = profile[field];
+      const taken =
+        !!value &&
+        [...this.customers.values()].some(
+          (c) => c[field] === value && c.customerId !== exceptCustomerId,
+        );
+      if (taken) return Promise.resolve(field);
+    }
+    return Promise.resolve(null);
+  }
+}
+
+/** Stands in for the `revoked_tokens` collection. */
+const revokedTokenHashes = new Set<string>();
+const revokedTokenModel = {
+  updateOne: (filter: { tokenHash: string }) => ({
+    exec: () => {
+      revokedTokenHashes.add(filter.tokenHash);
+      return Promise.resolve({});
+    },
+  }),
+  exists: (filter: { tokenHash: string }) => ({
+    exec: () =>
+      Promise.resolve(
+        revokedTokenHashes.has(filter.tokenHash)
+          ? { _id: filter.tokenHash }
+          : null,
+      ),
+  }),
+};
+
+const customerRepository = new InMemoryCustomerRepository();
+
+/** `CustomerInfoDto` with no customer values: store settings only. */
+const blankCustomerInfo = {
+  Email: null,
+  GenderEnabled: true,
+  Gender: null,
+  FirstNameEnabled: true,
+  FirstName: null,
+  FirstNameRequired: true,
+  LastNameEnabled: true,
+  LastName: null,
+  LastNameRequired: true,
+  DateOfBirthEnabled: true,
+  DateOfBirth: null,
+  DateOfBirthRequired: false,
+  StreetAddressEnabled: true,
+  StreetAddressRequired: true,
+  StreetAddress: null,
+  ZipPostalCodeEnabled: true,
+  ZipPostalCodeRequired: true,
+  ZipPostalCode: null,
+  AreaEnabled: true,
+  AreaRequired: true,
+  Area: null,
+  DistrictEnabled: false,
+  DistrictRequired: false,
+  DistrictId: null,
+  AvailableDistrict: [
+    {
+      Disabled: false,
+      Group: null,
+      Selected: false,
+      Text: 'Dhaka',
+      Value: '0',
+    },
+  ],
+  CityEnabled: false,
+  CityRequired: false,
+  CityId: null,
+  AvailableCitys: [
+    {
+      Disabled: false,
+      Group: null,
+      Selected: false,
+      Text: 'Mirpur',
+      Value: '0',
+    },
+  ],
+  PhoneEnabled: true,
+  PhoneRequired: true,
+  Phone: null,
+  NewsletterEnabled: true,
+  Newsletter: null,
+};
+
+/** A filled-in registration / profile form. */
+const janeInfo = {
+  ...blankCustomerInfo,
+  Email: 'jane@example.com',
+  Gender: 'F',
+  FirstName: 'Jane',
+  LastName: 'Doe',
+  DateOfBirth: '1995-04-12T00:00:00+06:00',
+  StreetAddress: 'House 12, Road 5',
+  ZipPostalCode: '1216',
+  Area: 'Mirpur 10',
+  DistrictId: 0,
+  CityId: 0,
+  Phone: '+8801700000000',
+  Newsletter: true,
+};
+
+/**
+ * `janeInfo` as stored: district and city are turned off in the store
+ * settings, so they are saved as null.
+ */
+const janeStored = { ...janeInfo, DistrictId: null, CityId: null };
+
 describe('Rs Stationers API (e2e)', () => {
   let app: NestExpressApplication;
   let http: App;
@@ -90,6 +308,14 @@ describe('Rs Stationers API (e2e)', () => {
     })
       .overrideModule(DatabaseModule)
       .useModule(FakeDatabaseModule)
+      .overrideProvider(getModelToken(Customer.name))
+      .useValue({})
+      .overrideProvider(getModelToken(Counter.name))
+      .useValue({})
+      .overrideProvider(getModelToken(RevokedToken.name))
+      .useValue(revokedTokenModel)
+      .overrideProvider(CustomerRepository)
+      .useValue(customerRepository)
       .compile();
 
     app = moduleRef.createNestApplication<NestExpressApplication>({
@@ -109,6 +335,8 @@ describe('Rs Stationers API (e2e)', () => {
   beforeEach(() => {
     connection.readyState = 1;
     connection.db.command.mockReset().mockResolvedValue({ ok: 1 });
+    customerRepository.clear();
+    revokedTokenHashes.clear();
   });
 
   describe('GET /api/v1/health', () => {
@@ -178,11 +406,10 @@ describe('Rs Stationers API (e2e)', () => {
         .get('/api/v1/home/applandingsettings')
         .expect(400);
 
-      expect(res.body).toMatchObject({
-        success: false,
-        statusCode: 400,
-        message: 'Invalid request headers',
-        errors: ['deviceId header is required'],
+      expect(res.body).toStrictEqual({
+        Data: null,
+        Message: 'Invalid request headers',
+        ErrorList: ['deviceId header is required'],
       });
     });
 
@@ -194,27 +421,67 @@ describe('Rs Stationers API (e2e)', () => {
           .set('Token', token)
           .expect(401);
 
-        expect(res.body).toMatchObject({
-          success: false,
-          statusCode: 401,
-          message: 'Invalid or expired token',
+        expect(res.body).toStrictEqual({
+          Data: null,
+          Message: 'Invalid or expired token',
+          ErrorList: ['Invalid or expired token'],
         });
       }
     });
   });
 
+  /** Asserts the mobile app's error body: `{ Data: null, Message, ErrorList }`. */
+  const expectAppError = (
+    body: unknown,
+    message: string,
+    errors: string[] = [message],
+  ) => {
+    expect(body).toStrictEqual({
+      Data: null,
+      Message: message,
+      ErrorList: errors,
+    });
+  };
+  const JANE_PASSWORD = 'secret123';
+  const register = (data: object) =>
+    request(http)
+      .post('/api/v1/customer/register')
+      .set('deviceId', DEVICE_ID)
+      .send({ Data: data });
+  /** Registers a customer and returns their token. */
+  const registerCustomer = async (
+    data: object = { ...janeInfo, Password: JANE_PASSWORD },
+  ) => {
+    const res = await register(data).expect(200);
+    return (res.body as { Data: { Token: string } }).Data.Token;
+  };
+  const getInfo = (token: string) =>
+    request(http)
+      .get('/api/v1/customer/info')
+      .set('deviceId', DEVICE_ID)
+      .set('Token', token);
+  const logout = (token?: string) => {
+    const req = request(http)
+      .get('/api/v1/customer/logout')
+      .set('deviceId', DEVICE_ID);
+    return token ? req.set('Token', token) : req;
+  };
+
   describe('/api/v1/customer/login', () => {
-    const loginBody = {
-      Data: {
-        Phone: null,
-        Otp: null,
-        ChoosenEmail: null,
-        Email: 'test@gmail.com',
-        PhoneEnabled: false,
-        Password: '123456',
-        RememberMe: false,
-      },
+    const loginForm = {
+      Phone: null,
+      Otp: null,
+      ChoosenEmail: null,
+      Email: 'jane@example.com',
+      PhoneEnabled: false,
+      Password: JANE_PASSWORD,
+      RememberMe: false,
     };
+    const login = (data: object) =>
+      request(http)
+        .post('/api/v1/customer/login')
+        .set('deviceId', DEVICE_ID)
+        .send({ Data: data });
 
     it('GET is public and returns exactly the login form defaults', async () => {
       const res = await request(http)
@@ -239,102 +506,532 @@ describe('Rs Stationers API (e2e)', () => {
       );
     });
 
-    it('GET returns 400 without a deviceId header', async () => {
-      await request(http).get('/api/v1/customer/login').expect(400);
+    it('GET returns 400 in the app format without a deviceId header', async () => {
+      const res = await request(http).get('/api/v1/customer/login').expect(400);
+      expectAppError(res.body, 'Invalid request headers', [
+        'deviceId header is required',
+      ]);
     });
 
-    it('POST is public, returns 200 and the customer info and token', async () => {
-      const res = await request(http)
-        .post('/api/v1/customer/login')
-        .set('deviceId', DEVICE_ID)
-        .send(loginBody)
-        .expect(200);
+    it('POST signs in with the registered email and password', async () => {
+      await registerCustomer();
 
-      const body = res.body as Record<string, unknown>;
+      const res = await login({
+        ...loginForm,
+        Email: ' JANE@Example.com ',
+      }).expect(200);
+      const body = res.body as {
+        Data: { CustomerInfo: unknown; Token: string };
+      };
+
       expect(Object.keys(body)).toEqual(['Data', 'Message', 'ErrorList']);
-      expect(body).toMatchObject({
-        Message: '',
-        ErrorList: [''],
-        Data: {
-          CustomerInfo: {
-            Email: '',
-            DistrictId: 0,
-            AvailableDistrict: [{ Group: null, Text: 'Dhaka', Value: '0' }],
-            AvailableCitys: [{ Group: null, Text: 'Mirpur', Value: '0' }],
-          },
-          Token: expect.any(String) as unknown,
-        },
-      });
+      expect(JSON.stringify(body.Data.CustomerInfo)).toBe(
+        JSON.stringify(janeStored),
+      );
+      expect(body).toMatchObject({ Message: '', ErrorList: [''] });
+      expect(jwt.verify<{ CustomerId: number }>(body.Data.Token)).toMatchObject(
+        { CustomerId: 1 },
+      );
+      await getInfo(body.Data.Token).expect(200);
     });
 
-    it('POST accepts null for every form property', async () => {
+    it('POST returns the same 401 for a wrong password and an unknown email', async () => {
+      await registerCustomer();
+
+      for (const change of [
+        { Password: 'wrong-password' },
+        { Email: 'nobody@example.com' },
+      ]) {
+        const res = await login({ ...loginForm, ...change }).expect(401);
+        expectAppError(res.body, 'Invalid email or password');
+      }
+    });
+
+    it('POST locks sign-in after 5 wrong passwords, even with the right one', async () => {
+      await registerCustomer();
+
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        await login({ ...loginForm, Password: 'wrong-password' }).expect(401);
+      }
+      const res = await login(loginForm).expect(429);
+      expectAppError(
+        res.body,
+        'Too many failed sign-in attempts. Try again later.',
+      );
+    });
+
+    it('POST rejects phone sign-in', async () => {
+      const res = await login({
+        ...loginForm,
+        PhoneEnabled: true,
+        Phone: '+8801700000000',
+      }).expect(400);
+      expectAppError(res.body, 'Phone sign-in is not available', [
+        'Sign in with your email and password',
+      ]);
+    });
+
+    it('POST requires an email and a password', async () => {
       const allNull = Object.fromEntries(
-        Object.keys(loginBody.Data).map((key) => [key, null]),
+        Object.keys(loginForm).map((key) => [key, null]),
       );
 
-      await request(http)
-        .post('/api/v1/customer/login')
-        .set('deviceId', DEVICE_ID)
-        .send({ Data: allNull })
-        .expect(200);
+      const res = await login(allNull).expect(400);
+      expectAppError(res.body, 'Validation failed', [
+        'Data.Email is required',
+        'Data.Password is required',
+      ]);
     });
 
     it.each([
       ['without Data', {}, 'Data must be an object'],
       [
         'with a missing property',
-        { Data: { ...loginBody.Data, Password: undefined } },
+        { Data: { ...loginForm, Password: undefined } },
         'Data.Password must be a string',
       ],
       [
         'with a wrong type',
-        { Data: { ...loginBody.Data, RememberMe: 'yes' } },
+        { Data: { ...loginForm, RememberMe: 'yes' } },
         'Data.RememberMe must be a boolean value',
       ],
       [
         'with an unknown property',
-        { Data: { ...loginBody.Data, IsAdmin: true } },
+        { Data: { ...loginForm, IsAdmin: true } },
         'Data.property IsAdmin should not exist',
       ],
-    ])('POST returns 400 %s', async (_case, body, error) => {
+    ])('POST returns 400 in the app format %s', async (_case, body, error) => {
       const res = await request(http)
         .post('/api/v1/customer/login')
         .set('deviceId', DEVICE_ID)
         .send(body)
         .expect(400);
 
-      expect((res.body as { errors?: string[] }).errors).toContain(error);
+      expect(res.body).toMatchObject({
+        Data: null,
+        Message: 'Validation failed',
+      });
+      expect((res.body as { ErrorList: string[] }).ErrorList).toContain(error);
+    });
+  });
+
+  describe('/api/v1/customer/register', () => {
+    it('GET is public and returns the empty registration form with Password', async () => {
+      const res = await request(http)
+        .get('/api/v1/customer/register')
+        .set('deviceId', DEVICE_ID)
+        .expect(200);
+
+      const { Email, ...rest } = blankCustomerInfo;
+      expect(JSON.stringify(res.body)).toBe(
+        JSON.stringify({
+          Data: { Email, Password: null, ...rest },
+          Message: '',
+          ErrorList: [''],
+        }),
+      );
+    });
+
+    it('GET returns 400 without a deviceId header', async () => {
+      await request(http).get('/api/v1/customer/register').expect(400);
+    });
+
+    it('POST saves the normalized customer and returns the profile and a working token', async () => {
+      const res = await register({
+        ...janeInfo,
+        Email: ' Jane@Example.COM ',
+        FirstName: '  Jane ',
+        Phone: '+880 1700-000000',
+        Password: JANE_PASSWORD,
+      }).expect(200);
+      const body = res.body as {
+        Data: { CustomerInfo: unknown; Token: string };
+      };
+
+      expect(Object.keys(body)).toEqual(['Data', 'Message', 'ErrorList']);
+      expect(JSON.stringify(body.Data.CustomerInfo)).toBe(
+        JSON.stringify(janeStored),
+      );
+      expect(JSON.stringify(body)).not.toContain(JANE_PASSWORD);
+      expect(body).toMatchObject({ Message: '', ErrorList: [''] });
+      expect(jwt.verify<{ CustomerId: number }>(body.Data.Token)).toMatchObject(
+        { CustomerId: 1 },
+      );
+
+      const info = await getInfo(body.Data.Token).expect(200);
+      expect((info.body as { Data: unknown }).Data).toEqual(janeStored);
+    });
+
+    it('POST ignores the store settings the client sends back', async () => {
+      const res = await register({
+        ...janeInfo,
+        Password: JANE_PASSWORD,
+        FirstNameRequired: false,
+        DistrictEnabled: true,
+        AvailableDistrict: [],
+      }).expect(200);
+
+      expect(
+        (res.body as { Data: { CustomerInfo: unknown } }).Data.CustomerInfo,
+      ).toEqual(janeStored);
+    });
+
+    it('POST gives each customer a new id', async () => {
+      await registerCustomer();
+      const token = await registerCustomer({
+        ...janeInfo,
+        Email: 'sam@example.com',
+        Phone: '+8801800000000',
+        Password: JANE_PASSWORD,
+      });
+
+      expect(jwt.verify<{ CustomerId: number }>(token).CustomerId).toBe(2);
+    });
+
+    it('POST needs only an email and a password', async () => {
+      const allNull = Object.fromEntries(
+        Object.keys(blankCustomerInfo).map((key) => [key, null]),
+      );
+
+      const res = await register({
+        ...allNull,
+        Email: 'min@example.com',
+        Password: JANE_PASSWORD,
+      }).expect(200);
+      expect(
+        (res.body as { Data: { CustomerInfo: unknown } }).Data.CustomerInfo,
+      ).toEqual({ ...blankCustomerInfo, Email: 'min@example.com' });
+    });
+
+    it('POST rejects a blank form', async () => {
+      const res = await register({
+        ...blankCustomerInfo,
+        Email: '  ',
+        Password: JANE_PASSWORD,
+      }).expect(400);
+      expectAppError(res.body, 'Validation failed', ['Data.Email is required']);
+    });
+
+    it('POST reports every invalid value at once', async () => {
+      const res = await register({
+        ...janeInfo,
+        Email: 'not-an-email',
+        Phone: '12ab',
+        DateOfBirth: '2999-01-01',
+        Password: JANE_PASSWORD,
+      }).expect(400);
+      expectAppError(res.body, 'Validation failed', [
+        'Data.Email must be an email',
+        'Data.Phone must be 7 to 15 digits, optionally starting with +',
+        'Data.DateOfBirth must not be in the future',
+      ]);
+    });
+
+    it.each([
+      [
+        'email, in another case',
+        { Email: 'JANE@example.com' },
+        'Email is already registered',
+      ],
+      [
+        'phone, formatted differently',
+        { Email: 'other@example.com', Phone: '+880 (1700) 000-000' },
+        'Phone is already registered',
+      ],
+    ])(
+      'POST returns 409 when the %s is already registered',
+      async (_field, change, message) => {
+        await registerCustomer();
+
+        const res = await register({
+          ...janeInfo,
+          Password: JANE_PASSWORD,
+          ...change,
+        }).expect(409);
+        expectAppError(res.body, message, [`${message} to another customer`]);
+      },
+    );
+
+    it.each([
+      ['without Data', {}, 'Data must be an object'],
+      [
+        'without a password',
+        { Data: { ...janeInfo } },
+        'Data.Password must be a string',
+      ],
+      [
+        'with a null password',
+        { Data: { ...janeInfo, Password: null } },
+        'Data.Password must be a string',
+      ],
+      [
+        'with a short password',
+        { Data: { ...janeInfo, Password: '12345' } },
+        'Data.Password must be longer than or equal to 6 characters',
+      ],
+      [
+        'with a missing property',
+        {
+          Data: { ...janeInfo, FirstName: undefined, Password: JANE_PASSWORD },
+        },
+        'Data.FirstName must be a string',
+      ],
+      [
+        'with a wrong type',
+        { Data: { ...janeInfo, DistrictId: 'x', Password: JANE_PASSWORD } },
+        'Data.DistrictId must be an integer number',
+      ],
+      [
+        'with an invalid list item',
+        {
+          Data: {
+            ...janeInfo,
+            Password: JANE_PASSWORD,
+            AvailableCitys: [
+              { ...janeInfo.AvailableCitys[0], Selected: 'yes' },
+            ],
+          },
+        },
+        'Data.AvailableCitys.0.Selected must be a boolean value',
+      ],
+      [
+        'with an unknown property',
+        { Data: { ...janeInfo, Password: JANE_PASSWORD, Username: '' } },
+        'Data.property Username should not exist',
+      ],
+    ])('POST returns 400 in the app format %s', async (_case, body, error) => {
+      const res = await request(http)
+        .post('/api/v1/customer/register')
+        .set('deviceId', DEVICE_ID)
+        .send(body)
+        .expect(400);
+
+      expect(res.body).toMatchObject({ Data: null });
+      expect((res.body as { ErrorList: string[] }).ErrorList).toContain(error);
+    });
+
+    it('POST returns 400 without a deviceId header', async () => {
+      await request(http)
+        .post('/api/v1/customer/register')
+        .send({ Data: { ...janeInfo, Password: JANE_PASSWORD } })
+        .expect(400);
+    });
+  });
+
+  describe('/api/v1/customer/info', () => {
+    const postInfo = (token: string, data: object) =>
+      request(http)
+        .post('/api/v1/customer/info')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', token)
+        .send({ Data: data });
+
+    it('GET returns exactly the saved profile of the signed-in customer', async () => {
+      const token = await registerCustomer();
+
+      const res = await getInfo(token).expect(200);
+      expect(JSON.stringify(res.body)).toBe(
+        JSON.stringify({ Data: janeStored, Message: '', ErrorList: [''] }),
+      );
+    });
+
+    it("GET returns each customer's own profile", async () => {
+      await registerCustomer();
+      const samToken = await registerCustomer({
+        ...janeInfo,
+        Email: 'sam@example.com',
+        FirstName: 'Sam',
+        Phone: null,
+        Password: JANE_PASSWORD,
+      });
+
+      const res = await getInfo(samToken).expect(200);
+      expect(res.body).toMatchObject({
+        Data: { Email: 'sam@example.com', FirstName: 'Sam', Phone: null },
+      });
+    });
+
+    it('POST saves the profile, and GET then returns it', async () => {
+      const token = await registerCustomer();
+      const updated = {
+        ...janeStored,
+        FirstName: 'Janet',
+        Area: 'Uttara',
+        Newsletter: false,
+        DateOfBirth: null,
+      };
+
+      const res = await postInfo(token, updated).expect(200);
+      expect(JSON.stringify(res.body)).toBe(
+        JSON.stringify({
+          Data: updated,
+          Message: 'Customer Info updated successfully',
+          ErrorList: [''],
+        }),
+      );
+
+      const after = await getInfo(token).expect(200);
+      expect((after.body as { Data: unknown }).Data).toEqual(updated);
+    });
+
+    it('POST keeps the store settings, whatever the client sends', async () => {
+      const token = await registerCustomer();
+
+      const res = await postInfo(token, {
+        ...janeInfo,
+        PhoneRequired: false,
+        AvailableCitys: [],
+      }).expect(200);
+      expect((res.body as { Data: unknown }).Data).toEqual(janeStored);
+    });
+
+    it("POST returns 409 for another customer's email, but accepts the customer's own", async () => {
+      await registerCustomer();
+      const samToken = await registerCustomer({
+        ...janeInfo,
+        Email: 'sam@example.com',
+        Phone: '+8801800000000',
+        Password: JANE_PASSWORD,
+      });
+
+      const res = await postInfo(samToken, {
+        ...janeInfo,
+        Phone: '+8801800000000',
+      }).expect(409);
+      expectAppError(res.body, 'Email is already registered', [
+        'Email is already registered to another customer',
+      ]);
+      await postInfo(samToken, {
+        ...janeInfo,
+        Email: 'sam@example.com',
+        Phone: '+8801800000000',
+        FirstName: 'Sam',
+      }).expect(200);
+    });
+
+    it('POST rejects removing the email', async () => {
+      const token = await registerCustomer();
+
+      const res = await postInfo(token, { ...janeInfo, Email: null }).expect(
+        400,
+      );
+      expectAppError(res.body, 'Validation failed', ['Data.Email is required']);
+    });
+
+    it.each(['get', 'post'] as const)(
+      '%s returns 401 when the customer in the token does not exist',
+      async (method) => {
+        const token = signToken(999);
+        const res = await (
+          method === 'get' ? getInfo(token) : postInfo(token, janeInfo)
+        ).expect(401);
+
+        expectAppError(res.body, 'Invalid or expired token');
+      },
+    );
+
+    it.each(['get', 'post'] as const)(
+      "%s returns 401 for a token issued before the customer's account existed",
+      async (method) => {
+        const staleToken = signToken(1);
+        await registerCustomer();
+        customerRepository.setCreatedAt(1, new Date(Date.now() + 60_000));
+
+        const res = await (
+          method === 'get'
+            ? getInfo(staleToken)
+            : postInfo(staleToken, janeInfo)
+        ).expect(401);
+        expectAppError(res.body, 'Invalid or expired token');
+      },
+    );
+
+    it.each(['get', 'post'] as const)(
+      '%s returns 401 in the app format without a valid Token',
+      async (method) => {
+        for (const token of [undefined, 'not-a-jwt', signToken(1, -60)]) {
+          const req = request(http)
+            [method]('/api/v1/customer/info')
+            .set('deviceId', DEVICE_ID);
+          if (token) req.set('Token', token);
+          if (method === 'post') req.send({ Data: janeInfo });
+
+          const res = await req.expect(401);
+          expect(res.body).toMatchObject({ Data: null });
+          expect(res.body).not.toHaveProperty('success');
+        }
+      },
+    );
+
+    it('returns 400 without a deviceId header', async () => {
+      const token = await registerCustomer();
+      await request(http)
+        .get('/api/v1/customer/info')
+        .set('Token', token)
+        .expect(400);
+    });
+
+    it.each([
+      ['without Data', {}, 'Data must be an object'],
+      [
+        'with a wrong type',
+        { Data: { ...janeInfo, CityId: 1.5 } },
+        'Data.CityId must be an integer number',
+      ],
+      [
+        'with an unknown property',
+        { Data: { ...janeInfo, Password: 'x' } },
+        'Data.property Password should not exist',
+      ],
+    ])('POST returns 400 %s', async (_case, body, error) => {
+      const token = await registerCustomer();
+      const res = await request(http)
+        .post('/api/v1/customer/info')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', token)
+        .send(body)
+        .expect(400);
+
+      expect((res.body as { ErrorList: string[] }).ErrorList).toContain(error);
     });
   });
 
   describe('GET /api/v1/customer/logout', () => {
-    it('returns exactly the Message/ErrorList envelope for a signed-in customer', async () => {
-      const res = await request(http)
-        .get('/api/v1/customer/logout')
-        .set('deviceId', DEVICE_ID)
-        .set('Token', signToken(6039754))
-        .expect(200);
+    it('signs the token out: it no longer works, and signing out again is fine', async () => {
+      const token = await registerCustomer();
 
+      const res = await logout(token).expect(200);
       expect(res.body).toStrictEqual({ Message: '', ErrorList: [''] });
+
+      const info = await getInfo(token).expect(401);
+      expectAppError(info.body, 'Invalid or expired token');
+      await logout(token).expect(200);
     });
 
-    it('returns 401 without a valid Token', async () => {
+    it('leaves other tokens of the same customer signed in', async () => {
+      const token = await registerCustomer();
+      const other = signToken(1);
+
+      await logout(token).expect(200);
+      await getInfo(other).expect(200);
+    });
+
+    it('succeeds without a token, or with an invalid or expired one', async () => {
       for (const token of [undefined, 'not-a-jwt', signToken(1, -60)]) {
-        const req = request(http)
-          .get('/api/v1/customer/logout')
-          .set('deviceId', DEVICE_ID);
-        if (token) req.set('Token', token);
-
-        const res = await req.expect(401);
-        expect(res.body).toMatchObject({ success: false, statusCode: 401 });
+        const res = await logout(token).expect(200);
+        expect(res.body).toStrictEqual({ Message: '', ErrorList: [''] });
       }
+      expect(revokedTokenHashes.size).toBe(0);
     });
 
-    it('returns 400 without a deviceId header', async () => {
-      await request(http)
+    it('returns 400 in the app format without a deviceId header', async () => {
+      const res = await request(http)
         .get('/api/v1/customer/logout')
         .set('Token', signToken(6039754))
         .expect(400);
+      expectAppError(res.body, 'Invalid request headers', [
+        'deviceId header is required',
+      ]);
     });
   });
 
@@ -552,6 +1249,100 @@ describe('Rs Stationers API (e2e)', () => {
       expect(props('CustomerLoginFormDto')).toHaveProperty('ChoosenEmail');
     });
 
+    it('documents the customer registration endpoints', async () => {
+      const res = await request(http).get('/api/docs-json').expect(200);
+      const document = res.body as OpenAPIObject;
+      const { get, post } = document.paths['/api/v1/customer/register'];
+      const jsonRef = (name: string) => ({
+        content: {
+          'application/json': {
+            schema: { $ref: `#/components/schemas/${name}` },
+          },
+        },
+      });
+
+      expect(get).toMatchObject({
+        summary: 'Get customer registration configuration',
+        tags: ['Customer'],
+        security: [{ deviceId: [] }],
+        responses: { 200: jsonRef('CustomerRegisterFormResponseDto') },
+      });
+      expect(post).toMatchObject({
+        summary: 'Customer registration',
+        tags: ['Customer'],
+        security: [{ deviceId: [] }],
+        requestBody: jsonRef('CustomerRegisterRequestDto'),
+        responses: { 200: jsonRef('CustomerLoginResponseDto') },
+      });
+
+      const schemas = document.components?.schemas ?? {};
+      const formProps = (
+        schemas.CustomerRegisterFormResponseDto as {
+          properties: Record<string, { nullable?: boolean }>;
+        }
+      ).properties;
+      expect(Object.keys(formProps)).toEqual(['Data', 'Message', 'ErrorList']);
+      expect(Object.values(formProps).every((p) => p.nullable)).toBe(true);
+
+      const registerForm = schemas.CustomerRegisterFormDto as {
+        properties: Record<string, unknown>;
+      };
+      expect(registerForm.properties.Password).toMatchObject({
+        type: 'string',
+        minLength: 6,
+        maxLength: 128,
+      });
+      expect(
+        (schemas.CustomerInfoDto as { properties: object }).properties,
+      ).not.toHaveProperty('Password');
+      expect(post?.responses).toMatchObject({
+        400: jsonRef('MobileErrorResponseDto'),
+        409: jsonRef('MobileErrorResponseDto'),
+      });
+      expect(schemas.MobileErrorResponseDto).toMatchObject({
+        properties: {
+          Data: { nullable: true },
+          Message: { type: 'string' },
+          ErrorList: { type: 'array' },
+        },
+      });
+    });
+
+    it('documents the customer info endpoints', async () => {
+      const res = await request(http).get('/api/docs-json').expect(200);
+      const document = res.body as OpenAPIObject;
+      const { get, post } = document.paths['/api/v1/customer/info'];
+      const jsonRef = (name: string) => ({
+        content: {
+          'application/json': {
+            schema: { $ref: `#/components/schemas/${name}` },
+          },
+        },
+      });
+
+      expect(get).toMatchObject({
+        summary: 'Get customer info',
+        tags: ['Customer'],
+        security: [{ deviceId: [], token: [] }],
+        responses: { 200: jsonRef('CustomerInfoResponseDto') },
+      });
+      expect(post).toMatchObject({
+        summary: 'Update customer info',
+        tags: ['Customer'],
+        security: [{ deviceId: [], token: [] }],
+        requestBody: jsonRef('CustomerInfoRequestDto'),
+        responses: { 200: jsonRef('CustomerInfoResponseDto') },
+      });
+
+      const props = (
+        document.components?.schemas?.CustomerInfoResponseDto as {
+          properties: Record<string, { nullable?: boolean }>;
+        }
+      ).properties;
+      expect(Object.keys(props)).toEqual(['Data', 'Message', 'ErrorList']);
+      expect(Object.values(props).every((p) => p.nullable)).toBe(true);
+    });
+
     it('documents the customer logout response', async () => {
       const res = await request(http).get('/api/docs-json').expect(200);
       const document = res.body as OpenAPIObject;
@@ -559,7 +1350,8 @@ describe('Rs Stationers API (e2e)', () => {
       expect(document.paths['/api/v1/customer/logout'].get).toMatchObject({
         summary: 'Customer Logout',
         tags: ['Customer'],
-        security: [{ deviceId: [], token: [] }],
+        // Public: the token is optional, so expired tokens can still sign out.
+        security: [{ deviceId: [] }, { deviceId: [], token: [] }],
         responses: {
           200: {
             description: 'Customer logged out successfully.',

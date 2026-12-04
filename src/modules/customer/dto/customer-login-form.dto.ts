@@ -1,18 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import {
-  IsBoolean,
-  IsString,
-  MaxLength,
-  ValidateIf,
-  type ValidationOptions,
-} from 'class-validator';
-
-/**
- * Validators run only for non-null values, so every property accepts null
- * but must still be present in the request (nullable, not optional).
- */
-const unlessNull = (options?: ValidationOptions) =>
-  ValidateIf((_object, value) => value !== null, options);
+import { IsBoolean, IsString, MaxLength } from 'class-validator';
+import { unlessNull } from './nullable.validator.js';
 
 /**
  * The login form: its defaults (`GET /customer/login`) and the credentials

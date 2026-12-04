@@ -2,33 +2,73 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Post,
+  UseFilters,
 } from '@nestjs/common';
-import { Public } from '@nestjs/authentication';
+import { CurrentSession, Public } from '@nestjs/authentication';
 import {
   ApiBadRequestResponse,
   ApiBody,
+  ApiConflictResponse,
   ApiOkResponse,
   ApiOperation,
   ApiSecurity,
   ApiTags,
+  ApiTooManyRequestsResponse,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiClientHeaders } from '../../common/decorators/client-headers.decorators.js';
 import { SkipResponseWrap } from '../../common/decorators/response.decorators.js';
-import { ApiErrorResponseDto } from '../../common/dto/api-response.dto.js';
+import { MobileErrorResponseDto } from '../../common/dto/api-response.dto.js';
+import { MobileEnvelopeExceptionFilter } from '../../common/filters/mobile-envelope-exception.filter.js';
 import {
   API_TAGS,
+  CLIENT_HEADERS,
   SECURITY_SCHEMES,
 } from '../../shared/constants/app.constants.js';
+import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import { toCustomerInfoDto } from './customer.mapper.js';
 import { CustomerService } from './customer.service.js';
+import {
+  CustomerInfoRequestDto,
+  CustomerInfoResponseDto,
+} from './dto/customer-info-envelope.dto.js';
 import { CustomerLoginFormResponseDto } from './dto/customer-login-form.dto.js';
 import { CustomerLoginRequestDto } from './dto/customer-login-request.dto.js';
 import { CustomerLoginResponseDto } from './dto/customer-login-response.dto.js';
 import { CustomerLogoutResponseDto } from './dto/customer-logout-response.dto.js';
+import {
+  CustomerRegisterFormResponseDto,
+  CustomerRegisterRequestDto,
+} from './dto/customer-register.dto.js';
+
+/** Request example for Swagger only: a filled-in profile form. */
+const CUSTOMER_FORM_EXAMPLE = {
+  ...toCustomerInfoDto(null),
+  Email: 'customer@example.com',
+  Gender: 'F',
+  FirstName: 'Jane',
+  LastName: 'Doe',
+  DateOfBirth: '1995-04-12T00:00:00+06:00',
+  StreetAddress: 'House 12, Road 5',
+  ZipPostalCode: '1216',
+  Area: 'Mirpur 10',
+  Phone: '+8801700000000',
+  Newsletter: true,
+};
+
+const BAD_REQUEST_DOCS = ApiBadRequestResponse({
+  description:
+    'The `deviceId` header is missing or invalid, or the body failed validation. `ErrorList` names each problem.',
+  type: MobileErrorResponseDto,
+});
 
 @ApiTags(API_TAGS.CUSTOMER)
+// Errors use the mobile app's Data/Message/ErrorList envelope too.
+@UseFilters(MobileEnvelopeExceptionFilter)
 @Controller('customer')
 export class CustomerController {
   constructor(private readonly customerService: CustomerService) {}
@@ -48,10 +88,7 @@ export class CustomerController {
     description: 'The login form defaults.',
     type: CustomerLoginFormResponseDto,
   })
-  @ApiBadRequestResponse({
-    description: 'The `deviceId` header is missing or invalid.',
-    type: ApiErrorResponseDto,
-  })
+  @BAD_REQUEST_DOCS
   getLogin(): Promise<CustomerLoginFormResponseDto> {
     return this.customerService.getLogin();
   }
@@ -64,7 +101,7 @@ export class CustomerController {
   @ApiOperation({
     summary: 'Customer login',
     description:
-      'Requires the `deviceId` header; no `Token` is needed. Every property of `Data` must be sent and may be null. Returns the customer profile, the registration field settings and the customer `Token`. **Mock:** credentials are not checked yet, and every request gets the same mock customer and placeholder token.',
+      'Requires the `deviceId` header; no `Token` is needed. Signs in with `Email` and `Password` (phone sign-in is not available). Every property of `Data` must be sent and may be null. Returns the customer profile and a customer `Token` (valid 30 days). After 5 wrong passwords, sign-in is locked for 15 minutes.',
   })
   @ApiBody({
     type: CustomerLoginRequestDto,
@@ -76,7 +113,7 @@ export class CustomerController {
             Phone: null,
             Otp: null,
             ChoosenEmail: null,
-            Email: 'test@gmail.com',
+            Email: 'customer@example.com',
             PhoneEnabled: false,
             Password: '123456',
             RememberMe: false,
@@ -89,10 +126,14 @@ export class CustomerController {
     description: 'The customer and their token.',
     type: CustomerLoginResponseDto,
   })
-  @ApiBadRequestResponse({
-    description:
-      'The `deviceId` header is missing or invalid, or the body failed validation.',
-    type: ApiErrorResponseDto,
+  @BAD_REQUEST_DOCS
+  @ApiUnauthorizedResponse({
+    description: 'Wrong email or password (the same message for both).',
+    type: MobileErrorResponseDto,
+  })
+  @ApiTooManyRequestsResponse({
+    description: 'Sign-in is locked after too many wrong passwords.',
+    type: MobileErrorResponseDto,
   })
   login(
     @Body() request: CustomerLoginRequestDto,
@@ -100,21 +141,134 @@ export class CustomerController {
     return this.customerService.login(request);
   }
 
-  @Get('logout')
+  @Get('register')
+  // Registering is how a customer gets a Token, so none is required here.
+  @Public()
+  @SkipResponseWrap()
+  @ApiSecurity(SECURITY_SCHEMES.DEVICE_ID)
+  @ApiOperation({
+    summary: 'Get customer registration configuration',
+    description:
+      'Requires the `deviceId` header; no `Token` is needed. Returns the empty registration form (customer values and `Password` are null), which fields are shown (`*Enabled`) and mandatory (`*Required`), and the district and city lists.',
+  })
+  @ApiOkResponse({
+    description: 'The registration form and settings.',
+    type: CustomerRegisterFormResponseDto,
+  })
+  @BAD_REQUEST_DOCS
+  getRegister(): Promise<CustomerRegisterFormResponseDto> {
+    return this.customerService.getRegister();
+  }
+
+  @Post('register')
+  @HttpCode(HttpStatus.OK)
+  @Public()
+  @SkipResponseWrap()
+  @ApiSecurity(SECURITY_SCHEMES.DEVICE_ID)
+  @ApiOperation({
+    summary: 'Customer registration',
+    description:
+      'Requires the `deviceId` header; no `Token` is needed. Send the registration form under `Data`: every property must be present and may be null, except `Email` (a valid email) and `Password` (at least 6 characters), which are required. Text is trimmed and blank text is saved as null; the `*Enabled` / `*Required` flags and lists are store settings and are ignored. Returns the saved profile and a customer `Token` (valid 30 days).',
+  })
+  @ApiBody({
+    type: CustomerRegisterRequestDto,
+    examples: {
+      form: {
+        summary: 'Registration form',
+        value: { Data: { ...CUSTOMER_FORM_EXAMPLE, Password: '123456' } },
+      },
+    },
+  })
+  @ApiOkResponse({
+    description: 'The registered customer and their token.',
+    type: CustomerLoginResponseDto,
+  })
+  @BAD_REQUEST_DOCS
+  @ApiConflictResponse({
+    description: 'The email or phone is already registered.',
+    type: MobileErrorResponseDto,
+  })
+  register(
+    @Body() request: CustomerRegisterRequestDto,
+  ): Promise<CustomerLoginResponseDto> {
+    return this.customerService.register(request);
+  }
+
+  @Get('info')
   // No @Public(): the global authentication guard requires a valid Token.
+  @SkipResponseWrap()
+  @ApiClientHeaders('required', MobileErrorResponseDto)
+  @ApiOperation({
+    summary: 'Get customer info',
+    description:
+      "Requires the `deviceId` header and a valid customer `Token`. Returns the signed-in customer's saved profile, which fields are shown (`*Enabled`) and mandatory (`*Required`), and the district and city lists with the saved ones `Selected`. A token of a deleted account, or one issued before the account existed, is rejected with 401.",
+  })
+  @ApiOkResponse({
+    description: "The signed-in customer's profile.",
+    type: CustomerInfoResponseDto,
+  })
+  getInfo(
+    @CurrentSession() session: CustomerTokenClaims,
+  ): Promise<CustomerInfoResponseDto> {
+    return this.customerService.getInfo(session);
+  }
+
+  @Post('info')
+  @HttpCode(HttpStatus.OK)
+  @SkipResponseWrap()
+  @ApiClientHeaders('required', MobileErrorResponseDto)
+  @ApiOperation({
+    summary: 'Update customer info',
+    description:
+      'Requires the `deviceId` header and a valid customer `Token`. Send the edited profile under `Data`: every property must be present and may be null, except `Email`, which must stay a valid email. Text is trimmed and blank text is saved as null; the `*Enabled` / `*Required` flags and lists are store settings and are ignored. Returns the saved profile with a success message.',
+  })
+  @ApiBody({
+    type: CustomerInfoRequestDto,
+    examples: {
+      profile: {
+        summary: 'Edited profile',
+        value: { Data: CUSTOMER_FORM_EXAMPLE },
+      },
+    },
+  })
+  @ApiOkResponse({
+    description: 'Customer Info updated successfully.',
+    type: CustomerInfoResponseDto,
+  })
+  @ApiConflictResponse({
+    description: 'The email or phone belongs to another customer.',
+    type: MobileErrorResponseDto,
+  })
+  updateInfo(
+    @CurrentSession() session: CustomerTokenClaims,
+    @Body() request: CustomerInfoRequestDto,
+  ): Promise<CustomerInfoResponseDto> {
+    return this.customerService.updateInfo(session, request);
+  }
+
+  @Get('logout')
+  // Public on purpose: signing out must work even with an expired token.
+  @Public()
   // The mobile app expects its own Message/ErrorList envelope.
   @SkipResponseWrap()
-  @ApiClientHeaders('required')
+  @ApiSecurity({
+    [SECURITY_SCHEMES.DEVICE_ID]: [],
+    [SECURITY_SCHEMES.TOKEN]: [],
+  })
+  @ApiSecurity(SECURITY_SCHEMES.DEVICE_ID)
   @ApiOperation({
     summary: 'Customer Logout',
     description:
-      'Requires the `deviceId` header and a valid customer `Token`. Signs the customer out. Every property may be null.',
+      'Requires the `deviceId` header. Signs out the `Token` sent with it: from now on it is rejected. Always succeeds, even without a token, with an invalid or expired one, or when signing out twice, so the app can always finish signing out.',
   })
   @ApiOkResponse({
     description: 'Customer logged out successfully.',
     type: CustomerLogoutResponseDto,
   })
-  logout(): Promise<CustomerLogoutResponseDto> {
-    return this.customerService.logout();
+  @BAD_REQUEST_DOCS
+  logout(
+    @Headers(CLIENT_HEADERS.TOKEN_KEY) token: string | undefined,
+  ): Promise<CustomerLogoutResponseDto> {
+    return this.customerService.logout(token);
   }
 }

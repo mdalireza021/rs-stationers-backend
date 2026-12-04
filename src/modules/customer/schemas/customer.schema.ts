@@ -1,0 +1,78 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { HydratedDocument } from 'mongoose';
+import type { CustomerProfile } from '../interfaces/customer-profile.interface.js';
+
+/** Only non-empty values must be unique: many customers may have no email. */
+const NON_EMPTY_STRING = { $type: 'string', $gt: '' };
+
+@Schema({ collection: 'customers', timestamps: true })
+export class Customer implements CustomerProfile {
+  /** Public numeric id, carried as `CustomerId` in the customer token. */
+  @Prop({ type: Number, required: true, unique: true })
+  customerId: number;
+
+  @Prop({ type: String, default: null, trim: true, lowercase: true })
+  email: string | null;
+
+  @Prop({ type: String, default: null })
+  gender: string | null;
+
+  @Prop({ type: String, default: null })
+  firstName: string | null;
+
+  @Prop({ type: String, default: null })
+  lastName: string | null;
+
+  @Prop({ type: String, default: null })
+  dateOfBirth: string | null;
+
+  @Prop({ type: String, default: null })
+  streetAddress: string | null;
+
+  @Prop({ type: String, default: null })
+  zipPostalCode: string | null;
+
+  @Prop({ type: String, default: null })
+  area: string | null;
+
+  @Prop({ type: Number, default: null })
+  districtId: number | null;
+
+  @Prop({ type: Number, default: null })
+  cityId: number | null;
+
+  @Prop({ type: String, default: null, trim: true })
+  phone: string | null;
+
+  @Prop({ type: Boolean, default: null })
+  newsletter: boolean | null;
+
+  /** scrypt hash (see PasswordHasher). Never loaded unless selected. */
+  @Prop({ type: String, default: null, select: false })
+  passwordHash?: string | null;
+
+  /** Wrong passwords since the last successful sign-in or lockout. */
+  @Prop({ type: Number, default: 0 })
+  failedLoginAttempts: number;
+
+  /** Sign-in is refused until this time after too many wrong passwords. */
+  @Prop({ type: Date, default: null })
+  lockedUntil: Date | null;
+
+  /** Set by `timestamps`. */
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type CustomerDocument = HydratedDocument<Customer>;
+
+export const CustomerSchema = SchemaFactory.createForClass(Customer);
+
+CustomerSchema.index(
+  { email: 1 },
+  { unique: true, partialFilterExpression: { email: NON_EMPTY_STRING } },
+);
+CustomerSchema.index(
+  { phone: 1 },
+  { unique: true, partialFilterExpression: { phone: NON_EMPTY_STRING } },
+);

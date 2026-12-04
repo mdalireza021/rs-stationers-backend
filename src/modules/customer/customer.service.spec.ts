@@ -1,36 +1,110 @@
-import { Test } from '@nestjs/testing';
 import {
-  DEFAULT_CUSTOMER_LOGIN_FORM,
-  MOCK_CUSTOMER_LOGIN_DATA,
-} from './customer.constants.js';
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { CustomerTokenService } from '../auth/customer-token.service.js';
+import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import { CUSTOMER_INFO_UPDATED_MESSAGE } from './customer.constants.js';
+import { toCustomerInfoDto } from './customer.mapper.js';
+import {
+  CustomerRepository,
+  DuplicateCustomerContactError,
+} from './customer.repository.js';
 import { CustomerService } from './customer.service.js';
-import type { CustomerLoginRequestDto } from './dto/customer-login-request.dto.js';
+import type { CustomerLoginFormDto } from './dto/customer-login-form.dto.js';
+import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
+import { PasswordHasher } from './password-hasher.js';
+
+const janeProfile: CustomerProfile = {
+  email: 'jane@example.com',
+  gender: 'F',
+  firstName: 'Jane',
+  lastName: 'Doe',
+  dateOfBirth: null,
+  streetAddress: 'House 12',
+  zipPostalCode: '1216',
+  area: 'Mirpur 10',
+  districtId: null,
+  cityId: null,
+  phone: '+8801700000000',
+  newsletter: true,
+};
+const janeInfo = toCustomerInfoDto(janeProfile);
+const createdAt = new Date('2026-12-01T10:00:00.700Z');
+const createdAtSeconds = Math.floor(createdAt.getTime() / 1000);
+const jane = {
+  ...janeProfile,
+  customerId: 7,
+  createdAt,
+  updatedAt: createdAt,
+  failedLoginAttempts: 0,
+  lockedUntil: null,
+};
+const session: CustomerTokenClaims = {
+  CustomerId: 7,
+  exp: createdAtSeconds + 3600,
+  iat: createdAtSeconds,
+};
+const now = new Date('2026-12-04T12:00:00Z');
+
+const loginForm = (change: Partial<CustomerLoginFormDto> = {}) => ({
+  Data: {
+    Phone: null,
+    Otp: null,
+    ChoosenEmail: null,
+    Email: 'jane@example.com',
+    PhoneEnabled: false,
+    Password: 'secret1',
+    RememberMe: false,
+    ...change,
+  },
+});
 
 describe('CustomerService', () => {
   let service: CustomerService;
-
-  const loginRequest: CustomerLoginRequestDto = {
-    Data: {
-      Phone: null,
-      Otp: null,
-      ChoosenEmail: null,
-      Email: 'test@gmail.com',
-      PhoneEnabled: false,
-      Password: '123456',
-      RememberMe: false,
-    },
+  const repository = {
+    create: vi.fn(),
+    findForLogin: vi.fn(),
+    recordFailedLogin: vi.fn(),
+    resetFailedLogins: vi.fn(),
+    findByCustomerId: vi.fn(),
+    updateProfile: vi.fn(),
+    findTakenContactField: vi.fn(),
+  };
+  const tokens = { sign: vi.fn(), revoke: vi.fn() };
+  const passwords = {
+    hash: vi.fn(),
+    verify: vi.fn(),
+    verifyDummy: vi.fn(),
   };
 
   beforeEach(async () => {
+    vi.resetAllMocks();
+    repository.findTakenContactField.mockResolvedValue(null);
+    repository.findByCustomerId.mockResolvedValue(jane);
+    tokens.sign.mockResolvedValue('signed-token');
+    tokens.revoke.mockResolvedValue(true);
+    passwords.hash.mockResolvedValue('hashed');
+    passwords.verify.mockResolvedValue(true);
+    passwords.verifyDummy.mockResolvedValue(false);
+
     const moduleRef = await Test.createTestingModule({
-      providers: [CustomerService],
+      providers: [
+        CustomerService,
+        { provide: CustomerRepository, useValue: repository },
+        { provide: CustomerTokenService, useValue: tokens },
+        { provide: PasswordHasher, useValue: passwords },
+      ],
     }).compile();
 
     service = moduleRef.get(CustomerService);
   });
 
   describe('getLogin', () => {
-    it('returns the login form defaults in the Data/Message/ErrorList envelope', async () => {
+    it('returns the login form defaults', async () => {
       await expect(service.getLogin()).resolves.toEqual({
         Data: {
           Phone: null,
@@ -45,65 +119,304 @@ describe('CustomerService', () => {
         ErrorList: [''],
       });
     });
-
-    it('returns a copy, so callers cannot change the defaults', async () => {
-      const first = await service.getLogin();
-      first.Data!.Email = 'changed@example.com';
-
-      const second = await service.getLogin();
-      expect(second.Data?.Email).toBeNull();
-      expect(DEFAULT_CUSTOMER_LOGIN_FORM.Email).toBeNull();
-    });
   });
 
   describe('login', () => {
-    it('returns the mock login data in the Data/Message/ErrorList envelope', async () => {
-      await expect(service.login(loginRequest)).resolves.toEqual({
-        Data: MOCK_CUSTOMER_LOGIN_DATA,
+    beforeEach(() => {
+      repository.findForLogin.mockResolvedValue({
+        ...jane,
+        passwordHash: 'stored-hash',
+      });
+    });
+
+    it('signs the customer in with the right password', async () => {
+      const result = await service.login(
+        loginForm({ Email: ' JANE@example.com ' }),
+        now,
+      );
+
+      expect(repository.findForLogin).toHaveBeenCalledWith('jane@example.com');
+      expect(passwords.verify).toHaveBeenCalledWith('secret1', 'stored-hash');
+      expect(tokens.sign).toHaveBeenCalledWith(7);
+      expect(repository.resetFailedLogins).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        Data: { CustomerInfo: janeInfo, Token: 'signed-token' },
         Message: '',
         ErrorList: [''],
       });
     });
 
-    it('keeps the client contract property names, including AvailableCitys', async () => {
-      const { Data } = await service.login(loginRequest);
+    it('clears earlier failed attempts on success', async () => {
+      repository.findForLogin.mockResolvedValue({
+        ...jane,
+        passwordHash: 'stored-hash',
+        failedLoginAttempts: 3,
+      });
 
-      expect(Object.keys(Data ?? {})).toEqual(['CustomerInfo', 'Token']);
-      expect(Data?.CustomerInfo).toHaveProperty('AvailableCitys', [
-        {
-          Disabled: false,
-          Group: null,
-          Selected: false,
-          Text: 'Mirpur',
-          Value: '0',
-        },
-      ]);
-      expect(Data?.CustomerInfo).not.toHaveProperty('AvailableCities');
-      expect(Data?.CustomerInfo).not.toHaveProperty('UsernamesEnabled');
-      expect(Data?.CustomerInfo).not.toHaveProperty('Username');
-      expect(Data?.CustomerInfo?.AvailableDistrict?.[0]?.Text).toBe('Dhaka');
-      expect(Data?.CustomerInfo?.DateOfBirth).toBe('2026-12-04T17:33:00+06:00');
+      await service.login(loginForm(), now);
+      expect(repository.resetFailedLogins).toHaveBeenCalledWith(7);
     });
 
-    it('returns a copy, so callers cannot change the mock data', async () => {
-      const first = await service.login(loginRequest);
-      first.Data!.CustomerInfo!.FirstName = 'Changed';
-      first.Data!.CustomerInfo!.AvailableCitys![0].Text = 'Changed';
+    it('rejects a wrong password and counts the failure', async () => {
+      passwords.verify.mockResolvedValue(false);
 
-      const second = await service.login(loginRequest);
-      expect(second.Data?.CustomerInfo?.FirstName).toBe('');
-      expect(second.Data?.CustomerInfo?.AvailableCitys?.[0].Text).toBe(
-        'Mirpur',
+      const result = service.login(loginForm(), now);
+      await expect(result).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(result).rejects.toMatchObject({
+        message: 'Invalid email or password',
+      });
+      expect(repository.recordFailedLogin).toHaveBeenCalledWith(7, now);
+      expect(tokens.sign).not.toHaveBeenCalled();
+    });
+
+    it('answers an unknown email like a wrong password, after a dummy check', async () => {
+      repository.findForLogin.mockResolvedValue(null);
+
+      const result = service.login(loginForm(), now);
+      await expect(result).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(result).rejects.toMatchObject({
+        message: 'Invalid email or password',
+      });
+      expect(passwords.verifyDummy).toHaveBeenCalledWith('secret1');
+      expect(repository.recordFailedLogin).not.toHaveBeenCalled();
+    });
+
+    it('refuses while sign-in is locked, without checking the password', async () => {
+      repository.findForLogin.mockResolvedValue({
+        ...jane,
+        passwordHash: 'stored-hash',
+        lockedUntil: new Date(now.getTime() + 60_000),
+      });
+
+      const result = service.login(loginForm(), now);
+      await expect(result).rejects.toBeInstanceOf(HttpException);
+      await expect(result).rejects.toMatchObject({ status: 429 });
+      expect(passwords.verify).not.toHaveBeenCalled();
+    });
+
+    it('allows sign-in once the lock has expired', async () => {
+      repository.findForLogin.mockResolvedValue({
+        ...jane,
+        passwordHash: 'stored-hash',
+        lockedUntil: new Date(now.getTime() - 1),
+      });
+
+      await expect(service.login(loginForm(), now)).resolves.toMatchObject({
+        Data: { Token: 'signed-token' },
+      });
+      expect(repository.resetFailedLogins).toHaveBeenCalledWith(7);
+    });
+
+    it('rejects phone sign-in', async () => {
+      const result = service.login(loginForm({ PhoneEnabled: true }), now);
+
+      await expect(result).rejects.toBeInstanceOf(BadRequestException);
+      await expect(result).rejects.toMatchObject({
+        message: 'Phone sign-in is not available',
+      });
+      expect(repository.findForLogin).not.toHaveBeenCalled();
+    });
+
+    it('requires an email and a password', async () => {
+      const result = service.login(
+        loginForm({ Email: '  ', Password: null }),
+        now,
       );
+
+      await expect(result).rejects.toBeInstanceOf(BadRequestException);
+      await expect(result).rejects.toMatchObject({
+        response: {
+          errors: ['Data.Email is required', 'Data.Password is required'],
+        },
+      });
+      expect(repository.findForLogin).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getRegister', () => {
+    it('returns the empty registration form with a Password field', async () => {
+      const { Email, ...rest } = toCustomerInfoDto(null);
+      const result = await service.getRegister();
+
+      expect(result).toEqual({
+        Data: { Email, Password: null, ...rest },
+        Message: '',
+        ErrorList: [''],
+      });
+      expect(Object.keys(result.Data ?? {}).slice(0, 2)).toEqual([
+        'Email',
+        'Password',
+      ]);
+    });
+  });
+
+  describe('register', () => {
+    it('saves the normalized profile and password hash, and signs in', async () => {
+      repository.create.mockResolvedValue(jane);
+
+      const result = await service.register({
+        Data: { ...janeInfo, Email: ' JANE@example.com ', Password: 'secret1' },
+      });
+
+      expect(passwords.hash).toHaveBeenCalledWith('secret1');
+      expect(repository.create).toHaveBeenCalledWith(janeProfile, 'hashed');
+      expect(tokens.sign).toHaveBeenCalledWith(7);
+      expect(result).toEqual({
+        Data: { CustomerInfo: janeInfo, Token: 'signed-token' },
+        Message: '',
+        ErrorList: [''],
+      });
+    });
+
+    it('rejects a form without an email', async () => {
+      const result = service.register({
+        Data: { ...toCustomerInfoDto(null), Password: 'secret1' },
+      });
+
+      await expect(result).rejects.toBeInstanceOf(BadRequestException);
+      await expect(result).rejects.toMatchObject({
+        response: { errors: ['Data.Email is required'] },
+      });
+      expect(repository.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects an email or phone that is already registered', async () => {
+      repository.findTakenContactField.mockResolvedValue('phone');
+
+      const result = service.register({
+        Data: { ...janeInfo, Password: 'secret1' },
+      });
+      await expect(result).rejects.toBeInstanceOf(ConflictException);
+      await expect(result).rejects.toMatchObject({
+        message: 'Phone is already registered',
+      });
+      expect(repository.create).not.toHaveBeenCalled();
+    });
+
+    it('turns a unique-index violation into a conflict', async () => {
+      repository.create.mockRejectedValue(
+        new DuplicateCustomerContactError('email'),
+      );
+
+      await expect(
+        service.register({ Data: { ...janeInfo, Password: 'secret1' } }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+
+  describe('getInfo', () => {
+    it("returns the customer's saved profile", async () => {
+      await expect(service.getInfo(session)).resolves.toEqual({
+        Data: janeInfo,
+        Message: '',
+        ErrorList: [''],
+      });
+      expect(repository.findByCustomerId).toHaveBeenCalledWith(7);
+    });
+
+    it.each<[string, () => void]>([
+      [
+        'the customer no longer exists',
+        () => repository.findByCustomerId.mockResolvedValue(null),
+      ],
+      [
+        'the token has no iat',
+        () => {
+          session.iat = undefined;
+        },
+      ],
+      [
+        'the token was issued before the account was created',
+        () => {
+          session.iat = createdAtSeconds - 1;
+        },
+      ],
+    ])('throws 401 when %s', async (_case, arrange) => {
+      const original = session.iat;
+      arrange();
+      try {
+        await expect(service.getInfo(session)).rejects.toBeInstanceOf(
+          UnauthorizedException,
+        );
+      } finally {
+        session.iat = original;
+      }
+    });
+  });
+
+  describe('updateInfo', () => {
+    it('saves the profile and returns what was stored', async () => {
+      const updated = { ...janeProfile, firstName: 'Janet' };
+      repository.updateProfile.mockResolvedValue({ ...jane, ...updated });
+
+      const result = await service.updateInfo(session, {
+        Data: toCustomerInfoDto(updated),
+      });
+
+      expect(repository.findTakenContactField).toHaveBeenCalledWith(updated, 7);
+      expect(repository.updateProfile).toHaveBeenCalledWith(7, updated);
+      expect(result).toEqual({
+        Data: toCustomerInfoDto(updated),
+        Message: CUSTOMER_INFO_UPDATED_MESSAGE,
+        ErrorList: [''],
+      });
+    });
+
+    it('throws 401 for a stale token, before saving anything', async () => {
+      await expect(
+        service.updateInfo(
+          { ...session, iat: createdAtSeconds - 1 },
+          { Data: janeInfo },
+        ),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(repository.updateProfile).not.toHaveBeenCalled();
+    });
+
+    it('throws 401 when the customer is deleted while saving', async () => {
+      repository.updateProfile.mockResolvedValue(null);
+
+      await expect(
+        service.updateInfo(session, { Data: janeInfo }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    it('rejects an invalid profile', async () => {
+      await expect(
+        service.updateInfo(session, {
+          Data: { ...janeInfo, Email: 'not-an-email' },
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.updateProfile).not.toHaveBeenCalled();
+    });
+
+    it("rejects another customer's email or phone", async () => {
+      repository.findTakenContactField.mockResolvedValue('email');
+
+      await expect(
+        service.updateInfo(session, { Data: janeInfo }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.updateProfile).not.toHaveBeenCalled();
     });
   });
 
   describe('logout', () => {
-    it('returns the logout result without a Data property', async () => {
-      const result = await service.logout();
+    it('revokes the token and returns the logout result without Data', async () => {
+      const result = await service.logout(' the-token ');
 
+      expect(tokens.revoke).toHaveBeenCalledWith('the-token');
       expect(result).toEqual({ Message: '', ErrorList: [''] });
       expect(result).not.toHaveProperty('Data');
     });
+
+    it.each([undefined, '', '   '])(
+      'succeeds without a token (%j)',
+      async (token) => {
+        await expect(service.logout(token)).resolves.toEqual({
+          Message: '',
+          ErrorList: [''],
+        });
+        expect(tokens.revoke).not.toHaveBeenCalled();
+      },
+    );
   });
 });

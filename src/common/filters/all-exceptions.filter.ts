@@ -16,7 +16,7 @@ import {
 } from '../../shared/constants/app.constants.js';
 import type { ApiErrorResponse } from '../interfaces/api-response.interface.js';
 
-interface ErrorDetails {
+export interface ErrorDetails {
   statusCode: number;
   message: string;
   errors?: string[];
@@ -64,6 +64,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       );
     }
 
+    httpAdapter.reply(
+      ctx.getResponse(),
+      this.buildBody(details, path),
+      details.statusCode,
+    );
+  }
+
+  /** The response body for an error. Subclasses change the envelope. */
+  protected buildBody(details: ErrorDetails, path: string): object {
     const body: ApiErrorResponse = {
       success: false,
       message: details.message,
@@ -72,8 +81,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       path,
       ...(details.errors?.length ? { errors: details.errors } : {}),
     };
-
-    httpAdapter.reply(ctx.getResponse(), body, details.statusCode);
+    return body;
   }
 
   private resolve(exception: unknown): ErrorDetails {

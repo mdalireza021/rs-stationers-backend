@@ -270,7 +270,7 @@ src/
 │   └── database.constants.ts   # Pool/timeout/retry settings, ready-state map
 ├── modules/
 │   ├── auth/                   # Customer Token verification (@nestjs/authentication + @nestjs/jwt)
-│   ├── customer/               # GET /api/v1/customer/login (mobile app, legacy envelope; sample data for now)
+│   ├── customer/               # /api/v1/customer/{login,register,info,logout} (mobile app, legacy envelope); customers + counters collections
 │   ├── health/                 # GET /api/v1/health
 │   └── home/                   # GET /api/v1/home/applandingsettings (mobile app, legacy envelope)
 └── shared/
@@ -315,12 +315,17 @@ single Vercel Function on Fluid compute. No `vercel.json` or custom serverless a
    `vercel deploy` with Vercel CLI 48.4+.
 2. In _Project Settings → Environment Variables_, set at least:
    - `MONGODB_URI` (Atlas SRV string)
+   - `JWT_SECRET` (random, at least 32 bytes)
    - `NODE_ENV=production`
    - `CORS_ORIGINS` (your Next.js domains)
    - `SWAGGER_ENABLED` (`true` or `false`)
 3. Make sure Atlas network access allows Vercel (see _MongoDB setup_).
 4. The Node.js version comes from `"engines": { "node": "22.x" }` in `package.json`.
-5. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.
+5. Create the MongoDB indexes. Mongoose builds them automatically only outside production, and the
+   unique customer email/phone and the expiry of signed-out tokens depend on them. Run this once per
+   deploy that changes a schema, with the production `MONGODB_URI` in `.env` or the environment:
+   `npm run build && npm run db:indexes`. It only creates missing indexes and is safe to re-run.
+6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.
 
 How it behaves on serverless:
 

@@ -6,11 +6,13 @@ import {
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { CustomerTokenProvider } from './customer-token.provider.js';
+import { CustomerTokenService } from './customer-token.service.js';
 
 const SECRET = 'unit-test-secret-that-is-at-least-32-bytes';
 
 describe('CustomerTokenProvider', () => {
   const registerProvider = vi.fn();
+  const tokens = { isRevoked: vi.fn() };
   let provider: CustomerTokenProvider;
   let jwt: JwtService;
 
@@ -27,6 +29,7 @@ describe('CustomerTokenProvider', () => {
 
   beforeEach(async () => {
     registerProvider.mockReset();
+    tokens.isRevoked.mockReset().mockResolvedValue(false);
 
     const moduleRef = await Test.createTestingModule({
       imports: [
@@ -37,6 +40,7 @@ describe('CustomerTokenProvider', () => {
       ],
       providers: [
         CustomerTokenProvider,
+        { provide: CustomerTokenService, useValue: tokens },
         { provide: AuthenticationRegistry, useValue: { registerProvider } },
       ],
     }).compile();
@@ -58,14 +62,25 @@ describe('CustomerTokenProvider', () => {
 
   it('authenticates a valid token, including a fractional exp', async () => {
     const exp = nowSeconds() + 3600 + 0.5;
-    const token = sign({ CustomerId: 6039754, exp });
+    const iat = nowSeconds() - 10;
+    const token = sign({ CustomerId: 6039754, exp, iat });
 
     await expect(
       provider.authenticate(contextWith({ token })),
     ).resolves.toEqual({
       user: { customerId: 6039754 },
-      session: { CustomerId: 6039754, exp },
+      session: { CustomerId: 6039754, exp, iat },
     });
+    expect(tokens.isRevoked).toHaveBeenCalledWith(token);
+  });
+
+  it('rejects a revoked token with a 401 error', async () => {
+    tokens.isRevoked.mockResolvedValue(true);
+    const token = sign({ CustomerId: 1, exp: nowSeconds() + 60 });
+
+    await expect(
+      provider.authenticate(contextWith({ token })),
+    ).rejects.toMatchObject({ status: 401, code: 'invalid_token' });
   });
 
   it.each([

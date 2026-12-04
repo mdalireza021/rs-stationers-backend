@@ -7,6 +7,7 @@ import {
 } from '@nestjs/authentication';
 import { JwtService } from '@nestjs/jwt';
 import { CLIENT_HEADERS } from '../../shared/constants/app.constants.js';
+import { CustomerTokenService } from './customer-token.service.js';
 import type {
   AuthenticatedCustomer,
   CustomerTokenClaims,
@@ -17,7 +18,8 @@ const INVALID_TOKEN_MESSAGE = 'Invalid or expired token';
 /**
  * Authenticates customers from the `Token` header: an HS256 JWT signed with
  * `JWT_SECRET` that carries `CustomerId` and `exp`. No header means a guest;
- * a header that fails verification is a 401.
+ * a header that fails verification, or a token signed out with logout, is a
+ * 401.
  */
 @Injectable()
 export class CustomerTokenProvider extends AuthenticationProvider<
@@ -26,6 +28,7 @@ export class CustomerTokenProvider extends AuthenticationProvider<
 > {
   constructor(
     private readonly jwt: JwtService,
+    private readonly tokens: CustomerTokenService,
     registry: AuthenticationRegistry,
   ) {
     super();
@@ -49,7 +52,7 @@ export class CustomerTokenProvider extends AuthenticationProvider<
       throw this.invalidToken();
     }
 
-    const { CustomerId, exp } = claims;
+    const { CustomerId, exp, iat } = claims;
     if (
       typeof CustomerId !== 'number' ||
       !Number.isSafeInteger(CustomerId) ||
@@ -59,11 +62,17 @@ export class CustomerTokenProvider extends AuthenticationProvider<
       throw this.invalidToken();
     }
 
-    // TODO: load the customer from MongoDB once the customers module exists,
-    // and reject tokens of deleted or disabled customers here.
+    if (await this.tokens.isRevoked(token)) throw this.invalidToken();
+
+    // Whether the customer still exists is checked by the routes that load
+    // the customer (CustomerService), not on every request.
     return {
       user: { customerId: CustomerId },
-      session: { CustomerId, exp },
+      session: {
+        CustomerId,
+        exp,
+        ...(typeof iat === 'number' ? { iat } : {}),
+      },
     };
   }
 

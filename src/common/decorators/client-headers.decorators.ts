@@ -10,7 +10,10 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { SECURITY_SCHEMES } from '../../shared/constants/app.constants.js';
-import { ApiErrorResponseDto } from '../dto/api-response.dto.js';
+import {
+  ApiErrorResponseDto,
+  MobileErrorResponseDto,
+} from '../dto/api-response.dto.js';
 import type {
   ClientInfo,
   RequestWithClientInfo,
@@ -33,8 +36,14 @@ export const Client = createParamDecorator(
 /**
  * Documents the client headers in Swagger: `deviceId` is always required;
  * `Token` is `optional` (guests allowed) or `required` (signed-in customers).
+ * Pass `errorType` for routes whose errors use another envelope.
  */
-export function ApiClientHeaders(token: 'optional' | 'required' = 'optional') {
+export function ApiClientHeaders(
+  token: 'optional' | 'required' = 'optional',
+  errorType:
+    | typeof ApiErrorResponseDto
+    | typeof MobileErrorResponseDto = ApiErrorResponseDto,
+) {
   const withToken = ApiSecurity({
     [SECURITY_SCHEMES.DEVICE_ID]: [],
     [SECURITY_SCHEMES.TOKEN]: [],
@@ -45,14 +54,14 @@ export function ApiClientHeaders(token: 'optional' | 'required' = 'optional') {
     ...(token === 'optional' ? [ApiSecurity(SECURITY_SCHEMES.DEVICE_ID)] : []),
     ApiBadRequestResponse({
       description: 'The `deviceId` header is missing or invalid.',
-      type: ApiErrorResponseDto,
+      type: errorType,
     }),
     ApiUnauthorizedResponse({
       description:
         token === 'optional'
           ? 'A `Token` header was sent but is invalid or expired.'
           : 'The `Token` header is missing, invalid or expired.',
-      type: ApiErrorResponseDto,
+      type: errorType,
     }),
   );
 }
