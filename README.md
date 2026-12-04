@@ -8,8 +8,8 @@ business rules.
 
 > Status: early. Configuration, MongoDB connectivity, response/error conventions, Swagger, a health
 > check, customer sign-in, catalog browsing and search, the product details page, the shopping cart,
-> districts and cities, admin roles and permissions, store settings and the catalog admin API are in
-> place. Wishlist, addresses, shipping, checkout, orders and discounts are not implemented yet.
+> the wishlist, districts and cities, admin roles and permissions, store settings and the catalog
+> admin API are in place. Addresses, shipping, checkout, orders and discounts are not implemented yet.
 
 ---
 
@@ -143,7 +143,8 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
 - `autoIndex` is on outside production only. In production, create indexes deliberately.
 - Connection events are logged. Credentials are masked in every logged or thrown error.
 - Collections: `customers`, `counters`, `revoked_tokens`, `products`, `manufacturers`, `categories`,
-  `shopping_cart_items`, `districts`, `cities` and `settings`.
+  `shopping_cart_items` (cart and wishlist lines, told apart by `shoppingCartType`), `districts`,
+  `cities` and `settings`.
 - Public numeric ids (`customerId`, `districtId`, ...) come from named sequences in `counters`
   through `IdSequenceService` ([`src/database/id-sequence.service.ts`](src/database/id-sequence.service.ts)).
 - Load sample data for development with `npm run build && npm run db:seed`: two brands, categories
@@ -371,10 +372,31 @@ can call them (`deviceId` required, `Token` optional).
   changed, too little stock, quantity outside min/max) stays in the cart with `Warnings` until it is
   changed or removed, as nopCommerce's cart item warnings. `IsCheckoutAllowed` is false while any line
   has warnings, or while the subtotal is below the `orderMinimumSubtotal` store setting.
-- Signing in or registering with a `deviceId` moves that device's guest cart into the customer's
-  cart (nopCommerce's `MigrateShoppingCart`): the same product and values add up into one line, never
-  above the product's maximum, and lines of products no longer sold are dropped. Sign-in never fails
-  because of the cart: anything not moved stays in the guest cart for the next sign-in.
+- Signing in or registering with a `deviceId` moves that device's guest cart and wishlist into the
+  customer's (nopCommerce's `MigrateShoppingCart`): the same product and values add up into one line,
+  never above the product's maximum, and lines of products no longer sold are dropped. Sign-in never
+  fails because of them: anything not moved stays with the guest for the next sign-in.
+
+### Wishlist
+
+Same envelope, headers and owner as the cart: a signed-in customer's wishlist follows the account, a
+guest's belongs to the `deviceId` (and expires 30 days after its last change, like a guest cart).
+
+| Route                                              | Purpose                                                                      |
+| -------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `GET /api/v1/wishlist`                             | The wishlist: lines at today's prices, `InStock` and `Warnings` per line, item counts of the wishlist and the cart |
+| `POST /api/v1/wishlist/items`                      | Adds a product with its selected values (same body as adding to the cart)    |
+| `DELETE /api/v1/wishlist/items/:itemId`            | Removes a line and returns the wishlist                                      |
+| `POST /api/v1/wishlist/items/:itemId/movetocart`   | Adds the line to the cart with every cart check, then removes it from the wishlist |
+
+- Wishlist lines are stored with the cart lines (`shoppingCartType: Wishlist`), as nopCommerce does. A
+  product can be in the cart and the wishlist at once.
+- Adding checks the selection (every required attribute, a variant that is sold) and the product's
+  minimum and maximum quantity, but not the stock: a wishlist keeps products that are out of stock.
+  Moving a line to the cart checks the stock too; if the cart refuses, the line stays in the wishlist
+  and `ErrorList` says why.
+- The product page's `IsInWishlist` is true when the caller's wishlist has the product with any
+  values.
 
 ## Project structure
 
@@ -413,7 +435,8 @@ src/
 │   ├── security/               # Roles, permissions, PermissionPolicy and @RequirePermission()
 │   ├── settings/               # /api/v1/admin/settings; settings collection
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
-│   └── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]]; shopping_cart_items collection
+│   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]]; shopping_cart_items collection (carts and wishlists)
+│   └── wishlist/               # /api/v1/wishlist[/items[/:itemId[/movetocart]]]
 └── shared/
     └── constants/              # App-wide constants (messages, Swagger tags, store settings)
 test/
@@ -445,7 +468,7 @@ test/
 | `npm run test`        | Unit tests (Vitest, `src/**/*.spec.ts`)                   |
 | `npm run test:e2e`    | HTTP e2e tests (`test/*.e2e-spec.ts`); no database needed |
 | `npm run test:cov`    | Unit tests with coverage                                  |
-| `npm run db:indexes`  | Create missing MongoDB indexes (after `build`)            |
+| `npm run db:indexes`  | Create missing MongoDB indexes and apply index upgrades (after `build`) |
 | `npm run db:seed`     | Load sample brands, categories and products (after `build`) |
 | `npm run db:seed:directory` | Insert missing districts and cities (after `build`) |
 | `npm run admin:grant` | Give a customer a role: `-- --email <email> [--role <role>]` (after `build`) |
@@ -470,7 +493,12 @@ single Vercel Function on Fluid compute. No `vercel.json` or custom serverless a
    unique customer email/phone and seNames, the expiry of signed-out tokens and product search
    (a text index) depend on them. Run this once per
    deploy that changes a schema, with the production `MONGODB_URI` in `.env` or the environment:
-   `npm run build && npm run db:indexes`. It only creates missing indexes and is safe to re-run.
+   `npm run build && npm run db:indexes`. It creates missing indexes, drops only indexes a newer one
+   replaced, and is safe to re-run.
+   - **Upgrading to the wishlist release:** run it right after deploying. It marks the cart lines
+     saved before wishlists as cart lines (until then the cart does not show them), builds the new
+     cart line index and drops the old one, which would stop a product being in the cart and the
+     wishlist at once.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.
 
 How it behaves on serverless:

@@ -17,6 +17,8 @@ import { ProductRepository } from '../catalog/product.repository.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
 import type { CartOwner } from '../shopping-cart/cart-owner.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
+import { ShoppingCartType } from '../shopping-cart/shopping-cart-type.js';
+import { STORE_FEATURES } from '../../shared/constants/store.constants.js';
 import type {
   AttributeChangeRequestDto,
   AttributeChangeResponseDto,
@@ -38,17 +40,21 @@ export class ProductService {
 
   /**
    * The product page, priced for the pre-selected attribute values, with the
-   * number of items in the caller's cart.
+   * number of items in the caller's cart and whether their wishlist has the
+   * product.
    * @throws NotFoundException when the product does not exist or is hidden.
    */
   async getDetails(
     productId: number,
     owner: CartOwner,
   ): Promise<ProductDetailsResponseDto> {
-    const [product, totalShoppingCartProducts] = await Promise.all([
-      this.findProduct(productId),
-      this.cart.countProducts(owner),
-    ]);
+    const [product, totalShoppingCartProducts, isInWishlist] =
+      await Promise.all([
+        this.findProduct(productId),
+        this.cart.countProducts(owner, ShoppingCartType.ShoppingCart),
+        STORE_FEATURES.WishlistEnabled &&
+          this.cart.hasProduct(owner, ShoppingCartType.Wishlist, productId),
+      ]);
     const manufacturers = await this.manufacturers.findPublishedByIds(
       product.manufacturerIds,
     );
@@ -58,6 +64,7 @@ export class ProductService {
         manufacturers,
         websiteUrl: this.config.get('store.websiteUrl', { infer: true }),
         totalShoppingCartProducts,
+        isInWishlist,
       }),
       Message: '',
       ErrorList: [''],

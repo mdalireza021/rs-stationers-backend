@@ -18,7 +18,8 @@ import { ShoppingCartService } from './shopping-cart.service.js';
   ],
   controllers: [ShoppingCartController],
   providers: [ShoppingCartService, CartOwnerService],
-  // The product page shows how many items are in the caller's cart.
-  exports: [ShoppingCartDataModule, CartOwnerService],
+  // The product page shows how many items are in the caller's cart; the
+  // wishlist moves lines into the cart with the cart's own checks.
+  exports: [ShoppingCartDataModule, CartOwnerService, ShoppingCartService],
 })
 export class ShoppingCartModule {}

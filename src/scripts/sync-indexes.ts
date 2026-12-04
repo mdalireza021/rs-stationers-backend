@@ -11,7 +11,11 @@ import { Counter } from '../database/schemas/counter.schema.js';
 import { Customer } from '../modules/customer/schemas/customer.schema.js';
 import { City } from '../modules/directory/schemas/city.schema.js';
 import { District } from '../modules/directory/schemas/district.schema.js';
-import { ShoppingCartItem } from '../modules/shopping-cart/schemas/shopping-cart-item.schema.js';
+import {
+  LEGACY_CART_LINE_INDEX,
+  ShoppingCartItem,
+} from '../modules/shopping-cart/schemas/shopping-cart-item.schema.js';
+import { ShoppingCartType } from '../modules/shopping-cart/shopping-cart-type.js';
 
 /** Models whose schema indexes must exist: unique keys, TTL expiry and catalog search. */
 const MODELS = [
@@ -27,10 +31,48 @@ const MODELS = [
 ];
 
 /**
+ * Readies cart lines saved before wishlists existed: they become cart lines,
+ * so the cart finds them. Run before the new line index is built.
+ */
+async function markLegacyCartLines(
+  model: Model<ShoppingCartItem>,
+  logger: Logger,
+): Promise<void> {
+  const { modifiedCount } = await model
+    .updateMany(
+      { shoppingCartType: { $exists: false } },
+      { $set: { shoppingCartType: ShoppingCartType.ShoppingCart } },
+    )
+    .exec();
+  if (modifiedCount > 0) {
+    logger.log(
+      `shopping_cart_items: ${modifiedCount} lines marked as cart lines`,
+    );
+  }
+}
+
+/**
+ * Drops the cart line index from before wishlists, once its replacement
+ * exists: it would stop a product being in a cart and a wishlist at once.
+ */
+async function dropLegacyCartLineIndex(
+  model: Model<ShoppingCartItem>,
+  logger: Logger,
+): Promise<void> {
+  const indexes = (await model.listIndexes()) as { name?: string }[];
+  if (indexes.some((index) => index.name === LEGACY_CART_LINE_INDEX)) {
+    await model.collection.dropIndex(LEGACY_CART_LINE_INDEX);
+    logger.log(`shopping_cart_items: dropped ${LEGACY_CART_LINE_INDEX}`);
+  }
+}
+
+/**
  * Creates the indexes declared in the schemas. Mongoose builds them
  * automatically only outside production (`autoIndex`), so run this as a
  * release step against production: `npm run build && npm run db:indexes`.
- * It only creates missing indexes, never drops any, and is safe to re-run.
+ * It creates missing indexes and drops only indexes a newer one replaced
+ * (the cart line index from before wishlists, after marking the lines saved
+ * before them as cart lines). It is safe to re-run.
  */
 async function syncIndexes(): Promise<void> {
   const logger = new Logger('SyncIndexes');
@@ -39,11 +81,20 @@ async function syncIndexes(): Promise<void> {
   });
 
   try {
+    const cartLines = app.get<Model<ShoppingCartItem>>(
+      getModelToken(ShoppingCartItem.name),
+      { strict: false },
+    );
+    await markLegacyCartLines(cartLines, logger);
+
     for (const name of MODELS) {
       const model = app.get<Model<unknown>>(getModelToken(name), {
         strict: false,
       });
       await model.createIndexes();
+      if (name === ShoppingCartItem.name) {
+        await dropLegacyCartLineIndex(cartLines, logger);
+      }
       const indexes = (await model.listIndexes()) as { name?: string }[];
       logger.log(
         `${model.collection.collectionName}: ${indexes.map((index) => index.name).join(', ')}`,

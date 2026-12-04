@@ -226,9 +226,9 @@ export class CustomerService {
   }
 
   /**
-   * Moves the device's guest cart into the customer's. Best effort: signing
-   * in never fails because of the cart, and lines not moved stay in the guest
-   * cart for the next sign-in.
+   * Moves the device's guest cart and wishlist into the customer's. Best
+   * effort: signing in never fails because of them, and lines not moved stay
+   * with the guest for the next sign-in.
    */
   private async mergeGuestCart(
     client: ClientInfo | undefined,

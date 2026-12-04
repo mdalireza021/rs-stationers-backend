@@ -45,12 +45,13 @@ export function attributeInfo(
 /**
  * A cart line priced and checked against the product as it is now.
  * `product` is null when it is no longer sold; `resolution` is the line's
- * selection resolved against it.
+ * selection resolved against it. `warnings` default to the cart's.
  */
 export function toCartItemDto(
   line: StoredCartLine,
   product: Product | null,
   resolution: VariantResolution | null,
+  warnings: string[] = cartLineWarnings(product, resolution, line.quantity),
 ): CartItemDto {
   const variant = resolution?.ok ? resolution.variant : null;
   const unitPrice = variant ? variant.price : null;
@@ -82,7 +83,7 @@ export function toCartItemDto(
     Quantity: line.quantity,
     OrderMinimumQuantity: product?.orderMinimumQuantity ?? null,
     OrderMaximumQuantity: product?.orderMaximumQuantity ?? null,
-    Warnings: cartLineWarnings(product, resolution, line.quantity),
+    Warnings: warnings,
   };
 }
 

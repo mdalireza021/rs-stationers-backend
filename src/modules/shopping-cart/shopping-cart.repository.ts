@@ -4,10 +4,11 @@ import { type Model, mongo, type Types } from 'mongoose';
 import type { AttributeSelection } from '../catalog/product-variant.resolver.js';
 import type { CartOwner } from './cart-owner.js';
 import { ShoppingCartItem } from './schemas/shopping-cart-item.schema.js';
+import type { ShoppingCartType } from './shopping-cart-type.js';
 
 const DUPLICATE_KEY_ERROR = 11000;
 
-/** How long an untouched guest cart is kept. */
+/** How long an untouched guest cart or wishlist is kept. */
 export const GUEST_CART_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** What to add: a product with a resolved attribute selection. */
@@ -17,7 +18,7 @@ export interface CartLineInput {
   attributesKey: string;
 }
 
-/** A line in a cart, as stored. `id` is its MongoDB `_id` as hex. */
+/** A line in a cart or wishlist, as stored. `id` is its MongoDB `_id` as hex. */
 export interface StoredCartLine extends CartLineInput {
   id: string;
   quantity: number;
@@ -43,7 +44,11 @@ export class CartLineLimitError extends Error {
   }
 }
 
-/** MongoDB access for cart lines. Returns plain objects, not documents. */
+/**
+ * MongoDB access for the lines of shopping carts and wishlists. Every method
+ * works on one list: the owner's cart or wishlist (`type`). Returns plain
+ * objects, not documents.
+ */
 @Injectable()
 export class ShoppingCartRepository {
   constructor(
@@ -51,17 +56,14 @@ export class ShoppingCartRepository {
     private readonly items: Model<ShoppingCartItem>,
   ) {}
 
-  /** The quantity of this line in the owner's cart; 0 when there is none. */
+  /** The quantity of this line in the owner's list; 0 when there is none. */
   async findLineQuantity(
     owner: CartOwner,
+    type: ShoppingCartType,
     line: Pick<CartLineInput, 'productId' | 'attributesKey'>,
   ): Promise<number> {
     const item = await this.items
-      .findOne({
-        owner: owner.key,
-        productId: line.productId,
-        attributesKey: line.attributesKey,
-      })
+      .findOne(this.lineFilter(owner, type, line))
       .select({ quantity: 1 })
       .lean<Pick<ShoppingCartItem, 'quantity'>>()
       .exec();
@@ -73,11 +75,12 @@ export class ShoppingCartRepository {
    * and returns the line's new quantity. Safe under concurrent requests: the
    * filter only matches while the result stays within `maxLineQuantity`;
    * otherwise the upsert collides with the unique line index. A guest's whole
-   * cart then expires GUEST_CART_TTL_MS after this change.
+   * list then expires GUEST_CART_TTL_MS after this change.
    * @throws CartLineLimitError when the line would exceed `maxLineQuantity`.
    */
   async addQuantity(
     owner: CartOwner,
+    type: ShoppingCartType,
     line: CartLineInput,
     quantity: number,
     maxLineQuantity: number,
@@ -90,23 +93,25 @@ export class ShoppingCartRepository {
     const expiresAt = this.expiryOf(owner, now);
     const lineQuantity = await this.incrementLine(
       owner,
+      type,
       line,
       quantity,
       maxLineQuantity,
       expiresAt,
     );
-    await this.renewGuestCart(owner, expiresAt);
+    await this.renewGuestList(owner, type, expiresAt);
     return lineQuantity;
   }
 
   /**
-   * Moves a line into the owner's cart, as when a guest signs in: adds
+   * Moves a line into the owner's list, as when a guest signs in: adds
    * `quantity` to the owner's line for the same product and values, or
    * creates it. Never exceeds `maxLineQuantity`: a line that would go over is
    * filled up to it instead. Returns the line's new quantity.
    */
   async mergeLine(
     owner: CartOwner,
+    type: ShoppingCartType,
     line: CartLineInput,
     quantity: number,
     maxLineQuantity: number,
@@ -115,6 +120,7 @@ export class ShoppingCartRepository {
     try {
       return await this.addQuantity(
         owner,
+        type,
         line,
         Math.min(quantity, maxLineQuantity),
         maxLineQuantity,
@@ -129,11 +135,7 @@ export class ShoppingCartRepository {
     const expiresAt = this.expiryOf(owner, now);
     const item = await this.items
       .findOneAndUpdate(
-        {
-          owner: owner.key,
-          productId: line.productId,
-          attributesKey: line.attributesKey,
-        },
+        this.lineFilter(owner, type, line),
         {
           $max: { quantity: maxLineQuantity },
           $set: { expiresAt },
@@ -143,74 +145,100 @@ export class ShoppingCartRepository {
       )
       .lean<ShoppingCartItem>()
       .exec();
-    await this.renewGuestCart(owner, expiresAt);
+    await this.renewGuestList(owner, type, expiresAt);
     return item.quantity;
   }
 
-  /** The owner's cart lines, oldest first. */
-  async findByOwner(owner: CartOwner): Promise<StoredCartLine[]> {
+  /** The lines of the owner's list, oldest first. */
+  async findByOwner(
+    owner: CartOwner,
+    type: ShoppingCartType,
+  ): Promise<StoredCartLine[]> {
     const items = await this.items
-      .find({ owner: owner.key })
+      .find(this.listFilter(owner, type))
       .sort({ createdAt: 1, _id: 1 })
       .lean<CartItemRecord[]>()
       .exec();
     return items.map(toStoredLine);
   }
 
-  /** The line with this id, if it is in the owner's cart. */
+  /** The line with this id, if it is in the owner's list. */
   async findLine(
     owner: CartOwner,
+    type: ShoppingCartType,
     lineId: string,
   ): Promise<StoredCartLine | null> {
     const item = await this.items
-      .findOne({ _id: lineId, owner: owner.key })
+      .findOne({ _id: lineId, ...this.listFilter(owner, type) })
       .lean<CartItemRecord>()
       .exec();
     return item ? toStoredLine(item) : null;
   }
 
   /**
-   * Sets the quantity of a line in the owner's cart. Returns false when the
-   * owner's cart has no such line.
+   * Sets the quantity of a line in the owner's list. Returns false when the
+   * owner's list has no such line.
    */
   async setQuantity(
     owner: CartOwner,
+    type: ShoppingCartType,
     lineId: string,
     quantity: number,
     now: Date = new Date(),
   ): Promise<boolean> {
     const result = await this.items
-      .updateOne({ _id: lineId, owner: owner.key }, { $set: { quantity } })
+      .updateOne(
+        { _id: lineId, ...this.listFilter(owner, type) },
+        { $set: { quantity } },
+      )
       .exec();
     if (result.matchedCount === 0) return false;
-    await this.renewGuestCart(owner, this.expiryOf(owner, now));
+    await this.renewGuestList(owner, type, this.expiryOf(owner, now));
     return true;
   }
 
   /**
-   * Removes a line from the owner's cart. Returns false when the owner's cart
+   * Removes a line from the owner's list. Returns false when the owner's list
    * has no such line.
    */
   async deleteLine(
     owner: CartOwner,
+    type: ShoppingCartType,
     lineId: string,
     now: Date = new Date(),
   ): Promise<boolean> {
     const result = await this.items
-      .deleteOne({ _id: lineId, owner: owner.key })
+      .deleteOne({ _id: lineId, ...this.listFilter(owner, type) })
       .exec();
     if (result.deletedCount === 0) return false;
-    await this.renewGuestCart(owner, this.expiryOf(owner, now));
+    await this.renewGuestList(owner, type, this.expiryOf(owner, now));
     return true;
   }
 
-  /** Empties the owner's cart and returns how many lines it had. */
-  async deleteByOwner(owner: CartOwner): Promise<number> {
-    const result = await this.items.deleteMany({ owner: owner.key }).exec();
+  /** Empties the owner's list and returns how many lines it had. */
+  async deleteByOwner(
+    owner: CartOwner,
+    type: ShoppingCartType,
+  ): Promise<number> {
+    const result = await this.items
+      .deleteMany(this.listFilter(owner, type))
+      .exec();
     return result.deletedCount;
   }
 
-  /** When a guest's cart expires after a change now; customer carts never do. */
+  /** Whether the owner's list has the product, with any values. */
+  async hasProduct(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    productId: number,
+  ): Promise<boolean> {
+    const item = await this.items
+      .exists({ ...this.listFilter(owner, type), productId })
+      .exec();
+    return item !== null;
+  }
+
+  /** When a guest's list expires after a change now; customer lists never do. */
   private expiryOf(owner: CartOwner, now: Date): Date | null {
     return owner.customerId === null
       ? new Date(now.getTime() + GUEST_CART_TTL_MS)
@@ -218,17 +246,36 @@ export class ShoppingCartRepository {
   }
 
   /**
-   * Renews every line of a guest's cart, so it expires as a whole and not
-   * one line at a time. Nothing to do for a customer's cart.
+   * Renews every line of a guest's list, so it expires as a whole and not
+   * one line at a time. Nothing to do for a customer's list.
    */
-  private async renewGuestCart(
+  private async renewGuestList(
     owner: CartOwner,
+    type: ShoppingCartType,
     expiresAt: Date | null,
   ): Promise<void> {
     if (!expiresAt) return;
     await this.items
-      .updateMany({ owner: owner.key }, { $set: { expiresAt } })
+      .updateMany(this.listFilter(owner, type), { $set: { expiresAt } })
       .exec();
+  }
+
+  /** Every line of the owner's list. */
+  private listFilter(owner: CartOwner, type: ShoppingCartType) {
+    return { owner: owner.key, shoppingCartType: type };
+  }
+
+  /** The owner's line for this product and values, in the unique index's order. */
+  private lineFilter(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    line: Pick<CartLineInput, 'productId' | 'attributesKey'>,
+  ) {
+    return {
+      ...this.listFilter(owner, type),
+      productId: line.productId,
+      attributesKey: line.attributesKey,
+    };
   }
 
   /** Fields a line gets only when it is created. */
@@ -242,6 +289,7 @@ export class ShoppingCartRepository {
 
   private async incrementLine(
     owner: CartOwner,
+    type: ShoppingCartType,
     line: CartLineInput,
     quantity: number,
     maxLineQuantity: number,
@@ -254,9 +302,7 @@ export class ShoppingCartRepository {
         const item = await this.items
           .findOneAndUpdate(
             {
-              owner: owner.key,
-              productId: line.productId,
-              attributesKey: line.attributesKey,
+              ...this.lineFilter(owner, type, line),
               quantity: { $lte: maxLineQuantity - quantity },
             },
             {
@@ -276,11 +322,14 @@ export class ShoppingCartRepository {
     }
   }
 
-  /** The number of items in the owner's cart: the sum of line quantities. */
-  async countProducts(owner: CartOwner): Promise<number> {
+  /** The number of items in the owner's list: the sum of line quantities. */
+  async countProducts(
+    owner: CartOwner,
+    type: ShoppingCartType,
+  ): Promise<number> {
     const [result] = await this.items
       .aggregate<{ total: number }>([
-        { $match: { owner: owner.key } },
+        { $match: this.listFilter(owner, type) },
         { $group: { _id: null, total: { $sum: '$quantity' } } },
       ])
       .exec();

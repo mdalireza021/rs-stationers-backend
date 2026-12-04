@@ -168,7 +168,8 @@ export class ProductDetailsDto extends ProductVariantDto {
   @ApiProperty({
     type: Boolean,
     example: false,
-    description: 'Always false until the wishlist is available.',
+    description:
+      "Whether the caller's wishlist has this product, with any attribute values.",
   })
   IsInWishlist: boolean;
 

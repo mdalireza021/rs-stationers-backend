@@ -12,6 +12,7 @@ describe('toProductDetailsDto', () => {
       manufacturers: [],
       websiteUrl: 'https://rs.test',
       totalShoppingCartProducts: 0,
+      isInWishlist: false,
     });
 
     expect(details.ProductTags).toEqual([

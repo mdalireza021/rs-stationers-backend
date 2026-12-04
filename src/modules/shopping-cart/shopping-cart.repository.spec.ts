@@ -8,6 +8,9 @@ import {
   GUEST_CART_TTL_MS,
   ShoppingCartRepository,
 } from './shopping-cart.repository.js';
+import { ShoppingCartType } from './shopping-cart-type.js';
+
+const CART = ShoppingCartType.ShoppingCart;
 
 const exec = <T>(value: T) => ({
   lean: () => ({ exec: () => Promise.resolve(value) }),
@@ -39,6 +42,7 @@ const lineId = '6750a1b2c3d4e5f601234567';
 const record = (id: string, quantity: number) => ({
   _id: new Types.ObjectId(id),
   owner: 'guest:device-1',
+  shoppingCartType: 'ShoppingCart',
   productId: 1001,
   attributes: [{ attributeId: 1, valueIds: [11] }],
   attributesKey: '1:11',
@@ -57,6 +61,7 @@ describe('ShoppingCartRepository', () => {
     deleteOne: vi.fn(),
     deleteMany: vi.fn(),
     aggregate: vi.fn(),
+    exists: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -76,12 +81,13 @@ describe('ShoppingCartRepository', () => {
       items.findOneAndUpdate.mockReturnValue(exec({ quantity: 3 }));
 
       await expect(
-        repository.addQuantity(guest, line, 2, 10, now),
+        repository.addQuantity(guest, CART, line, 2, 10, now),
       ).resolves.toBe(3);
 
       expect(items.findOneAndUpdate).toHaveBeenCalledWith(
         {
           owner: 'guest:device-1',
+          shoppingCartType: CART,
           productId: 1001,
           attributesKey: '1:11',
           quantity: { $lte: 8 },
@@ -102,10 +108,10 @@ describe('ShoppingCartRepository', () => {
     it("renews every line of the guest's cart, so it expires as a whole", async () => {
       items.findOneAndUpdate.mockReturnValue(exec({ quantity: 1 }));
 
-      await repository.addQuantity(guest, line, 1, 10, now);
+      await repository.addQuantity(guest, CART, line, 1, 10, now);
 
       expect(items.updateMany).toHaveBeenCalledWith(
-        { owner: 'guest:device-1' },
+        { owner: 'guest:device-1', shoppingCartType: CART },
         { $set: { expiresAt: new Date(now.getTime() + GUEST_CART_TTL_MS) } },
       );
     });
@@ -113,10 +119,13 @@ describe('ShoppingCartRepository', () => {
     it('never expires a customer line', async () => {
       items.findOneAndUpdate.mockReturnValue(exec({ quantity: 1 }));
 
-      await repository.addQuantity(customer, line, 1, 10, now);
+      await repository.addQuantity(customer, CART, line, 1, 10, now);
 
       expect(items.findOneAndUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ owner: 'customer:7' }),
+        expect.objectContaining({
+          owner: 'customer:7',
+          shoppingCartType: CART,
+        }),
         expect.objectContaining({
           $set: { expiresAt: null },
           $setOnInsert: expect.objectContaining({ customerId: 7 }) as unknown,
@@ -132,7 +141,7 @@ describe('ShoppingCartRepository', () => {
         .mockReturnValueOnce(exec({ quantity: 4 }));
 
       await expect(
-        repository.addQuantity(guest, line, 2, 10, now),
+        repository.addQuantity(guest, CART, line, 2, 10, now),
       ).resolves.toBe(4);
       expect(items.findOneAndUpdate).toHaveBeenCalledTimes(2);
     });
@@ -140,7 +149,7 @@ describe('ShoppingCartRepository', () => {
     it('reports the maximum when the line is already too full', async () => {
       items.findOneAndUpdate.mockReturnValue(execFailing(duplicateKey()));
 
-      const result = repository.addQuantity(guest, line, 2, 10, now);
+      const result = repository.addQuantity(guest, CART, line, 2, 10, now);
       await expect(result).rejects.toBeInstanceOf(CartLineLimitError);
       await expect(result).rejects.toMatchObject({ maxQuantity: 10 });
       expect(items.findOneAndUpdate).toHaveBeenCalledTimes(2);
@@ -149,7 +158,7 @@ describe('ShoppingCartRepository', () => {
 
     it('does not write a quantity above the maximum', async () => {
       await expect(
-        repository.addQuantity(guest, line, 11, 10, now),
+        repository.addQuantity(guest, CART, line, 11, 10, now),
       ).rejects.toBeInstanceOf(CartLineLimitError);
       expect(items.findOneAndUpdate).not.toHaveBeenCalled();
     });
@@ -159,7 +168,7 @@ describe('ShoppingCartRepository', () => {
       items.findOneAndUpdate.mockReturnValue(execFailing(failure));
 
       await expect(
-        repository.addQuantity(guest, line, 1, 10, now),
+        repository.addQuantity(guest, CART, line, 1, 10, now),
       ).rejects.toBe(failure);
       expect(items.findOneAndUpdate).toHaveBeenCalledOnce();
     });
@@ -169,29 +178,34 @@ describe('ShoppingCartRepository', () => {
     items.findOne.mockReturnValue({
       select: () => exec({ quantity: 3 }),
     });
-    await expect(repository.findLineQuantity(guest, line)).resolves.toBe(3);
+    await expect(repository.findLineQuantity(guest, CART, line)).resolves.toBe(
+      3,
+    );
     expect(items.findOne).toHaveBeenCalledWith({
       owner: 'guest:device-1',
+      shoppingCartType: CART,
       productId: 1001,
       attributesKey: '1:11',
     });
 
     items.findOne.mockReturnValue({ select: () => exec(null) });
-    await expect(repository.findLineQuantity(guest, line)).resolves.toBe(0);
+    await expect(repository.findLineQuantity(guest, CART, line)).resolves.toBe(
+      0,
+    );
   });
 
   it('counts the items in a cart, 0 when it is empty', async () => {
     items.aggregate.mockReturnValue({
       exec: () => Promise.resolve([{ total: 6 }]),
     });
-    await expect(repository.countProducts(guest)).resolves.toBe(6);
+    await expect(repository.countProducts(guest, CART)).resolves.toBe(6);
     expect(items.aggregate).toHaveBeenCalledWith([
-      { $match: { owner: 'guest:device-1' } },
+      { $match: { owner: 'guest:device-1', shoppingCartType: CART } },
       { $group: { _id: null, total: { $sum: '$quantity' } } },
     ]);
 
     items.aggregate.mockReturnValue({ exec: () => Promise.resolve([]) });
-    await expect(repository.countProducts(guest)).resolves.toBe(0);
+    await expect(repository.countProducts(guest, CART)).resolves.toBe(0);
   });
 
   describe('mergeLine', () => {
@@ -199,7 +213,7 @@ describe('ShoppingCartRepository', () => {
       items.findOneAndUpdate.mockReturnValue(exec({ quantity: 3 }));
 
       await expect(
-        repository.mergeLine(customer, line, 3, 10, now),
+        repository.mergeLine(customer, CART, line, 3, 10, now),
       ).resolves.toBe(3);
       expect(items.findOneAndUpdate).toHaveBeenCalledOnce();
       expect(items.findOneAndUpdate).toHaveBeenCalledWith(
@@ -213,7 +227,7 @@ describe('ShoppingCartRepository', () => {
       items.findOneAndUpdate.mockReturnValue(exec({ quantity: 10 }));
 
       await expect(
-        repository.mergeLine(customer, line, 15, 10, now),
+        repository.mergeLine(customer, CART, line, 15, 10, now),
       ).resolves.toBe(10);
       expect(items.findOneAndUpdate).toHaveBeenCalledWith(
         expect.objectContaining({ quantity: { $lte: 0 } }),
@@ -228,11 +242,16 @@ describe('ShoppingCartRepository', () => {
         .mockReturnValueOnce(execFailing(duplicateKey()))
         .mockReturnValueOnce(exec({ quantity: 10 }));
 
-      await expect(repository.mergeLine(guest, line, 4, 10, now)).resolves.toBe(
-        10,
-      );
+      await expect(
+        repository.mergeLine(guest, CART, line, 4, 10, now),
+      ).resolves.toBe(10);
       expect(items.findOneAndUpdate).toHaveBeenLastCalledWith(
-        { owner: 'guest:device-1', productId: 1001, attributesKey: '1:11' },
+        {
+          owner: 'guest:device-1',
+          shoppingCartType: CART,
+          productId: 1001,
+          attributesKey: '1:11',
+        },
         {
           $max: { quantity: 10 },
           $set: { expiresAt: guestExpiry },
@@ -245,7 +264,7 @@ describe('ShoppingCartRepository', () => {
         { upsert: true, returnDocument: 'after' },
       );
       expect(items.updateMany).toHaveBeenCalledWith(
-        { owner: 'guest:device-1' },
+        { owner: 'guest:device-1', shoppingCartType: CART },
         { $set: { expiresAt: guestExpiry } },
       );
     });
@@ -255,7 +274,7 @@ describe('ShoppingCartRepository', () => {
       items.findOneAndUpdate.mockReturnValue(execFailing(failure));
 
       await expect(
-        repository.mergeLine(customer, line, 2, 10, now),
+        repository.mergeLine(customer, CART, line, 2, 10, now),
       ).rejects.toBe(failure);
       expect(items.findOneAndUpdate).toHaveBeenCalledOnce();
     });
@@ -265,7 +284,7 @@ describe('ShoppingCartRepository', () => {
     const sort = vi.fn().mockReturnValue(exec([record(lineId, 2)]));
     items.find.mockReturnValue({ sort });
 
-    await expect(repository.findByOwner(guest)).resolves.toEqual([
+    await expect(repository.findByOwner(guest, CART)).resolves.toEqual([
       {
         id: lineId,
         productId: 1001,
@@ -274,38 +293,88 @@ describe('ShoppingCartRepository', () => {
         quantity: 2,
       },
     ]);
-    expect(items.find).toHaveBeenCalledWith({ owner: 'guest:device-1' });
+    expect(items.find).toHaveBeenCalledWith({
+      owner: 'guest:device-1',
+      shoppingCartType: CART,
+    });
     expect(sort).toHaveBeenCalledWith({ createdAt: 1, _id: 1 });
   });
 
   it("finds a line only in the owner's cart", async () => {
     items.findOne.mockReturnValue(exec(record(lineId, 2)));
-    await expect(repository.findLine(guest, lineId)).resolves.toMatchObject({
+    await expect(
+      repository.findLine(guest, CART, lineId),
+    ).resolves.toMatchObject({
       id: lineId,
       quantity: 2,
     });
     expect(items.findOne).toHaveBeenCalledWith({
       _id: lineId,
       owner: 'guest:device-1',
+      shoppingCartType: CART,
     });
 
     items.findOne.mockReturnValue(exec(null));
-    await expect(repository.findLine(customer, lineId)).resolves.toBeNull();
+    await expect(
+      repository.findLine(customer, CART, lineId),
+    ).resolves.toBeNull();
+  });
+
+  describe('the wishlist', () => {
+    const WISHLIST = ShoppingCartType.Wishlist;
+
+    it('keeps its lines apart from the cart, renewing only the wishlist', async () => {
+      items.findOneAndUpdate.mockReturnValue(exec({ quantity: 1 }));
+
+      await repository.addQuantity(guest, WISHLIST, line, 1, 10, now);
+      expect(items.findOneAndUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          owner: 'guest:device-1',
+          shoppingCartType: 'Wishlist',
+          productId: 1001,
+          attributesKey: '1:11',
+        }),
+        expect.anything(),
+        expect.anything(),
+      );
+      expect(items.updateMany).toHaveBeenCalledWith(
+        { owner: 'guest:device-1', shoppingCartType: 'Wishlist' },
+        { $set: { expiresAt: guestExpiry } },
+      );
+    });
+
+    it('tells whether the list has a product, with any values', async () => {
+      items.exists
+        .mockReturnValueOnce(result({ _id: new Types.ObjectId(lineId) }))
+        .mockReturnValueOnce(result(null));
+
+      await expect(
+        repository.hasProduct(customer, WISHLIST, 1001),
+      ).resolves.toBe(true);
+      expect(items.exists).toHaveBeenCalledWith({
+        owner: 'customer:7',
+        shoppingCartType: 'Wishlist',
+        productId: 1001,
+      });
+      await expect(
+        repository.hasProduct(customer, WISHLIST, 1002),
+      ).resolves.toBe(false);
+    });
   });
 
   describe('setQuantity', () => {
     it("sets the quantity of a line in the owner's cart and renews a guest cart", async () => {
       items.updateOne.mockReturnValue(result({ matchedCount: 1 }));
 
-      await expect(repository.setQuantity(guest, lineId, 4, now)).resolves.toBe(
-        true,
-      );
+      await expect(
+        repository.setQuantity(guest, CART, lineId, 4, now),
+      ).resolves.toBe(true);
       expect(items.updateOne).toHaveBeenCalledWith(
-        { _id: lineId, owner: 'guest:device-1' },
+        { _id: lineId, owner: 'guest:device-1', shoppingCartType: CART },
         { $set: { quantity: 4 } },
       );
       expect(items.updateMany).toHaveBeenCalledWith(
-        { owner: 'guest:device-1' },
+        { owner: 'guest:device-1', shoppingCartType: CART },
         { $set: { expiresAt: guestExpiry } },
       );
     });
@@ -313,9 +382,9 @@ describe('ShoppingCartRepository', () => {
     it("reports a line that is not in the owner's cart", async () => {
       items.updateOne.mockReturnValue(result({ matchedCount: 0 }));
 
-      await expect(repository.setQuantity(guest, lineId, 4, now)).resolves.toBe(
-        false,
-      );
+      await expect(
+        repository.setQuantity(guest, CART, lineId, 4, now),
+      ).resolves.toBe(false);
       expect(items.updateMany).not.toHaveBeenCalled();
     });
   });
@@ -324,12 +393,13 @@ describe('ShoppingCartRepository', () => {
     it("removes a line from the owner's cart and renews a guest cart", async () => {
       items.deleteOne.mockReturnValue(result({ deletedCount: 1 }));
 
-      await expect(repository.deleteLine(guest, lineId, now)).resolves.toBe(
-        true,
-      );
+      await expect(
+        repository.deleteLine(guest, CART, lineId, now),
+      ).resolves.toBe(true);
       expect(items.deleteOne).toHaveBeenCalledWith({
         _id: lineId,
         owner: 'guest:device-1',
+        shoppingCartType: CART,
       });
       expect(items.updateMany).toHaveBeenCalledOnce();
     });
@@ -337,9 +407,9 @@ describe('ShoppingCartRepository', () => {
     it("reports a line that is not in the owner's cart", async () => {
       items.deleteOne.mockReturnValue(result({ deletedCount: 0 }));
 
-      await expect(repository.deleteLine(customer, lineId, now)).resolves.toBe(
-        false,
-      );
+      await expect(
+        repository.deleteLine(customer, CART, lineId, now),
+      ).resolves.toBe(false);
       expect(items.updateMany).not.toHaveBeenCalled();
     });
   });
@@ -347,7 +417,10 @@ describe('ShoppingCartRepository', () => {
   it("empties the owner's cart and counts the lines removed", async () => {
     items.deleteMany.mockReturnValue(result({ deletedCount: 3 }));
 
-    await expect(repository.deleteByOwner(customer)).resolves.toBe(3);
-    expect(items.deleteMany).toHaveBeenCalledWith({ owner: 'customer:7' });
+    await expect(repository.deleteByOwner(customer, CART)).resolves.toBe(3);
+    expect(items.deleteMany).toHaveBeenCalledWith({
+      owner: 'customer:7',
+      shoppingCartType: CART,
+    });
   });
 });

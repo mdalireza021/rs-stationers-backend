@@ -7,6 +7,10 @@ import {
   ShoppingCartRepository,
   type StoredCartLine,
 } from './shopping-cart.repository.js';
+import { ShoppingCartType } from './shopping-cart-type.js';
+
+const CART = ShoppingCartType.ShoppingCart;
+const WISHLIST = ShoppingCartType.Wishlist;
 
 const guest: CartOwner = {
   key: 'guest:device-1',
@@ -46,7 +50,9 @@ describe('CartMigrationService', () => {
 
   beforeEach(async () => {
     vi.resetAllMocks();
-    cart.findByOwner.mockResolvedValue([sneakers, gone, books]);
+    cart.findByOwner.mockImplementation((_owner, type) =>
+      Promise.resolve(type === CART ? [sneakers, gone, books] : []),
+    );
     cart.mergeLine.mockResolvedValue(1);
     cart.deleteLine.mockResolvedValue(true);
     products.findPublishedByIds.mockResolvedValue([sneaker(), notebook()]);
@@ -64,11 +70,14 @@ describe('CartMigrationService', () => {
   it("merges each guest line into the customer's cart, within the product's maximum", async () => {
     await expect(service.migrate(guest, customer, now)).resolves.toBe(2);
 
-    expect(cart.findByOwner).toHaveBeenCalledWith(guest);
+    expect(cart.findByOwner.mock.calls).toEqual([
+      [guest, CART],
+      [guest, WISHLIST],
+    ]);
     expect(products.findPublishedByIds).toHaveBeenCalledWith([1001, 404, 1002]);
     expect(cart.mergeLine.mock.calls).toEqual([
-      [customer, sneakers, 12, 10, now],
-      [customer, books, 3, 100, now],
+      [customer, CART, sneakers, 12, 10, now],
+      [customer, CART, books, 3, 100, now],
     ]);
   });
 
@@ -76,9 +85,26 @@ describe('CartMigrationService', () => {
     await service.migrate(guest, customer, now);
 
     expect(cart.deleteLine.mock.calls).toEqual([
-      [guest, sneakers.id, now],
-      [guest, gone.id, now],
-      [guest, books.id, now],
+      [guest, CART, sneakers.id, now],
+      [guest, CART, gone.id, now],
+      [guest, CART, books.id, now],
+    ]);
+  });
+
+  it("merges the guest's wishlist into the customer's wishlist", async () => {
+    cart.findByOwner.mockImplementation((_owner, type) =>
+      Promise.resolve(type === WISHLIST ? [books, gone] : [sneakers]),
+    );
+
+    await expect(service.migrate(guest, customer, now)).resolves.toBe(2);
+    expect(cart.mergeLine.mock.calls).toEqual([
+      [customer, CART, sneakers, 12, 10, now],
+      [customer, WISHLIST, books, 3, 100, now],
+    ]);
+    expect(cart.deleteLine.mock.calls).toEqual([
+      [guest, CART, sneakers.id, now],
+      [guest, WISHLIST, books.id, now],
+      [guest, WISHLIST, gone.id, now],
     ]);
   });
 
@@ -88,15 +114,16 @@ describe('CartMigrationService', () => {
 
     await expect(service.migrate(guest, customer, now)).rejects.toBe(failure);
     expect(cart.deleteLine.mock.calls).toEqual([
-      [guest, sneakers.id, now],
-      [guest, gone.id, now],
+      [guest, CART, sneakers.id, now],
+      [guest, CART, gone.id, now],
     ]);
   });
 
-  it('does nothing for an empty guest cart', async () => {
+  it('does nothing for an empty guest cart and wishlist', async () => {
     cart.findByOwner.mockResolvedValue([]);
 
     await expect(service.migrate(guest, customer, now)).resolves.toBe(0);
+    expect(cart.findByOwner).toHaveBeenCalledTimes(2);
     expect(products.findPublishedByIds).not.toHaveBeenCalled();
     expect(cart.mergeLine).not.toHaveBeenCalled();
   });

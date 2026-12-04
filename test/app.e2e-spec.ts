@@ -74,6 +74,7 @@ import {
   ShoppingCartRepository,
   type StoredCartLine,
 } from '../src/modules/shopping-cart/shopping-cart.repository.js';
+import { ShoppingCartType } from '../src/modules/shopping-cart/shopping-cart-type.js';
 import {
   bata,
   categories,
@@ -728,21 +729,10 @@ class InMemoryCategoryRepository implements PublicApi<CategoryRepository> {
   }
 }
 
-/** Stands in for the `shopping_cart_items` collection. */
-class InMemoryShoppingCartRepository implements Pick<
-  ShoppingCartRepository,
-  | 'findLineQuantity'
-  | 'addQuantity'
-  | 'mergeLine'
-  | 'countProducts'
-  | 'findByOwner'
-  | 'findLine'
-  | 'setQuantity'
-  | 'deleteLine'
-  | 'deleteByOwner'
-> {
+/** Stands in for the `shopping_cart_items` collection: carts and wishlists. */
+class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository> {
   /** Lines in the order they were added, as `find().sort(createdAt)`. */
-  private lines: (StoredCartLine & { owner: string })[] = [];
+  private lines: (StoredCartLine & { list: string })[] = [];
   private nextId = 1;
 
   clear(): void {
@@ -750,13 +740,23 @@ class InMemoryShoppingCartRepository implements Pick<
     this.nextId = 1;
   }
 
+  /** One owner's cart or wishlist. */
+  private listOf(owner: CartOwner, type: ShoppingCartType): string {
+    return `${owner.key}|${type}`;
+  }
+
+  private inList(owner: CartOwner, type: ShoppingCartType) {
+    const list = this.listOf(owner, type);
+    return this.lines.filter((line) => line.list === list);
+  }
+
   private find(
     owner: CartOwner,
+    type: ShoppingCartType,
     line: Pick<CartLineInput, 'productId' | 'attributesKey'>,
   ) {
-    return this.lines.find(
+    return this.inList(owner, type).find(
       (candidate) =>
-        candidate.owner === owner.key &&
         candidate.productId === line.productId &&
         candidate.attributesKey === line.attributesKey,
     );
@@ -765,16 +765,17 @@ class InMemoryShoppingCartRepository implements Pick<
   /** Sets the line's quantity, creating it with a new ObjectId-like id. */
   private save(
     owner: CartOwner,
+    type: ShoppingCartType,
     line: CartLineInput,
     quantity: number,
   ): number {
-    const existing = this.find(owner, line);
+    const existing = this.find(owner, type, line);
     if (existing) {
       existing.quantity = quantity;
     } else {
       this.lines.push({
         id: (this.nextId++).toString(16).padStart(24, '0'),
-        owner: owner.key,
+        list: this.listOf(owner, type),
         productId: line.productId,
         attributes: structuredClone(line.attributes),
         attributesKey: line.attributesKey,
@@ -796,87 +797,114 @@ class InMemoryShoppingCartRepository implements Pick<
 
   findLineQuantity(
     owner: CartOwner,
+    type: ShoppingCartType,
     line: Pick<CartLineInput, 'productId' | 'attributesKey'>,
   ): Promise<number> {
-    return Promise.resolve(this.find(owner, line)?.quantity ?? 0);
+    return Promise.resolve(this.find(owner, type, line)?.quantity ?? 0);
   }
 
   addQuantity(
     owner: CartOwner,
+    type: ShoppingCartType,
     line: CartLineInput,
     quantity: number,
     maxLineQuantity: number,
   ): Promise<number> {
-    const next = (this.find(owner, line)?.quantity ?? 0) + quantity;
+    const next = (this.find(owner, type, line)?.quantity ?? 0) + quantity;
     if (next > maxLineQuantity) {
       return Promise.reject(new CartLineLimitError(maxLineQuantity));
     }
-    return Promise.resolve(this.save(owner, line, next));
+    return Promise.resolve(this.save(owner, type, line, next));
   }
 
   mergeLine(
     owner: CartOwner,
+    type: ShoppingCartType,
     line: CartLineInput,
     quantity: number,
     maxLineQuantity: number,
   ): Promise<number> {
-    const current = this.find(owner, line)?.quantity ?? 0;
+    const current = this.find(owner, type, line)?.quantity ?? 0;
     const next = current + Math.min(quantity, maxLineQuantity);
     return Promise.resolve(
       this.save(
         owner,
+        type,
         line,
         next > maxLineQuantity ? Math.max(current, maxLineQuantity) : next,
       ),
     );
   }
 
-  countProducts(owner: CartOwner): Promise<number> {
+  countProducts(owner: CartOwner, type: ShoppingCartType): Promise<number> {
     return Promise.resolve(
-      this.lines
-        .filter((line) => line.owner === owner.key)
-        .reduce((total, line) => total + line.quantity, 0),
+      this.inList(owner, type).reduce(
+        (total, line) => total + line.quantity,
+        0,
+      ),
     );
   }
 
-  findByOwner(owner: CartOwner): Promise<StoredCartLine[]> {
+  hasProduct(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    productId: number,
+  ): Promise<boolean> {
     return Promise.resolve(
-      this.lines
-        .filter((line) => line.owner === owner.key)
-        .map((line) => this.toStored(line)),
+      this.inList(owner, type).some((line) => line.productId === productId),
     );
   }
 
-  findLine(owner: CartOwner, lineId: string): Promise<StoredCartLine | null> {
-    const line = this.lines.find(
-      (candidate) => candidate.owner === owner.key && candidate.id === lineId,
+  findByOwner(
+    owner: CartOwner,
+    type: ShoppingCartType,
+  ): Promise<StoredCartLine[]> {
+    return Promise.resolve(
+      this.inList(owner, type).map((line) => this.toStored(line)),
+    );
+  }
+
+  findLine(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    lineId: string,
+  ): Promise<StoredCartLine | null> {
+    const line = this.inList(owner, type).find(
+      (candidate) => candidate.id === lineId,
     );
     return Promise.resolve(line ? this.toStored(line) : null);
   }
 
   setQuantity(
     owner: CartOwner,
+    type: ShoppingCartType,
     lineId: string,
     quantity: number,
   ): Promise<boolean> {
-    const line = this.lines.find(
-      (candidate) => candidate.owner === owner.key && candidate.id === lineId,
+    const line = this.inList(owner, type).find(
+      (candidate) => candidate.id === lineId,
     );
     if (line) line.quantity = quantity;
     return Promise.resolve(line !== undefined);
   }
 
-  deleteLine(owner: CartOwner, lineId: string): Promise<boolean> {
+  deleteLine(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    lineId: string,
+  ): Promise<boolean> {
+    const list = this.listOf(owner, type);
     const before = this.lines.length;
     this.lines = this.lines.filter(
-      (line) => !(line.owner === owner.key && line.id === lineId),
+      (line) => !(line.list === list && line.id === lineId),
     );
     return Promise.resolve(this.lines.length < before);
   }
 
-  deleteByOwner(owner: CartOwner): Promise<number> {
+  deleteByOwner(owner: CartOwner, type: ShoppingCartType): Promise<number> {
+    const list = this.listOf(owner, type);
     const before = this.lines.length;
-    this.lines = this.lines.filter((line) => line.owner !== owner.key);
+    this.lines = this.lines.filter((line) => line.list !== list);
     return Promise.resolve(before - this.lines.length);
   }
 }
@@ -2460,6 +2488,301 @@ describe('Rs Stationers API (e2e)', () => {
     });
   });
 
+  describe('/api/v1/wishlist', () => {
+    type Options = { deviceId?: string; token?: string };
+    type WishlistBody = {
+      Data: {
+        Items: {
+          Id: string;
+          ProductId: number;
+          Quantity: number;
+          InStock: boolean;
+          Warnings: string[];
+        }[];
+        TotalWishlistProducts: number;
+        TotalShoppingCartProducts: number;
+      };
+      Message: string;
+    };
+    const wishlistRequest = (
+      method: 'get' | 'post' | 'delete',
+      path: string,
+      { deviceId = DEVICE_ID, token }: Options = {},
+    ) => {
+      const req = request(http)
+        [method](`/api/v1/wishlist${path}`)
+        .set('deviceId', deviceId);
+      return token ? req.set('Token', token) : req;
+    };
+    const getWishlist = (options?: Options) =>
+      wishlistRequest('get', '', options);
+    const addToWishlist = (data: object, options?: Options) =>
+      wishlistRequest('post', '/items', options).send({ Data: data });
+    const removeFromWishlist = (itemId: string, options?: Options) =>
+      wishlistRequest('delete', `/items/${itemId}`, options);
+    const moveToCart = (itemId: string, options?: Options) =>
+      wishlistRequest('post', `/items/${itemId}/movetocart`, options);
+    const getCart = (options: Options = {}) => {
+      const req = request(http)
+        .get('/api/v1/shoppingcart')
+        .set('deviceId', options.deviceId ?? DEVICE_ID);
+      return options.token ? req.set('Token', options.token) : req;
+    };
+    const items = async (options?: Options) =>
+      ((await getWishlist(options).expect(200)).body as WishlistBody).Data
+        .Items;
+
+    /** Sneaker XL green: sold, but out of stock. */
+    const xlGreen = {
+      ProductId: 1001,
+      Quantity: 1,
+      Attributes: sizeAndColor(13, 22),
+    };
+    const mediumRed = {
+      ProductId: 1001,
+      Quantity: 2,
+      Attributes: sizeAndColor(11, 21),
+    };
+    const notebooks = {
+      ProductId: 1002,
+      Quantity: 3,
+      Attributes: [{ AttributeId: 1, ValueIds: [12] }],
+    };
+
+    it('keeps a product that is out of stock, raising the quantity on a repeat', async () => {
+      const first = await addToWishlist(xlGreen).expect(200);
+      expect(first.body).toStrictEqual({
+        Data: { ProductId: 1001, Quantity: 1, TotalWishlistProducts: 1 },
+        Message: 'The product has been added to your wishlist',
+        ErrorList: [''],
+      });
+
+      const again = await addToWishlist(xlGreen).expect(200);
+      expect(again.body).toMatchObject({
+        Data: { Quantity: 2, TotalWishlistProducts: 2 },
+      });
+    });
+
+    it("GET lists the lines at today's prices, with their stock", async () => {
+      await addToWishlist(xlGreen).expect(200);
+      await addToCart({ ...notebooks, Quantity: 2 }).expect(200);
+
+      const res = await getWishlist().expect(200);
+      const body = res.body as WishlistBody;
+      expect(body).toMatchObject({
+        Data: {
+          Items: [
+            {
+              ProductId: 1001,
+              ProductName: 'Classic Canvas Sneaker',
+              ProductSeName: 'classic-canvas-sneaker',
+              Sku: 'SNK-13-22',
+              Picture: { Id: 3 },
+              AttributeInfo: 'Size: XL; Color: Green',
+              Attributes: [
+                { AttributeId: 1, ValueIds: [13] },
+                { AttributeId: 2, ValueIds: [22] },
+              ],
+              UnitPrice: 1550,
+              FormattedUnitPrice: 'tk 1,550.00',
+              SubTotal: 1550,
+              FormattedSubTotal: 'tk 1,550.00',
+              Quantity: 1,
+              OrderMinimumQuantity: 1,
+              OrderMaximumQuantity: 10,
+              Warnings: [],
+              InStock: false,
+            },
+          ],
+          TotalWishlistProducts: 1,
+          TotalShoppingCartProducts: 2,
+        },
+        Message: '',
+        ErrorList: [''],
+      });
+      expect(body.Data.Items[0].Id).toMatch(/^[0-9a-f]{24}$/);
+    });
+
+    it('keeps the wishlist apart from the cart, even for the same product and values', async () => {
+      await addToCart(mediumRed).expect(200);
+      await addToWishlist({ ...mediumRed, Quantity: 1 }).expect(200);
+
+      await expect(items()).resolves.toMatchObject([
+        { ProductId: 1001, Quantity: 1, InStock: true },
+      ]);
+      const cart = await getCart().expect(200);
+      expect(cart.body).toMatchObject({
+        Data: { Items: [{ ProductId: 1001, Quantity: 2 }] },
+      });
+      await expect(items({ deviceId: 'another-device' })).resolves.toEqual([]);
+    });
+
+    it('refuses an incomplete selection, a quantity outside the limits and an unknown product', async () => {
+      const incomplete = await addToWishlist({
+        ProductId: 1001,
+        Quantity: 1,
+        Attributes: [],
+      }).expect(400);
+      expectAppError(
+        incomplete.body,
+        'The product could not be added to the wishlist',
+        ['Please select Size', 'Please select Color'],
+      );
+
+      const tooFew = await addToWishlist({ ...notebooks, Quantity: 1 }).expect(
+        400,
+      );
+      expectAppError(
+        tooFew.body,
+        'The product could not be added to the wishlist',
+        ['The minimum quantity for this product is 2'],
+      );
+
+      const unknown = await addToWishlist({
+        ...notebooks,
+        ProductId: 999,
+      }).expect(404);
+      expectAppError(unknown.body, 'Product not found', [
+        'There is no product with id 999',
+      ]);
+      await addToWishlist({ ...notebooks, Quantity: 0 }).expect(400);
+      await expect(items()).resolves.toEqual([]);
+    });
+
+    it('shows on the product page whether the wishlist has the product', async () => {
+      const isInWishlist = async (productId: number, token?: string) =>
+        (
+          (await getProduct(productId, token).expect(200)).body as {
+            Data: { IsInWishlist: boolean };
+          }
+        ).Data.IsInWishlist;
+
+      await expect(isInWishlist(1001)).resolves.toBe(false);
+      await addToWishlist(xlGreen).expect(200);
+      await expect(isInWishlist(1001)).resolves.toBe(true);
+      await expect(isInWishlist(1002)).resolves.toBe(false);
+
+      // In the cart only is not in the wishlist.
+      await addToCart(notebooks).expect(200);
+      await expect(isInWishlist(1002)).resolves.toBe(false);
+    });
+
+    it('moves a line to the cart and out of the wishlist', async () => {
+      await addToWishlist(notebooks).expect(200);
+      await addToWishlist(xlGreen).expect(200);
+      const [notebookLine] = await items();
+
+      const res = await moveToCart(notebookLine.Id).expect(200);
+      expect(res.body).toMatchObject({
+        Data: {
+          Items: [{ ProductId: 1001 }],
+          TotalWishlistProducts: 1,
+          TotalShoppingCartProducts: 3,
+        },
+        Message: 'The product has been moved to your shopping cart',
+        ErrorList: [''],
+      });
+      const cart = await getCart().expect(200);
+      expect(cart.body).toMatchObject({
+        Data: {
+          Items: [
+            {
+              ProductId: 1002,
+              Quantity: 3,
+              Attributes: [{ AttributeId: 1, ValueIds: [12] }],
+            },
+          ],
+        },
+      });
+      await moveToCart(notebookLine.Id).expect(404);
+    });
+
+    it('keeps a line the cart refuses, saying why', async () => {
+      await addToWishlist(xlGreen).expect(200);
+      const [line] = await items();
+
+      const res = await moveToCart(line.Id).expect(400);
+      expectAppError(res.body, 'The product could not be added to the cart', [
+        'This product is out of stock',
+      ]);
+      await expect(items()).resolves.toMatchObject([{ Id: line.Id }]);
+
+      productRepository.update(1001, { published: false });
+      const gone = await moveToCart(line.Id).expect(400);
+      expectAppError(gone.body, 'The product could not be added to the cart', [
+        'This product is no longer available',
+      ]);
+    });
+
+    it('keeps lines whose product is no longer sold, with a warning', async () => {
+      await addToWishlist(notebooks).expect(200);
+      productRepository.update(1002, { published: false });
+
+      await expect(items()).resolves.toMatchObject([
+        {
+          ProductId: 1002,
+          ProductName: null,
+          UnitPrice: null,
+          InStock: false,
+          Warnings: ['This product is no longer available'],
+        },
+      ]);
+    });
+
+    it("removes a line, and 404s one that is not in the caller's wishlist", async () => {
+      await addToWishlist(xlGreen).expect(200);
+      const [line] = await items();
+
+      await removeFromWishlist(line.Id, { deviceId: 'another-device' }).expect(
+        404,
+      );
+      await moveToCart(line.Id, { deviceId: 'another-device' }).expect(404);
+
+      const res = await removeFromWishlist(line.Id).expect(200);
+      expect(res.body).toMatchObject({
+        Data: { Items: [], TotalWishlistProducts: 0 },
+        Message: 'The product has been removed from your wishlist',
+      });
+
+      const again = await removeFromWishlist(line.Id).expect(404);
+      expectAppError(again.body, 'Wishlist item not found', [
+        `There is no item ${line.Id} in your wishlist`,
+      ]);
+      const invalid = await removeFromWishlist('not-an-id').expect(400);
+      expectAppError(invalid.body, 'Validation failed', [
+        'itemId must be 24 hexadecimal characters',
+      ]);
+    });
+
+    it("moves the device's guest wishlist into the account on register, and follows the account", async () => {
+      await addToWishlist(xlGreen).expect(200);
+      await addToCart(notebooks).expect(200);
+
+      const token = await registerCustomer();
+
+      await expect(items({ token })).resolves.toMatchObject([
+        { ProductId: 1001, Quantity: 1 },
+      ]);
+      await expect(items()).resolves.toEqual([]);
+      await expect(
+        items({ token, deviceId: 'janes-tablet' }),
+      ).resolves.toHaveLength(1);
+      const cart = await getCart({ token }).expect(200);
+      expect(cart.body).toMatchObject({
+        Data: { Items: [{ ProductId: 1002, Quantity: 3 }] },
+      });
+    });
+
+    it('returns 400 without a deviceId header and 401 for an invalid Token', async () => {
+      const missing = await request(http).get('/api/v1/wishlist').expect(400);
+      expectAppError(missing.body, 'Invalid request headers', [
+        'deviceId header is required',
+      ]);
+      const invalid = await getWishlist({ token: 'not-a-jwt' }).expect(401);
+      expectAppError(invalid.body, 'Invalid or expired token');
+    });
+  });
+
   describe('/api/v1/directory', () => {
     const getDirectory = (path: string) =>
       request(http).get(`/api/v1/directory/${path}`).set('deviceId', DEVICE_ID);
@@ -4004,6 +4327,64 @@ describe('Rs Stationers API (e2e)', () => {
           expect.arrayContaining(['200', '400', '401', '403']),
         );
       }
+    });
+
+    it('documents the wishlist routes', async () => {
+      const res = await request(http).get('/api/docs-json').expect(200);
+      const document = res.body as OpenAPIObject;
+      const open = [{ deviceId: [], token: [] }, { deviceId: [] }];
+      const wishlistRef = {
+        200: {
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/WishlistResponseDto' },
+            },
+          },
+        },
+      };
+
+      expect(document.tags).toEqual(
+        expect.arrayContaining([expect.objectContaining({ name: 'Wishlist' })]),
+      );
+      expect(document.paths['/api/v1/wishlist'].get).toMatchObject({
+        summary: 'Get the wishlist',
+        tags: ['Wishlist'],
+        security: open,
+        responses: wishlistRef,
+      });
+      expect(document.paths['/api/v1/wishlist/items'].post).toMatchObject({
+        summary: 'Add a product to the wishlist',
+        tags: ['Wishlist'],
+        responses: {
+          200: {
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/AddToWishlistResponseDto',
+                },
+              },
+            },
+          },
+          404: expect.anything() as unknown,
+        },
+      });
+      expect(
+        document.paths['/api/v1/wishlist/items/{itemId}'].delete,
+      ).toMatchObject({ tags: ['Wishlist'], responses: wishlistRef });
+      expect(
+        document.paths['/api/v1/wishlist/items/{itemId}/movetocart'].post,
+      ).toMatchObject({
+        summary: 'Move a wishlist line to the cart',
+        tags: ['Wishlist'],
+        responses: { ...wishlistRef, 400: expect.anything() as unknown },
+      });
+      expect(document.components?.schemas?.WishlistItemDto).toMatchObject({
+        properties: {
+          UnitPrice: { type: 'number', nullable: true },
+          InStock: { type: 'boolean' },
+          Warnings: { type: 'array' },
+        },
+      });
     });
 
     it('documents the catalog and catalog admin routes', async () => {

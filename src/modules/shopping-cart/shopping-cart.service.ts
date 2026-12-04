@@ -8,6 +8,8 @@ import { PRODUCT_NOT_FOUND_MESSAGE } from '../catalog/catalog.constants.js';
 import { toAttributeSelections } from '../catalog/dto/selected-attribute.dto.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
+import type { AttributeSelection } from '../catalog/product-variant.resolver.js';
+import type { Product } from '../catalog/schemas/product.schema.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { CartOwner } from './cart-owner.js';
 import {
@@ -29,11 +31,15 @@ import type {
 import type {
   AddToCartRequestDto,
   AddToCartResponseDto,
+  AddToCartResultDto,
 } from './dto/add-to-cart.dto.js';
 import {
   CartLineLimitError,
   ShoppingCartRepository,
 } from './shopping-cart.repository.js';
+import { ShoppingCartType } from './shopping-cart-type.js';
+
+const CART = ShoppingCartType.ShoppingCart;
 
 export const PRODUCT_ADDED_TO_CART_MESSAGE =
   'The product has been added to your shopping cart';
@@ -42,12 +48,13 @@ export const CART_ITEM_REMOVED_MESSAGE =
   'The product has been removed from your shopping cart';
 export const CART_CLEARED_MESSAGE = 'Your shopping cart is empty';
 export const CART_ITEM_NOT_FOUND_MESSAGE = 'Cart item not found';
-const CANNOT_ADD_MESSAGE = 'The product could not be added to the cart';
+export const CANNOT_ADD_TO_CART_MESSAGE =
+  'The product could not be added to the cart';
 const CANNOT_UPDATE_MESSAGE = 'The cart item could not be updated';
 
 /** Throws 400 in the mobile envelope with these field-level errors. */
-const cannotAdd = (...errors: string[]): BadRequestException =>
-  new BadRequestException({ message: CANNOT_ADD_MESSAGE, errors });
+export const cannotAddToCart = (...errors: string[]): BadRequestException =>
+  new BadRequestException({ message: CANNOT_ADD_TO_CART_MESSAGE, errors });
 
 const cartItemNotFound = (itemId: string): NotFoundException =>
   new NotFoundException({
@@ -88,7 +95,7 @@ export class ShoppingCartService {
       throw this.cannotUpdate(CART_DISABLED_WARNING);
     }
 
-    const line = await this.cart.findLine(owner, itemId);
+    const line = await this.cart.findLine(owner, CART, itemId);
     if (!line) throw cartItemNotFound(itemId);
 
     const product = await this.products.findPublished(line.productId);
@@ -99,7 +106,7 @@ export class ShoppingCartService {
     if (problems.length > 0) throw this.cannotUpdate(...problems);
 
     // Removed by a concurrent request since it was read.
-    if (!(await this.cart.setQuantity(owner, itemId, Quantity, now))) {
+    if (!(await this.cart.setQuantity(owner, CART, itemId, Quantity, now))) {
       throw cartItemNotFound(itemId);
     }
     return this.respond(await this.buildCart(owner), CART_UPDATED_MESSAGE);
@@ -114,7 +121,7 @@ export class ShoppingCartService {
     itemId: string,
     now: Date = new Date(),
   ): Promise<CartResponseDto> {
-    if (!(await this.cart.deleteLine(owner, itemId, now))) {
+    if (!(await this.cart.deleteLine(owner, CART, itemId, now))) {
       throw cartItemNotFound(itemId);
     }
     return this.respond(await this.buildCart(owner), CART_ITEM_REMOVED_MESSAGE);
@@ -122,7 +129,7 @@ export class ShoppingCartService {
 
   /** Empties the owner's cart. Succeeds when it is already empty. */
   async clearCart(owner: CartOwner): Promise<CartResponseDto> {
-    await this.cart.deleteByOwner(owner);
+    await this.cart.deleteByOwner(owner, CART);
     return this.respond(await this.buildCart(owner), CART_CLEARED_MESSAGE);
   }
 
@@ -130,9 +137,7 @@ export class ShoppingCartService {
    * Adds a product with its selected attribute values to the owner's cart.
    * Adding the same product and values again raises that line's quantity.
    * @throws NotFoundException when the product does not exist or is hidden.
-   * @throws BadRequestException when the cart or the product's buy button is
-   *   off, the selection is invalid or incomplete, the variant is not sold,
-   *   or the quantity breaks the product's limits or its stock.
+   * @throws BadRequestException as `addProduct`.
    */
   async addToCart(
     owner: CartOwner,
@@ -141,9 +146,7 @@ export class ShoppingCartService {
   ): Promise<AddToCartResponseDto> {
     const { ProductId, Quantity, Attributes } = request.Data;
 
-    if (!STORE_FEATURES.ShoppingCartEnabled) {
-      throw cannotAdd('The shopping cart is disabled');
-    }
+    this.assertCartEnabled();
     const product = await this.products.findPublished(ProductId);
     if (!product) {
       throw new NotFoundException({
@@ -151,47 +154,75 @@ export class ShoppingCartService {
         errors: [`There is no product with id ${ProductId}`],
       });
     }
+
+    return {
+      Data: await this.addProduct(
+        owner,
+        product,
+        Quantity,
+        toAttributeSelections(Attributes),
+        now,
+      ),
+      Message: PRODUCT_ADDED_TO_CART_MESSAGE,
+      ErrorList: [''],
+    };
+  }
+
+  /**
+   * Adds `quantity` of a published product with these values to the owner's
+   * cart, with every check of adding to the cart, and returns the line's new
+   * quantity. Also the way in from elsewhere, such as the wishlist.
+   * @throws BadRequestException when the cart or the product's buy button is
+   *   off, the selection is invalid or incomplete, the variant is not sold,
+   *   or the quantity breaks the product's limits or its stock.
+   */
+  async addProduct(
+    owner: CartOwner,
+    product: Product,
+    quantity: number,
+    selections: readonly AttributeSelection[],
+    now: Date = new Date(),
+  ): Promise<AddToCartResultDto> {
+    this.assertCartEnabled();
     if (product.disableBuyButton) {
-      throw cannotAdd(buyButtonDisabledWarning(product));
+      throw cannotAddToCart(buyButtonDisabledWarning(product));
     }
 
-    const resolution = this.variants.resolve(
-      product,
-      toAttributeSelections(Attributes),
-    );
-    if (!resolution.ok) throw cannotAdd(...resolution.errors);
+    const resolution = this.variants.resolve(product, selections);
+    if (!resolution.ok) throw cannotAddToCart(...resolution.errors);
     const variant = resolution.variant;
     const selection = selectionProblems(product, variant);
-    if (selection.length > 0) throw cannotAdd(...selection);
+    if (selection.length > 0) throw cannotAddToCart(...selection);
 
     const line = {
       productId: product.productId,
       attributes: variant.selections,
       attributesKey: variant.selectionKey,
     };
-    const inCart = await this.cart.findLineQuantity(owner, line);
+    const inCart = await this.cart.findLineQuantity(owner, CART, line);
     // The line after adding must respect the limits and the stock; the first
     // problem is the one to fix.
     const [problem] = quantityProblems(
       product,
       variant,
-      inCart + Quantity,
+      inCart + quantity,
       inCart,
     );
-    if (problem) throw cannotAdd(problem);
+    if (problem) throw cannotAddToCart(problem);
 
     let lineQuantity: number;
     try {
       lineQuantity = await this.cart.addQuantity(
         owner,
+        CART,
         line,
-        Quantity,
+        quantity,
         product.orderMaximumQuantity,
         now,
       );
     } catch (error) {
       if (error instanceof CartLineLimitError) {
-        throw cannotAdd(
+        throw cannotAddToCart(
           `You can buy at most ${error.maxQuantity} of this product`,
         );
       }
@@ -199,13 +230,9 @@ export class ShoppingCartService {
     }
 
     return {
-      Data: {
-        ProductId: product.productId,
-        Quantity: lineQuantity,
-        TotalShoppingCartProducts: await this.cart.countProducts(owner),
-      },
-      Message: PRODUCT_ADDED_TO_CART_MESSAGE,
-      ErrorList: [''],
+      ProductId: product.productId,
+      Quantity: lineQuantity,
+      TotalShoppingCartProducts: await this.cart.countProducts(owner, CART),
     };
   }
 
@@ -215,7 +242,7 @@ export class ShoppingCartService {
    * warnings, until the customer removes it.
    */
   private async buildCart(owner: CartOwner): Promise<CartDto> {
-    const lines = await this.cart.findByOwner(owner);
+    const lines = await this.cart.findByOwner(owner, CART);
     const [products, settings] = await Promise.all([
       this.products.findPublishedByIds(lines.map((line) => line.productId)),
       this.settings.getStoreSettings(),
@@ -233,6 +260,12 @@ export class ShoppingCartService {
       shoppingCartEnabled: STORE_FEATURES.ShoppingCartEnabled,
       orderMinimumSubtotal: settings.orderMinimumSubtotal,
     });
+  }
+
+  private assertCartEnabled(): void {
+    if (!STORE_FEATURES.ShoppingCartEnabled) {
+      throw cannotAddToCart(CART_DISABLED_WARNING);
+    }
   }
 
   private respond(cart: CartDto, message: string): CartResponseDto {

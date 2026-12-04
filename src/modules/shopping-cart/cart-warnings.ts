@@ -41,6 +41,45 @@ export function selectionProblems(
   return variant.isAvailable ? [] : [COMBINATION_UNAVAILABLE_WARNING];
 }
 
+/** ` (2 already in your cart)` when the list already holds some of the line. */
+export const alreadyInNote = (inList: number, list = 'cart'): string =>
+  inList > 0 ? ` (${inList} already in your ${list})` : '';
+
+/**
+ * Problems with `quantity` against the product's minimum and maximum. `note`
+ * follows the maximum's message, e.g. `alreadyInNote(...)`.
+ */
+export function limitProblems(
+  product: Product,
+  quantity: number,
+  note = '',
+): string[] {
+  const problems: string[] = [];
+  if (quantity < product.orderMinimumQuantity) {
+    problems.push(
+      `The minimum quantity for this product is ${product.orderMinimumQuantity}`,
+    );
+  }
+  if (quantity > product.orderMaximumQuantity) {
+    problems.push(
+      `You can buy at most ${product.orderMaximumQuantity} of this product${note}`,
+    );
+  }
+  return problems;
+}
+
+/** Problems with `quantity` against the variant's stock. */
+export function stockProblems(
+  variant: ResolvedVariant,
+  quantity: number,
+  note = '',
+): string[] {
+  if (!variant.inStock) return [OUT_OF_STOCK_WARNING];
+  return quantity > variant.stockQuantity
+    ? [`Only ${variant.stockQuantity} left in stock${note}`]
+    : [];
+}
+
 /**
  * Problems with buying `quantity` of the variant: the product's minimum and
  * maximum, and the stock. `inCart` is how many the cart already holds of a
@@ -52,27 +91,11 @@ export function quantityProblems(
   quantity: number,
   inCart = 0,
 ): string[] {
-  const alreadyInCart = inCart > 0 ? ` (${inCart} already in your cart)` : '';
-  const problems: string[] = [];
-
-  if (quantity < product.orderMinimumQuantity) {
-    problems.push(
-      `The minimum quantity for this product is ${product.orderMinimumQuantity}`,
-    );
-  }
-  if (quantity > product.orderMaximumQuantity) {
-    problems.push(
-      `You can buy at most ${product.orderMaximumQuantity} of this product${alreadyInCart}`,
-    );
-  }
-  if (!variant.inStock) {
-    problems.push(OUT_OF_STOCK_WARNING);
-  } else if (quantity > variant.stockQuantity) {
-    problems.push(
-      `Only ${variant.stockQuantity} left in stock${alreadyInCart}`,
-    );
-  }
-  return problems;
+  const note = alreadyInNote(inCart);
+  return [
+    ...limitProblems(product, quantity, note),
+    ...stockProblems(variant, quantity, note),
+  ];
 }
 
 /**

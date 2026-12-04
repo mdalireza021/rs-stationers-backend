@@ -17,6 +17,7 @@ import { ProductModule } from './modules/product/product.module.js';
 import { SecurityModule } from './modules/security/security.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { ShoppingCartModule } from './modules/shopping-cart/shopping-cart.module.js';
+import { WishlistModule } from './modules/wishlist/wishlist.module.js';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { ShoppingCartModule } from './modules/shopping-cart/shopping-cart.module
     CatalogModule,
     ProductModule,
     ShoppingCartModule,
+    WishlistModule,
     SettingsModule,
   ],
   providers: [

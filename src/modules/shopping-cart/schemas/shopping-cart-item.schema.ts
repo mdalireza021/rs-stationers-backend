@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
+import { ShoppingCartType } from '../shopping-cart-type.js';
 
 @Schema({ _id: false })
 export class CartItemAttribute {
@@ -11,8 +12,9 @@ export class CartItemAttribute {
 }
 
 /**
- * One cart line: a product with exactly these attribute values. A cart is
- * every line with the same `owner`.
+ * One line of a shopping cart or wishlist: a product with exactly these
+ * attribute values. A cart is every line with the same `owner` and
+ * `shoppingCartType`.
  *
  * `autoIndex` is on even in production: the unique line index is what keeps
  * a line within its maximum quantity and stops duplicate lines, so the cart
@@ -27,6 +29,18 @@ export class ShoppingCartItem {
   /** `customer:<customerId>` or `guest:<deviceId>`. */
   @Prop({ type: String, required: true })
   owner: string;
+
+  /**
+   * The cart or the wishlist. Lines saved before wishlists existed have no
+   * value until `npm run db:indexes` sets it to `ShoppingCart`.
+   */
+  @Prop({
+    type: String,
+    enum: Object.values(ShoppingCartType),
+    required: true,
+    default: ShoppingCartType.ShoppingCart,
+  })
+  shoppingCartType: ShoppingCartType;
 
   @Prop({ type: Number, default: null })
   customerId: number | null;
@@ -51,8 +65,9 @@ export class ShoppingCartItem {
   quantity: number;
 
   /**
-   * Set on guest lines only and pushed back on every add; the TTL index then
-   * removes abandoned guest carts. Customer lines never expire.
+   * Set on guest lines only and pushed back on every change to their list;
+   * the TTL index then removes abandoned guest carts and wishlists. Customer
+   * lines never expire.
    */
   @Prop({ type: Date, default: null, expires: 0 })
   expiresAt: Date | null;
@@ -66,8 +81,16 @@ export type ShoppingCartItemDocument = HydratedDocument<ShoppingCartItem>;
 export const ShoppingCartItemSchema =
   SchemaFactory.createForClass(ShoppingCartItem);
 
-// One line per product and selection in each cart; also serves owner lookups.
+// One line per product and selection in each cart and wishlist; also serves
+// the lookups of a whole list.
 ShoppingCartItemSchema.index(
-  { owner: 1, productId: 1, attributesKey: 1 },
+  { owner: 1, shoppingCartType: 1, productId: 1, attributesKey: 1 },
   { unique: true },
 );
+
+/**
+ * The line index from before wishlists: one line per product and selection
+ * per owner, which would stop a product being in both lists. `npm run
+ * db:indexes` drops it.
+ */
+export const LEGACY_CART_LINE_INDEX = 'owner_1_productId_1_attributesKey_1';

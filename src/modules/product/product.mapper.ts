@@ -26,6 +26,8 @@ export interface ProductPageContext {
   /** Website base URL without a trailing slash, or null. */
   websiteUrl: string | null;
   totalShoppingCartProducts: number;
+  /** Whether the caller's wishlist has the product, with any values. */
+  isInWishlist: boolean;
 }
 
 export function toPictureModel(picture: ProductPicture): PictureModelDto {
@@ -130,8 +132,7 @@ export function toProductDetailsDto(
     })),
     OrderMinimumQuantity: product.orderMinimumQuantity,
     OrderMaximumQuantity: product.orderMaximumQuantity,
-    // No wishlist storage yet.
-    IsInWishlist: false,
+    IsInWishlist: context.isInWishlist,
     WishlistEnabled: STORE_FEATURES.WishlistEnabled,
     ShoppingCartEnabled: STORE_FEATURES.ShoppingCartEnabled,
     DisableBuyButton:

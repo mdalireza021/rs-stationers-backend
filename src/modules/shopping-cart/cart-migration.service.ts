@@ -2,10 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { CartOwner } from './cart-owner.js';
 import { ShoppingCartRepository } from './shopping-cart.repository.js';
+import { ShoppingCartType } from './shopping-cart-type.js';
 
 /**
- * Moves a guest's cart into the customer's when they sign in or register, as
- * nopCommerce's `MigrateShoppingCart`.
+ * Moves a guest's cart and wishlist into the customer's when they sign in or
+ * register, as nopCommerce's `MigrateShoppingCart`.
  */
 @Injectable()
 export class CartMigrationService {
@@ -15,12 +16,13 @@ export class CartMigrationService {
   ) {}
 
   /**
-   * Adds each line of the `guest` cart to the `customer` cart: the same
-   * product and values add up into one line, never above the product's
-   * maximum quantity. Stock is not capped here: the cart warns about it.
-   * Lines of products no longer sold are dropped. Each guest line is deleted
-   * once merged, so a failure part-way loses nothing and the rest is merged
-   * at the next sign-in. Returns how many guest lines were moved.
+   * Adds each line of the `guest`'s cart and wishlist to the same list of the
+   * `customer`: the same product and values add up into one line, never
+   * above the product's maximum quantity. Stock is not capped here: the cart
+   * warns about it. Lines of products no longer sold are dropped. Each guest
+   * line is deleted once merged, so a failure part-way loses nothing and the
+   * rest is merged at the next sign-in. Returns how many guest lines were
+   * moved.
    */
   async migrate(
     guest: CartOwner,
@@ -28,7 +30,20 @@ export class CartMigrationService {
     now: Date = new Date(),
   ): Promise<number> {
     if (guest.key === customer.key) return 0;
-    const lines = await this.cart.findByOwner(guest);
+    let moved = 0;
+    for (const type of Object.values(ShoppingCartType)) {
+      moved += await this.migrateList(guest, customer, type, now);
+    }
+    return moved;
+  }
+
+  private async migrateList(
+    guest: CartOwner,
+    customer: CartOwner,
+    type: ShoppingCartType,
+    now: Date,
+  ): Promise<number> {
+    const lines = await this.cart.findByOwner(guest, type);
     if (lines.length === 0) return 0;
 
     const products = new Map(
@@ -45,6 +60,7 @@ export class CartMigrationService {
       if (product) {
         await this.cart.mergeLine(
           customer,
+          type,
           line,
           line.quantity,
           product.orderMaximumQuantity,
@@ -52,7 +68,7 @@ export class CartMigrationService {
         );
         moved++;
       }
-      await this.cart.deleteLine(guest, line.id, now);
+      await this.cart.deleteLine(guest, type, line.id, now);
     }
     return moved;
   }

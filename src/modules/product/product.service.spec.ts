@@ -46,7 +46,7 @@ describe('ProductService', () => {
   let service: ProductService;
   const products = { findPublished: vi.fn() };
   const manufacturers = { findPublishedByIds: vi.fn() };
-  const cart = { countProducts: vi.fn() };
+  const cart = { countProducts: vi.fn(), hasProduct: vi.fn() };
   const config = { get: vi.fn() };
 
   beforeEach(async () => {
@@ -54,6 +54,7 @@ describe('ProductService', () => {
     products.findPublished.mockResolvedValue(sneaker());
     manufacturers.findPublishedByIds.mockResolvedValue([bata]);
     cart.countProducts.mockResolvedValue(3);
+    cart.hasProduct.mockResolvedValue(true);
     config.get.mockReturnValue('https://rs.test');
 
     const moduleRef = await Test.createTestingModule({
@@ -163,7 +164,7 @@ describe('ProductService', () => {
           ],
           OrderMinimumQuantity: 1,
           OrderMaximumQuantity: 10,
-          IsInWishlist: false,
+          IsInWishlist: true,
           WishlistEnabled: true,
           ShoppingCartEnabled: true,
           DisableBuyButton: false,
@@ -176,7 +177,8 @@ describe('ProductService', () => {
 
       expect(products.findPublished).toHaveBeenCalledWith(1001);
       expect(manufacturers.findPublishedByIds).toHaveBeenCalledWith([5]);
-      expect(cart.countProducts).toHaveBeenCalledWith(guest);
+      expect(cart.countProducts).toHaveBeenCalledWith(guest, 'ShoppingCart');
+      expect(cart.hasProduct).toHaveBeenCalledWith(guest, 'Wishlist', 1001);
       expect(config.get).toHaveBeenCalledWith('store.websiteUrl', {
         infer: true,
       });

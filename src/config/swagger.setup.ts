@@ -48,6 +48,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
     'Shopping cart of a customer or guest',
   );
   builder.addTag(
+    API_TAGS.WISHLIST,
+    'Wishlist of a customer or guest: products saved to buy later',
+  );
+  builder.addTag(
     API_TAGS.CATALOG,
     'Category menu, category and brand pages, and product search',
   );

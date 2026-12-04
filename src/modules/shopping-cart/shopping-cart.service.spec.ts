@@ -18,6 +18,9 @@ import {
   CART_UPDATED_MESSAGE,
   ShoppingCartService,
 } from './shopping-cart.service.js';
+import { ShoppingCartType } from './shopping-cart-type.js';
+
+const CART = ShoppingCartType.ShoppingCart;
 
 const guest: CartOwner = {
   key: 'guest:device-1',
@@ -95,7 +98,7 @@ describe('ShoppingCartService', () => {
     products.findPublished.mockResolvedValue(sneaker());
     cart.findLineQuantity.mockResolvedValue(0);
     cart.addQuantity.mockImplementation(
-      (_owner: CartOwner, _line: unknown, quantity: number) =>
+      (_owner: CartOwner, _type: unknown, _line: unknown, quantity: number) =>
         Promise.resolve(quantity),
     );
     cart.countProducts.mockResolvedValue(5);
@@ -131,9 +134,16 @@ describe('ShoppingCartService', () => {
       ],
       attributesKey: '1:11|2:21',
     };
-    expect(cart.findLineQuantity).toHaveBeenCalledWith(guest, line);
-    expect(cart.addQuantity).toHaveBeenCalledWith(guest, line, 2, 10, now);
-    expect(cart.countProducts).toHaveBeenCalledWith(guest);
+    expect(cart.findLineQuantity).toHaveBeenCalledWith(guest, CART, line);
+    expect(cart.addQuantity).toHaveBeenCalledWith(
+      guest,
+      CART,
+      line,
+      2,
+      10,
+      now,
+    );
+    expect(cart.countProducts).toHaveBeenCalledWith(guest, CART);
   });
 
   it('adds a product without combinations, with null attributes meaning none selected', async () => {
@@ -145,6 +155,7 @@ describe('ShoppingCartService', () => {
 
     expect(cart.addQuantity).toHaveBeenCalledWith(
       guest,
+      CART,
       { productId: 1002, attributes: [], attributesKey: '' },
       2,
       100,
@@ -264,7 +275,7 @@ describe('ShoppingCartService', () => {
     it("prices every line of the owner's cart with today's products", async () => {
       const result = await service.getCart(guest);
 
-      expect(cart.findByOwner).toHaveBeenCalledWith(guest);
+      expect(cart.findByOwner).toHaveBeenCalledWith(guest, CART);
       expect(products.findPublishedByIds).toHaveBeenCalledWith([1001, 1002]);
       expect(result.Message).toBe('');
       expect(result.ErrorList).toEqual(['']);
@@ -350,10 +361,11 @@ describe('ShoppingCartService', () => {
     it('sets the quantity of the line and returns the cart', async () => {
       const result = await update(4);
 
-      expect(cart.findLine).toHaveBeenCalledWith(guest, sneakerLine.id);
+      expect(cart.findLine).toHaveBeenCalledWith(guest, CART, sneakerLine.id);
       expect(products.findPublished).toHaveBeenCalledWith(1001);
       expect(cart.setQuantity).toHaveBeenCalledWith(
         guest,
+        CART,
         sneakerLine.id,
         4,
         now,
@@ -414,7 +426,12 @@ describe('ShoppingCartService', () => {
       cart.findByOwner.mockResolvedValue([notebookLine]);
 
       const result = await service.removeItem(guest, sneakerLine.id, now);
-      expect(cart.deleteLine).toHaveBeenCalledWith(guest, sneakerLine.id, now);
+      expect(cart.deleteLine).toHaveBeenCalledWith(
+        guest,
+        CART,
+        sneakerLine.id,
+        now,
+      );
       expect(result.Message).toBe(CART_ITEM_REMOVED_MESSAGE);
       expect(result.Data.Items.map((item) => item.Id)).toEqual([
         notebookLine.id,
@@ -436,7 +453,7 @@ describe('ShoppingCartService', () => {
     products.findPublishedByIds.mockResolvedValue([]);
 
     const result = await service.clearCart(guest);
-    expect(cart.deleteByOwner).toHaveBeenCalledWith(guest);
+    expect(cart.deleteByOwner).toHaveBeenCalledWith(guest, CART);
     expect(result.Message).toBe(CART_CLEARED_MESSAGE);
     expect(result.Data.Items).toEqual([]);
   });
