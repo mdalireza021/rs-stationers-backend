@@ -10,9 +10,12 @@ import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CustomerModule } from './modules/customer/customer.module.js';
+import { DirectoryModule } from './modules/directory/directory.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { HomeModule } from './modules/home/home.module.js';
 import { ProductModule } from './modules/product/product.module.js';
+import { SecurityModule } from './modules/security/security.module.js';
+import { SettingsModule } from './modules/settings/settings.module.js';
 import { ShoppingCartModule } from './modules/shopping-cart/shopping-cart.module.js';
 
 @Module({
@@ -25,13 +28,16 @@ import { ShoppingCartModule } from './modules/shopping-cart/shopping-cart.module
     }),
     DatabaseModule,
     AuthModule,
+    SecurityModule,
     // Feature modules
     HealthModule,
     HomeModule,
+    DirectoryModule,
     CustomerModule,
     CatalogModule,
     ProductModule,
     ShoppingCartModule,
+    SettingsModule,
   ],
   providers: [
     // Requires the deviceId header on every route without @SkipDeviceId().

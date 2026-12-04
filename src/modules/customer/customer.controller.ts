@@ -9,6 +9,7 @@ import {
   UseFilters,
 } from '@nestjs/common';
 import { CurrentSession, Public } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -47,7 +48,10 @@ import {
 
 /** Request example for Swagger only: a filled-in profile form. */
 const CUSTOMER_FORM_EXAMPLE = {
-  ...toCustomerInfoDto(null),
+  ...toCustomerInfoDto(null, {
+    districts: [{ id: 14, name: 'Dhaka' }],
+    cities: [],
+  }),
   Email: 'customer@example.com',
   Gender: 'F',
   FirstName: 'Jane',
@@ -196,6 +200,7 @@ export class CustomerController {
 
   @Get('info')
   // No @Public(): the global authentication guard requires a valid Token.
+  @Can.Anyone()
   @SkipResponseWrap()
   @ApiClientHeaders('required', MobileErrorResponseDto)
   @ApiOperation({
@@ -214,6 +219,7 @@ export class CustomerController {
   }
 
   @Post('info')
+  @Can.Anyone()
   @HttpCode(HttpStatus.OK)
   @SkipResponseWrap()
   @ApiClientHeaders('required', MobileErrorResponseDto)

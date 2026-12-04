@@ -44,6 +44,11 @@ export function setupSwagger(app: INestApplication, path: string): void {
     API_TAGS.SHOPPING_CART,
     'Shopping cart of a customer or guest',
   );
+  builder.addTag(API_TAGS.DIRECTORY, 'Districts and cities for addresses');
+  builder.addTag(
+    API_TAGS.ADMIN_SETTINGS,
+    'Store settings. Requires the ManageSettings permission.',
+  );
 
   const documentFactory = () =>
     SwaggerModule.createDocument(app, builder.build());

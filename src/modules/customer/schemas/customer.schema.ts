@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
+import { CustomerRole } from '../../security/permissions.js';
 import type { CustomerProfile } from '../interfaces/customer-profile.interface.js';
 
 /** Only non-empty values must be unique: many customers may have no email. */
@@ -58,6 +59,13 @@ export class Customer implements CustomerProfile {
   /** Sign-in is refused until this time after too many wrong passwords. */
   @Prop({ type: Date, default: null })
   lockedUntil: Date | null;
+
+  /**
+   * Customer roles (`CustomerRole`), which grant admin permissions. Customers
+   * saved before roles existed have none stored and count as `Registered`.
+   */
+  @Prop({ type: [String], default: () => [CustomerRole.Registered] })
+  roles?: string[];
 
   /** Set by `timestamps`. */
   createdAt: Date;

@@ -1,27 +1,30 @@
 import { isEmail, isISO8601 } from 'class-validator';
-import { CUSTOMER_FORM_SETTINGS } from './customer.constants.js';
-import type { CustomerAddressOptionDto } from './dto/customer-address-option.dto.js';
+import type {
+  AddressChoices,
+  DirectoryEntry,
+} from '../directory/interfaces/address-choices.interface.js';
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
 
 /** Digits only, optionally with a leading `+`, after normalization. */
 const PHONE_PATTERN = /^\+?\d{7,15}$/;
 
-const hasOption = (
-  options: CustomerAddressOptionDto[] | null,
-  id: number,
-): boolean => (options ?? []).some((option) => option.Value === String(id));
+const hasEntry = (entries: readonly DirectoryEntry[], id: number): boolean =>
+  entries.some((entry) => entry.id === id);
 
 /**
  * Business rules for a normalized profile (see `toCustomerProfile`), beyond
- * the type checks of the request DTO. Returns every problem, in the same
- * `Data.<Field> ...` style as request validation; an empty list means valid.
+ * the type checks of the request DTO. `choices` are the address choices for
+ * the profile's district (`DirectoryService.addressChoices(profile.districtId)`),
+ * so a city must belong to the chosen district. Returns every problem, in the
+ * same `Data.<Field> ...` style as request validation; an empty list means
+ * valid.
  */
 export function validateCustomerProfile(
   profile: CustomerProfile,
+  choices: AddressChoices,
   now: Date = new Date(),
 ): string[] {
   const errors: string[] = [];
-  const s = CUSTOMER_FORM_SETTINGS;
 
   // Email is how customers sign in, so every account needs a valid one.
   if (profile.email === null) {
@@ -46,12 +49,12 @@ export function validateCustomerProfile(
 
   if (
     profile.districtId !== null &&
-    !hasOption(s.AvailableDistrict, profile.districtId)
+    !hasEntry(choices.districts, profile.districtId)
   ) {
     errors.push('Data.DistrictId must be one of AvailableDistrict');
   }
 
-  if (profile.cityId !== null && !hasOption(s.AvailableCitys, profile.cityId)) {
+  if (profile.cityId !== null && !hasEntry(choices.cities, profile.cityId)) {
     errors.push('Data.CityId must be one of AvailableCitys');
   }
 

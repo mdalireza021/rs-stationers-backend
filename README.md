@@ -7,8 +7,9 @@ Next.js website and Flutter mobile app both consume the same REST API; neither s
 business rules.
 
 > Status: early. Configuration, MongoDB connectivity, response/error conventions, Swagger, a health
-> check, customer sign-in, the product details page and adding to the cart are in place. Cart
-> management, wishlist, orders, payments and other features are not implemented yet.
+> check, customer sign-in, the product details page, adding to the cart, districts and cities, admin
+> roles and permissions, and store settings are in place. Cart management, catalog browsing,
+> wishlist, addresses, shipping, checkout, orders and discounts are not implemented yet.
 
 ---
 
@@ -141,11 +142,19 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
   `appName` is set for Atlas monitoring.
 - `autoIndex` is on outside production only. In production, create indexes deliberately.
 - Connection events are logged. Credentials are masked in every logged or thrown error.
-- Collections: `customers`, `counters`, `revoked_tokens`, `products`, `manufacturers` and
-  `shopping_cart_items`.
+- Collections: `customers`, `counters`, `revoked_tokens`, `products`, `manufacturers`,
+  `shopping_cart_items`, `districts`, `cities` and `settings`.
+- Public numeric ids (`customerId`, `districtId`, ...) come from named sequences in `counters`
+  through `IdSequenceService` ([`src/database/id-sequence.service.ts`](src/database/id-sequence.service.ts)).
 - Load sample products for development with `npm run build && npm run db:seed` (products 1001-1003,
   see [`src/scripts/seed-products.ts`](src/scripts/seed-products.ts)). It is safe to re-run, and
   refuses a production database unless run with `-- --force`.
+- Load the 64 districts of Bangladesh and the main areas of Dhaka with
+  `npm run build && npm run db:seed:directory`. It only inserts what is missing, never changes
+  existing districts or cities, and is safe to run against production.
+- Make the first administrator: register the customer through the API, then run
+  `npm run build && npm run admin:grant -- --email <email>` (role `Administrators` by default; pass
+  `--role <role>` for another). It applies to the customer's next request, with the Token they have.
 
 ## API conventions
 
@@ -248,7 +257,38 @@ Clients send these headers on every request:
 - `@nestjs/authentication` (global guard, `src/modules/auth`) verifies `Token`. **Every route requires a
   signed-in customer by default.** Use `@Authenticate({ optional: true })` for routes guests may call
   (a `Token` that is sent must still be valid), or `@Public()` to skip authentication entirely. Read
-  the customer with `@CurrentUser()` (`{ customerId }`) or `AuthenticationContext`.
+  the customer with `@CurrentUser()` (`{ customerId, issuedAt }`) or `AuthenticationContext`.
+- `@nestjs/authorization` (second global guard) **denies every route that declares no check**. Mark
+  customer and guest routes `@Can.Anyone()`, and admin routes `@RequirePermission(Permission.X)`
+  (`src/modules/security`). `@Public()` routes need neither. At startup it logs any route it denies.
+
+### Roles, permissions and the admin API
+
+- Customers have `roles` (`Administrators`, `Registered`; customers saved before roles existed count as
+  `Registered`). Guests are a `deviceId` without a Token and have no roles.
+- Each role grants permissions (`ManageSettings`, `ManageCatalog`, `ManageOrders`, ...), defined in
+  code in [`src/modules/security/permissions.ts`](src/modules/security/permissions.ts).
+  Administrators have them all.
+- `@RequirePermission()` loads the customer's current roles from MongoDB on every call, so role
+  changes apply at once. No Token is a 401, a Token without the permission is a 403.
+- Admin routes live under `/api/v1/admin/<feature>` in an `admin-<feature>.controller.ts` of the
+  feature module. They use the standard `{ success, message, data }` envelope (camelCase) and need
+  the `deviceId` header and an administrator's `Token`.
+
+| Route                       | Permission       | Purpose                                                               |
+| --------------------------- | ---------------- | --------------------------------------------------------------------- |
+| `GET /api/v1/admin/settings` | `ManageSettings` | Store settings: minimum order subtotal, free shipping threshold, guest checkout, COD fee |
+| `PUT /api/v1/admin/settings` | `ManageSettings` | Replace every store setting; applies to the next request everywhere   |
+
+Store settings are read from the `settings` collection on every request that needs them (no
+in-memory cache), with defaults for any setting never saved.
+
+### Directory
+
+`GET /api/v1/directory/districts` and `GET /api/v1/directory/districts/:districtId/cities` list the
+published districts and cities (`{ Id, Name }`) in the `Data` / `Message` / `ErrorList` envelope.
+They need the `deviceId` header and no `Token`. The customer profile's `AvailableDistrict` lists every
+published district, and `AvailableCitys` the cities of the customer's district.
 
 ### Product details and cart
 
@@ -292,14 +332,18 @@ src/
 │   └── swagger.setup.ts        # OpenAPI document and UI
 ├── database/
 │   ├── database.module.ts      # MongooseModule.forRootAsync
-│   └── database.constants.ts   # Pool/timeout/retry settings, ready-state map
+│   ├── database.constants.ts   # Pool/timeout/retry settings, ready-state map
+│   └── id-sequence.*.ts        # IdSequenceModule/Service: public numeric ids from the counters collection
 ├── modules/
 │   ├── auth/                   # Customer Token verification (@nestjs/authentication + @nestjs/jwt)
 │   ├── catalog/                # Products, brands and the attribute price/stock resolver (no routes)
-│   ├── customer/               # /api/v1/customer/{login,register,info,logout} (mobile app, legacy envelope); customers + counters collections
+│   ├── customer/               # /api/v1/customer/{login,register,info,logout} (mobile app, legacy envelope); customers collection
+│   ├── directory/              # /api/v1/directory/districts[/:districtId/cities]; districts + cities collections
 │   ├── health/                 # GET /api/v1/health
 │   ├── home/                   # GET /api/v1/home/applandingsettings (mobile app, legacy envelope)
 │   ├── product/                # GET /api/v1/product/:productId, POST .../attributechange
+│   ├── security/               # Roles, permissions, PermissionPolicy and @RequirePermission()
+│   ├── settings/               # /api/v1/admin/settings; settings collection
 │   └── shopping-cart/          # POST /api/v1/shoppingcart/items; shopping_cart_items collection
 └── shared/
     └── constants/              # App-wide constants (messages, Swagger tags, store settings)
@@ -334,6 +378,8 @@ test/
 | `npm run test:cov`    | Unit tests with coverage                                  |
 | `npm run db:indexes`  | Create missing MongoDB indexes (after `build`)            |
 | `npm run db:seed`     | Load sample brands and products (after `build`)           |
+| `npm run db:seed:directory` | Insert missing districts and cities (after `build`) |
+| `npm run admin:grant` | Give a customer a role: `-- --email <email> [--role <role>]` (after `build`) |
 
 ## Deploying to Vercel
 

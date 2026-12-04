@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthenticationModule } from '@nestjs/authentication';
+import { AuthorizationModule } from '@nestjs/authorization';
 import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 import type { AppConfig } from '../../config/configuration.js';
@@ -17,12 +18,18 @@ import {
  * `@Authenticate({ optional: true })`. Read the customer with
  * `@CurrentUser()` or `AuthenticationContext`. Issue tokens with
  * `CustomerTokenService`.
+ *
+ * `AuthorizationModule` adds a second global guard that denies every route
+ * declaring no check: mark customer and guest routes `@Can.Anyone()`, and
+ * admin routes `@RequirePermission(...)`. `@Public()` routes need neither.
  */
 @Module({
   imports: [
     // No accessToken options: tokens are verified by CustomerTokenProvider
     // with JWT_SECRET exactly as configured.
     AuthenticationModule.forRoot({}),
+    // After AuthenticationModule: its guard must set the user first.
+    AuthorizationModule.forRoot(),
     MongooseModule.forFeature([
       { name: RevokedToken.name, schema: RevokedTokenSchema },
     ]),

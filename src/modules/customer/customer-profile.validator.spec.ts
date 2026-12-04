@@ -1,5 +1,15 @@
+import type { AddressChoices } from '../directory/interfaces/address-choices.interface.js';
 import { validateCustomerProfile } from './customer-profile.validator.js';
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
+
+/** Every district, and the cities of the profile's district (Dhaka). */
+const choices: AddressChoices = {
+  districts: [
+    { id: 14, name: 'Dhaka' },
+    { id: 10, name: 'Chattogram' },
+  ],
+  cities: [{ id: 6, name: 'Mirpur' }],
+};
 
 const valid: CustomerProfile = {
   email: 'jane@example.com',
@@ -10,8 +20,8 @@ const valid: CustomerProfile = {
   streetAddress: null,
   zipPostalCode: null,
   area: null,
-  districtId: 0,
-  cityId: 0,
+  districtId: 14,
+  cityId: 6,
   phone: '+8801700000000',
   newsletter: null,
 };
@@ -19,7 +29,7 @@ const now = new Date('2026-12-04T12:00:00Z');
 
 describe('validateCustomerProfile', () => {
   it('accepts a valid profile, and one with only an email', () => {
-    expect(validateCustomerProfile(valid, now)).toEqual([]);
+    expect(validateCustomerProfile(valid, choices, now)).toEqual([]);
     expect(
       validateCustomerProfile(
         {
@@ -29,6 +39,7 @@ describe('validateCustomerProfile', () => {
           cityId: null,
           phone: null,
         },
+        choices,
         now,
       ),
     ).toEqual([]);
@@ -73,15 +84,34 @@ describe('validateCustomerProfile', () => {
       'Data.CityId must be one of AvailableCitys',
     ],
   ])('rejects %s', (_case, change, error) => {
-    expect(validateCustomerProfile({ ...valid, ...change }, now)).toEqual([
-      error,
-    ]);
+    expect(
+      validateCustomerProfile({ ...valid, ...change }, choices, now),
+    ).toEqual([error]);
+  });
+
+  it('rejects a city outside the chosen district, or without a district', () => {
+    // The choices for a district list only its own cities.
+    expect(
+      validateCustomerProfile(
+        { ...valid, districtId: 10, cityId: 6 },
+        { ...choices, cities: [{ id: 40, name: 'Agrabad' }] },
+        now,
+      ),
+    ).toEqual(['Data.CityId must be one of AvailableCitys']);
+    expect(
+      validateCustomerProfile(
+        { ...valid, districtId: null },
+        { ...choices, cities: [] },
+        now,
+      ),
+    ).toEqual(['Data.CityId must be one of AvailableCitys']);
   });
 
   it('reports every problem at once', () => {
     expect(
       validateCustomerProfile(
         { ...valid, email: null, phone: 'x', districtId: 7 },
+        choices,
         now,
       ),
     ).toHaveLength(3);

@@ -9,6 +9,7 @@ import {
 import { CustomerTokenService } from '../auth/customer-token.service.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
 import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
+import { DirectoryService } from '../directory/directory.service.js';
 import { validateCustomerProfile } from './customer-profile.validator.js';
 import {
   CustomerSessionService,
@@ -28,6 +29,7 @@ import type {
   CustomerInfoRequestDto,
   CustomerInfoResponseDto,
 } from './dto/customer-info-envelope.dto.js';
+import type { CustomerInfoDto } from './dto/customer-info.dto.js';
 import type { CustomerLoginFormResponseDto } from './dto/customer-login-form.dto.js';
 import type { CustomerLoginRequestDto } from './dto/customer-login-request.dto.js';
 import type { CustomerLoginResponseDto } from './dto/customer-login-response.dto.js';
@@ -54,6 +56,7 @@ export class CustomerService {
     private readonly tokens: CustomerTokenService,
     private readonly passwords: PasswordHasher,
     private readonly sessions: CustomerSessionService,
+    private readonly directory: DirectoryService,
   ) {}
 
   /** Login form defaults in the mobile app's `Data` / `Message` / `ErrorList` envelope. */
@@ -116,10 +119,10 @@ export class CustomerService {
   }
 
   /** Empty registration form in the mobile app's `Data` / `Message` / `ErrorList` envelope. */
-  getRegister(): Promise<CustomerRegisterFormResponseDto> {
-    const { Email, ...rest } = toCustomerInfoDto(null);
+  async getRegister(): Promise<CustomerRegisterFormResponseDto> {
+    const { Email, ...rest } = await this.infoDto(null);
     const form: CustomerRegisterFormDto = { Email, Password: null, ...rest };
-    return Promise.resolve({ Data: form, Message: '', ErrorList: [''] });
+    return { Data: form, Message: '', ErrorList: [''] };
   }
 
   /**
@@ -131,7 +134,7 @@ export class CustomerService {
   async register(
     request: CustomerRegisterRequestDto,
   ): Promise<CustomerLoginResponseDto> {
-    const profile = this.validProfile(request.Data);
+    const profile = await this.validProfile(request.Data);
     await this.assertContactAvailable(profile);
 
     // The DTO has already rejected a missing or short password.
@@ -152,7 +155,7 @@ export class CustomerService {
   ): Promise<CustomerInfoResponseDto> {
     const customer = await this.sessions.load(session);
     return {
-      Data: toCustomerInfoDto(customer),
+      Data: await this.infoDto(customer),
       Message: '',
       ErrorList: [''],
     };
@@ -169,7 +172,7 @@ export class CustomerService {
     request: CustomerInfoRequestDto,
   ): Promise<CustomerInfoResponseDto> {
     const { customerId } = await this.sessions.load(session);
-    const profile = this.validProfile(request.Data);
+    const profile = await this.validProfile(request.Data);
     await this.assertContactAvailable(profile, customerId);
 
     const customer = await this.withConflictHandling(() =>
@@ -179,7 +182,7 @@ export class CustomerService {
     if (!customer) throw new UnauthorizedException(INVALID_TOKEN_MESSAGE);
 
     return {
-      Data: toCustomerInfoDto(customer),
+      Data: await this.infoDto(customer),
       Message: CUSTOMER_INFO_UPDATED_MESSAGE,
       ErrorList: [''],
     };
@@ -201,7 +204,7 @@ export class CustomerService {
   ): Promise<CustomerLoginResponseDto> {
     return {
       Data: {
-        CustomerInfo: toCustomerInfoDto(customer),
+        CustomerInfo: await this.infoDto(customer),
         Token: await this.tokens.sign(customer.customerId),
       },
       Message: '',
@@ -209,10 +212,23 @@ export class CustomerService {
     };
   }
 
+  /** The profile form, with the district and city lists for its district. */
+  private async infoDto(
+    profile: CustomerProfile | null,
+  ): Promise<CustomerInfoDto> {
+    const choices = await this.directory.addressChoices(
+      profile?.districtId ?? null,
+    );
+    return toCustomerInfoDto(profile, choices);
+  }
+
   /** The normalized profile, or a 400 listing every broken rule. */
-  private validProfile(info: CustomerInfoRequestDto['Data']): CustomerProfile {
+  private async validProfile(
+    info: CustomerInfoRequestDto['Data'],
+  ): Promise<CustomerProfile> {
     const profile = toCustomerProfile(info);
-    const errors = validateCustomerProfile(profile);
+    const choices = await this.directory.addressChoices(profile.districtId);
+    const errors = validateCustomerProfile(profile, choices);
     if (errors.length) throw this.validationFailed(errors);
     return profile;
   }

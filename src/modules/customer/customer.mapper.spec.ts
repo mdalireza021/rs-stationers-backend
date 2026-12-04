@@ -1,3 +1,4 @@
+import type { AddressChoices } from '../directory/interfaces/address-choices.interface.js';
 import { CUSTOMER_FORM_SETTINGS } from './customer.constants.js';
 import { toCustomerInfoDto, toCustomerProfile } from './customer.mapper.js';
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
@@ -11,15 +12,27 @@ const profile: CustomerProfile = {
   streetAddress: 'House 12',
   zipPostalCode: '1216',
   area: 'Mirpur 10',
-  districtId: 0,
-  cityId: 0,
+  districtId: 14,
+  cityId: 6,
   phone: '+8801700000000',
   newsletter: true,
 };
 
+const choices: AddressChoices = {
+  districts: [
+    { id: 10, name: 'Chattogram' },
+    { id: 14, name: 'Dhaka' },
+  ],
+  cities: [
+    { id: 6, name: 'Mirpur' },
+    { id: 9, name: 'Tejgaon' },
+  ],
+};
+const noChoices: AddressChoices = { districts: [], cities: [] };
+
 describe('toCustomerInfoDto', () => {
   it('keeps the client contract key order', () => {
-    expect(Object.keys(toCustomerInfoDto(profile))).toEqual([
+    expect(Object.keys(toCustomerInfoDto(profile, choices))).toEqual([
       'Email',
       'GenderEnabled',
       'Gender',
@@ -59,7 +72,10 @@ describe('toCustomerInfoDto', () => {
 
   it('combines the customer values with the store settings', () => {
     expect(
-      toCustomerInfoDto({ ...profile, districtId: null, cityId: null }),
+      toCustomerInfoDto(
+        { ...profile, districtId: null, cityId: null },
+        noChoices,
+      ),
     ).toMatchObject({
       ...CUSTOMER_FORM_SETTINGS,
       Email: 'jane@example.com',
@@ -70,7 +86,7 @@ describe('toCustomerInfoDto', () => {
   });
 
   it('returns null customer values, but the settings, without a profile', () => {
-    const info = toCustomerInfoDto(null);
+    const info = toCustomerInfoDto(null, choices);
 
     expect(info).toMatchObject(CUSTOMER_FORM_SETTINGS);
     for (const key of [
@@ -91,33 +107,59 @@ describe('toCustomerInfoDto', () => {
     }
   });
 
-  it('copies the lists, so callers cannot change the settings', () => {
-    toCustomerInfoDto(null).AvailableCitys![0].Text = 'Changed';
-    expect(toCustomerInfoDto(null).AvailableCitys![0].Text).toBe('Mirpur');
-  });
-});
+  it('lists the directory choices, marking the saved district and city', () => {
+    const info = toCustomerInfoDto(profile, choices);
 
-it('marks the saved district and city as selected', () => {
-  expect(toCustomerInfoDto(profile).AvailableCitys).toEqual([
-    {
-      Disabled: false,
-      Group: null,
-      Selected: true,
-      Text: 'Mirpur',
-      Value: '0',
-    },
-  ]);
-  expect(toCustomerInfoDto(null).AvailableDistrict?.[0].Selected).toBe(false);
-  expect(
-    toCustomerInfoDto({ ...profile, districtId: 3 }).AvailableDistrict?.[0]
-      .Selected,
-  ).toBe(false);
+    expect(info.AvailableDistrict).toEqual([
+      {
+        Disabled: false,
+        Group: null,
+        Selected: false,
+        Text: 'Chattogram',
+        Value: '10',
+      },
+      {
+        Disabled: false,
+        Group: null,
+        Selected: true,
+        Text: 'Dhaka',
+        Value: '14',
+      },
+    ]);
+    expect(info.AvailableCitys).toEqual([
+      {
+        Disabled: false,
+        Group: null,
+        Selected: true,
+        Text: 'Mirpur',
+        Value: '6',
+      },
+      {
+        Disabled: false,
+        Group: null,
+        Selected: false,
+        Text: 'Tejgaon',
+        Value: '9',
+      },
+    ]);
+  });
+
+  it('selects nothing without saved values, and lists empty choices as []', () => {
+    const info = toCustomerInfoDto(null, choices);
+    expect(info.AvailableDistrict?.some((o) => o.Selected)).toBe(false);
+    expect(info.AvailableCitys?.some((o) => o.Selected)).toBe(false);
+
+    expect(toCustomerInfoDto(null, noChoices)).toMatchObject({
+      AvailableDistrict: [],
+      AvailableCitys: [],
+    });
+  });
 });
 
 describe('toCustomerProfile', () => {
   it('takes only the customer values, normalized', () => {
     const info = {
-      ...toCustomerInfoDto(profile),
+      ...toCustomerInfoDto(profile, choices),
       Email: '  Jane@Example.COM ',
       FirstName: '  Jane ',
       Area: '   ',
@@ -136,7 +178,7 @@ describe('toCustomerProfile', () => {
   });
 
   it('keeps nulls', () => {
-    expect(toCustomerProfile(toCustomerInfoDto(null))).toEqual({
+    expect(toCustomerProfile(toCustomerInfoDto(null, choices))).toEqual({
       email: null,
       gender: null,
       firstName: null,

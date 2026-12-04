@@ -6,8 +6,10 @@ import { AppModule } from '../app.module.js';
 import { RevokedToken } from '../modules/auth/schemas/revoked-token.schema.js';
 import { Manufacturer } from '../modules/catalog/schemas/manufacturer.schema.js';
 import { Product } from '../modules/catalog/schemas/product.schema.js';
-import { Counter } from '../modules/customer/schemas/counter.schema.js';
+import { Counter } from '../database/schemas/counter.schema.js';
 import { Customer } from '../modules/customer/schemas/customer.schema.js';
+import { City } from '../modules/directory/schemas/city.schema.js';
+import { District } from '../modules/directory/schemas/district.schema.js';
 import { ShoppingCartItem } from '../modules/shopping-cart/schemas/shopping-cart-item.schema.js';
 
 /** Models whose schema indexes must exist: unique keys and TTL expiry. */
@@ -18,6 +20,8 @@ const MODELS = [
   Product.name,
   Manufacturer.name,
   ShoppingCartItem.name,
+  District.name,
+  City.name,
 ];
 
 /**

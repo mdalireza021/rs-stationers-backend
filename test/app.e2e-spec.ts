@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Global, Module, Post } from '@nestjs/common';
 import { CurrentUser, Public } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
 import { JwtService } from '@nestjs/jwt';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import type { OpenAPIObject } from '@nestjs/swagger';
@@ -28,8 +29,14 @@ import type {
   CustomerWithPassword,
 } from '../src/modules/customer/customer.repository.js';
 import type { CustomerProfile } from '../src/modules/customer/interfaces/customer-profile.interface.js';
-import { Counter } from '../src/modules/customer/schemas/counter.schema.js';
+import { Counter } from '../src/database/schemas/counter.schema.js';
 import { Customer } from '../src/modules/customer/schemas/customer.schema.js';
+import { DirectoryRepository } from '../src/modules/directory/directory.repository.js';
+import { City } from '../src/modules/directory/schemas/city.schema.js';
+import { District } from '../src/modules/directory/schemas/district.schema.js';
+import { StoreSettingsRecord } from '../src/modules/settings/schemas/store-settings.schema.js';
+import { SettingsRepository } from '../src/modules/settings/settings.repository.js';
+import type { StoreSettings } from '../src/modules/settings/store-settings.js';
 import { ManufacturerRepository } from '../src/modules/catalog/manufacturer.repository.js';
 import { ProductRepository } from '../src/modules/catalog/product.repository.js';
 import { Manufacturer } from '../src/modules/catalog/schemas/manufacturer.schema.js';
@@ -83,6 +90,7 @@ class SampleController {
 
   /** Default route: deviceId and a valid Token are both required. */
   @Get('me')
+  @Can.Anyone()
   me(
     @CurrentUser() customer: AuthenticatedCustomer,
     @Client() client: ClientInfo,
@@ -119,6 +127,12 @@ class InMemoryCustomerRepository implements Pick<
     if (customer) customer.createdAt = createdAt;
   }
 
+  /** Test helper: replaces the customer's roles, as `npm run admin:grant` adds one. */
+  setRoles(customerId: number, roles: string[]): void {
+    const customer = this.customers.get(customerId);
+    if (customer) customer.roles = roles;
+  }
+
   create(profile: CustomerProfile, passwordHash: string): Promise<Customer> {
     const now = new Date();
     const customerId = ++this.lastId;
@@ -128,6 +142,7 @@ class InMemoryCustomerRepository implements Pick<
       passwordHash,
       failedLoginAttempts: 0,
       lockedUntil: null,
+      roles: ['Registered'],
       createdAt: now,
       updatedAt: now,
     });
@@ -305,8 +320,96 @@ class InMemoryShoppingCartRepository implements Pick<
   }
 }
 
+/** Stands in for the `districts` and `cities` collections. */
+class InMemoryDirectoryRepository implements Pick<
+  DirectoryRepository,
+  'findPublishedDistricts' | 'findPublishedDistrict' | 'findPublishedCities'
+> {
+  private readonly districts: District[] = [
+    { districtId: 14, name: 'Dhaka', published: true, displayOrder: 0 },
+    { districtId: 99, name: 'Closed', published: false, displayOrder: 0 },
+    { districtId: 10, name: 'Chattogram', published: true, displayOrder: 0 },
+  ];
+  private readonly cities: City[] = [
+    {
+      cityId: 6,
+      districtId: 14,
+      name: 'Mirpur',
+      published: true,
+      displayOrder: 0,
+    },
+    {
+      cityId: 11,
+      districtId: 14,
+      name: 'Closed',
+      published: false,
+      displayOrder: 0,
+    },
+    {
+      cityId: 4,
+      districtId: 14,
+      name: 'Gulshan',
+      published: true,
+      displayOrder: 0,
+    },
+  ];
+
+  private static ordered<T extends { displayOrder: number; name: string }>(
+    items: T[],
+  ): T[] {
+    return [...items].sort(
+      (a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name),
+    );
+  }
+
+  findPublishedDistricts(): Promise<District[]> {
+    return Promise.resolve(
+      InMemoryDirectoryRepository.ordered(
+        this.districts.filter((d) => d.published),
+      ),
+    );
+  }
+
+  findPublishedDistrict(districtId: number): Promise<District | null> {
+    return Promise.resolve(
+      this.districts.find((d) => d.published && d.districtId === districtId) ??
+        null,
+    );
+  }
+
+  findPublishedCities(districtId: number): Promise<City[]> {
+    return Promise.resolve(
+      InMemoryDirectoryRepository.ordered(
+        this.cities.filter((c) => c.published && c.districtId === districtId),
+      ),
+    );
+  }
+}
+
+/** Stands in for the `settings` collection. */
+class InMemorySettingsRepository implements Pick<
+  SettingsRepository,
+  'findStoreSettings' | 'saveStoreSettings'
+> {
+  private stored: StoreSettingsRecord | null = null;
+
+  clear(): void {
+    this.stored = null;
+  }
+
+  findStoreSettings(): Promise<StoreSettingsRecord | null> {
+    return Promise.resolve(this.stored ? structuredClone(this.stored) : null);
+  }
+
+  saveStoreSettings(values: StoreSettings): Promise<void> {
+    this.stored = { ...this.stored, ...values, _id: 'store' };
+    return Promise.resolve();
+  }
+}
+
 const productRepository = new InMemoryProductRepository();
 const shoppingCartRepository = new InMemoryShoppingCartRepository();
+const settingsRepository = new InMemorySettingsRepository();
 
 /** `CustomerInfoDto` with no customer values: store settings only. */
 const blankCustomerInfo = {
@@ -334,27 +437,27 @@ const blankCustomerInfo = {
   DistrictEnabled: false,
   DistrictRequired: false,
   DistrictId: null,
+  // Published districts from the directory; no cities without a district.
   AvailableDistrict: [
     {
       Disabled: false,
       Group: null,
       Selected: false,
+      Text: 'Chattogram',
+      Value: '10',
+    },
+    {
+      Disabled: false,
+      Group: null,
+      Selected: false,
       Text: 'Dhaka',
-      Value: '0',
+      Value: '14',
     },
   ],
   CityEnabled: false,
   CityRequired: false,
   CityId: null,
-  AvailableCitys: [
-    {
-      Disabled: false,
-      Group: null,
-      Selected: false,
-      Text: 'Mirpur',
-      Value: '0',
-    },
-  ],
+  AvailableCitys: [],
   PhoneEnabled: true,
   PhoneRequired: true,
   Phone: null,
@@ -426,6 +529,16 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue(new InMemoryManufacturerRepository())
       .overrideProvider(ShoppingCartRepository)
       .useValue(shoppingCartRepository)
+      .overrideProvider(getModelToken(District.name))
+      .useValue({})
+      .overrideProvider(getModelToken(City.name))
+      .useValue({})
+      .overrideProvider(DirectoryRepository)
+      .useValue(new InMemoryDirectoryRepository())
+      .overrideProvider(getModelToken(StoreSettingsRecord.name))
+      .useValue({})
+      .overrideProvider(SettingsRepository)
+      .useValue(settingsRepository)
       .compile();
 
     app = moduleRef.createNestApplication<NestExpressApplication>({
@@ -449,6 +562,7 @@ describe('Rs Stationers API (e2e)', () => {
     revokedTokenHashes.clear();
     productRepository.reset();
     shoppingCartRepository.clear();
+    settingsRepository.clear();
   });
 
   describe('GET /api/v1/health', () => {
@@ -1430,6 +1544,201 @@ describe('Rs Stationers API (e2e)', () => {
     });
   });
 
+  describe('/api/v1/directory', () => {
+    const getDirectory = (path: string) =>
+      request(http).get(`/api/v1/directory/${path}`).set('deviceId', DEVICE_ID);
+
+    it('lists the published districts in display order, then by name', async () => {
+      const res = await getDirectory('districts').expect(200);
+
+      expect(res.body).toStrictEqual({
+        Data: [
+          { Id: 10, Name: 'Chattogram' },
+          { Id: 14, Name: 'Dhaka' },
+        ],
+        Message: '',
+        ErrorList: [''],
+      });
+    });
+
+    it('lists the published cities of a district', async () => {
+      const res = await getDirectory('districts/14/cities').expect(200);
+
+      expect(res.body).toStrictEqual({
+        Data: [
+          { Id: 4, Name: 'Gulshan' },
+          { Id: 6, Name: 'Mirpur' },
+        ],
+        Message: '',
+        ErrorList: [''],
+      });
+    });
+
+    it('returns an empty list for a district without cities', async () => {
+      const res = await getDirectory('districts/10/cities').expect(200);
+      expect((res.body as { Data: unknown }).Data).toEqual([]);
+    });
+
+    it('answers 404 for an unknown or unpublished district', async () => {
+      const res = await getDirectory('districts/99/cities').expect(404);
+      expectAppError(res.body, 'District not found', [
+        'There is no district with id 99',
+      ]);
+    });
+
+    it('answers 400 for a district id that is not a positive whole number', async () => {
+      const res = await getDirectory('districts/abc/cities').expect(400);
+      expect(res.body).toMatchObject({ Data: null });
+    });
+
+    it('requires the deviceId header, but neither needs nor checks a Token', async () => {
+      await request(http).get('/api/v1/directory/districts').expect(400);
+      await getDirectory('districts').set('Token', 'not-a-jwt').expect(200);
+    });
+  });
+
+  describe('/api/v1/admin/settings', () => {
+    const defaults = {
+      orderMinimumSubtotal: 0,
+      freeShippingOverAmount: null,
+      anonymousCheckoutAllowed: false,
+      codAdditionalFee: 0,
+    };
+    const changed = {
+      orderMinimumSubtotal: 300,
+      freeShippingOverAmount: 2000,
+      anonymousCheckoutAllowed: true,
+      codAdditionalFee: 20,
+    };
+    const getSettings = (token?: string) => {
+      const req = request(http)
+        .get('/api/v1/admin/settings')
+        .set('deviceId', DEVICE_ID);
+      return token ? req.set('Token', token) : req;
+    };
+    const putSettings = (token: string, body: object) =>
+      request(http)
+        .put('/api/v1/admin/settings')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', token)
+        .send(body);
+    /** Registers Jane (customer 1) and makes her an administrator. */
+    const adminToken = async () => {
+      const token = await registerCustomer();
+      customerRepository.setRoles(1, ['Registered', 'Administrators']);
+      return token;
+    };
+
+    it('requires a Token', async () => {
+      const res = await getSettings().expect(401);
+      expect(res.body).toMatchObject({ success: false, statusCode: 401 });
+    });
+
+    it('refuses a registered customer with 403', async () => {
+      const token = await registerCustomer();
+
+      const res = await getSettings(token).expect(403);
+      expect(res.body).toMatchObject({
+        success: false,
+        statusCode: 403,
+        path: '/api/v1/admin/settings',
+      });
+      await putSettings(token, changed).expect(403);
+    });
+
+    it('returns the defaults to an administrator before anything is saved', async () => {
+      const res = await getSettings(await adminToken()).expect(200);
+
+      expect(res.body).toStrictEqual({
+        success: true,
+        message: 'Store settings',
+        data: defaults,
+        timestamp: expect.any(String) as unknown,
+      });
+    });
+
+    it('PUT saves every setting, and GET then returns them', async () => {
+      const token = await adminToken();
+
+      const res = await putSettings(token, changed).expect(200);
+      expect(res.body).toMatchObject({
+        success: true,
+        message: 'Store settings saved',
+        data: changed,
+      });
+
+      const after = await getSettings(token).expect(200);
+      expect((after.body as { data: unknown }).data).toStrictEqual(changed);
+    });
+
+    it('PUT accepts null to turn free shipping off', async () => {
+      const res = await putSettings(await adminToken(), {
+        ...changed,
+        freeShippingOverAmount: null,
+      }).expect(200);
+      expect(res.body).toMatchObject({
+        data: { freeShippingOverAmount: null },
+      });
+    });
+
+    it('PUT rejects missing, invalid and unknown settings, saving nothing', async () => {
+      const token = await adminToken();
+
+      const res = await putSettings(token, {
+        orderMinimumSubtotal: -1,
+        anonymousCheckoutAllowed: 'yes',
+        codAdditionalFee: 1.234,
+        currency: 'USD',
+      }).expect(400);
+      const { errors } = res.body as { errors: string[] };
+      expect(res.body).toMatchObject({
+        success: false,
+        message: 'Validation failed',
+      });
+      expect(errors).toEqual(
+        expect.arrayContaining([
+          'property currency should not exist',
+          'orderMinimumSubtotal must not be less than 0',
+          'anonymousCheckoutAllowed must be a boolean value',
+          'codAdditionalFee must be a number conforming to the specified constraints',
+        ]),
+      );
+      expect(errors.some((e) => e.startsWith('freeShippingOverAmount'))).toBe(
+        true,
+      );
+
+      const after = await getSettings(token).expect(200);
+      expect((after.body as { data: unknown }).data).toStrictEqual(defaults);
+    });
+
+    it('applies a role change on the next request, with the same Token', async () => {
+      const token = await adminToken();
+      await getSettings(token).expect(200);
+
+      customerRepository.setRoles(1, ['Registered']);
+      await getSettings(token).expect(403);
+    });
+
+    it('refuses an administrator token issued before the account existed', async () => {
+      const token = await adminToken();
+      customerRepository.setCreatedAt(1, new Date(Date.now() + 60_000));
+
+      const res = await getSettings(token).expect(401);
+      expect(res.body).toMatchObject({
+        statusCode: 401,
+        message: 'Invalid or expired token',
+      });
+    });
+
+    it('requires the deviceId header', async () => {
+      const token = await adminToken();
+      await request(http)
+        .get('/api/v1/admin/settings')
+        .set('Token', token)
+        .expect(400);
+    });
+  });
+
   describe('client headers on a route that requires a customer', () => {
     it('returns 401 without a Token', async () => {
       const res = await request(http)
@@ -1450,7 +1759,10 @@ describe('Rs Stationers API (e2e)', () => {
         .expect(200);
 
       expect((res.body as { data: unknown }).data).toEqual({
-        customer: { customerId: 6039754 },
+        customer: {
+          customerId: 6039754,
+          issuedAt: expect.any(Number) as unknown,
+        },
         client: {
           deviceId: DEVICE_ID,
           userAgent: 'rsstationers.flutter/v1',
@@ -1799,6 +2111,31 @@ describe('Rs Stationers API (e2e)', () => {
           ShareUrl: { type: 'string', nullable: true },
         },
       });
+    });
+
+    it('documents the directory and admin settings routes', async () => {
+      const res = await request(http).get('/api/docs-json').expect(200);
+      const document = res.body as OpenAPIObject;
+
+      expect(document.paths['/api/v1/directory/districts'].get).toMatchObject({
+        summary: 'List districts',
+        tags: ['Directory'],
+        security: [{ deviceId: [] }],
+      });
+      expect(
+        document.paths['/api/v1/directory/districts/{districtId}/cities'].get,
+      ).toMatchObject({ tags: ['Directory'] });
+
+      const { get, put } = document.paths['/api/v1/admin/settings'];
+      for (const operation of [get, put]) {
+        expect(operation).toMatchObject({
+          tags: ['Admin - Settings'],
+          security: [{ deviceId: [], token: [] }],
+        });
+        expect(Object.keys(operation?.responses ?? {})).toEqual(
+          expect.arrayContaining(['200', '400', '401', '403']),
+        );
+      }
     });
 
     it('serves Swagger UI with its assets', async () => {

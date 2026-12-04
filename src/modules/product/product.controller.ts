@@ -9,6 +9,7 @@ import {
   UseFilters,
 } from '@nestjs/common';
 import { Authenticate, CurrentSession } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -55,6 +56,7 @@ const NOT_FOUND_DOCS = ApiNotFoundResponse({
 @ApiTags(API_TAGS.PRODUCT)
 // Guests and signed-in customers alike; a Token that is sent must be valid.
 @Authenticate({ optional: true })
+@Can.Anyone()
 @ApiClientHeaders('optional', MobileErrorResponseDto)
 // Errors use the mobile app's Data/Message/ErrorList envelope too.
 @UseFilters(MobileEnvelopeExceptionFilter)

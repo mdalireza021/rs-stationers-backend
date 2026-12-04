@@ -67,7 +67,10 @@ export class CustomerTokenProvider extends AuthenticationProvider<
     // Whether the customer still exists is checked by the routes that load
     // the customer (CustomerService), not on every request.
     return {
-      user: { customerId: CustomerId },
+      user: {
+        customerId: CustomerId,
+        ...(typeof iat === 'number' ? { issuedAt: iat } : {}),
+      },
       session: {
         CustomerId,
         exp,

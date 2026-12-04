@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { type Model, mongo } from 'mongoose';
+import {
+  ID_SEQUENCES,
+  IdSequenceService,
+} from '../../database/id-sequence.service.js';
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
-import { Counter } from './schemas/counter.schema.js';
 import { Customer } from './schemas/customer.schema.js';
 
-const CUSTOMER_ID_SEQUENCE = 'customerId';
 const DUPLICATE_KEY_ERROR = 11000;
 
 /** The contact details that must be unique across customers. */
@@ -34,7 +36,7 @@ export type CustomerWithPassword = Customer & { passwordHash: string | null };
 export class CustomerRepository {
   constructor(
     @InjectModel(Customer.name) private readonly customers: Model<Customer>,
-    @InjectModel(Counter.name) private readonly counters: Model<Counter>,
+    private readonly ids: IdSequenceService,
   ) {}
 
   /** @throws DuplicateCustomerContactError when the email or phone is taken. */
@@ -42,7 +44,7 @@ export class CustomerRepository {
     profile: CustomerProfile,
     passwordHash: string,
   ): Promise<Customer> {
-    const customerId = await this.nextCustomerId();
+    const customerId = await this.ids.next(ID_SEQUENCES.CUSTOMER);
     try {
       const created = await this.customers.create({
         ...profile,
@@ -157,17 +159,15 @@ export class CustomerRepository {
     return null;
   }
 
-  /** Atomically allocates the next customer id: 1, 2, 3, ... */
-  private async nextCustomerId(): Promise<number> {
-    const counter = await this.counters
-      .findOneAndUpdate(
-        { _id: CUSTOMER_ID_SEQUENCE },
-        { $inc: { seq: 1 } },
-        { upsert: true, returnDocument: 'after' },
-      )
-      .lean<Counter>()
+  /**
+   * Gives the customer with this (normalized) email a role, keeping the ones
+   * they have. Returns false when there is no such customer.
+   */
+  async addRole(email: string, role: string): Promise<boolean> {
+    const result = await this.customers
+      .updateOne({ email }, { $addToSet: { roles: role } })
       .exec();
-    return counter.seq;
+    return result.matchedCount > 0;
   }
 
   private toDuplicateError(

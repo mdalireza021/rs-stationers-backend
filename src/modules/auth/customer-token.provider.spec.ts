@@ -68,7 +68,7 @@ describe('CustomerTokenProvider', () => {
     await expect(
       provider.authenticate(contextWith({ token })),
     ).resolves.toEqual({
-      user: { customerId: 6039754 },
+      user: { customerId: 6039754, issuedAt: iat },
       session: { CustomerId: 6039754, exp, iat },
     });
     expect(tokens.isRevoked).toHaveBeenCalledWith(token);

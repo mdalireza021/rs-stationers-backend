@@ -1,5 +1,8 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import type {
+  AuthenticatedCustomer,
+  CustomerTokenClaims,
+} from '../auth/interfaces/authenticated-customer.interface.js';
 import { CustomerRepository } from './customer.repository.js';
 import type { Customer } from './schemas/customer.schema.js';
 
@@ -21,8 +24,24 @@ export class CustomerSessionService {
    * was reset or a backup restored), so they must not reach this one.
    * @throws UnauthorizedException for such tokens.
    */
-  async load(session: CustomerTokenClaims): Promise<Customer> {
-    const customer = await this.customers.findByCustomerId(session.CustomerId);
+  load(session: CustomerTokenClaims): Promise<Customer> {
+    return this.loadIssued(session.CustomerId, session.iat);
+  }
+
+  /**
+   * Same as `load`, for code that has the `@CurrentUser()` rather than the
+   * token claims, such as permission policies.
+   * @throws UnauthorizedException for such tokens.
+   */
+  loadUser(user: AuthenticatedCustomer): Promise<Customer> {
+    return this.loadIssued(user.customerId, user.issuedAt);
+  }
+
+  private async loadIssued(
+    customerId: number,
+    issuedAt: number | undefined,
+  ): Promise<Customer> {
+    const customer = await this.customers.findByCustomerId(customerId);
     // `iat` has whole seconds, so compare whole seconds.
     const createdAtSeconds = customer
       ? Math.floor(new Date(customer.createdAt).getTime() / 1000)
@@ -30,8 +49,8 @@ export class CustomerSessionService {
 
     if (
       !customer ||
-      typeof session.iat !== 'number' ||
-      session.iat < createdAtSeconds
+      typeof issuedAt !== 'number' ||
+      issuedAt < createdAtSeconds
     ) {
       throw new UnauthorizedException(INVALID_TOKEN_MESSAGE);
     }

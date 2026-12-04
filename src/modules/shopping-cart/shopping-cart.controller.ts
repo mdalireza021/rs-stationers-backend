@@ -7,6 +7,7 @@ import {
   UseFilters,
 } from '@nestjs/common';
 import { Authenticate, CurrentSession } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -35,6 +36,7 @@ import { ShoppingCartService } from './shopping-cart.service.js';
 @ApiTags(API_TAGS.SHOPPING_CART)
 // Guests and signed-in customers alike; a Token that is sent must be valid.
 @Authenticate({ optional: true })
+@Can.Anyone()
 @ApiClientHeaders('optional', MobileErrorResponseDto)
 // Errors use the mobile app's Data/Message/ErrorList envelope too.
 @UseFilters(MobileEnvelopeExceptionFilter)

@@ -1,5 +1,6 @@
 import { Controller, Get, UseFilters } from '@nestjs/common';
 import { Authenticate } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiClientHeaders } from '../../common/decorators/client-headers.decorators.js';
 import { SkipResponseWrap } from '../../common/decorators/response.decorators.js';
@@ -12,6 +13,7 @@ import { HomeService } from './home.service.js';
 @ApiTags(API_TAGS.HOME)
 // Guests and signed-in customers alike; a Token that is sent must be valid.
 @Authenticate({ optional: true })
+@Can.Anyone()
 @ApiClientHeaders('optional', MobileErrorResponseDto)
 // Errors use the mobile app's Data/Message/ErrorList envelope too.
 @UseFilters(MobileEnvelopeExceptionFilter)

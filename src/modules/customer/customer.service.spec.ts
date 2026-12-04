@@ -7,6 +7,8 @@ import {
 import { Test } from '@nestjs/testing';
 import { CustomerTokenService } from '../auth/customer-token.service.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import { DirectoryService } from '../directory/directory.service.js';
+import type { AddressChoices } from '../directory/interfaces/address-choices.interface.js';
 import { CustomerSessionService } from './customer-session.service.js';
 import { CUSTOMER_INFO_UPDATED_MESSAGE } from './customer.constants.js';
 import { toCustomerInfoDto } from './customer.mapper.js';
@@ -33,7 +35,12 @@ const janeProfile: CustomerProfile = {
   phone: '+8801700000000',
   newsletter: true,
 };
-const janeInfo = toCustomerInfoDto(janeProfile);
+/** The directory's choices: Jane has no district, so no cities. */
+const choices: AddressChoices = {
+  districts: [{ id: 14, name: 'Dhaka' }],
+  cities: [],
+};
+const janeInfo = toCustomerInfoDto(janeProfile, choices);
 const createdAt = new Date('2026-12-01T10:00:00.700Z');
 const createdAtSeconds = Math.floor(createdAt.getTime() / 1000);
 const jane = {
@@ -76,6 +83,7 @@ describe('CustomerService', () => {
     findTakenContactField: vi.fn(),
   };
   const tokens = { sign: vi.fn(), revoke: vi.fn() };
+  const directory = { addressChoices: vi.fn() };
   const passwords = {
     hash: vi.fn(),
     verify: vi.fn(),
@@ -91,6 +99,7 @@ describe('CustomerService', () => {
     passwords.hash.mockResolvedValue('hashed');
     passwords.verify.mockResolvedValue(true);
     passwords.verifyDummy.mockResolvedValue(false);
+    directory.addressChoices.mockResolvedValue(choices);
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -98,6 +107,7 @@ describe('CustomerService', () => {
         { provide: CustomerRepository, useValue: repository },
         { provide: CustomerTokenService, useValue: tokens },
         { provide: PasswordHasher, useValue: passwords },
+        { provide: DirectoryService, useValue: directory },
         CustomerSessionService,
       ],
     }).compile();
@@ -237,7 +247,7 @@ describe('CustomerService', () => {
 
   describe('getRegister', () => {
     it('returns the empty registration form with a Password field', async () => {
-      const { Email, ...rest } = toCustomerInfoDto(null);
+      const { Email, ...rest } = toCustomerInfoDto(null, choices);
       const result = await service.getRegister();
 
       expect(result).toEqual({
@@ -272,7 +282,7 @@ describe('CustomerService', () => {
 
     it('rejects a form without an email', async () => {
       const result = service.register({
-        Data: { ...toCustomerInfoDto(null), Password: 'secret1' },
+        Data: { ...toCustomerInfoDto(null, choices), Password: 'secret1' },
       });
 
       await expect(result).rejects.toBeInstanceOf(BadRequestException);
@@ -316,6 +326,17 @@ describe('CustomerService', () => {
       expect(repository.findByCustomerId).toHaveBeenCalledWith(7);
     });
 
+    it("lists the cities of the customer's district", async () => {
+      repository.findByCustomerId.mockResolvedValue({
+        ...jane,
+        districtId: 14,
+      });
+
+      await service.getInfo(session);
+
+      expect(directory.addressChoices).toHaveBeenCalledWith(14);
+    });
+
     it.each<[string, () => void]>([
       [
         'the customer no longer exists',
@@ -352,13 +373,13 @@ describe('CustomerService', () => {
       repository.updateProfile.mockResolvedValue({ ...jane, ...updated });
 
       const result = await service.updateInfo(session, {
-        Data: toCustomerInfoDto(updated),
+        Data: toCustomerInfoDto(updated, choices),
       });
 
       expect(repository.findTakenContactField).toHaveBeenCalledWith(updated, 7);
       expect(repository.updateProfile).toHaveBeenCalledWith(7, updated);
       expect(result).toEqual({
-        Data: toCustomerInfoDto(updated),
+        Data: toCustomerInfoDto(updated, choices),
         Message: CUSTOMER_INFO_UPDATED_MESSAGE,
         ErrorList: [''],
       });

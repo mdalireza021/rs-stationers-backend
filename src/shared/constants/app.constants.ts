@@ -10,6 +10,8 @@ export const API_TAGS = {
   CUSTOMER: 'Customer',
   PRODUCT: 'Product',
   SHOPPING_CART: 'Shopping cart',
+  DIRECTORY: 'Directory',
+  ADMIN_SETTINGS: 'Admin - Settings',
 } as const;
 
 /**

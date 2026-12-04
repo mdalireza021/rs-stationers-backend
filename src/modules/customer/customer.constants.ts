@@ -34,18 +34,16 @@ export type CustomerFormSettings = Pick<
   | 'AreaRequired'
   | 'DistrictEnabled'
   | 'DistrictRequired'
-  | 'AvailableDistrict'
   | 'CityEnabled'
   | 'CityRequired'
-  | 'AvailableCitys'
   | 'PhoneEnabled'
   | 'PhoneRequired'
   | 'NewsletterEnabled'
 >;
 
 /**
- * Customer form settings shown with every customer profile. Hard-coded until
- * store settings are stored in MongoDB. Treat as read-only: copy the lists.
+ * Customer form settings shown with every customer profile. The district and
+ * city lists come from the directory (`DirectoryService.addressChoices`).
  */
 export const CUSTOMER_FORM_SETTINGS: Readonly<CustomerFormSettings> =
   Object.freeze({
@@ -64,26 +62,8 @@ export const CUSTOMER_FORM_SETTINGS: Readonly<CustomerFormSettings> =
     AreaRequired: true,
     DistrictEnabled: false,
     DistrictRequired: false,
-    AvailableDistrict: [
-      {
-        Disabled: false,
-        Group: null,
-        Selected: false,
-        Text: 'Dhaka',
-        Value: '0',
-      },
-    ],
     CityEnabled: false,
     CityRequired: false,
-    AvailableCitys: [
-      {
-        Disabled: false,
-        Group: null,
-        Selected: false,
-        Text: 'Mirpur',
-        Value: '0',
-      },
-    ],
     PhoneEnabled: true,
     PhoneRequired: true,
     NewsletterEnabled: true,

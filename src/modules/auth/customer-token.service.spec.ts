@@ -61,7 +61,10 @@ describe('CustomerTokenService', () => {
     const now = Math.floor(Date.now() / 1000);
     const result = await provider.authenticate(context);
 
-    expect(result?.user).toEqual({ customerId: 42 });
+    expect(result?.user).toEqual({
+      customerId: 42,
+      issuedAt: expect.any(Number) as unknown,
+    });
     expect(result?.session?.exp).toBeGreaterThanOrEqual(
       now + CUSTOMER_TOKEN_TTL_SECONDS - 5,
     );

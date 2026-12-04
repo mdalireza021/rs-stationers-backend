@@ -1,3 +1,7 @@
+import type {
+  AddressChoices,
+  DirectoryEntry,
+} from '../directory/interfaces/address-choices.interface.js';
 import { CUSTOMER_FORM_SETTINGS } from './customer.constants.js';
 import type { CustomerAddressOptionDto } from './dto/customer-address-option.dto.js';
 import type { CustomerInfoDto } from './dto/customer-info.dto.js';
@@ -20,11 +24,13 @@ const EMPTY_PROFILE: Readonly<CustomerProfile> = Object.freeze({
 
 /**
  * Builds the `CustomerInfoDto` the mobile app expects: the customer's values
- * (all null without a profile) combined with the store's form settings. Key
+ * (all null without a profile) combined with the store's form settings and
+ * the district and city lists (see `DirectoryService.addressChoices`). Key
  * order follows the client contract.
  */
 export function toCustomerInfoDto(
   profile: CustomerProfile | null,
+  choices: AddressChoices,
 ): CustomerInfoDto {
   const p = profile ?? EMPTY_PROFILE;
   const s = CUSTOMER_FORM_SETTINGS;
@@ -54,11 +60,11 @@ export function toCustomerInfoDto(
     DistrictEnabled: s.DistrictEnabled,
     DistrictRequired: s.DistrictRequired,
     DistrictId: p.districtId,
-    AvailableDistrict: withSelected(s.AvailableDistrict, p.districtId),
+    AvailableDistrict: toOptions(choices.districts, p.districtId),
     CityEnabled: s.CityEnabled,
     CityRequired: s.CityRequired,
     CityId: p.cityId,
-    AvailableCitys: withSelected(s.AvailableCitys, p.cityId),
+    AvailableCitys: toOptions(choices.cities, p.cityId),
     PhoneEnabled: s.PhoneEnabled,
     PhoneRequired: s.PhoneRequired,
     Phone: p.phone,
@@ -67,15 +73,17 @@ export function toCustomerInfoDto(
   };
 }
 
-/** Copies a settings list, marking the option whose `Value` is the saved id. */
-function withSelected(
-  options: CustomerAddressOptionDto[] | null,
+/** A dropdown list of directory entries, marking the saved one `Selected`. */
+function toOptions(
+  entries: readonly DirectoryEntry[],
   selectedId: number | null,
-): CustomerAddressOptionDto[] | null {
-  if (!options) return null;
-  return options.map((option) => ({
-    ...option,
-    Selected: selectedId !== null && option.Value === String(selectedId),
+): CustomerAddressOptionDto[] {
+  return entries.map((entry) => ({
+    Disabled: false,
+    Group: null,
+    Selected: entry.id === selectedId,
+    Text: entry.name,
+    Value: String(entry.id),
   }));
 }
 

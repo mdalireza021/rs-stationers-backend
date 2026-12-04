@@ -1,20 +1,23 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { IdSequenceModule } from '../../database/id-sequence.module.js';
 import { AuthModule } from '../auth/auth.module.js';
+import { DirectoryModule } from '../directory/directory.module.js';
 import { CustomerController } from './customer.controller.js';
 import { CustomerSessionService } from './customer-session.service.js';
 import { CustomerRepository } from './customer.repository.js';
 import { CustomerService } from './customer.service.js';
 import { PasswordHasher } from './password-hasher.js';
-import { Counter, CounterSchema } from './schemas/counter.schema.js';
 import { Customer, CustomerSchema } from './schemas/customer.schema.js';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: Customer.name, schema: CustomerSchema },
-      { name: Counter.name, schema: CounterSchema },
     ]),
+    IdSequenceModule,
+    // Profiles offer and check districts and cities from the directory.
+    DirectoryModule,
     // For CustomerTokenService.
     AuthModule,
   ],

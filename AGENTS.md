@@ -24,6 +24,13 @@ Read `README.md` first for setup, conventions and deployment.
 - Responses: return plain data from handlers. `ResponseTransformInterceptor` adds the success
   envelope, and `@ResponseMessage()` sets its message. Use `@SkipResponseWrap()` for streams, files and
   webhooks.
+- Access: `@nestjs/authorization` denies every route that declares no check. Mark customer and guest
+  routes `@Can.Anyone()`, admin routes `@RequirePermission(Permission.X)` (`src/modules/security`), or
+  use `@Public()`. Read roles from the database (as `PermissionPolicy` does), never from token claims.
+- Admin API: `/admin/<feature>` routes in an `admin-<feature>.controller.ts` inside the feature module,
+  with the standard camelCase envelope. Storefront routes keep the mobile `Data` / `Message` /
+  `ErrorList` envelope.
+- Public ids are numbers from `IdSequenceService` (`src/database`), never MongoDB `_id`.
 - Errors: throw Nest `HttpException` subclasses. `AllExceptionsFilter` formats them. Pass
   `{ message, errors: string[] }` for field-level details.
 - Configuration: add a variable to `EnvironmentVariables` in `src/config/validation.schema.ts`, expose it
