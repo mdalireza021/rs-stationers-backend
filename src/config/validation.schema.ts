@@ -6,6 +6,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUrl,
   Matches,
   Max,
   Min,
@@ -17,6 +18,9 @@ export enum Environment {
   Production = 'production',
   Test = 'test',
 }
+
+const emptyToUndefined = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
 
 const toBoolean = ({ value }: { value: unknown }): unknown => {
   if (typeof value !== 'string') return value;
@@ -83,6 +87,22 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   CORS_ORIGINS: string = '';
+
+  /**
+   * Public website address, e.g. https://rsstationers.com. Product share links
+   * are built from it; without it they are null.
+   */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsUrl(
+    {
+      protocols: ['http', 'https'],
+      require_protocol: true,
+      require_tld: false,
+    },
+    { message: 'WEBSITE_URL must be an http:// or https:// URL' },
+  )
+  WEBSITE_URL?: string;
 }
 
 /**

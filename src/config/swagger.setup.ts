@@ -36,6 +36,14 @@ export function setupSwagger(app: INestApplication, path: string): void {
   builder.addTag(API_TAGS.HEALTH, 'Service availability and dependencies');
   builder.addTag(API_TAGS.HOME, 'Mobile app landing and home page settings');
   builder.addTag(API_TAGS.CUSTOMER, 'Customer sign-in and account');
+  builder.addTag(
+    API_TAGS.PRODUCT,
+    'Product details page and attribute selection',
+  );
+  builder.addTag(
+    API_TAGS.SHOPPING_CART,
+    'Shopping cart of a customer or guest',
+  );
 
   const documentFactory = () =>
     SwaggerModule.createDocument(app, builder.build());

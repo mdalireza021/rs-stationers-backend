@@ -19,6 +19,7 @@ export default defineConfig({
       SWAGGER_ENABLED: 'true',
       SWAGGER_PATH: 'api/docs',
       CORS_ORIGINS: 'http://localhost:3000,http://localhost:3001',
+      WEBSITE_URL: 'https://rsstationers.test',
     },
   },
 });

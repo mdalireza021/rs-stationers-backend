@@ -9,7 +9,7 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
-import { unlessNull } from './nullable.validator.js';
+import { unlessNull } from '../../../common/validators/nullable.validator.js';
 import { CustomerAddressOptionDto } from './customer-address-option.dto.js';
 
 /**

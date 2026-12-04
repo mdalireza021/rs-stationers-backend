@@ -8,6 +8,8 @@ export const API_TAGS = {
   HEALTH: 'Health',
   HOME: 'Home',
   CUSTOMER: 'Customer',
+  PRODUCT: 'Product',
+  SHOPPING_CART: 'Shopping cart',
 } as const;
 
 /**

@@ -6,9 +6,9 @@ This NestJS service is the **single source of truth** for business logic and dat
 Next.js website and Flutter mobile app both consume the same REST API; neither should hold core
 business rules.
 
-> Status: foundation only. Configuration, MongoDB connectivity, response/error conventions,
-> Swagger and a health check are in place. Products, auth, carts, orders, payments, and other features are
-> not implemented yet.
+> Status: early. Configuration, MongoDB connectivity, response/error conventions, Swagger, a health
+> check, customer sign-in, the product details page and adding to the cart are in place. Cart
+> management, wishlist, orders, payments and other features are not implemented yet.
 
 ---
 
@@ -70,6 +70,7 @@ An invalid value stops the app with a message listing every problem.
 | `SWAGGER_ENABLED` | no       | `true`          | `true`/`false`. When `false` the docs routes are not registered |
 | `SWAGGER_PATH`    | no       | `api/docs`      | Swagger UI path (JSON at `<path>-json`)                         |
 | `CORS_ORIGINS`    | no       | _(none)_        | Comma-separated allowed browser origins                         |
+| `WEBSITE_URL`     | no       | _(none)_        | Public website URL; product `ShareUrl` is null when unset       |
 
 `.env` is git-ignored. Never commit real credentials.
 
@@ -140,7 +141,10 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
   `appName` is set for Atlas monitoring.
 - `autoIndex` is on outside production only. In production, create indexes deliberately.
 - Connection events are logged. Credentials are masked in every logged or thrown error.
-- No collections are created yet.
+- Collections: `customers`, `counters`, `revoked_tokens`, `products`, `manufacturers` and
+  `shopping_cart_items`.
+- Load sample products for development with `npm run build && npm run db:seed` (products 1001 and
+  1002, see [`src/scripts/seed-products.ts`](src/scripts/seed-products.ts)). It is safe to re-run.
 
 ## API conventions
 
@@ -245,6 +249,26 @@ Clients send these headers on every request:
   (a `Token` that is sent must still be valid), or `@Public()` to skip authentication entirely. Read
   the customer with `@CurrentUser()` (`{ customerId }`) or `AuthenticationContext`.
 
+### Product details and cart
+
+Mobile app routes in the `Data` / `Message` / `ErrorList` envelope. Guests and signed-in customers
+can call them (`deviceId` required, `Token` optional).
+
+| Route                                        | Purpose                                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET /api/v1/product/:productId`             | The product page, priced for the pre-selected attribute values                              |
+| `POST /api/v1/product/:productId/attributechange` | Price, old price, discount, SKU, stock and picture for the selected values (may be partial) |
+| `POST /api/v1/shoppingcart/items`            | Adds the product with its selected values to the cart                                       |
+
+- Attributes are sent as `{ "AttributeId": 1, "ValueIds": [12] }`; only `Checkboxes` attributes take
+  several values.
+- Price = base price + the selected values' adjustments, unless the matching attribute combination
+  overrides it. A product with combinations keeps its stock per combination; a complete selection with
+  no combination is not available.
+- A signed-in customer's cart is keyed by `customerId`; a guest's by `deviceId`. Adding the same product
+  and values again raises the line's quantity, within the product's min/max and the variant's stock.
+  Guest cart lines expire 30 days after their last change.
+
 ## Project structure
 
 ```
@@ -270,11 +294,14 @@ src/
 │   └── database.constants.ts   # Pool/timeout/retry settings, ready-state map
 ├── modules/
 │   ├── auth/                   # Customer Token verification (@nestjs/authentication + @nestjs/jwt)
+│   ├── catalog/                # Products, brands and the attribute price/stock resolver (no routes)
 │   ├── customer/               # /api/v1/customer/{login,register,info,logout} (mobile app, legacy envelope); customers + counters collections
 │   ├── health/                 # GET /api/v1/health
-│   └── home/                   # GET /api/v1/home/applandingsettings (mobile app, legacy envelope)
+│   ├── home/                   # GET /api/v1/home/applandingsettings (mobile app, legacy envelope)
+│   ├── product/                # GET /api/v1/product/:productId, POST .../attributechange
+│   └── shopping-cart/          # POST /api/v1/shoppingcart/items; shopping_cart_items collection
 └── shared/
-    └── constants/              # App-wide constants (messages, Swagger tags)
+    └── constants/              # App-wide constants (messages, Swagger tags, store settings)
 test/
 └── app.e2e-spec.ts             # HTTP-level tests with a stubbed MongoDB connection
 ```
@@ -304,6 +331,8 @@ test/
 | `npm run test`        | Unit tests (Vitest, `src/**/*.spec.ts`)                   |
 | `npm run test:e2e`    | HTTP e2e tests (`test/*.e2e-spec.ts`); no database needed |
 | `npm run test:cov`    | Unit tests with coverage                                  |
+| `npm run db:indexes`  | Create missing MongoDB indexes (after `build`)            |
+| `npm run db:seed`     | Load sample brands and products (after `build`)           |
 
 ## Deploying to Vercel
 

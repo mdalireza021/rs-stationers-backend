@@ -8,9 +8,12 @@ import configuration from './config/configuration.js';
 import { validateEnvironment } from './config/validation.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CustomerModule } from './modules/customer/customer.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { HomeModule } from './modules/home/home.module.js';
+import { ProductModule } from './modules/product/product.module.js';
+import { ShoppingCartModule } from './modules/shopping-cart/shopping-cart.module.js';
 
 @Module({
   imports: [
@@ -26,6 +29,9 @@ import { HomeModule } from './modules/home/home.module.js';
     HealthModule,
     HomeModule,
     CustomerModule,
+    CatalogModule,
+    ProductModule,
+    ShoppingCartModule,
   ],
   providers: [
     // Requires the deviceId header on every route without @SkipDeviceId().

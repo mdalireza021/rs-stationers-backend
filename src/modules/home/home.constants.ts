@@ -1,3 +1,7 @@
+import {
+  STORE_CURRENCY,
+  STORE_FEATURES,
+} from '../../shared/constants/store.constants.js';
 import type { AppLandingSettingsDto } from './dto/app-landing-settings.dto.js';
 
 /**
@@ -27,13 +31,18 @@ export const DEFAULT_APP_LANDING_SETTINGS: Readonly<AppLandingSettingsDto> =
     AvatarMaximumSizeBytes: 20000,
     StoreClosed: false,
     AllowCustomersToDeleteAccount: false,
-    WishlistEnabled: true,
-    ShoppingCartEnabled: true,
+    WishlistEnabled: STORE_FEATURES.WishlistEnabled,
+    ShoppingCartEnabled: STORE_FEATURES.ShoppingCartEnabled,
     CurrencyNavSelector: {
       AvailableCurrencies: [
-        { Name: 'Taka', CurrencySymbol: 'tk', Id: 6, CustomProperties: {} },
+        {
+          Name: STORE_CURRENCY.Name,
+          CurrencySymbol: STORE_CURRENCY.Symbol,
+          Id: STORE_CURRENCY.Id,
+          CustomProperties: {},
+        },
       ],
-      CurrentCurrencyId: 6,
+      CurrentCurrencyId: STORE_CURRENCY.Id,
       CustomProperties: {},
     },
     LanguageNavSelector: {

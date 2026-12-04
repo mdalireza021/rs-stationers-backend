@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsBoolean, IsString, MaxLength } from 'class-validator';
-import { unlessNull } from './nullable.validator.js';
+import { unlessNull } from '../../../common/validators/nullable.validator.js';
 
 /**
  * The login form: its defaults (`GET /customer/login`) and the credentials

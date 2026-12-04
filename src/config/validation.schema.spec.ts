@@ -60,6 +60,19 @@ describe('validateEnvironment', () => {
     ).toThrow(/MONGODB_URI must be a mongodb:\/\/ or mongodb\+srv:\/\//);
   });
 
+  it('accepts an http(s) WEBSITE_URL and treats a blank one as unset', () => {
+    expect(
+      validateEnvironment({ ...required, WEBSITE_URL: 'https://rs.example' })
+        .WEBSITE_URL,
+    ).toBe('https://rs.example');
+    expect(
+      validateEnvironment({ ...required, WEBSITE_URL: ' ' }).WEBSITE_URL,
+    ).toBeUndefined();
+    expect(() =>
+      validateEnvironment({ ...required, WEBSITE_URL: 'rs.example' }),
+    ).toThrow(/WEBSITE_URL must be an http:\/\/ or https:\/\/ URL/);
+  });
+
   it('requires JWT_SECRET and keeps it exactly as given', () => {
     expect(() => validateEnvironment({ MONGODB_URI })).toThrow(
       /JWT_SECRET: .*JWT_SECRET is required/,

@@ -4,11 +4,21 @@ import { getModelToken } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { AppModule } from '../app.module.js';
 import { RevokedToken } from '../modules/auth/schemas/revoked-token.schema.js';
+import { Manufacturer } from '../modules/catalog/schemas/manufacturer.schema.js';
+import { Product } from '../modules/catalog/schemas/product.schema.js';
 import { Counter } from '../modules/customer/schemas/counter.schema.js';
 import { Customer } from '../modules/customer/schemas/customer.schema.js';
+import { ShoppingCartItem } from '../modules/shopping-cart/schemas/shopping-cart-item.schema.js';
 
 /** Models whose schema indexes must exist: unique keys and TTL expiry. */
-const MODELS = [Customer.name, Counter.name, RevokedToken.name];
+const MODELS = [
+  Customer.name,
+  Counter.name,
+  RevokedToken.name,
+  Product.name,
+  Manufacturer.name,
+  ShoppingCartItem.name,
+];
 
 /**
  * Creates the indexes declared in the schemas. Mongoose builds them

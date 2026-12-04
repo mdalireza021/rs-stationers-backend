@@ -20,6 +20,10 @@ export interface AppConfig {
     enabled: boolean;
     path: string;
   };
+  store: {
+    /** Website base URL without a trailing slash, or null when not set. */
+    websiteUrl: string | null;
+  };
 }
 
 const trimSlashes = (value: string): string => value.replace(/^\/+|\/+$/g, '');
@@ -57,6 +61,9 @@ export default function configuration(): AppConfig {
     swagger: {
       enabled: env.SWAGGER_ENABLED,
       path: trimSlashes(env.SWAGGER_PATH),
+    },
+    store: {
+      websiteUrl: env.WEBSITE_URL ? env.WEBSITE_URL.replace(/\/+$/, '') : null,
     },
   };
 }
