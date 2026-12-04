@@ -53,7 +53,8 @@ export class ShoppingCartRepository {
    * Adds `quantity` to the line, creating it if needed, in one atomic write,
    * and returns the line's new quantity. Safe under concurrent requests: the
    * filter only matches while the result stays within `maxLineQuantity`;
-   * otherwise the upsert collides with the unique line index.
+   * otherwise the upsert collides with the unique line index. A guest's whole
+   * cart then expires GUEST_CART_TTL_MS after this change.
    * @throws CartLineLimitError when the line would exceed `maxLineQuantity`.
    */
   async addQuantity(
@@ -71,7 +72,31 @@ export class ShoppingCartRepository {
       owner.customerId === null
         ? new Date(now.getTime() + GUEST_CART_TTL_MS)
         : null;
+    const lineQuantity = await this.incrementLine(
+      owner,
+      line,
+      quantity,
+      maxLineQuantity,
+      expiresAt,
+    );
 
+    if (expiresAt) {
+      // Renew every line, so the guest cart expires as a whole and not one
+      // line at a time.
+      await this.items
+        .updateMany({ owner: owner.key }, { $set: { expiresAt } })
+        .exec();
+    }
+    return lineQuantity;
+  }
+
+  private async incrementLine(
+    owner: CartOwner,
+    line: CartLineInput,
+    quantity: number,
+    maxLineQuantity: number,
+    expiresAt: Date | null,
+  ): Promise<number> {
     // A first attempt can also collide with a concurrent request creating the
     // same line; the retry then finds that line and adds to it.
     for (let attempt = 1; ; attempt++) {

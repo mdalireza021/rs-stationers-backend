@@ -1208,7 +1208,12 @@ describe('Rs Stationers API (e2e)', () => {
     });
 
     it('also serves signed-in customers', async () => {
-      await getProduct(1001, signToken(7)).expect(200);
+      await getProduct(1001, await registerCustomer()).expect(200);
+    });
+
+    it('rejects a valid Token whose account does not exist', async () => {
+      const res = await getProduct(1001, signToken(424242)).expect(401);
+      expectAppError(res.body, 'Invalid or expired token');
     });
 
     it('returns 404 in the mobile envelope for an unknown or hidden product', async () => {
@@ -1219,13 +1224,15 @@ describe('Rs Stationers API (e2e)', () => {
       ]);
     });
 
-    it('returns 400 for a non-numeric id', async () => {
-      const res = await getProduct('abc').expect(400);
-      expectAppError(
-        res.body,
-        'Validation failed (numeric string is expected)',
-      );
-    });
+    it.each(['abc', '0', '-1', '1.5', '99999999999'])(
+      'returns 400 for the id %j',
+      async (productId) => {
+        const res = await getProduct(productId).expect(400);
+        expectAppError(res.body, 'Validation failed', [
+          'productId must be a whole number from 1 to 2147483647',
+        ]);
+      },
+    );
 
     it('returns 400 without a deviceId header and 401 for an invalid Token', async () => {
       const missing = await request(http)
@@ -1337,7 +1344,7 @@ describe('Rs Stationers API (e2e)', () => {
         Quantity: 2,
         Attributes: [{ AttributeId: 1, ValueIds: [12] }],
       };
-      const token = signToken(7);
+      const token = await registerCustomer();
 
       await addToCart(item).expect(200);
       await addToCart({ ...item, Quantity: 3 }, { token }).expect(200);
@@ -1402,6 +1409,14 @@ describe('Rs Stationers API (e2e)', () => {
       expectAppError(res.body, 'Validation failed', [
         'Data.Quantity must not be less than 1',
       ]);
+    });
+
+    it("rejects a valid Token whose account does not exist, so it cannot reach another customer's cart", async () => {
+      const res = await addToCart(
+        { ProductId: 1001, Quantity: 1, Attributes: sizeAndColor(11, 21) },
+        { token: signToken(424242) },
+      ).expect(401);
+      expectAppError(res.body, 'Invalid or expired token');
     });
 
     it('returns 400 without a deviceId header', async () => {

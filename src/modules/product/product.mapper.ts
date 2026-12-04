@@ -27,13 +27,16 @@ export interface ProductPageContext {
   totalShoppingCartProducts: number;
 }
 
-/** `Back to School` → `back-to-school`. */
+/**
+ * A URL slug in any script: `Back to School` → `back-to-school`,
+ * `স্কুল ব্যাগ` → `স্কুল-ব্যাগ`. Letters (with their combining marks, which
+ * Bangla needs) and digits are kept; everything else becomes one hyphen.
+ */
 export const slugify = (text: string): string =>
   text
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
+    .normalize('NFC')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
     .replace(/^-+|-+$/g, '');
 
 export function toPictureModel(picture: ProductPicture): PictureModelDto {
@@ -61,9 +64,11 @@ export function toProductVariantDto(
   product: Product,
   variant: ResolvedVariant,
 ): ProductVariantDto {
-  const picture = product.pictures.find(
-    (candidate) => candidate.pictureId === variant.pictureId,
-  );
+  // A picture id the product lacks (bad data) falls back to the main picture.
+  const picture =
+    product.pictures.find(
+      (candidate) => candidate.pictureId === variant.pictureId,
+    ) ?? byDisplayOrder(product.pictures)[0];
   return {
     ProductId: product.productId,
     Sku: variant.sku,
@@ -94,7 +99,7 @@ export function toProductDetailsDto(
     Name: product.name,
     SeName: product.seName,
     ShareUrl: context.websiteUrl
-      ? `${context.websiteUrl}/${product.seName}`
+      ? `${context.websiteUrl}/${encodeURIComponent(product.seName)}`
       : null,
     ShortDescription: product.shortDescription,
     FullDescription: product.fullDescription,

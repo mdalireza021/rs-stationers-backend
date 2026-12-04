@@ -5,11 +5,10 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Post,
   UseFilters,
 } from '@nestjs/common';
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { Authenticate, CurrentSession } from '@nestjs/authentication';
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -25,11 +24,15 @@ import {
 } from '../../common/decorators/client-headers.decorators.js';
 import { SkipResponseWrap } from '../../common/decorators/response.decorators.js';
 import { MobileErrorResponseDto } from '../../common/dto/api-response.dto.js';
+import {
+  MAX_ID,
+  ParsePositiveIntPipe,
+} from '../../common/pipes/parse-positive-int.pipe.js';
 import { MobileEnvelopeExceptionFilter } from '../../common/filters/mobile-envelope-exception.filter.js';
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
-import type { AuthenticatedCustomer } from '../auth/interfaces/authenticated-customer.interface.js';
-import { cartOwner } from '../shopping-cart/cart-owner.js';
+import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import { CartOwnerService } from '../shopping-cart/cart-owner.service.js';
 import {
   AttributeChangeRequestDto,
   AttributeChangeResponseDto,
@@ -39,7 +42,7 @@ import { ProductService } from './product.service.js';
 
 const PRODUCT_ID_PARAM = ApiParam({
   name: 'productId',
-  type: Number,
+  schema: { type: 'integer', minimum: 1, maximum: MAX_ID },
   example: 1001,
   description: 'The product id.',
 });
@@ -57,7 +60,10 @@ const NOT_FOUND_DOCS = ApiNotFoundResponse({
 @UseFilters(MobileEnvelopeExceptionFilter)
 @Controller('product')
 export class ProductController {
-  constructor(private readonly productService: ProductService) {}
+  constructor(
+    private readonly productService: ProductService,
+    private readonly cartOwners: CartOwnerService,
+  ) {}
 
   @Get(':productId')
   // The mobile app expects its own Data/Message/ErrorList envelope.
@@ -73,15 +79,13 @@ export class ProductController {
     type: ProductDetailsResponseDto,
   })
   @NOT_FOUND_DOCS
-  getDetails(
-    @Param('productId', ParseIntPipe) productId: number,
-    @CurrentUser() customer: AuthenticatedCustomer | null,
+  async getDetails(
+    @Param('productId', ParsePositiveIntPipe) productId: number,
+    @CurrentSession() session: CustomerTokenClaims | null,
     @Client() client: ClientInfo | undefined,
   ): Promise<ProductDetailsResponseDto> {
-    return this.productService.getDetails(
-      productId,
-      cartOwner(customer, client),
-    );
+    const owner = await this.cartOwners.forRequest(session, client);
+    return this.productService.getDetails(productId, owner);
   }
 
   @Post(':productId/attributechange')
@@ -124,7 +128,7 @@ export class ProductController {
   })
   @NOT_FOUND_DOCS
   changeAttributes(
-    @Param('productId', ParseIntPipe) productId: number,
+    @Param('productId', ParsePositiveIntPipe) productId: number,
     @Body() request: AttributeChangeRequestDto,
   ): Promise<AttributeChangeResponseDto> {
     return this.productService.changeAttributes(productId, request);

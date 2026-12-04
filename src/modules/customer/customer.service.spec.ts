@@ -7,6 +7,7 @@ import {
 import { Test } from '@nestjs/testing';
 import { CustomerTokenService } from '../auth/customer-token.service.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import { CustomerSessionService } from './customer-session.service.js';
 import { CUSTOMER_INFO_UPDATED_MESSAGE } from './customer.constants.js';
 import { toCustomerInfoDto } from './customer.mapper.js';
 import {
@@ -97,6 +98,7 @@ describe('CustomerService', () => {
         { provide: CustomerRepository, useValue: repository },
         { provide: CustomerTokenService, useValue: tokens },
         { provide: PasswordHasher, useValue: passwords },
+        CustomerSessionService,
       ],
     }).compile();
 

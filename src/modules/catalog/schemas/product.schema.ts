@@ -1,13 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
+import { AttributeControlType } from './attribute-control-type.js';
+import { productIntegrityErrors } from '../product-integrity.js';
 
-/** How the app shows an attribute's values. Only `Checkboxes` allows several. */
-export enum AttributeControlType {
-  DropdownList = 'DropdownList',
-  RadioList = 'RadioList',
-  ColorSquares = 'ColorSquares',
-  Checkboxes = 'Checkboxes',
-}
+export { AttributeControlType };
 
 @Schema({ _id: false })
 export class ProductPicture {
@@ -135,11 +131,15 @@ export class ProductAttributeCombination {
   @Prop({ type: Number, default: 0, min: 0 })
   stockQuantity: number;
 
-  /** Replaces the computed price (base price plus value adjustments). */
+  /**
+   * Replaces the base price plus the adjustments of the attributes the
+   * combinations cover. Extras (attributes no combination lists) are still
+   * added. Without `overriddenOldPrice` the variant has no old price.
+   */
   @Prop({ type: Number, default: null, min: 0 })
   overriddenPrice: number | null;
 
-  /** Replaces the computed old price. */
+  /** Replaces the computed old price; extras are still added. */
   @Prop({ type: Number, default: null, min: 0 })
   overriddenOldPrice: number | null;
 
@@ -240,3 +240,10 @@ export class Product {
 
 export type ProductDocument = HydratedDocument<Product>;
 export const ProductSchema = SchemaFactory.createForClass(Product);
+
+// Rejects products whose page would fail or that could never be bought. Runs
+// on `validate()` and `save()`, not on query updates: validate first.
+ProductSchema.pre('validate', function (this: ProductDocument) {
+  const errors = productIntegrityErrors(this);
+  if (errors.length > 0) this.invalidate('attributes', errors.join('; '));
+});

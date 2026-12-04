@@ -39,12 +39,14 @@ describe('ShoppingCartRepository', () => {
   let repository: ShoppingCartRepository;
   const items = {
     findOneAndUpdate: vi.fn(),
+    updateMany: vi.fn(),
     findOne: vi.fn(),
     aggregate: vi.fn(),
   };
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    items.updateMany.mockReturnValue({ exec: () => Promise.resolve({}) });
     const moduleRef = await Test.createTestingModule({
       providers: [
         ShoppingCartRepository,
@@ -82,6 +84,17 @@ describe('ShoppingCartRepository', () => {
       );
     });
 
+    it("renews every line of the guest's cart, so it expires as a whole", async () => {
+      items.findOneAndUpdate.mockReturnValue(exec({ quantity: 1 }));
+
+      await repository.addQuantity(guest, line, 1, 10, now);
+
+      expect(items.updateMany).toHaveBeenCalledWith(
+        { owner: 'guest:device-1' },
+        { $set: { expiresAt: new Date(now.getTime() + GUEST_CART_TTL_MS) } },
+      );
+    });
+
     it('never expires a customer line', async () => {
       items.findOneAndUpdate.mockReturnValue(exec({ quantity: 1 }));
 
@@ -95,6 +108,7 @@ describe('ShoppingCartRepository', () => {
         }),
         expect.anything(),
       );
+      expect(items.updateMany).not.toHaveBeenCalled();
     });
 
     it('retries once when a concurrent request created the line first', async () => {
@@ -115,6 +129,7 @@ describe('ShoppingCartRepository', () => {
       await expect(result).rejects.toBeInstanceOf(CartLineLimitError);
       await expect(result).rejects.toMatchObject({ maxQuantity: 10 });
       expect(items.findOneAndUpdate).toHaveBeenCalledTimes(2);
+      expect(items.updateMany).not.toHaveBeenCalled();
     });
 
     it('does not write a quantity above the maximum', async () => {

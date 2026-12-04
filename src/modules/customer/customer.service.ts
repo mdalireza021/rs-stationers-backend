@@ -11,6 +11,10 @@ import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-custo
 import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
 import { validateCustomerProfile } from './customer-profile.validator.js';
 import {
+  CustomerSessionService,
+  INVALID_TOKEN_MESSAGE,
+} from './customer-session.service.js';
+import {
   CUSTOMER_INFO_UPDATED_MESSAGE,
   DEFAULT_CUSTOMER_LOGIN_FORM,
 } from './customer.constants.js';
@@ -42,7 +46,6 @@ const CONTACT_FIELD_LABELS: Record<CustomerContactField, string> = {
   phone: 'Phone',
 };
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';
-const INVALID_TOKEN_MESSAGE = 'Invalid or expired token';
 
 @Injectable()
 export class CustomerService {
@@ -50,6 +53,7 @@ export class CustomerService {
     private readonly customers: CustomerRepository,
     private readonly tokens: CustomerTokenService,
     private readonly passwords: PasswordHasher,
+    private readonly sessions: CustomerSessionService,
   ) {}
 
   /** Login form defaults in the mobile app's `Data` / `Message` / `ErrorList` envelope. */
@@ -146,7 +150,7 @@ export class CustomerService {
   async getInfo(
     session: CustomerTokenClaims,
   ): Promise<CustomerInfoResponseDto> {
-    const customer = await this.loadSessionCustomer(session);
+    const customer = await this.sessions.load(session);
     return {
       Data: toCustomerInfoDto(customer),
       Message: '',
@@ -164,7 +168,7 @@ export class CustomerService {
     session: CustomerTokenClaims,
     request: CustomerInfoRequestDto,
   ): Promise<CustomerInfoResponseDto> {
-    const { customerId } = await this.loadSessionCustomer(session);
+    const { customerId } = await this.sessions.load(session);
     const profile = this.validProfile(request.Data);
     await this.assertContactAvailable(profile, customerId);
 
@@ -203,31 +207,6 @@ export class CustomerService {
       Message: '',
       ErrorList: [''],
     };
-  }
-
-  /**
-   * The customer the token belongs to. Rejects tokens of deleted customers,
-   * and tokens issued before the account was created: those were issued for
-   * an earlier account with the same `CustomerId` (e.g. after the id counter
-   * was reset or a backup restored), so they must not read this one.
-   */
-  private async loadSessionCustomer(
-    session: CustomerTokenClaims,
-  ): Promise<Customer> {
-    const customer = await this.customers.findByCustomerId(session.CustomerId);
-    // `iat` has whole seconds, so compare whole seconds.
-    const createdAtSeconds = customer
-      ? Math.floor(new Date(customer.createdAt).getTime() / 1000)
-      : Number.POSITIVE_INFINITY;
-
-    if (
-      !customer ||
-      typeof session.iat !== 'number' ||
-      session.iat < createdAtSeconds
-    ) {
-      throw new UnauthorizedException(INVALID_TOKEN_MESSAGE);
-    }
-    return customer;
   }
 
   /** The normalized profile, or a 400 listing every broken rule. */

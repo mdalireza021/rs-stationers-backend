@@ -3,7 +3,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { Manufacturer } from './schemas/manufacturer.schema.js';
 
-/** MongoDB access for brands. Returns plain objects, not documents. */
+/**
+ * MongoDB access for brands. Returns plain objects, not documents, with
+ * schema defaults filled in (see ProductRepository).
+ */
 @Injectable()
 export class ManufacturerRepository {
   constructor(
@@ -14,10 +17,12 @@ export class ManufacturerRepository {
   /** The published brands among these ids, in display order. */
   async findPublishedByIds(ids: readonly number[]): Promise<Manufacturer[]> {
     if (ids.length === 0) return [];
-    return this.manufacturers
+    const manufacturers = await this.manufacturers
       .find({ manufacturerId: { $in: ids }, published: true })
       .sort({ displayOrder: 1, name: 1 })
-      .lean<Manufacturer[]>()
       .exec();
+    return manufacturers.map((manufacturer) =>
+      manufacturer.toObject<Manufacturer>(),
+    );
   }
 }

@@ -92,6 +92,25 @@ describe('ProductVariantResolver', () => {
       });
     });
 
+    it('adds extras on top of an overridden price and old price', () => {
+      expect(
+        resolve(sneaker(), [
+          ...sizeAndColor(L, RED),
+          { attributeId: EXTRAS, valueIds: [GIFT_WRAP] },
+        ]),
+      ).toMatchObject({ price: 1350, oldPrice: 1550 });
+    });
+
+    it("does not compare an overridden price with the product's old price", () => {
+      const product = sneaker();
+      product.combinations[3].overriddenOldPrice = null; // L red
+
+      expect(resolve(product, sizeAndColor(L, RED))).toMatchObject({
+        price: 1300,
+        oldPrice: null,
+      });
+    });
+
     it('reports a sold-out combination as out of stock', () => {
       expect(resolve(sneaker(), sizeAndColor(XL, GREEN))).toMatchObject({
         isAvailable: true,

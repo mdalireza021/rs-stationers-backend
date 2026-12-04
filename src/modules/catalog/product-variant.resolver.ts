@@ -137,15 +137,21 @@ export class ProductVariantResolver {
   ): ResolvedVariant {
     const attributes = byDisplayOrder(product.attributes);
     const selectedValues = attributes.flatMap((attribute) =>
-      byDisplayOrder(chosen.get(attribute.attributeId)?.values ?? []),
+      byDisplayOrder(chosen.get(attribute.attributeId)?.values ?? []).map(
+        (value) => ({ attributeId: attribute.attributeId, value }),
+      ),
     );
-    const missingAttributeIds = attributes
-      .filter(
-        (attribute) =>
-          attribute.isRequired &&
-          !chosen.get(attribute.attributeId)?.values.length,
-      )
-      .map((attribute) => attribute.attributeId);
+    const missingAttributeIds = [
+      ...new Set(
+        attributes
+          .filter(
+            (attribute) =>
+              attribute.isRequired &&
+              !chosen.get(attribute.attributeId)?.values.length,
+          )
+          .map((attribute) => attribute.attributeId),
+      ),
+    ];
 
     const selections = [...chosen.values()]
       .filter(({ values }) => values.length > 0)
@@ -160,15 +166,36 @@ export class ProductVariantResolver {
     const selectionKey = pairKey(pairs);
     const isSelectionComplete = missingAttributeIds.length === 0;
 
-    const adjustment = sum(
-      selectedValues.map((value) => value.priceAdjustment),
+    // Combinations are matched on the attributes they cover only, so an
+    // extra such as gift wrapping changes the price but not the variant.
+    const coveredAttributeIds = new Set(
+      product.combinations.flatMap((combination) =>
+        combination.attributes.map((pair) => pair.attributeId),
+      ),
     );
-    const computedPrice = product.price + adjustment;
+    const variantPairs = pairs.filter((pair) =>
+      coveredAttributeIds.has(pair.attributeId),
+    );
+    const adjustmentOf = (covered: boolean): number =>
+      sum(
+        selectedValues
+          .filter(
+            ({ attributeId }) =>
+              coveredAttributeIds.has(attributeId) === covered,
+          )
+          .map(({ value }) => value.priceAdjustment),
+      );
+    const variantAdjustment = adjustmentOf(true);
+    const extrasAdjustment = adjustmentOf(false);
+    const computedPrice = product.price + variantAdjustment + extrasAdjustment;
     const computedOldPrice =
-      product.oldPrice === null ? null : product.oldPrice + adjustment;
+      product.oldPrice === null
+        ? null
+        : product.oldPrice + variantAdjustment + extrasAdjustment;
+
     const valuePictureId =
-      selectedValues.findLast((value) => value.pictureId !== null)?.pictureId ??
-      null;
+      selectedValues.findLast(({ value }) => value.pictureId !== null)?.value
+        .pictureId ?? null;
     const pictureId =
       valuePictureId ?? byDisplayOrder(product.pictures)[0]?.pictureId ?? null;
 
@@ -183,17 +210,6 @@ export class ProductVariantResolver {
       pictureId,
     };
     let variant: Omit<ResolvedVariant, 'inStock'>;
-
-    // Combinations are matched on the attributes they cover only, so an
-    // extra such as gift wrapping changes the price but not the variant.
-    const coveredAttributeIds = new Set(
-      product.combinations.flatMap((combination) =>
-        combination.attributes.map((pair) => pair.attributeId),
-      ),
-    );
-    const variantPairs = pairs.filter((pair) =>
-      coveredAttributeIds.has(pair.attributeId),
-    );
 
     if (product.combinations.length === 0) {
       variant = {
@@ -210,8 +226,20 @@ export class ProductVariantResolver {
         ? {
             ...base,
             isAvailable: true,
-            price: combination.overriddenPrice ?? computedPrice,
-            oldPrice: combination.overriddenOldPrice ?? computedOldPrice,
+            // An overridden price replaces the base price and the variant's
+            // own adjustments; extras are still added on top.
+            price:
+              combination.overriddenPrice === null
+                ? computedPrice
+                : combination.overriddenPrice + extrasAdjustment,
+            // An overridden price has no old price unless one is given, so
+            // the product's old price never fakes a discount.
+            oldPrice:
+              combination.overriddenOldPrice !== null
+                ? combination.overriddenOldPrice + extrasAdjustment
+                : combination.overriddenPrice !== null
+                  ? null
+                  : computedOldPrice,
             sku: combination.sku ?? product.sku,
             stockQuantity: combination.stockQuantity,
             pictureId: combination.pictureId ?? pictureId,

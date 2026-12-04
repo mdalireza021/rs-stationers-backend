@@ -143,8 +143,9 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
 - Connection events are logged. Credentials are masked in every logged or thrown error.
 - Collections: `customers`, `counters`, `revoked_tokens`, `products`, `manufacturers` and
   `shopping_cart_items`.
-- Load sample products for development with `npm run build && npm run db:seed` (products 1001 and
-  1002, see [`src/scripts/seed-products.ts`](src/scripts/seed-products.ts)). It is safe to re-run.
+- Load sample products for development with `npm run build && npm run db:seed` (products 1001-1003,
+  see [`src/scripts/seed-products.ts`](src/scripts/seed-products.ts)). It is safe to re-run, and
+  refuses a production database unless run with `-- --force`.
 
 ## API conventions
 

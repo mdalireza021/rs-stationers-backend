@@ -1,8 +1,10 @@
 import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { getModelToken } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { AppModule } from '../app.module.js';
+import type { AppConfig } from '../config/configuration.js';
 import { Manufacturer } from '../modules/catalog/schemas/manufacturer.schema.js';
 import {
   AttributeControlType,
@@ -17,6 +19,7 @@ type SeedManufacturer = Pick<
 type SeedProduct = Partial<Product> &
   Pick<Product, 'productId' | 'seName' | 'name' | 'price'>;
 
+/** Placeholder pictures. `.png`, because the default SVG cannot be shown by Flutter. */
 const PICTURE_BASE = 'https://placehold.co';
 const picture = (
   pictureId: number,
@@ -25,9 +28,9 @@ const picture = (
   displayOrder: number,
 ) => ({
   pictureId,
-  imageUrl: `${PICTURE_BASE}/600x600/${color}/333?text=${encodeURIComponent(label)}`,
-  thumbImageUrl: `${PICTURE_BASE}/150x150/${color}/333?text=${encodeURIComponent(label)}`,
-  fullSizeImageUrl: `${PICTURE_BASE}/1200x1200/${color}/333?text=${encodeURIComponent(label)}`,
+  imageUrl: `${PICTURE_BASE}/600x600/${color}/333.png?text=${encodeURIComponent(label)}`,
+  thumbImageUrl: `${PICTURE_BASE}/150x150/${color}/333.png?text=${encodeURIComponent(label)}`,
+  fullSizeImageUrl: `${PICTURE_BASE}/1200x1200/${color}/333.png?text=${encodeURIComponent(label)}`,
   title: label,
   alternateText: label,
   displayOrder,
@@ -185,6 +188,27 @@ const PRODUCTS: SeedProduct[] = [
     ],
     combinations: [],
   },
+  {
+    productId: 1003,
+    seName: 'dust-free-eraser',
+    name: 'Dust-Free Eraser',
+    shortDescription: 'Soft eraser that leaves no dust',
+    fullDescription: '<p>Erases pencil cleanly without tearing the paper.</p>',
+    sku: 'ER-DF',
+    price: 15,
+    oldPrice: 20,
+    stockQuantity: 500,
+    orderMinimumQuantity: 1,
+    orderMaximumQuantity: 50,
+    isFreeShipping: false,
+    deliveryDate: '1-2 days',
+    pictures: [picture(1, 'Eraser', 'fff9c4', 0)],
+    manufacturerIds: [2],
+    specifications: [{ name: 'Material', value: 'PVC-free', displayOrder: 0 }],
+    tags: ['school'],
+    attributes: [],
+    combinations: [],
+  },
 ];
 
 /**
@@ -216,8 +240,10 @@ async function upsertAll(
 
 /**
  * Loads sample brands and products for development: a sneaker with sizes,
- * colors and per-combination stock, and a notebook without combinations.
- * Safe to re-run: documents are matched by id and replaced field by field.
+ * colors and per-combination stock, a notebook without combinations and an
+ * eraser without attributes. Safe to re-run: documents are matched by id and
+ * replaced field by field. Refuses a production database (NODE_ENV) unless
+ * run with `--force`, since it would overwrite products 1001-1003.
  * Run with `npm run build && npm run db:seed`.
  */
 async function seedProducts(): Promise<void> {
@@ -227,6 +253,18 @@ async function seedProducts(): Promise<void> {
   });
 
   try {
+    const config = app.get<ConfigService<AppConfig, true>>(ConfigService);
+    if (
+      config.get('app.isProduction', { infer: true }) &&
+      !process.argv.includes('--force')
+    ) {
+      logger.error(
+        'Refusing to seed a production database: it would overwrite products 1001-1003. Run with --force to do it anyway.',
+      );
+      process.exitCode = 1;
+      return;
+    }
+
     const model = (name: string) =>
       app.get<Model<unknown>>(getModelToken(name), { strict: false });
 

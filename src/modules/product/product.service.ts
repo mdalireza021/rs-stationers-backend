@@ -1,7 +1,7 @@
 import {
   BadRequestException,
   Injectable,
-  InternalServerErrorException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -9,7 +9,10 @@ import type { AppConfig } from '../../config/configuration.js';
 import { PRODUCT_NOT_FOUND_MESSAGE } from '../catalog/catalog.constants.js';
 import { toAttributeSelections } from '../catalog/dto/selected-attribute.dto.js';
 import { ManufacturerRepository } from '../catalog/manufacturer.repository.js';
-import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
+import {
+  ProductVariantResolver,
+  type ResolvedVariant,
+} from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
 import type { CartOwner } from '../shopping-cart/cart-owner.js';
@@ -23,6 +26,8 @@ import { toProductDetailsDto, toProductVariantDto } from './product.mapper.js';
 
 @Injectable()
 export class ProductService {
+  private readonly logger = new Logger(ProductService.name);
+
   constructor(
     private readonly products: ProductRepository,
     private readonly manufacturers: ManufacturerRepository,
@@ -48,19 +53,8 @@ export class ProductService {
       product.manufacturerIds,
     );
 
-    const resolution = this.variants.resolve(
-      product,
-      this.variants.preselected(product),
-    );
-    if (!resolution.ok) {
-      // Pre-selected values come from the product itself, so this is bad data.
-      throw new InternalServerErrorException(
-        `Product ${productId} has invalid pre-selected values: ${resolution.errors.join('; ')}`,
-      );
-    }
-
     return {
-      Data: toProductDetailsDto(product, resolution.variant, {
+      Data: toProductDetailsDto(product, this.initialVariant(product), {
         manufacturers,
         websiteUrl: this.config.get('store.websiteUrl', { infer: true }),
         totalShoppingCartProducts,
@@ -98,6 +92,26 @@ export class ProductService {
       Message: '',
       ErrorList: [''],
     };
+  }
+
+  /**
+   * The variant for the pre-selected values. Those come from the product, so
+   * they only fail on inconsistent data; the page then starts with nothing
+   * selected instead of failing.
+   */
+  private initialVariant(product: Product): ResolvedVariant {
+    const resolution = this.variants.resolve(
+      product,
+      this.variants.preselected(product),
+    );
+    if (resolution.ok) return resolution.variant;
+
+    this.logger.warn(
+      `Product ${product.productId} has inconsistent pre-selected values: ${resolution.errors.join('; ')}`,
+    );
+    const empty = this.variants.resolve(product, []);
+    if (!empty.ok) throw new Error('An empty selection cannot be invalid');
+    return empty.variant;
   }
 
   private async findProduct(productId: number): Promise<Product> {

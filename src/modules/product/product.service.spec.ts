@@ -222,6 +222,30 @@ describe('ProductService', () => {
       });
     });
 
+    it('starts with nothing selected, instead of failing, when the stored pre-selection is inconsistent', async () => {
+      const product = sneaker();
+      // A second Size attribute with the same id: bad data written by hand.
+      product.attributes.push({ ...product.attributes[1], displayOrder: 9 });
+      products.findPublished.mockResolvedValue(product);
+
+      const { Data } = await service.getDetails(1001, guest);
+
+      expect(Data).toMatchObject({
+        IsSelectionComplete: false,
+        MissingAttributeIds: [1, 2],
+      });
+    });
+
+    it('shows the main picture when a value points at a missing picture', async () => {
+      const product = sneaker();
+      product.attributes[0].values[2].pictureId = 99; // pre-selected white
+      products.findPublished.mockResolvedValue(product);
+
+      const { Data } = await service.getDetails(1001, guest);
+
+      expect(Data?.DefaultPictureModel).toEqual(picture(1, 'white'));
+    });
+
     it('returns 404 for a missing or unpublished product', async () => {
       products.findPublished.mockResolvedValue(null);
 

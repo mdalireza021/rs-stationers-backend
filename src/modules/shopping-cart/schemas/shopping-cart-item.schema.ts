@@ -13,8 +13,16 @@ export class CartItemAttribute {
 /**
  * One cart line: a product with exactly these attribute values. A cart is
  * every line with the same `owner`.
+ *
+ * `autoIndex` is on even in production: the unique line index is what keeps
+ * a line within its maximum quantity and stops duplicate lines, so the cart
+ * must never run without it. Creating an index that exists is a no-op.
  */
-@Schema({ collection: 'shopping_cart_items', timestamps: true })
+@Schema({
+  collection: 'shopping_cart_items',
+  timestamps: true,
+  autoIndex: true,
+})
 export class ShoppingCartItem {
   /** `customer:<customerId>` or `guest:<deviceId>`. */
   @Prop({ type: String, required: true })

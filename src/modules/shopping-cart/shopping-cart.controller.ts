@@ -6,7 +6,7 @@ import {
   Post,
   UseFilters,
 } from '@nestjs/common';
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { Authenticate, CurrentSession } from '@nestjs/authentication';
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -24,8 +24,8 @@ import { MobileErrorResponseDto } from '../../common/dto/api-response.dto.js';
 import { MobileEnvelopeExceptionFilter } from '../../common/filters/mobile-envelope-exception.filter.js';
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
-import type { AuthenticatedCustomer } from '../auth/interfaces/authenticated-customer.interface.js';
-import { cartOwner } from './cart-owner.js';
+import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import { CartOwnerService } from './cart-owner.service.js';
 import {
   AddToCartRequestDto,
   AddToCartResponseDto,
@@ -40,7 +40,10 @@ import { ShoppingCartService } from './shopping-cart.service.js';
 @UseFilters(MobileEnvelopeExceptionFilter)
 @Controller('shoppingcart')
 export class ShoppingCartController {
-  constructor(private readonly shoppingCartService: ShoppingCartService) {}
+  constructor(
+    private readonly shoppingCartService: ShoppingCartService,
+    private readonly cartOwners: CartOwnerService,
+  ) {}
 
   @Post('items')
   @HttpCode(HttpStatus.OK)
@@ -67,9 +70,19 @@ export class ShoppingCartController {
           },
         },
       },
+      notebook: {
+        summary: 'Notebook, 200 pages',
+        value: {
+          Data: {
+            ProductId: 1002,
+            Quantity: 2,
+            Attributes: [{ AttributeId: 1, ValueIds: [12] }],
+          },
+        },
+      },
       withoutAttributes: {
-        summary: 'Product without attributes',
-        value: { Data: { ProductId: 1002, Quantity: 2, Attributes: null } },
+        summary: 'Product without attributes (eraser)',
+        value: { Data: { ProductId: 1003, Quantity: 3, Attributes: null } },
       },
     },
   })
@@ -86,14 +99,12 @@ export class ShoppingCartController {
     description: 'There is no such product, or it is not published.',
     type: MobileErrorResponseDto,
   })
-  addToCart(
+  async addToCart(
     @Body() request: AddToCartRequestDto,
-    @CurrentUser() customer: AuthenticatedCustomer | null,
+    @CurrentSession() session: CustomerTokenClaims | null,
     @Client() client: ClientInfo | undefined,
   ): Promise<AddToCartResponseDto> {
-    return this.shoppingCartService.addToCart(
-      cartOwner(customer, client),
-      request,
-    );
+    const owner = await this.cartOwners.forRequest(session, client);
+    return this.shoppingCartService.addToCart(owner, request);
   }
 }
