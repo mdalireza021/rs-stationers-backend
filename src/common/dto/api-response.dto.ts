@@ -68,3 +68,18 @@ export class MobileErrorResponseDto implements MobileErrorResponse {
   })
   ErrorList: string[];
 }
+
+/** Body of an admin route that returns nothing, such as a delete. */
+export class AdminEmptyResponseDto extends ApiSuccessResponseDto<null> {
+  @ApiProperty({ example: 'Deleted' })
+  declare message: string;
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: false,
+    nullable: true,
+    example: null,
+    description: 'Always null.',
+  })
+  data: null;
+}

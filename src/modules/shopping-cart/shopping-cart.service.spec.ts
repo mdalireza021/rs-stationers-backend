@@ -5,6 +5,7 @@ import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import { DEFAULT_STORE_SETTINGS } from '../settings/store-settings.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { ShippingService } from '../shipping/shipping.service.js';
 import type { CartOwner } from './cart-owner.js';
 import type { AddToCartFormDto } from './dto/add-to-cart.dto.js';
 import {
@@ -65,6 +66,7 @@ describe('ShoppingCartService', () => {
     deleteByOwner: vi.fn(),
   };
   const settings = { getStoreSettings: vi.fn() };
+  const shipping = { getOptions: vi.fn() };
 
   const add = (change: Partial<AddToCartFormDto> = {}) =>
     service.addToCart(
@@ -113,6 +115,7 @@ describe('ShoppingCartService', () => {
         { provide: ProductRepository, useValue: products },
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: SettingsService, useValue: settings },
+        { provide: ShippingService, useValue: shipping },
       ],
     }).compile();
 
@@ -456,5 +459,101 @@ describe('ShoppingCartService', () => {
     expect(cart.deleteByOwner).toHaveBeenCalledWith(guest, CART);
     expect(result.Message).toBe(CART_CLEARED_MESSAGE);
     expect(result.Data.Items).toEqual([]);
+  });
+
+  describe('estimateShipping', () => {
+    const standard = {
+      shippingMethodId: 1,
+      name: 'Standard delivery',
+      description: '2 to 4 days',
+      rate: 60,
+    };
+
+    beforeEach(() => {
+      shipping.getOptions.mockResolvedValue({
+        options: [standard],
+        freeShipping: false,
+        amountToFreeShipping: 740,
+      });
+    });
+
+    it("prices shipping for the cart's lines to the place", async () => {
+      await expect(
+        service.estimateShipping(guest, { DistrictId: 14, CityId: 6 }),
+      ).resolves.toEqual({
+        Data: {
+          ShippingOptions: [
+            {
+              ShippingMethodId: 1,
+              Name: 'Standard delivery',
+              Description: '2 to 4 days',
+              Rate: 60,
+              FormattedRate: 'tk 60.00',
+            },
+          ],
+          IsFreeShipping: false,
+          AmountToFreeShipping: 740,
+          FormattedAmountToFreeShipping: 'tk 740.00',
+          Warnings: [],
+        },
+        Message: '',
+        ErrorList: [''],
+      });
+      // The sneaker ships free, the notebook does not.
+      expect(shipping.getOptions).toHaveBeenCalledWith({
+        items: [
+          { isFreeShipping: true, subTotal: 2900 },
+          { isFreeShipping: false, subTotal: 360 },
+        ],
+        subTotal: 3260,
+        districtId: 14,
+        cityId: 6,
+      });
+    });
+
+    it('leaves out lines that can no longer be priced', async () => {
+      products.findPublishedByIds.mockResolvedValue([notebook()]);
+
+      await service.estimateShipping(guest, { DistrictId: 14 });
+
+      expect(shipping.getOptions).toHaveBeenCalledWith({
+        items: [{ isFreeShipping: false, subTotal: 360 }],
+        subTotal: 360,
+        districtId: 14,
+        cityId: null,
+      });
+    });
+
+    it('offers nothing for an empty cart, but still checks the place', async () => {
+      cart.findByOwner.mockResolvedValue([]);
+
+      const { Data } = await service.estimateShipping(guest, {
+        DistrictId: 14,
+      });
+
+      expect(shipping.getOptions).toHaveBeenCalledTimes(1);
+      expect(Data).toEqual({
+        ShippingOptions: [],
+        IsFreeShipping: false,
+        AmountToFreeShipping: null,
+        FormattedAmountToFreeShipping: null,
+        Warnings: ['Your shopping cart is empty'],
+      });
+    });
+
+    it('says so when no method delivers to the place', async () => {
+      shipping.getOptions.mockResolvedValue({
+        options: [],
+        freeShipping: false,
+        amountToFreeShipping: null,
+      });
+
+      const { Data } = await service.estimateShipping(guest, {
+        DistrictId: 14,
+      });
+      expect(Data.Warnings).toEqual([
+        'No shipping method delivers to this place',
+      ]);
+    });
   });
 });

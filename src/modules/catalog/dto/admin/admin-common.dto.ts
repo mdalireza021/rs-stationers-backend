@@ -1,5 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { ApiSuccessResponseDto } from '../../../../common/dto/api-response.dto.js';
+export { AdminEmptyResponseDto } from '../../../../common/dto/api-response.dto.js';
 
 /** Longest name accepted for a category, brand or product. */
 export const MAX_NAME_LENGTH = 400;
@@ -18,18 +17,3 @@ export const AMOUNT = {
   maxDecimalPlaces: 2,
 } as const;
 export const URL = { require_protocol: true } as const;
-
-/** Body of an admin route that returns nothing, such as a delete. */
-export class AdminEmptyResponseDto extends ApiSuccessResponseDto<null> {
-  @ApiProperty({ example: 'Deleted' })
-  declare message: string;
-
-  @ApiProperty({
-    type: 'object',
-    additionalProperties: false,
-    nullable: true,
-    example: null,
-    description: 'Always null.',
-  })
-  data: null;
-}

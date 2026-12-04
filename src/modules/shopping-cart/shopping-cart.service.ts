@@ -10,7 +10,14 @@ import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { AttributeSelection } from '../catalog/product-variant.resolver.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
+import { orderSubTotal } from '../pricing/order-totals.js';
 import { SettingsService } from '../settings/settings.service.js';
+import type {
+  EstimateShippingQueryDto,
+  EstimateShippingResponseDto,
+} from '../shipping/dto/estimate-shipping.dto.js';
+import { toEstimateShippingDto } from '../shipping/shipping.mapper.js';
+import { ShippingService } from '../shipping/shipping.service.js';
 import type { CartOwner } from './cart-owner.js';
 import {
   buyButtonDisabledWarning,
@@ -25,6 +32,7 @@ import {
 } from './cart.mapper.js';
 import type {
   CartDto,
+  CartItemDto,
   CartResponseDto,
   UpdateCartItemRequestDto,
 } from './dto/cart.dto.js';
@@ -40,6 +48,12 @@ import {
 import { ShoppingCartType } from './shopping-cart-type.js';
 
 const CART = ShoppingCartType.ShoppingCart;
+
+/** A cart line priced against its product as it is now (null: no longer sold). */
+interface PricedLine {
+  item: CartItemDto;
+  product: Product | null;
+}
 
 export const PRODUCT_ADDED_TO_CART_MESSAGE =
   'The product has been added to your shopping cart';
@@ -69,6 +83,7 @@ export class ShoppingCartService {
     private readonly variants: ProductVariantResolver,
     private readonly cart: ShoppingCartRepository,
     private readonly settings: SettingsService,
+    private readonly shipping: ShippingService,
   ) {}
 
   /** The owner's cart, priced and checked against today's products. */
@@ -242,24 +257,63 @@ export class ShoppingCartService {
    * warnings, until the customer removes it.
    */
   private async buildCart(owner: CartOwner): Promise<CartDto> {
-    const lines = await this.cart.findByOwner(owner, CART);
-    const [products, settings] = await Promise.all([
-      this.products.findPublishedByIds(lines.map((line) => line.productId)),
+    const [lines, settings] = await Promise.all([
+      this.pricedLines(owner),
       this.settings.getStoreSettings(),
     ]);
+    return toCartDto(
+      lines.map((line) => line.item),
+      {
+        shoppingCartEnabled: STORE_FEATURES.ShoppingCartEnabled,
+        orderMinimumSubtotal: settings.orderMinimumSubtotal,
+      },
+    );
+  }
+
+  private async pricedLines(owner: CartOwner): Promise<PricedLine[]> {
+    const lines = await this.cart.findByOwner(owner, CART);
+    const products = await this.products.findPublishedByIds(
+      lines.map((line) => line.productId),
+    );
     const byId = new Map(products.map((p) => [p.productId, p]));
 
-    const items = lines.map((line) => {
+    return lines.map((line) => {
       const product = byId.get(line.productId) ?? null;
       const resolution = product
         ? this.variants.resolve(product, line.attributes)
         : null;
-      return toCartItemDto(line, product, resolution);
+      return { item: toCartItemDto(line, product, resolution), product };
     });
-    return toCartDto(items, {
-      shoppingCartEnabled: STORE_FEATURES.ShoppingCartEnabled,
-      orderMinimumSubtotal: settings.orderMinimumSubtotal,
+  }
+
+  /**
+   * The shipping options for the owner's cart to a district and city, as
+   * nopCommerce's shipping estimate: the same prices checkout will charge.
+   * Lines that can no longer be priced are left out.
+   * @throws BadRequestException when the place is not one customers can
+   *   choose.
+   */
+  async estimateShipping(
+    owner: CartOwner,
+    query: EstimateShippingQueryDto,
+  ): Promise<EstimateShippingResponseDto> {
+    const lines = await this.pricedLines(owner);
+    const shippable = lines.flatMap(({ item, product }) =>
+      product && item.SubTotal !== null
+        ? [{ isFreeShipping: product.isFreeShipping, subTotal: item.SubTotal }]
+        : [],
+    );
+    const result = await this.shipping.getOptions({
+      items: shippable,
+      subTotal: orderSubTotal(shippable.map((line) => line.subTotal)),
+      districtId: query.DistrictId,
+      cityId: query.CityId ?? null,
     });
+    return {
+      Data: toEstimateShippingDto(result, shippable.length === 0),
+      Message: '',
+      ErrorList: [''],
+    };
   }
 
   private assertCartEnabled(): void {

@@ -8,9 +8,9 @@ business rules.
 
 > Status: early. Configuration, MongoDB connectivity, response/error conventions, Swagger, a health
 > check, customer sign-in, password change and address book, catalog browsing and search, the product
-> details page, the shopping cart, the wishlist, districts and cities, admin roles and permissions,
-> store settings, and the catalog and customer admin API are in place. Shipping, checkout, orders and
-> discounts are not implemented yet.
+> details page, the shopping cart and its shipping estimate, the wishlist, districts and cities, admin
+> roles and permissions, store settings, and the catalog, customer and shipping admin API are in place.
+> Checkout, orders and discounts are not implemented yet.
 
 ---
 
@@ -145,11 +145,12 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
 - Connection events are logged. Credentials are masked in every logged or thrown error.
 - Collections: `customers`, `counters`, `revoked_tokens`, `products`, `manufacturers`, `categories`,
   `shopping_cart_items` (cart and wishlist lines, told apart by `shoppingCartType`), `districts`,
-  `cities` and `settings`.
+  `cities`, `settings`, `shipping_methods` and `shipping_rates`.
 - Public numeric ids (`customerId`, `districtId`, ...) come from named sequences in `counters`
   through `IdSequenceService` ([`src/database/id-sequence.service.ts`](src/database/id-sequence.service.ts)).
 - Load sample data for development with `npm run build && npm run db:seed`: two brands, categories
-  1-4 (Footwear, and Stationery with Notebooks and Erasers) and products 1001-1003, see
+  1-4 (Footwear, and Stationery with Notebooks and Erasers), products 1001-1003, and shipping methods
+  1-2 (Standard: 60 in Dhaka, 120 elsewhere; Express: 150, Dhaka only), see
   [`src/scripts/seed-products.ts`](src/scripts/seed-products.ts). It is safe to re-run, moves the id
   sequences past the sample ids so admin-created items never collide with them, and refuses a
   production database unless run with `-- --force`.
@@ -297,6 +298,10 @@ Clients send these headers on every request:
 | `PUT /api/v1/admin/customers/:customerId/roles` | `ManageCustomers` | Replace the roles (`{ "roles": ["Registered", "Administrators"] }`); `Registered` must stay |
 | `PUT /api/v1/admin/customers/:customerId/active` | `ManageCustomers` | Deactivate (`{ "active": false }`) or reactivate a customer |
 | `POST /api/v1/admin/customers/:customerId/unlock` | `ManageCustomers` | Lift the sign-in lockout after too many wrong passwords |
+| `GET\|POST /api/v1/admin/shipping/methods` | `ManageShipping` | List every shipping method (active or not) in display order / create one |
+| `GET\|PUT\|DELETE /api/v1/admin/shipping/methods/:shippingMethodId` | `ManageShipping` | Get, replace or delete a method (deleting also deletes its rates) |
+| `GET\|POST /api/v1/admin/shipping/rates` | `ManageShipping` | Page of rates by method and place; `shippingMethodId`, `districtId` / create one |
+| `GET\|PUT\|DELETE /api/v1/admin/shipping/rates/:shippingRateId` | `ManageShipping` | Get, replace or delete a rate |
 
 Store settings are read from the `settings` collection on every request that needs them (no
 in-memory cache), with defaults for any setting never saved.
@@ -396,6 +401,7 @@ can call them (`deviceId` required, `Token` optional).
 | `PUT /api/v1/shoppingcart/items/:itemId`     | Sets a line's quantity (`{ "Data": { "Quantity": 3 } }`) and returns the cart               |
 | `DELETE /api/v1/shoppingcart/items/:itemId`  | Removes a line and returns the cart                                                         |
 | `DELETE /api/v1/shoppingcart`                | Empties the cart                                                                            |
+| `GET /api/v1/shoppingcart/estimateshipping`  | Shipping options and prices for the cart to a district and city (see _Shipping_)            |
 
 - Attributes are sent as `{ "AttributeId": 1, "ValueIds": [12] }`; only `Checkboxes` attributes take
   several values.
@@ -437,6 +443,26 @@ guest's belongs to the `deviceId` (and expires 30 days after its last change, li
 - The product page's `IsInWishlist` is true when the caller's wishlist has the product with any
   values.
 
+### Shipping
+
+Shipping methods (`shipping_methods`) are priced by place with rates (`shipping_rates`), as
+nopCommerce's shipping by weight and place without the weight.
+
+- A rate belongs to one method and one place: a city of a district, a whole district (`cityId` null)
+  or anywhere (`districtId` and `cityId` null, the method's default). A method has at most one rate
+  per place (409 otherwise); districts and cities must be published.
+- For an address, each active method costs its most specific rate: the city's, else the district's,
+  else the default. A method with none of these does not deliver there and is not offered.
+- Shipping is free when every product in the cart ships free (`isFreeShipping`), or when the subtotal
+  reaches the `freeShippingOverAmount` store setting (off while null).
+- `GET /api/v1/shoppingcart/estimateshipping?DistrictId=14&CityId=6` (cart envelope and headers;
+  guests and customers) lists the options for the caller's cart, `IsFreeShipping`, and
+  `AmountToFreeShipping`, how much more the cart needs to ship free. `CityId` is required when the
+  district has cities. `Warnings` says why there are no options: the cart is empty, or no method
+  delivers there. Lines that cannot be bought do not count towards the subtotal.
+- Checkout will price shipping the same way, so the estimate and the order agree.
+- Deactivate a method to stop offering it for a while; deleting it deletes its rates too.
+
 ## Project structure
 
 ```
@@ -473,8 +499,9 @@ src/
 │   ├── product/                # GET /api/v1/product/:productId, POST .../attributechange
 │   ├── security/               # Roles, permissions, PermissionPolicy and @RequirePermission()
 │   ├── settings/               # /api/v1/admin/settings; settings collection
+│   ├── shipping/               # /api/v1/admin/shipping/{methods,rates}; shipping_methods + shipping_rates collections; ShippingService (options by place)
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
-│   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]]; shopping_cart_items collection (carts and wishlists)
+│   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/estimateshipping; shopping_cart_items collection (carts and wishlists)
 │   └── wishlist/               # /api/v1/wishlist[/items[/:itemId[/movetocart]]]
 └── shared/
     └── constants/              # App-wide constants (messages, Swagger tags, store settings)
@@ -508,7 +535,7 @@ test/
 | `npm run test:e2e`    | HTTP e2e tests (`test/*.e2e-spec.ts`); no database needed |
 | `npm run test:cov`    | Unit tests with coverage                                  |
 | `npm run db:indexes`  | Create missing MongoDB indexes and apply index upgrades (after `build`) |
-| `npm run db:seed`     | Load sample brands, categories and products (after `build`) |
+| `npm run db:seed`     | Load sample brands, categories, products and shipping methods (after `build`) |
 | `npm run db:seed:directory` | Insert missing districts and cities (after `build`) |
 | `npm run admin:grant` | Give a customer a role: `-- --email <email> [--role <role>]` (after `build`) |
 
@@ -538,6 +565,8 @@ single Vercel Function on Fluid compute. No `vercel.json` or custom serverless a
      saved before wishlists as cart lines (until then the cart does not show them), builds the new
      cart line index and drops the old one, which would stop a product being in the cart and the
      wishlist at once.
+   - **Upgrading to the shipping release:** run it before adding shipping rates. It builds the unique
+     index that keeps one rate per method and place.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.
 
 How it behaves on serverless:

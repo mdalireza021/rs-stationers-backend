@@ -81,6 +81,18 @@ import {
   type StoredCartLine,
 } from '../src/modules/shopping-cart/shopping-cart.repository.js';
 import { ShoppingCartType } from '../src/modules/shopping-cart/shopping-cart-type.js';
+import { ShippingMethod } from '../src/modules/shipping/schemas/shipping-method.schema.js';
+import { ShippingRate } from '../src/modules/shipping/schemas/shipping-rate.schema.js';
+import {
+  ShippingMethodRepository,
+  type ShippingMethodInput,
+} from '../src/modules/shipping/shipping-method.repository.js';
+import {
+  DuplicateShippingRateError,
+  ShippingRateRepository,
+  type ShippingRateInput,
+  type ShippingRateQuery,
+} from '../src/modules/shipping/shipping-rate.repository.js';
 import {
   bata,
   categories,
@@ -1119,11 +1131,185 @@ class InMemorySettingsRepository implements Pick<
   }
 }
 
+/** Stands in for the `shipping_methods` collection. */
+class InMemoryShippingMethodRepository implements PublicApi<ShippingMethodRepository> {
+  private methods: ShippingMethod[] = [];
+  private lastId = 0;
+
+  clear(): void {
+    this.methods = [];
+    this.lastId = 0;
+  }
+
+  private sorted(methods: ShippingMethod[]): ShippingMethod[] {
+    return structuredClone(methods).sort(
+      (a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name),
+    );
+  }
+
+  findActive(): Promise<ShippingMethod[]> {
+    return Promise.resolve(this.sorted(this.methods.filter((m) => m.active)));
+  }
+
+  findAll(): Promise<ShippingMethod[]> {
+    return Promise.resolve(this.sorted(this.methods));
+  }
+
+  findById(shippingMethodId: number): Promise<ShippingMethod | null> {
+    const method = this.methods.find(
+      (m) => m.shippingMethodId === shippingMethodId,
+    );
+    return Promise.resolve(method ? structuredClone(method) : null);
+  }
+
+  create(input: ShippingMethodInput): Promise<ShippingMethod> {
+    const now = new Date();
+    const method = {
+      ...input,
+      shippingMethodId: ++this.lastId,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.methods.push(method);
+    return Promise.resolve(structuredClone(method));
+  }
+
+  update(
+    shippingMethodId: number,
+    input: ShippingMethodInput,
+  ): Promise<ShippingMethod | null> {
+    const method = this.methods.find(
+      (m) => m.shippingMethodId === shippingMethodId,
+    );
+    if (method) Object.assign(method, input, { updatedAt: new Date() });
+    return this.findById(shippingMethodId);
+  }
+
+  delete(shippingMethodId: number): Promise<boolean> {
+    const before = this.methods.length;
+    this.methods = this.methods.filter(
+      (m) => m.shippingMethodId !== shippingMethodId,
+    );
+    return Promise.resolve(this.methods.length < before);
+  }
+}
+
+/** Stands in for the `shipping_rates` collection and its unique place index. */
+class InMemoryShippingRateRepository implements PublicApi<ShippingRateRepository> {
+  private rates: ShippingRate[] = [];
+  private lastId = 0;
+
+  clear(): void {
+    this.rates = [];
+    this.lastId = 0;
+  }
+
+  findForAddress(
+    shippingMethodIds: readonly number[],
+    districtId: number,
+    cityId: number | null,
+  ): Promise<ShippingRate[]> {
+    return Promise.resolve(
+      structuredClone(
+        this.rates.filter(
+          (r) =>
+            shippingMethodIds.includes(r.shippingMethodId) &&
+            ((r.districtId === districtId &&
+              (r.cityId === null || r.cityId === cityId)) ||
+              (r.districtId === null && r.cityId === null)),
+        ),
+      ),
+    );
+  }
+
+  findPage(
+    query: ShippingRateQuery,
+    page: PageRequest,
+  ): Promise<Page<ShippingRate>> {
+    const order = (value: number | null) => value ?? -1;
+    const matches = this.rates
+      .filter(
+        (r) =>
+          (query.shippingMethodId === undefined ||
+            r.shippingMethodId === query.shippingMethodId) &&
+          (query.districtId === undefined || r.districtId === query.districtId),
+      )
+      .sort(
+        (a, b) =>
+          a.shippingMethodId - b.shippingMethodId ||
+          order(a.districtId) - order(b.districtId) ||
+          order(a.cityId) - order(b.cityId),
+      );
+    return Promise.resolve({
+      items: structuredClone(
+        matches.slice(skipOf(page), skipOf(page) + page.pageSize),
+      ),
+      totalCount: matches.length,
+    });
+  }
+
+  findById(shippingRateId: number): Promise<ShippingRate | null> {
+    const rate = this.rates.find((r) => r.shippingRateId === shippingRateId);
+    return Promise.resolve(rate ? structuredClone(rate) : null);
+  }
+
+  create(input: ShippingRateInput): Promise<ShippingRate> {
+    this.assertPlaceFree(input);
+    const now = new Date();
+    const rate = {
+      ...input,
+      shippingRateId: ++this.lastId,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.rates.push(rate);
+    return Promise.resolve(structuredClone(rate));
+  }
+
+  update(
+    shippingRateId: number,
+    input: ShippingRateInput,
+  ): Promise<ShippingRate | null> {
+    const rate = this.rates.find((r) => r.shippingRateId === shippingRateId);
+    if (!rate) return Promise.resolve(null);
+    this.assertPlaceFree(input, shippingRateId);
+    Object.assign(rate, input, { updatedAt: new Date() });
+    return this.findById(shippingRateId);
+  }
+
+  delete(shippingRateId: number): Promise<boolean> {
+    const before = this.rates.length;
+    this.rates = this.rates.filter((r) => r.shippingRateId !== shippingRateId);
+    return Promise.resolve(this.rates.length < before);
+  }
+
+  deleteByMethod(shippingMethodId: number): Promise<number> {
+    const before = this.rates.length;
+    this.rates = this.rates.filter(
+      (r) => r.shippingMethodId !== shippingMethodId,
+    );
+    return Promise.resolve(before - this.rates.length);
+  }
+
+  private assertPlaceFree(input: ShippingRateInput, exceptId?: number): void {
+    const taken = this.rates.some(
+      (r) =>
+        r.shippingRateId !== exceptId &&
+        r.shippingMethodId === input.shippingMethodId &&
+        r.districtId === input.districtId &&
+        r.cityId === input.cityId,
+    );
+    if (taken) throw new DuplicateShippingRateError(input);
+  }
+}
+
 const productRepository = new InMemoryProductRepository();
 const manufacturerRepository = new InMemoryManufacturerRepository();
 const categoryRepository = new InMemoryCategoryRepository();
 const shoppingCartRepository = new InMemoryShoppingCartRepository();
 const settingsRepository = new InMemorySettingsRepository();
+const shippingMethodRepository = new InMemoryShippingMethodRepository();
+const shippingRateRepository = new InMemoryShippingRateRepository();
 
 /** `CustomerInfoDto` with no customer values: store settings only. */
 const blankCustomerInfo = {
@@ -1257,6 +1443,14 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue({})
       .overrideProvider(SettingsRepository)
       .useValue(settingsRepository)
+      .overrideProvider(getModelToken(ShippingMethod.name))
+      .useValue({})
+      .overrideProvider(getModelToken(ShippingRate.name))
+      .useValue({})
+      .overrideProvider(ShippingMethodRepository)
+      .useValue(shippingMethodRepository)
+      .overrideProvider(ShippingRateRepository)
+      .useValue(shippingRateRepository)
       .compile();
 
     app = moduleRef.createNestApplication<NestExpressApplication>({
@@ -1283,6 +1477,8 @@ describe('Rs Stationers API (e2e)', () => {
     categoryRepository.reset();
     shoppingCartRepository.clear();
     settingsRepository.clear();
+    shippingMethodRepository.clear();
+    shippingRateRepository.clear();
   });
 
   describe('GET /api/v1/health', () => {
@@ -2942,6 +3138,202 @@ describe('Rs Stationers API (e2e)', () => {
     });
   });
 
+  describe('GET /api/v1/shoppingcart/estimateshipping', () => {
+    const notebooks = {
+      ProductId: 1002,
+      Quantity: 3,
+      Attributes: [{ AttributeId: 1, ValueIds: [12] }],
+    };
+    const estimate = (query: string, token?: string) => {
+      const req = request(http)
+        .get(`/api/v1/shoppingcart/estimateshipping${query}`)
+        .set('deviceId', DEVICE_ID);
+      return token ? req.set('Token', token) : req;
+    };
+    const option = (
+      ShippingMethodId: number,
+      Rate: number,
+      FormattedRate = `tk ${Rate.toFixed(2)}`,
+    ) => ({
+      ShippingMethodId,
+      Name: ShippingMethodId === 1 ? 'Standard delivery' : 'Express delivery',
+      Description: ShippingMethodId === 1 ? '2 to 4 days' : null,
+      Rate,
+      FormattedRate,
+    });
+    const estimateBody = (Data: object) => ({
+      Data: {
+        ShippingOptions: [],
+        IsFreeShipping: false,
+        AmountToFreeShipping: null,
+        FormattedAmountToFreeShipping: null,
+        Warnings: [],
+        ...Data,
+      },
+      Message: '',
+      ErrorList: [''],
+    });
+    const subTotal = async () =>
+      (
+        (
+          await request(http)
+            .get('/api/v1/shoppingcart')
+            .set('deviceId', DEVICE_ID)
+            .expect(200)
+        ).body as { Data: { SubTotal: number } }
+      ).Data.SubTotal;
+
+    /**
+     * Standard delivers everywhere (120), cheaper in Dhaka (60); Express only
+     * to Mirpur (150); Parcel is inactive.
+     */
+    const seedShipping = async () => {
+      const standard = await shippingMethodRepository.create({
+        name: 'Standard delivery',
+        description: '2 to 4 days',
+        displayOrder: 0,
+        active: true,
+      });
+      const express = await shippingMethodRepository.create({
+        name: 'Express delivery',
+        description: null,
+        displayOrder: 1,
+        active: true,
+      });
+      const parcel = await shippingMethodRepository.create({
+        name: 'Parcel',
+        description: null,
+        displayOrder: -1,
+        active: false,
+      });
+      for (const [method, districtId, cityId, rate] of [
+        [standard, null, null, 120],
+        [standard, 14, null, 60],
+        [express, 14, 6, 150],
+        [parcel, null, null, 10],
+      ] as const) {
+        await shippingRateRepository.create({
+          shippingMethodId: method.shippingMethodId,
+          districtId,
+          cityId,
+          rate,
+        });
+      }
+    };
+
+    it('lists each active method that delivers to the place, at its most specific rate', async () => {
+      await seedShipping();
+      await addToCart(notebooks).expect(200);
+
+      let res = await estimate('?DistrictId=14&CityId=6').expect(200);
+      expect(res.body).toStrictEqual(
+        estimateBody({ ShippingOptions: [option(1, 60), option(2, 150)] }),
+      );
+
+      res = await estimate('?DistrictId=14&CityId=4').expect(200);
+      expect(res.body).toStrictEqual(
+        estimateBody({ ShippingOptions: [option(1, 60)] }),
+      );
+
+      // Chattogram has no cities, and only the default rate.
+      res = await estimate('?DistrictId=10').expect(200);
+      expect(res.body).toStrictEqual(
+        estimateBody({ ShippingOptions: [option(1, 120)] }),
+      );
+    });
+
+    it("ships free from the store's free-shipping amount on, and says what is missing", async () => {
+      await seedShipping();
+      await addToCart(notebooks).expect(200);
+      const amount = (await subTotal()) + 100;
+      await settingsRepository.saveStoreSettings({
+        ...DEFAULT_STORE_SETTINGS,
+        freeShippingOverAmount: amount,
+      });
+
+      let res = await estimate('?DistrictId=10').expect(200);
+      expect(res.body).toStrictEqual(
+        estimateBody({
+          ShippingOptions: [option(1, 120)],
+          AmountToFreeShipping: 100,
+          FormattedAmountToFreeShipping: 'tk 100.00',
+        }),
+      );
+
+      await addToCart({ ...notebooks, Quantity: 10 }).expect(200);
+      res = await estimate('?DistrictId=14&CityId=6').expect(200);
+      expect(res.body).toStrictEqual(
+        estimateBody({
+          ShippingOptions: [option(1, 0), option(2, 0)],
+          IsFreeShipping: true,
+        }),
+      );
+    });
+
+    it('ships free when every product does', async () => {
+      await seedShipping();
+      // The sneaker ships free.
+      await addToCart({
+        ProductId: 1001,
+        Quantity: 1,
+        Attributes: sizeAndColor(11, 21),
+      }).expect(200);
+
+      const res = await estimate('?DistrictId=10').expect(200);
+      expect(res.body).toMatchObject({
+        Data: { ShippingOptions: [option(1, 0)], IsFreeShipping: true },
+      });
+    });
+
+    it("estimates the signed-in customer's cart", async () => {
+      await seedShipping();
+      const token = await registerCustomer();
+      await addToCart(notebooks, { token }).expect(200);
+
+      const res = await estimate('?DistrictId=10', token).expect(200);
+      expect(res.body).toMatchObject({
+        Data: { ShippingOptions: [option(1, 120)] },
+      });
+    });
+
+    it('says why there are no options: an empty cart, or no method delivers there', async () => {
+      let res = await estimate('?DistrictId=10').expect(200);
+      expect(res.body).toStrictEqual(
+        estimateBody({ Warnings: ['Your shopping cart is empty'] }),
+      );
+
+      await addToCart(notebooks).expect(200);
+      res = await estimate('?DistrictId=10').expect(200);
+      expect(res.body).toStrictEqual(
+        estimateBody({
+          Warnings: ['No shipping method delivers to this place'],
+        }),
+      );
+    });
+
+    it('rejects a place customers cannot choose', async () => {
+      for (const [query, error] of [
+        ['?DistrictId=99', 'DistrictId must be a published district'],
+        ['?DistrictId=14', 'CityId is required'],
+        [
+          '?DistrictId=14&CityId=11',
+          'CityId must be a published city of the district',
+        ],
+      ] as const) {
+        const res = await estimate(query).expect(400);
+        expectAppError(res.body, 'Validation failed', [error]);
+      }
+
+      const res = await estimate('?CityId=abc').expect(400);
+      expect((res.body as { ErrorList: string[] }).ErrorList).toEqual(
+        expect.arrayContaining([
+          'DistrictId must be an integer number',
+          'CityId must be an integer number',
+        ]),
+      );
+    });
+  });
+
   describe('/api/v1/wishlist', () => {
     type Options = { deviceId?: string; token?: string };
     type WishlistBody = {
@@ -3649,6 +4041,193 @@ describe('Rs Stationers API (e2e)', () => {
       });
       await signIn(JANE_PASSWORD, 'sam@example.com').expect(200);
       await admin('post', '/99/unlock', token).expect(404);
+    });
+  });
+
+  describe('/api/v1/admin/shipping', () => {
+    const shippingAdmin = (
+      method: 'get' | 'post' | 'put' | 'delete',
+      path: string,
+      token?: string,
+      body?: object,
+    ) => {
+      const req = request(http)
+        [method](`/api/v1/admin/shipping${path}`)
+        .set('deviceId', DEVICE_ID);
+      if (token) req.set('Token', token);
+      return body === undefined ? req : req.send(body);
+    };
+    const adminToken = async () => {
+      const token = await registerCustomer();
+      customerRepository.setRoles(1, ['Registered', 'Administrators']);
+      return token;
+    };
+    const data = (res: { body: unknown }) =>
+      (res.body as { data: unknown }).data;
+    const anyDate = expect.any(String) as unknown;
+
+    it('is only for customers with the ManageShipping permission', async () => {
+      await shippingAdmin('get', '/methods').expect(401);
+      const token = await registerCustomer();
+
+      await shippingAdmin('get', '/methods', token).expect(403);
+      await shippingAdmin('post', '/rates', token, {
+        shippingMethodId: 1,
+        districtId: null,
+        cityId: null,
+        rate: 0,
+      }).expect(403);
+    });
+
+    it('creates, lists, edits and deletes shipping methods', async () => {
+      const token = await adminToken();
+
+      let res = await shippingAdmin('post', '/methods', token, {
+        name: ' Standard delivery ',
+        description: '2 to 4 days',
+      }).expect(201);
+      expect(res.body).toMatchObject({
+        success: true,
+        message: 'Shipping method created',
+      });
+      expect(data(res)).toStrictEqual({
+        shippingMethodId: 1,
+        name: 'Standard delivery',
+        description: '2 to 4 days',
+        displayOrder: 0,
+        active: true,
+        createdAt: anyDate,
+      });
+      await shippingAdmin('post', '/methods', token, {
+        name: 'Express delivery',
+        displayOrder: -1,
+      }).expect(201);
+
+      res = await shippingAdmin('get', '/methods', token).expect(200);
+      expect(
+        (data(res) as { name: string }[]).map((method) => method.name),
+      ).toEqual(['Express delivery', 'Standard delivery']);
+
+      res = await shippingAdmin('put', '/methods/1', token, {
+        name: 'Standard',
+        active: false,
+      }).expect(200);
+      expect(data(res)).toMatchObject({
+        name: 'Standard',
+        description: null,
+        active: false,
+      });
+
+      await shippingAdmin('post', '/rates', token, {
+        shippingMethodId: 2,
+        districtId: null,
+        cityId: null,
+        rate: 200,
+      }).expect(201);
+      res = await shippingAdmin('delete', '/methods/2', token).expect(200);
+      expect(res.body).toMatchObject({
+        message: 'Shipping method deleted',
+        data: null,
+      });
+      await shippingAdmin('get', '/methods/2', token).expect(404);
+      res = await shippingAdmin('get', '/rates', token).expect(200);
+      expect(data(res)).toMatchObject({ items: [], totalCount: 0 });
+
+      res = await shippingAdmin('post', '/methods', token, { name: '' }).expect(
+        400,
+      );
+      expect(res.body).toMatchObject({ success: false, statusCode: 400 });
+    });
+
+    it('sets rates by default, district and city, one per method and place, used by the estimate', async () => {
+      const token = await adminToken();
+      await shippingAdmin('post', '/methods', token, {
+        name: 'Standard delivery',
+        description: '2 to 4 days',
+      }).expect(201);
+      const rate = (
+        districtId: number | null,
+        cityId: number | null,
+        amount: number,
+      ) =>
+        shippingAdmin('post', '/rates', token, {
+          shippingMethodId: 1,
+          districtId,
+          cityId,
+          rate: amount,
+        });
+
+      let res = await rate(null, null, 120).expect(201);
+      expect(res.body).toMatchObject({ message: 'Shipping rate created' });
+      expect(data(res)).toStrictEqual({
+        shippingRateId: 1,
+        shippingMethodId: 1,
+        districtId: null,
+        cityId: null,
+        rate: 120,
+        createdAt: anyDate,
+      });
+      await rate(14, null, 60).expect(201);
+      await rate(14, 6, 40).expect(201);
+
+      res = await rate(14, null, 70).expect(409);
+      expect(res.body).toMatchObject({
+        message: 'The place already has a rate',
+        errors: ['Shipping method 1 already has a rate for district 14'],
+      });
+      res = await shippingAdmin('post', '/rates', token, {
+        shippingMethodId: 9,
+        districtId: null,
+        cityId: 6,
+        rate: 10,
+      }).expect(400);
+      expect(res.body).toMatchObject({
+        message: 'The shipping rate is not valid',
+        errors: [
+          'There is no shipping method with id 9',
+          'cityId needs a districtId',
+        ],
+      });
+      await rate(14, 11, 10).expect(400);
+      await rate(14, null, 10.555).expect(400);
+
+      res = await shippingAdmin('get', '/rates?districtId=14', token).expect(
+        200,
+      );
+      expect(data(res)).toMatchObject({
+        totalCount: 2,
+        items: [{ cityId: null }, { cityId: 6 }],
+      });
+
+      await addToCart({
+        ProductId: 1002,
+        Quantity: 3,
+        Attributes: [{ AttributeId: 1, ValueIds: [12] }],
+      }).expect(200);
+      const estimateRate = async (query: string) =>
+        (
+          (
+            await request(http)
+              .get(`/api/v1/shoppingcart/estimateshipping${query}`)
+              .set('deviceId', DEVICE_ID)
+              .expect(200)
+          ).body as { Data: { ShippingOptions: { Rate: number }[] } }
+        ).Data.ShippingOptions.map((option) => option.Rate);
+      expect(await estimateRate('?DistrictId=14&CityId=6')).toEqual([40]);
+
+      res = await shippingAdmin('put', '/rates/3', token, {
+        shippingMethodId: 1,
+        districtId: 14,
+        cityId: 6,
+        rate: 35,
+      }).expect(200);
+      expect(data(res)).toMatchObject({ shippingRateId: 3, rate: 35 });
+      expect(await estimateRate('?DistrictId=14&CityId=6')).toEqual([35]);
+
+      await shippingAdmin('delete', '/rates/3', token).expect(200);
+      expect(await estimateRate('?DistrictId=14&CityId=6')).toEqual([60]);
+      await shippingAdmin('delete', '/rates/3', token).expect(404);
+      await shippingAdmin('get', '/rates/3', token).expect(404);
     });
   });
 
@@ -5131,6 +5710,77 @@ describe('Rs Stationers API (e2e)', () => {
           },
         },
       });
+    });
+
+    it('documents the shipping estimate and admin shipping routes', async () => {
+      const res = await request(http).get('/api/docs-json').expect(200);
+      const document = res.body as OpenAPIObject;
+      const signedIn = [{ deviceId: [], token: [] }];
+      const jsonRef = (name: string) => ({
+        content: {
+          'application/json': {
+            schema: { $ref: `#/components/schemas/${name}` },
+          },
+        },
+      });
+
+      expect(document.tags).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'Admin - Shipping' }),
+        ]),
+      );
+      const estimate =
+        document.paths['/api/v1/shoppingcart/estimateshipping'].get;
+      expect(estimate).toMatchObject({
+        summary: 'Estimate shipping',
+        tags: ['Shopping cart'],
+        security: [{ deviceId: [], token: [] }, { deviceId: [] }],
+        responses: {
+          200: jsonRef('EstimateShippingResponseDto'),
+          400: expect.anything() as unknown,
+        },
+      });
+      expect(
+        estimate?.parameters?.map((p) =>
+          'name' in p ? [p.name, p.required] : null,
+        ),
+      ).toEqual(
+        expect.arrayContaining([
+          ['DistrictId', true],
+          ['CityId', false],
+        ]),
+      );
+
+      for (const [path, methods] of [
+        ['/api/v1/admin/shipping/methods', ['get', 'post']],
+        [
+          '/api/v1/admin/shipping/methods/{shippingMethodId}',
+          ['delete', 'get', 'put'],
+        ],
+        ['/api/v1/admin/shipping/rates', ['get', 'post']],
+        [
+          '/api/v1/admin/shipping/rates/{shippingRateId}',
+          ['delete', 'get', 'put'],
+        ],
+      ] as const) {
+        expect(Object.keys(document.paths[path]).sort()).toEqual(methods);
+        for (const method of methods) {
+          expect(document.paths[path][method]).toMatchObject({
+            tags: ['Admin - Shipping'],
+            security: signedIn,
+            responses: { 403: expect.anything() as unknown },
+          });
+        }
+      }
+      expect(document.paths['/api/v1/admin/shipping/rates'].post).toMatchObject(
+        {
+          requestBody: jsonRef('ShippingRateFormDto'),
+          responses: {
+            201: jsonRef('AdminShippingRateResponseDto'),
+            409: expect.anything() as unknown,
+          },
+        },
+      );
     });
 
     it('documents the catalog and catalog admin routes', async () => {

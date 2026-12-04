@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   UseFilters,
 } from '@nestjs/common';
 import { Authenticate, CurrentSession } from '@nestjs/authentication';
@@ -38,6 +39,10 @@ import {
   AddToCartResponseDto,
 } from './dto/add-to-cart.dto.js';
 import { CartResponseDto, UpdateCartItemRequestDto } from './dto/cart.dto.js';
+import {
+  EstimateShippingQueryDto,
+  EstimateShippingResponseDto,
+} from '../shipping/dto/estimate-shipping.dto.js';
 import { ShoppingCartService } from './shopping-cart.service.js';
 
 const ITEM_ID_PARAM = ApiParam({
@@ -83,6 +88,30 @@ export class ShoppingCartController {
   ): Promise<CartResponseDto> {
     const owner = await this.cartOwners.forRequest(session, client);
     return this.shoppingCartService.getCart(owner);
+  }
+
+  @Get('estimateshipping')
+  @SkipResponseWrap()
+  @ApiOperation({
+    summary: 'Estimate shipping',
+    description: `${CART_OWNER_NOTE} Lists every shipping method that delivers to the district and city, with its price for this cart: the city's rate, else the district's, else the method's default. Shipping is free when every product ships free or the subtotal reaches the store's free-shipping amount; \`AmountToFreeShipping\` says how much is missing. Checkout charges the same prices.`,
+  })
+  @ApiOkResponse({
+    description: 'The shipping options.',
+    type: EstimateShippingResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description:
+      'The headers or the query are invalid, the district is not published, or the city is missing (for a district with cities), not published or not in the district. `ErrorList` says why.',
+    type: MobileErrorResponseDto,
+  })
+  async estimateShipping(
+    @Query() query: EstimateShippingQueryDto,
+    @CurrentSession() session: CustomerTokenClaims | null,
+    @Client() client: ClientInfo | undefined,
+  ): Promise<EstimateShippingResponseDto> {
+    const owner = await this.cartOwners.forRequest(session, client);
+    return this.shoppingCartService.estimateShipping(owner, query);
   }
 
   @Put('items/:itemId')

@@ -16,6 +16,8 @@ import {
   Product,
   type ProductAttributeCombination,
 } from '../modules/catalog/schemas/product.schema.js';
+import { ShippingMethod } from '../modules/shipping/schemas/shipping-method.schema.js';
+import { ShippingRate } from '../modules/shipping/schemas/shipping-rate.schema.js';
 
 type SeedManufacturer = Pick<
   Manufacturer,
@@ -263,6 +265,60 @@ const PRODUCTS: SeedProduct[] = [
   },
 ];
 
+type SeedShippingMethod = Pick<
+  ShippingMethod,
+  'shippingMethodId' | 'name' | 'description' | 'displayOrder' | 'active'
+>;
+type SeedShippingRate = Pick<
+  ShippingRate,
+  'shippingRateId' | 'shippingMethodId' | 'districtId' | 'cityId' | 'rate'
+>;
+
+/** Dhaka is district 14 in the directory seed (`npm run db:seed:directory`). */
+const DHAKA = 14;
+
+const SHIPPING_METHODS: SeedShippingMethod[] = [
+  {
+    shippingMethodId: 1,
+    name: 'Standard delivery',
+    description: '2 to 4 days',
+    displayOrder: 0,
+    active: true,
+  },
+  {
+    shippingMethodId: 2,
+    name: 'Express delivery',
+    description: 'Next day, inside Dhaka only',
+    displayOrder: 1,
+    active: true,
+  },
+];
+
+/** Standard: 60 inside Dhaka, 120 elsewhere. Express: 150, Dhaka only. */
+const SHIPPING_RATES: SeedShippingRate[] = [
+  {
+    shippingRateId: 1,
+    shippingMethodId: 1,
+    districtId: null,
+    cityId: null,
+    rate: 120,
+  },
+  {
+    shippingRateId: 2,
+    shippingMethodId: 1,
+    districtId: DHAKA,
+    cityId: null,
+    rate: 60,
+  },
+  {
+    shippingRateId: 3,
+    shippingMethodId: 2,
+    districtId: DHAKA,
+    cityId: null,
+    rate: 150,
+  },
+];
+
 /**
  * Upserts a model's documents by their numeric id. Each document is built
  * and validated through the schema first, so stored documents carry every
@@ -291,13 +347,37 @@ async function upsertAll(
 }
 
 /**
- * Loads sample categories, brands and products for development: a sneaker
- * with sizes, colors and per-combination stock, a notebook without
- * combinations and an eraser without attributes. Safe to re-run: documents
- * are matched by id and replaced field by field, and the id sequences are
- * moved past the seeded ids. Refuses a production database (NODE_ENV) unless
- * run with `--force`, since it would overwrite products 1001-1003 and
- * categories 1-4. Run with `npm run build && npm run db:seed`.
+ * A method has one rate per place (a unique index), so a rate an
+ * administrator added for a seeded place would block the seeded one: remove
+ * it first.
+ */
+async function clearSeededPlaces(model: Model<unknown>): Promise<void> {
+  for (const {
+    shippingRateId,
+    shippingMethodId,
+    districtId,
+    cityId,
+  } of SHIPPING_RATES) {
+    await model
+      .deleteMany({
+        shippingMethodId,
+        districtId,
+        cityId,
+        shippingRateId: { $ne: shippingRateId },
+      })
+      .exec();
+  }
+}
+
+/**
+ * Loads sample categories, brands, products and shipping for development: a
+ * sneaker with sizes, colors and per-combination stock, a notebook without
+ * combinations, an eraser without attributes, and standard and express
+ * delivery with Dhaka rates. Safe to re-run: documents are matched by id and
+ * replaced field by field, and the id sequences are moved past the seeded
+ * ids. Refuses a production database (NODE_ENV) unless run with `--force`,
+ * since it would overwrite products 1001-1003, categories 1-4, shipping
+ * methods 1-2 and their rates. Run with `npm run build && npm run db:seed`.
  */
 async function seedProducts(): Promise<void> {
   const logger = new Logger('SeedProducts');
@@ -312,7 +392,7 @@ async function seedProducts(): Promise<void> {
       !process.argv.includes('--force')
     ) {
       logger.error(
-        'Refusing to seed a production database: it would overwrite products 1001-1003. Run with --force to do it anyway.',
+        'Refusing to seed a production database: it would overwrite products 1001-1003 and shipping methods 1-2. Run with --force to do it anyway.',
       );
       process.exitCode = 1;
       return;
@@ -324,6 +404,13 @@ async function seedProducts(): Promise<void> {
     await upsertAll(model(Category.name), 'categoryId', CATEGORIES);
     await upsertAll(model(Manufacturer.name), 'manufacturerId', MANUFACTURERS);
     await upsertAll(model(Product.name), 'productId', PRODUCTS);
+    await upsertAll(
+      model(ShippingMethod.name),
+      'shippingMethodId',
+      SHIPPING_METHODS,
+    );
+    await clearSeededPlaces(model(ShippingRate.name));
+    await upsertAll(model(ShippingRate.name), 'shippingRateId', SHIPPING_RATES);
 
     // Ids the admin API hands out next must not collide with the seeded ones.
     const ids = app.get(IdSequenceService, { strict: false });
@@ -340,9 +427,17 @@ async function seedProducts(): Promise<void> {
       ID_SEQUENCES.PRODUCT,
       highest(PRODUCTS.map((product) => product.productId)),
     );
+    await ids.ensureAtLeast(
+      ID_SEQUENCES.SHIPPING_METHOD,
+      highest(SHIPPING_METHODS.map((method) => method.shippingMethodId)),
+    );
+    await ids.ensureAtLeast(
+      ID_SEQUENCES.SHIPPING_RATE,
+      highest(SHIPPING_RATES.map((rate) => rate.shippingRateId)),
+    );
 
     logger.log(
-      `Seeded ${CATEGORIES.length} categories, ${MANUFACTURERS.length} manufacturers and ${PRODUCTS.length} products: ${PRODUCTS.map((product) => product.productId).join(', ')}`,
+      `Seeded ${CATEGORIES.length} categories, ${MANUFACTURERS.length} manufacturers, ${PRODUCTS.length} products (${PRODUCTS.map((product) => product.productId).join(', ')}), ${SHIPPING_METHODS.length} shipping methods and ${SHIPPING_RATES.length} shipping rates`,
     );
   } finally {
     await app.close();

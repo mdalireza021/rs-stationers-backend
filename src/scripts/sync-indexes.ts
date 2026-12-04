@@ -16,6 +16,8 @@ import {
   ShoppingCartItem,
 } from '../modules/shopping-cart/schemas/shopping-cart-item.schema.js';
 import { ShoppingCartType } from '../modules/shopping-cart/shopping-cart-type.js';
+import { ShippingMethod } from '../modules/shipping/schemas/shipping-method.schema.js';
+import { ShippingRate } from '../modules/shipping/schemas/shipping-rate.schema.js';
 
 /** Models whose schema indexes must exist: unique keys, TTL expiry and catalog search. */
 const MODELS = [
@@ -28,6 +30,8 @@ const MODELS = [
   ShoppingCartItem.name,
   District.name,
   City.name,
+  ShippingMethod.name,
+  ShippingRate.name,
 ];
 
 /**
