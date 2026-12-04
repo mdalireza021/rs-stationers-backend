@@ -30,6 +30,15 @@ export class DirectoryRepository {
       .exec();
   }
 
+  /** The published cities among `cityIds`, in no particular order. */
+  findPublishedCitiesByIds(cityIds: readonly number[]): Promise<City[]> {
+    if (cityIds.length === 0) return Promise.resolve([]);
+    return this.cities
+      .find({ cityId: { $in: [...cityIds] }, published: true })
+      .lean<City[]>()
+      .exec();
+  }
+
   /** The published cities of a district, in display order, then by name. */
   findPublishedCities(districtId: number): Promise<City[]> {
     return this.cities

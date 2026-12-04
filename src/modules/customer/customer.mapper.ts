@@ -88,9 +88,19 @@ function toOptions(
 }
 
 /** Trimmed text, or null when blank. */
-function text(value: string | null): string | null {
+export function text(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
+}
+
+/**
+ * A phone number without spaces, `-`, `(`, `)` and `.`, so uniqueness checks
+ * and the pattern compare like with like; null when blank.
+ */
+export function normalizedPhone(
+  value: string | null | undefined,
+): string | null {
+  return text(value)?.replace(/[\s\-().]/g, '') || null;
 }
 
 /** A field's value, or null when the store has the field turned off. */
@@ -110,7 +120,7 @@ function ifEnabled<T>(enabled: boolean | null, value: T | null): T | null {
  */
 export function toCustomerProfile(info: CustomerInfoDto): CustomerProfile {
   const s = CUSTOMER_FORM_SETTINGS;
-  const phone = text(info.Phone)?.replace(/[\s\-().]/g, '') || null;
+  const phone = normalizedPhone(info.Phone);
 
   return {
     email: text(info.Email)?.toLowerCase() ?? null,

@@ -38,7 +38,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
     API_TAGS.HOME,
     'Mobile app landing, home page settings and featured products',
   );
-  builder.addTag(API_TAGS.CUSTOMER, 'Customer sign-in and account');
+  builder.addTag(
+    API_TAGS.CUSTOMER,
+    'Customer sign-in, account, password and address book',
+  );
   builder.addTag(
     API_TAGS.PRODUCT,
     'Product details page and attribute selection',
@@ -67,6 +70,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
   builder.addTag(
     API_TAGS.ADMIN_PRODUCTS,
     'Products with their attributes, combinations, stock and publishing. Requires the ManageCatalog permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_CUSTOMERS,
+    'Customers, their roles, activation and sign-in lockout. Requires the ManageCustomers permission.',
   );
   builder.addTag(
     API_TAGS.ADMIN_SETTINGS,

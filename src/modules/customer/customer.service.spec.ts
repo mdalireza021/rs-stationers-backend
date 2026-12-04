@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -12,13 +13,20 @@ import { DirectoryService } from '../directory/directory.service.js';
 import type { AddressChoices } from '../directory/interfaces/address-choices.interface.js';
 import { CartMigrationService } from '../shopping-cart/cart-migration.service.js';
 import { CustomerSessionService } from './customer-session.service.js';
-import { CUSTOMER_INFO_UPDATED_MESSAGE } from './customer.constants.js';
+import {
+  ACCOUNT_DEACTIVATED_MESSAGE,
+  CUSTOMER_INFO_UPDATED_MESSAGE,
+  PASSWORD_CHANGED_MESSAGE,
+} from './customer.constants.js';
 import { toCustomerInfoDto } from './customer.mapper.js';
 import {
   CustomerRepository,
   DuplicateCustomerContactError,
 } from './customer.repository.js';
-import { CustomerService } from './customer.service.js';
+import {
+  CustomerService,
+  WRONG_OLD_PASSWORD_MESSAGE,
+} from './customer.service.js';
 import type { CustomerLoginFormDto } from './dto/customer-login-form.dto.js';
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
 import { PasswordHasher } from './password-hasher.js';
@@ -98,6 +106,8 @@ describe('CustomerService', () => {
     findByCustomerId: vi.fn(),
     updateProfile: vi.fn(),
     findTakenContactField: vi.fn(),
+    findWithPassword: vi.fn(),
+    setPassword: vi.fn(),
   };
   const tokens = { sign: vi.fn(), revoke: vi.fn() };
   const directory = { addressChoices: vi.fn() };
@@ -269,6 +279,27 @@ describe('CustomerService', () => {
       expect(repository.resetFailedLogins).toHaveBeenCalledWith(7);
     });
 
+    it('refuses a deactivated account, but only with the right password', async () => {
+      repository.findForLogin.mockResolvedValue({
+        ...jane,
+        passwordHash: 'stored-hash',
+        active: false,
+      });
+
+      const result = service.login(loginForm(), client, now);
+      await expect(result).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(result).rejects.toMatchObject({
+        message: ACCOUNT_DEACTIVATED_MESSAGE,
+      });
+      expect(tokens.sign).not.toHaveBeenCalled();
+      expect(cartMigration.migrate).not.toHaveBeenCalled();
+
+      passwords.verify.mockResolvedValue(false);
+      await expect(
+        service.login(loginForm(), client, now),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
     it('rejects phone sign-in', async () => {
       const result = service.login(
         loginForm({ PhoneEnabled: true }),
@@ -422,6 +453,22 @@ describe('CustomerService', () => {
           session.iat = createdAtSeconds - 1;
         },
       ],
+      [
+        'the account was deactivated',
+        () =>
+          repository.findByCustomerId.mockResolvedValue({
+            ...jane,
+            active: false,
+          }),
+      ],
+      [
+        'the token was issued before the password was last changed',
+        () =>
+          repository.findByCustomerId.mockResolvedValue({
+            ...jane,
+            passwordChangedAt: new Date((createdAtSeconds + 1) * 1000 + 300),
+          }),
+      ],
     ])('throws 401 when %s', async (_case, arrange) => {
       const original = session.iat;
       arrange();
@@ -432,6 +479,18 @@ describe('CustomerService', () => {
       } finally {
         session.iat = original;
       }
+    });
+  });
+
+  it('accepts a token issued in the second of the last password change or later', async () => {
+    repository.findByCustomerId.mockResolvedValue({
+      ...jane,
+      passwordChangedAt: new Date(createdAtSeconds * 1000 + 900),
+      active: true,
+    });
+
+    await expect(service.getInfo(session)).resolves.toMatchObject({
+      Data: janeInfo,
     });
   });
 
@@ -487,6 +546,107 @@ describe('CustomerService', () => {
         service.updateInfo(session, { Data: janeInfo }),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(repository.updateProfile).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('changePassword', () => {
+    const change = (
+      Data: Partial<{
+        OldPassword: string;
+        NewPassword: string;
+        ConfirmNewPassword: string;
+      }> = {},
+    ) => ({
+      Data: {
+        OldPassword: 'secret1',
+        NewPassword: 'n3w-secret',
+        ConfirmNewPassword: 'n3w-secret',
+        ...Data,
+      },
+    });
+
+    beforeEach(() => {
+      repository.findWithPassword.mockResolvedValue({
+        ...jane,
+        passwordHash: 'stored-hash',
+      });
+      repository.setPassword.mockResolvedValue(true);
+    });
+
+    it('saves the new password, signs out the token used and returns a new one', async () => {
+      const result = await service.changePassword(
+        session,
+        ' old-token ',
+        change(),
+        now,
+      );
+
+      expect(passwords.verify).toHaveBeenCalledWith('secret1', 'stored-hash');
+      expect(passwords.hash).toHaveBeenCalledWith('n3w-secret');
+      expect(repository.setPassword).toHaveBeenCalledWith(7, 'hashed', now);
+      expect(tokens.revoke).toHaveBeenCalledWith('old-token');
+      expect(tokens.sign).toHaveBeenCalledWith(7);
+      expect(result).toEqual({
+        Data: { Token: 'signed-token' },
+        Message: PASSWORD_CHANGED_MESSAGE,
+        ErrorList: [''],
+      });
+    });
+
+    it('rejects a wrong old password and counts it as a failed sign-in', async () => {
+      passwords.verify.mockResolvedValue(false);
+
+      const result = service.changePassword(session, 'tok', change(), now);
+      await expect(result).rejects.toBeInstanceOf(BadRequestException);
+      await expect(result).rejects.toMatchObject({
+        message: WRONG_OLD_PASSWORD_MESSAGE,
+      });
+      expect(repository.recordFailedLogin).toHaveBeenCalledWith(7, now);
+      expect(repository.setPassword).not.toHaveBeenCalled();
+      expect(tokens.revoke).not.toHaveBeenCalled();
+    });
+
+    it('refuses while sign-in is locked, without checking the password', async () => {
+      repository.findWithPassword.mockResolvedValue({
+        ...jane,
+        passwordHash: 'stored-hash',
+        lockedUntil: new Date(now.getTime() + 60_000),
+      });
+
+      const result = service.changePassword(session, 'tok', change(), now);
+      await expect(result).rejects.toMatchObject({ status: 429 });
+      expect(passwords.verify).not.toHaveBeenCalled();
+    });
+
+    it('requires the new password to be confirmed and to differ from the old one', async () => {
+      const result = service.changePassword(
+        session,
+        'tok',
+        change({ NewPassword: 'secret1', ConfirmNewPassword: 'other' }),
+        now,
+      );
+
+      await expect(result).rejects.toMatchObject({
+        response: {
+          errors: [
+            'Data.ConfirmNewPassword must match Data.NewPassword',
+            'Data.NewPassword must differ from Data.OldPassword',
+          ],
+        },
+      });
+      expect(repository.findWithPassword).not.toHaveBeenCalled();
+    });
+
+    it('throws 401 for a stale token, before checking anything', async () => {
+      await expect(
+        service.changePassword(
+          { ...session, iat: createdAtSeconds - 1 },
+          'tok',
+          change(),
+          now,
+        ),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(passwords.verify).not.toHaveBeenCalled();
     });
   });
 

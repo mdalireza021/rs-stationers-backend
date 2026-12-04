@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -21,8 +22,10 @@ import {
   INVALID_TOKEN_MESSAGE,
 } from './customer-session.service.js';
 import {
+  ACCOUNT_DEACTIVATED_MESSAGE,
   CUSTOMER_INFO_UPDATED_MESSAGE,
   DEFAULT_CUSTOMER_LOGIN_FORM,
+  PASSWORD_CHANGED_MESSAGE,
 } from './customer.constants.js';
 import { toCustomerInfoDto, toCustomerProfile } from './customer.mapper.js';
 import {
@@ -34,6 +37,10 @@ import type {
   CustomerInfoRequestDto,
   CustomerInfoResponseDto,
 } from './dto/customer-info-envelope.dto.js';
+import type {
+  CustomerChangePasswordRequestDto,
+  CustomerChangePasswordResponseDto,
+} from './dto/customer-change-password.dto.js';
 import type { CustomerInfoDto } from './dto/customer-info.dto.js';
 import type { CustomerLoginFormResponseDto } from './dto/customer-login-form.dto.js';
 import type { CustomerLoginRequestDto } from './dto/customer-login-request.dto.js';
@@ -53,6 +60,8 @@ const CONTACT_FIELD_LABELS: Record<CustomerContactField, string> = {
   phone: 'Phone',
 };
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';
+const LOCKED_OUT_MESSAGE = 'Too many failed sign-in attempts. Try again later.';
+export const WRONG_OLD_PASSWORD_MESSAGE = 'The old password is incorrect';
 
 @Injectable()
 export class CustomerService {
@@ -82,6 +91,8 @@ export class CustomerService {
    * @throws BadRequestException for phone sign-in or a missing email/password.
    * @throws UnauthorizedException for unknown emails and wrong passwords alike.
    * @throws HttpException 429 while sign-in is locked after wrong passwords.
+   * @throws ForbiddenException when an administrator deactivated the account
+   * (only told to someone who knows the password).
    */
   async login(
     request: CustomerLoginRequestDto,
@@ -109,16 +120,18 @@ export class CustomerService {
       throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
-    if (customer.lockedUntil && customer.lockedUntil > now) {
-      throw new HttpException(
-        'Too many failed sign-in attempts. Try again later.',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
+    if (isLockedOut(customer, now)) throw lockedOut();
 
     if (!(await this.passwords.verify(Password, customer.passwordHash))) {
       await this.customers.recordFailedLogin(customer.customerId, now);
       throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
+    }
+
+    if (customer.active === false) {
+      throw new ForbiddenException({
+        message: ACCOUNT_DEACTIVATED_MESSAGE,
+        errors: ['Contact the store to reactivate your account'],
+      });
     }
 
     if (customer.failedLoginAttempts > 0 || customer.lockedUntil) {
@@ -197,6 +210,66 @@ export class CustomerService {
     return {
       Data: await this.infoDto(customer),
       Message: CUSTOMER_INFO_UPDATED_MESSAGE,
+      ErrorList: [''],
+    };
+  }
+
+  /**
+   * Changes the signed-in customer's password, as nopCommerce's
+   * `ChangePassword`. Every token issued before the change is rejected from
+   * then on, the one sent included, so other devices are signed out; the
+   * response carries a new token for this device. A wrong old password counts
+   * as a failed sign-in, so it cannot be guessed with a stolen token.
+   * @throws UnauthorizedException when the token no longer matches an account.
+   * @throws BadRequestException when the new password is not confirmed, equals
+   * the old one, or the old password is wrong.
+   * @throws HttpException 429 while sign-in is locked after wrong passwords.
+   */
+  async changePassword(
+    session: CustomerTokenClaims,
+    token: string | undefined,
+    request: CustomerChangePasswordRequestDto,
+    now: Date = new Date(),
+  ): Promise<CustomerChangePasswordResponseDto> {
+    const { customerId } = await this.sessions.load(session);
+    const { OldPassword, NewPassword, ConfirmNewPassword } = request.Data;
+    const errors = [
+      ...(NewPassword === ConfirmNewPassword
+        ? []
+        : ['Data.ConfirmNewPassword must match Data.NewPassword']),
+      ...(NewPassword === OldPassword
+        ? ['Data.NewPassword must differ from Data.OldPassword']
+        : []),
+    ];
+    if (errors.length) throw this.validationFailed(errors);
+
+    const customer = await this.customers.findWithPassword(customerId);
+    if (!customer) throw new UnauthorizedException(INVALID_TOKEN_MESSAGE);
+    if (isLockedOut(customer, now)) throw lockedOut();
+
+    const oldPasswordMatches =
+      !!customer.passwordHash &&
+      (await this.passwords.verify(OldPassword, customer.passwordHash));
+    if (!oldPasswordMatches) {
+      await this.customers.recordFailedLogin(customerId, now);
+      throw new BadRequestException({
+        message: WRONG_OLD_PASSWORD_MESSAGE,
+        errors: ['Data.OldPassword does not match your current password'],
+      });
+    }
+
+    const passwordHash = await this.passwords.hash(NewPassword);
+    if (!(await this.customers.setPassword(customerId, passwordHash, now))) {
+      throw new UnauthorizedException(INVALID_TOKEN_MESSAGE);
+    }
+    // A token issued in the same second as the change would still pass the
+    // `iat` check, so sign out the one used for the change explicitly.
+    const used = token?.trim();
+    if (used) await this.tokens.revoke(used);
+
+    return {
+      Data: { Token: await this.tokens.sign(customerId) },
+      Message: PASSWORD_CHANGED_MESSAGE,
       ErrorList: [''],
     };
   }
@@ -306,4 +379,15 @@ export class CustomerService {
       errors: [`${label} is already registered to another customer`],
     });
   }
+}
+
+function isLockedOut(
+  customer: Pick<Customer, 'lockedUntil'>,
+  now: Date,
+): boolean {
+  return !!customer.lockedUntil && customer.lockedUntil > now;
+}
+
+function lockedOut(): HttpException {
+  return new HttpException(LOCKED_OUT_MESSAGE, HttpStatus.TOO_MANY_REQUESTS);
 }

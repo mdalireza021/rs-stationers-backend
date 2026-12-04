@@ -2,6 +2,10 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
 import { CustomerRole } from '../../security/permissions.js';
 import type { CustomerProfile } from '../interfaces/customer-profile.interface.js';
+import {
+  type CustomerAddress,
+  CustomerAddressSchema,
+} from './customer-address.schema.js';
 
 /** Only non-empty values must be unique: many customers may have no email. */
 const NON_EMPTY_STRING = { $type: 'string', $gt: '' };
@@ -66,6 +70,26 @@ export class Customer implements CustomerProfile {
    */
   @Prop({ type: [String], default: () => [CustomerRole.Registered] })
   roles?: string[];
+
+  /**
+   * False when an administrator deactivated the account: it cannot sign in,
+   * and its tokens are rejected. Customers saved before this field existed
+   * are active.
+   */
+  @Prop({ type: Boolean, default: true })
+  active?: boolean;
+
+  /** When the password was last changed: tokens issued before it are rejected. */
+  @Prop({ type: Date, default: null })
+  passwordChangedAt?: Date | null;
+
+  /** The address book, at most `MAX_CUSTOMER_ADDRESSES`. */
+  @Prop({ type: [CustomerAddressSchema], default: [] })
+  addresses?: CustomerAddress[];
+
+  /** The last `addressId` given out, so ids are never reused. */
+  @Prop({ type: Number, default: 0 })
+  lastAddressId?: number;
 
   /** Set by `timestamps`. */
   createdAt: Date;

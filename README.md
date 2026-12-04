@@ -7,9 +7,10 @@ Next.js website and Flutter mobile app both consume the same REST API; neither s
 business rules.
 
 > Status: early. Configuration, MongoDB connectivity, response/error conventions, Swagger, a health
-> check, customer sign-in, catalog browsing and search, the product details page, the shopping cart,
-> the wishlist, districts and cities, admin roles and permissions, store settings and the catalog
-> admin API are in place. Addresses, shipping, checkout, orders and discounts are not implemented yet.
+> check, customer sign-in, password change and address book, catalog browsing and search, the product
+> details page, the shopping cart, the wishlist, districts and cities, admin roles and permissions,
+> store settings, and the catalog and customer admin API are in place. Shipping, checkout, orders and
+> discounts are not implemented yet.
 
 ---
 
@@ -253,7 +254,7 @@ Clients send these headers on every request:
 | `deviceId`     | **yes** (except `/health`) | Stable device id: 1-128 letters, digits, `.`, `_`, `:` or `-`. Missing or invalid is a 400. |
 | `Content-Type` | with a body                | `application/json`                                                                          |
 | `User-Agent`   | no                         | `rsstationers.flutter/v1` identifies the Flutter app (`isMobileApp`)                        |
-| `Token`        | when signed in             | Customer JWT (HS256 with `JWT_SECRET`, `CustomerId` and `exp` claims). Invalid is a 401.     |
+| `Token`        | when signed in             | Customer JWT (HS256 with `JWT_SECRET`; `CustomerId`, `iat`, `exp` and a random `jti` claims). Invalid is a 401. |
 
 - `ClientHeadersGuard` (global) checks `deviceId`. Opt a route out with `@SkipDeviceId()`, for
   infrastructure routes only. Read the values in a handler with `@Client()`.
@@ -291,9 +292,22 @@ Clients send these headers on every request:
 | `GET\|PUT\|DELETE /api/v1/admin/products/:productId` | `ManageCatalog` | Get, replace or delete a product |
 | `PUT /api/v1/admin/products/:productId/published` | `ManageCatalog` | Publish or hide a product (`{ "published": false }`) |
 | `PUT /api/v1/admin/products/:productId/stock` | `ManageCatalog` | Set the stock of a product, or of one combination (`attributes`) |
+| `GET /api/v1/admin/customers` | `ManageCustomers` | Page of customers, newest first; `q` (email, name, phone or customer id), `role`, `active` |
+| `GET /api/v1/admin/customers/:customerId` | `ManageCustomers` | Profile, roles, sign-in state and address book (never the password) |
+| `PUT /api/v1/admin/customers/:customerId/roles` | `ManageCustomers` | Replace the roles (`{ "roles": ["Registered", "Administrators"] }`); `Registered` must stay |
+| `PUT /api/v1/admin/customers/:customerId/active` | `ManageCustomers` | Deactivate (`{ "active": false }`) or reactivate a customer |
+| `POST /api/v1/admin/customers/:customerId/unlock` | `ManageCustomers` | Lift the sign-in lockout after too many wrong passwords |
 
 Store settings are read from the `settings` collection on every request that needs them (no
 in-memory cache), with defaults for any setting never saved.
+
+Customer admin rules:
+
+- A deactivated customer cannot sign in (403, but only once the password is right, so it reveals
+  nothing to others) and every Token they hold is rejected at once. To keep someone out for good,
+  deactivate them; `unlock` only lifts the 15-minute lockout after 5 wrong passwords.
+- Administrators cannot take away their own `ManageCustomers` permission or deactivate themselves, so
+  the store cannot lose its last administrator by mistake.
 
 Catalog admin rules:
 
@@ -314,6 +328,31 @@ Catalog admin rules:
 published districts and cities (`{ Id, Name }`) in the `Data` / `Message` / `ErrorList` envelope.
 They need the `deviceId` header and no `Token`. The customer profile's `AvailableDistrict` lists every
 published district, and `AvailableCitys` the cities of the customer's district.
+
+### Customer account and address book
+
+Mobile app routes in the `Data` / `Message` / `ErrorList` envelope. They need the `deviceId` header
+and a signed-in customer's `Token`.
+
+| Route                                           | Purpose                                                                 |
+| ----------------------------------------------- | ----------------------------------------------------------------------- |
+| `GET\|POST /api/v1/customer/info`               | The customer's profile / save it                                        |
+| `POST /api/v1/customer/changepassword`          | `{ "Data": { "OldPassword", "NewPassword", "ConfirmNewPassword" } }`; returns a new `Token` |
+| `GET\|POST /api/v1/customer/addresses`          | The address book, oldest first / add an address (returns it with its `Id`) |
+| `GET\|PUT\|DELETE /api/v1/customer/addresses/:addressId` | Get, replace or delete an address                              |
+
+- Changing the password rejects every Token issued before it (`passwordChangedAt`), so other devices
+  are signed out; the Token used for the change is revoked too. Keep the new `Token` from the
+  response. A wrong old password counts as a failed sign-in, so it cannot be guessed with a stolen
+  Token: after 5, sign-in and password changes are locked for 15 minutes.
+- Addresses are embedded in the customer, at most 10. `FirstName`, `LastName`, `Phone`, `DistrictId`
+  and `StreetAddress` are required, and `CityId` too when the district has cities; the district and
+  city must be published, and the city must belong to the district. `Email`, `Area` and
+  `ZipPostalCode` are optional. Responses add `DistrictName` and `CityName` (null once no longer
+  offered).
+- Address ids are numbered per customer and never reused, so an id kept by the app never points at
+  another address. Orders will keep their own copy of the address, so editing or deleting one does
+  not change orders already placed.
 
 ### Catalog
 
@@ -427,7 +466,7 @@ src/
 ├── modules/
 │   ├── auth/                   # Customer Token verification (@nestjs/authentication + @nestjs/jwt)
 │   ├── catalog/                # /api/v1/catalog/*, /api/v1/admin/{categories,manufacturers,products}; products, manufacturers, categories collections; price/stock resolver
-│   ├── customer/               # /api/v1/customer/{login,register,info,logout} (mobile app, legacy envelope); customers collection
+│   ├── customer/               # /api/v1/customer/{login,register,info,changepassword,logout,addresses} (mobile app, legacy envelope), /api/v1/admin/customers; customers collection
 │   ├── directory/              # /api/v1/directory/districts[/:districtId/cities]; districts + cities collections
 │   ├── health/                 # GET /api/v1/health
 │   ├── home/                   # GET /api/v1/home/{applandingsettings,featuredproducts} (mobile app, legacy envelope)

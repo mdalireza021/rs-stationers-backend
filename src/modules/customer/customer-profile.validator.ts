@@ -6,7 +6,9 @@ import type {
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
 
 /** Digits only, optionally with a leading `+`, after normalization. */
-const PHONE_PATTERN = /^\+?\d{7,15}$/;
+export const PHONE_PATTERN = /^\+?\d{7,15}$/;
+export const PHONE_PATTERN_ERROR =
+  'Data.Phone must be 7 to 15 digits, optionally starting with +';
 
 const hasEntry = (entries: readonly DirectoryEntry[], id: number): boolean =>
   entries.some((entry) => entry.id === id);
@@ -34,9 +36,7 @@ export function validateCustomerProfile(
   }
 
   if (profile.phone !== null && !PHONE_PATTERN.test(profile.phone)) {
-    errors.push(
-      'Data.Phone must be 7 to 15 digits, optionally starting with +',
-    );
+    errors.push(PHONE_PATTERN_ERROR);
   }
 
   if (profile.dateOfBirth !== null) {

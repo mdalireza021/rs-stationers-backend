@@ -1,0 +1,258 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { ApiSuccessResponseDto } from '../../../../common/dto/api-response.dto.js';
+import {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_NUMBER,
+  MAX_PAGE_SIZE,
+} from '../../../../common/paging.js';
+import { CustomerRole } from '../../../security/permissions.js';
+
+/** A customer in the admin list. */
+export class AdminCustomerSummaryDto {
+  @ApiProperty({ example: 1 })
+  customerId: number;
+
+  @ApiProperty({ type: String, nullable: true, example: 'jane@example.com' })
+  email: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Jane' })
+  firstName: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Doe' })
+  lastName: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: '+8801700000000' })
+  phone: string | null;
+
+  @ApiProperty({
+    type: String,
+    isArray: true,
+    example: [CustomerRole.Registered],
+  })
+  roles: string[];
+
+  @ApiProperty({
+    example: true,
+    description: 'False when the account was deactivated.',
+  })
+  active: boolean;
+
+  @ApiProperty({
+    example: false,
+    description:
+      'Whether sign-in is locked now after too many wrong passwords.',
+  })
+  lockedOut: boolean;
+
+  @ApiProperty({ type: Date, example: '2026-11-02T08:15:00.000Z' })
+  createdAt: Date;
+}
+
+/** An address in the customer's address book. */
+export class AdminCustomerAddressDto {
+  @ApiProperty({ example: 1 })
+  addressId: number;
+
+  @ApiProperty({ example: 'Jane' })
+  firstName: string;
+
+  @ApiProperty({ example: 'Doe' })
+  lastName: string;
+
+  @ApiProperty({ type: String, nullable: true, example: 'jane@example.com' })
+  email: string | null;
+
+  @ApiProperty({ example: '+8801700000000' })
+  phone: string;
+
+  @ApiProperty({ example: 14 })
+  districtId: number;
+
+  @ApiProperty({ type: Number, nullable: true, example: 6 })
+  cityId: number | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Mirpur 10' })
+  area: string | null;
+
+  @ApiProperty({ example: 'House 12, Road 5' })
+  streetAddress: string;
+
+  @ApiProperty({ type: String, nullable: true, example: '1216' })
+  zipPostalCode: string | null;
+
+  @ApiProperty({ type: Date, example: '2026-11-02T08:20:00.000Z' })
+  createdAt: Date;
+}
+
+/** Everything stored about a customer, except the password. */
+export class AdminCustomerDto extends AdminCustomerSummaryDto {
+  @ApiProperty({ type: String, nullable: true, example: 'F' })
+  gender: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '1995-04-12T00:00:00+06:00',
+  })
+  dateOfBirth: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'House 12, Road 5' })
+  streetAddress: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: '1216' })
+  zipPostalCode: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Mirpur 10' })
+  area: string | null;
+
+  @ApiProperty({ type: Number, nullable: true, example: null })
+  districtId: number | null;
+
+  @ApiProperty({ type: Number, nullable: true, example: null })
+  cityId: number | null;
+
+  @ApiProperty({ type: Boolean, nullable: true, example: true })
+  newsletter: boolean | null;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Wrong passwords since the last sign-in or lockout.',
+  })
+  failedLoginAttempts: number;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    example: null,
+    description: 'Sign-in is refused until then.',
+  })
+  lockedUntil: Date | null;
+
+  @ApiProperty({ type: Date, nullable: true, example: null })
+  passwordChangedAt: Date | null;
+
+  @ApiProperty({ type: Date, example: '2026-11-20T10:00:00.000Z' })
+  updatedAt: Date;
+
+  @ApiProperty({ type: () => [AdminCustomerAddressDto] })
+  addresses: AdminCustomerAddressDto[];
+}
+
+export class AdminCustomerResponseDto extends ApiSuccessResponseDto<AdminCustomerDto> {
+  @ApiProperty({ example: 'Customer' })
+  declare message: string;
+
+  @ApiProperty({ type: () => AdminCustomerDto })
+  data: AdminCustomerDto;
+}
+
+export class AdminCustomerPageDto {
+  @ApiProperty({ type: () => [AdminCustomerSummaryDto] })
+  items: AdminCustomerSummaryDto[];
+
+  @ApiProperty({ example: 1 })
+  pageNumber: number;
+
+  @ApiProperty({ example: 20 })
+  pageSize: number;
+
+  @ApiProperty({ example: 42 })
+  totalCount: number;
+
+  @ApiProperty({ example: 3 })
+  totalPages: number;
+}
+
+export class AdminCustomerPageResponseDto extends ApiSuccessResponseDto<AdminCustomerPageDto> {
+  @ApiProperty({ example: 'Customers' })
+  declare message: string;
+
+  @ApiProperty({ type: () => AdminCustomerPageDto })
+  data: AdminCustomerPageDto;
+}
+
+/** Query of `GET /admin/customers`. */
+export class AdminCustomerListQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: MAX_PAGE_NUMBER, default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PAGE_NUMBER)
+  pageNumber: number = 1;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: MAX_PAGE_SIZE,
+    default: DEFAULT_PAGE_SIZE,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PAGE_SIZE)
+  pageSize: number = DEFAULT_PAGE_SIZE;
+
+  @ApiPropertyOptional({
+    example: 'jane',
+    description:
+      'Part of the email, first or last name or phone, ignoring case; or a customer id.',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(254)
+  q?: string;
+
+  @ApiPropertyOptional({ enum: CustomerRole })
+  @IsOptional()
+  @IsEnum(CustomerRole)
+  role?: CustomerRole;
+
+  @ApiPropertyOptional({ enum: ['true', 'false'] })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  active?: 'true' | 'false';
+}
+
+/** Body of `PUT /admin/customers/:customerId/roles`. */
+export class CustomerRolesFormDto {
+  @ApiProperty({
+    enum: CustomerRole,
+    isArray: true,
+    example: [CustomerRole.Registered, CustomerRole.Administrators],
+    description:
+      'Every role the customer should have. Must include Registered.',
+  })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(Object.values(CustomerRole).length)
+  @ArrayUnique()
+  @IsEnum(CustomerRole, { each: true })
+  roles: CustomerRole[];
+}
+
+/** Body of `PUT /admin/customers/:customerId/active`. */
+export class CustomerActiveFormDto {
+  @ApiProperty({ example: false })
+  @IsBoolean()
+  active: boolean;
+}

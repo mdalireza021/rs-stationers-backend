@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
@@ -15,8 +15,8 @@ const hashToken = (token: string): string =>
 /**
  * Issues and revokes customer tokens in the format `CustomerTokenProvider`
  * accepts: an HS256 JWT signed with JWT_SECRET that carries `CustomerId`,
- * `iat` and `exp`. Revocations live in MongoDB (not process memory), so they
- * hold across serverless instances.
+ * `iat` and `exp`, plus a random `jti`. Revocations live in MongoDB (not
+ * process memory), so they hold across serverless instances.
  */
 @Injectable()
 export class CustomerTokenService {
@@ -26,10 +26,20 @@ export class CustomerTokenService {
     private readonly revokedTokens: Model<RevokedToken>,
   ) {}
 
+  /**
+   * A new token for the customer. The random `jti` makes every token unique:
+   * without it, two sign-ins in the same second would get the same token, and
+   * signing out one device (or changing the password on it) would sign out
+   * the other too, or revoke the token just issued.
+   */
   sign(customerId: number): Promise<string> {
     return this.jwt.signAsync(
       { CustomerId: customerId },
-      { algorithm: 'HS256', expiresIn: CUSTOMER_TOKEN_TTL_SECONDS },
+      {
+        algorithm: 'HS256',
+        expiresIn: CUSTOMER_TOKEN_TTL_SECONDS,
+        jwtid: randomUUID(),
+      },
     );
   }
 

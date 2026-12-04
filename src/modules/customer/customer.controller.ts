@@ -14,6 +14,7 @@ import {
   ApiBadRequestResponse,
   ApiBody,
   ApiConflictResponse,
+  ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
   ApiSecurity,
@@ -37,6 +38,10 @@ import {
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
 import { toCustomerInfoDto } from './customer.mapper.js';
 import { CustomerService } from './customer.service.js';
+import {
+  CustomerChangePasswordRequestDto,
+  CustomerChangePasswordResponseDto,
+} from './dto/customer-change-password.dto.js';
 import {
   CustomerInfoRequestDto,
   CustomerInfoResponseDto,
@@ -141,6 +146,11 @@ export class CustomerController {
   })
   @ApiTooManyRequestsResponse({
     description: 'Sign-in is locked after too many wrong passwords.',
+    type: MobileErrorResponseDto,
+  })
+  @ApiForbiddenResponse({
+    description:
+      'The password is right, but an administrator deactivated the account.',
     type: MobileErrorResponseDto,
   })
   login(
@@ -256,6 +266,51 @@ export class CustomerController {
     @Body() request: CustomerInfoRequestDto,
   ): Promise<CustomerInfoResponseDto> {
     return this.customerService.updateInfo(session, request);
+  }
+
+  @Post('changepassword')
+  @Can.Anyone()
+  @HttpCode(HttpStatus.OK)
+  @SkipResponseWrap()
+  @ApiClientHeaders('required', MobileErrorResponseDto)
+  @ApiOperation({
+    summary: 'Change password',
+    description: `Requires the \`deviceId\` header and a valid customer \`Token\`. Send the current password and the new one twice; the new one needs at least 6 characters and must differ from the old one. Every token issued before the change is rejected from then on, the one sent included, so other devices are signed out: keep the new \`Token\` returned. A wrong old password counts as a failed sign-in: after 5, sign-in and password changes are locked for 15 minutes.`,
+  })
+  @ApiBody({
+    type: CustomerChangePasswordRequestDto,
+    examples: {
+      change: {
+        summary: 'New password',
+        value: {
+          Data: {
+            OldPassword: '123456',
+            NewPassword: 'n3w-secret',
+            ConfirmNewPassword: 'n3w-secret',
+          },
+        },
+      },
+    },
+  })
+  @ApiOkResponse({
+    description: 'Password was changed; a new token.',
+    type: CustomerChangePasswordResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description:
+      'The headers or the body are invalid, the new password is not confirmed or equals the old one, or the old password is wrong.',
+    type: MobileErrorResponseDto,
+  })
+  @ApiTooManyRequestsResponse({
+    description: 'Locked after too many wrong passwords.',
+    type: MobileErrorResponseDto,
+  })
+  changePassword(
+    @CurrentSession() session: CustomerTokenClaims,
+    @Headers(CLIENT_HEADERS.TOKEN_KEY) token: string | undefined,
+    @Body() request: CustomerChangePasswordRequestDto,
+  ): Promise<CustomerChangePasswordResponseDto> {
+    return this.customerService.changePassword(session, token, request);
   }
 
   @Get('logout')

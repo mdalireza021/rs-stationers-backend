@@ -4,6 +4,10 @@ import { IdSequenceModule } from '../../database/id-sequence.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { DirectoryModule } from '../directory/directory.module.js';
 import { ShoppingCartDataModule } from '../shopping-cart/shopping-cart-data.module.js';
+import { AdminCustomerController } from './admin-customer.controller.js';
+import { CustomerAddressController } from './customer-address.controller.js';
+import { CustomerAddressService } from './customer-address.service.js';
+import { CustomerAdminService } from './customer-admin.service.js';
 import { CustomerController } from './customer.controller.js';
 import { CustomerSessionService } from './customer-session.service.js';
 import { CustomerRepository } from './customer.repository.js';
@@ -24,9 +28,15 @@ import { Customer, CustomerSchema } from './schemas/customer.schema.js';
     // For CustomerTokenService.
     AuthModule,
   ],
-  controllers: [CustomerController],
+  controllers: [
+    CustomerController,
+    CustomerAddressController,
+    AdminCustomerController,
+  ],
   providers: [
     CustomerService,
+    CustomerAddressService,
+    CustomerAdminService,
     CustomerRepository,
     PasswordHasher,
     CustomerSessionService,

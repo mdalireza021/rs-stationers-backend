@@ -4,7 +4,10 @@ import type {
   DirectoryEntryDto,
   DirectoryListResponseDto,
 } from './dto/directory-list.dto.js';
-import type { AddressChoices } from './interfaces/address-choices.interface.js';
+import type {
+  AddressChoices,
+  DirectoryNames,
+} from './interfaces/address-choices.interface.js';
 import type { City } from './schemas/city.schema.js';
 import type { District } from './schemas/district.schema.js';
 
@@ -51,6 +54,22 @@ export class DirectoryService {
     return {
       districts: districts.map((d) => ({ id: d.districtId, name: d.name })),
       cities: cities.map((c) => ({ id: c.cityId, name: c.name })),
+    };
+  }
+
+  /**
+   * Names of the published districts, and of the published cities among
+   * `cityIds`, to show saved addresses. Unpublished ones have no name.
+   */
+  async names(cityIds: readonly (number | null)[]): Promise<DirectoryNames> {
+    const ids = [...new Set(cityIds.filter((id): id is number => id !== null))];
+    const [districts, cities] = await Promise.all([
+      this.directory.findPublishedDistricts(),
+      this.directory.findPublishedCitiesByIds(ids),
+    ]);
+    return {
+      districts: new Map(districts.map((d) => [d.districtId, d.name])),
+      cities: new Map(cities.map((c) => [c.cityId, c.name])),
     };
   }
 }

@@ -12,3 +12,9 @@ export interface AddressChoices {
   districts: DirectoryEntry[];
   cities: DirectoryEntry[];
 }
+
+/** Names of districts and cities by id, for showing saved addresses. */
+export interface DirectoryNames {
+  districts: ReadonlyMap<number, string>;
+  cities: ReadonlyMap<number, string>;
+}

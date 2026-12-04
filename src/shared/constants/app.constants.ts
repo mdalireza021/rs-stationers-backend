@@ -16,6 +16,7 @@ export const API_TAGS = {
   ADMIN_CATEGORIES: 'Admin - Categories',
   ADMIN_MANUFACTURERS: 'Admin - Manufacturers',
   ADMIN_PRODUCTS: 'Admin - Products',
+  ADMIN_CUSTOMERS: 'Admin - Customers',
   ADMIN_SETTINGS: 'Admin - Settings',
 } as const;
 

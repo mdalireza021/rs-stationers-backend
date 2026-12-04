@@ -1,11 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { type Model, mongo } from 'mongoose';
+import { type Model, mongo, type QueryFilter } from 'mongoose';
+import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
+import { escapeRegex } from '../../common/utils/regex.util.js';
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../../database/id-sequence.service.js';
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
+import type {
+  CustomerAddress,
+  CustomerAddressInput,
+} from './schemas/customer-address.schema.js';
 import { Customer } from './schemas/customer.schema.js';
 
 const DUPLICATE_KEY_ERROR = 11000;
@@ -27,6 +33,19 @@ export const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
 
 /** A customer with the password hash loaded, for checking a sign-in. */
 export type CustomerWithPassword = Customer & { passwordHash: string | null };
+
+/** Filters of the admin customer list. */
+export interface AdminCustomerQuery {
+  /** Part of the email, first or last name or phone; or the customer id. */
+  text?: string;
+  role?: string;
+  active?: boolean;
+}
+
+/** Account fields an administrator can change. */
+export type CustomerAccountChange = Partial<
+  Pick<Customer, 'roles' | 'active' | 'failedLoginAttempts' | 'lockedUntil'>
+>;
 
 /**
  * MongoDB access for customers. Returns plain objects, not documents, and
@@ -157,6 +176,174 @@ export class CustomerRepository {
       if (taken) return field;
     }
     return null;
+  }
+
+  /** The customer with the password hash, to check the current password. */
+  findWithPassword(customerId: number): Promise<CustomerWithPassword | null> {
+    return this.customers
+      .findOne({ customerId })
+      .select('+passwordHash')
+      .lean<CustomerWithPassword>()
+      .exec();
+  }
+
+  /**
+   * Replaces the password, records when (tokens issued before then are
+   * rejected) and clears any sign-in lockout. Returns false when there is no
+   * such customer.
+   */
+  async setPassword(
+    customerId: number,
+    passwordHash: string,
+    changedAt: Date,
+  ): Promise<boolean> {
+    const result = await this.customers
+      .updateOne(
+        { customerId },
+        {
+          $set: {
+            passwordHash,
+            passwordChangedAt: changedAt,
+            failedLoginAttempts: 0,
+            lockedUntil: null,
+          },
+        },
+      )
+      .exec();
+    return result.matchedCount > 0;
+  }
+
+  /**
+   * Adds an address under the customer's next address id. Returns null when
+   * the address book already holds `maxAddresses` (or the customer is gone).
+   * Two steps, each guarded by the limit, so concurrent adds never exceed it;
+   * an id taken by an add that then lost the race is simply skipped.
+   */
+  async addAddress(
+    customerId: number,
+    input: CustomerAddressInput,
+    maxAddresses: number,
+    now: Date,
+  ): Promise<CustomerAddress | null> {
+    const notFull = {
+      customerId,
+      [`addresses.${maxAddresses - 1}`]: { $exists: false },
+    };
+    const counted = await this.customers
+      .findOneAndUpdate(
+        notFull,
+        { $inc: { lastAddressId: 1 } },
+        { returnDocument: 'after', projection: { lastAddressId: 1 } },
+      )
+      .lean<Pick<Customer, 'lastAddressId'>>()
+      .exec();
+    if (!counted?.lastAddressId) return null;
+
+    const address: CustomerAddress = {
+      ...input,
+      addressId: counted.lastAddressId,
+      createdAt: now,
+    };
+    const pushed = await this.customers
+      .updateOne(notFull, { $push: { addresses: address } })
+      .exec();
+    return pushed.modifiedCount > 0 ? address : null;
+  }
+
+  /**
+   * Replaces what the customer entered for an address, keeping its id and
+   * creation date. Returns the saved address, or null when there is none.
+   */
+  async updateAddress(
+    customerId: number,
+    addressId: number,
+    input: CustomerAddressInput,
+  ): Promise<CustomerAddress | null> {
+    const set = Object.fromEntries(
+      Object.entries(input).map(([key, value]) => [
+        `addresses.$.${key}`,
+        value,
+      ]),
+    );
+    const updated = await this.customers
+      .findOneAndUpdate(
+        { customerId, 'addresses.addressId': addressId },
+        { $set: set },
+        {
+          returnDocument: 'after',
+          runValidators: true,
+          projection: { addresses: { $elemMatch: { addressId } } },
+        },
+      )
+      .lean<Pick<Customer, 'addresses'>>()
+      .exec();
+    return updated?.addresses?.[0] ?? null;
+  }
+
+  /** Removes an address. Returns false when there is no such address. */
+  async deleteAddress(customerId: number, addressId: number): Promise<boolean> {
+    const result = await this.customers
+      .updateOne(
+        { customerId, 'addresses.addressId': addressId },
+        { $pull: { addresses: { addressId } } },
+      )
+      .exec();
+    return result.modifiedCount > 0;
+  }
+
+  /** A page of customers for the admin list, newest first. */
+  async findAdminPage(
+    query: AdminCustomerQuery,
+    page: PageRequest,
+  ): Promise<Page<Customer>> {
+    const filter: QueryFilter<Customer> = {};
+    if (query.text) {
+      const contains = { $regex: escapeRegex(query.text), $options: 'i' };
+      filter.$or = [
+        { email: contains },
+        { firstName: contains },
+        { lastName: contains },
+        { phone: contains },
+        ...(/^\d{1,10}$/.test(query.text)
+          ? [{ customerId: Number(query.text) }]
+          : []),
+      ];
+    }
+    if (query.role !== undefined) filter.roles = query.role;
+    // Customers saved before `active` existed are active.
+    if (query.active !== undefined) {
+      filter.active = query.active ? { $ne: false } : false;
+    }
+
+    const [items, totalCount] = await Promise.all([
+      this.customers
+        .find(filter)
+        .sort({ customerId: -1 })
+        .skip(skipOf(page))
+        .limit(page.pageSize)
+        .lean<Customer[]>()
+        .exec(),
+      this.customers.countDocuments(filter).exec(),
+    ]);
+    return { items, totalCount };
+  }
+
+  /**
+   * Changes account fields an administrator manages and returns the stored
+   * customer, or null when there is no such customer.
+   */
+  updateAccount(
+    customerId: number,
+    change: CustomerAccountChange,
+  ): Promise<Customer | null> {
+    return this.customers
+      .findOneAndUpdate(
+        { customerId },
+        { $set: change },
+        { returnDocument: 'after', runValidators: true },
+      )
+      .lean<Customer>()
+      .exec();
   }
 
   /**

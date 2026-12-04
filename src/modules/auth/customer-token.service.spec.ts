@@ -73,6 +73,18 @@ describe('CustomerTokenService', () => {
     );
   });
 
+  it('issues a different token each time, even within the same second', async () => {
+    const first = await tokens.sign(42);
+    const second = await tokens.sign(42);
+
+    expect(second).not.toBe(first);
+    const claims = [first, second].map((token) =>
+      jwt.decode<{ iat: number; jti: string }>(token),
+    );
+    expect(claims[0].jti).toMatch(/^[0-9a-f-]{36}$/);
+    expect(claims[1].jti).not.toBe(claims[0].jti);
+  });
+
   it('revokes a valid token until it expires, storing only its hash', async () => {
     const token = await tokens.sign(42);
     const { exp } = jwt.decode<{ exp: number }>(token);

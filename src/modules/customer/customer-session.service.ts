@@ -18,10 +18,12 @@ export class CustomerSessionService {
   constructor(private readonly customers: CustomerRepository) {}
 
   /**
-   * The customer the token belongs to. Rejects tokens of deleted customers,
-   * and tokens issued before the account was created: those were issued for
-   * an earlier account with the same `CustomerId` (e.g. after the id counter
-   * was reset or a backup restored), so they must not reach this one.
+   * The customer the token belongs to. Rejects tokens of deleted or
+   * deactivated customers; tokens issued before the account was created
+   * (those were issued for an earlier account with the same `CustomerId`,
+   * e.g. after the id counter was reset or a backup restored, so they must
+   * not reach this one); and tokens issued before the password was last
+   * changed, so changing it signs out every other device.
    * @throws UnauthorizedException for such tokens.
    */
   load(session: CustomerTokenClaims): Promise<Customer> {
@@ -42,18 +44,27 @@ export class CustomerSessionService {
     issuedAt: number | undefined,
   ): Promise<Customer> {
     const customer = await this.customers.findByCustomerId(customerId);
-    // `iat` has whole seconds, so compare whole seconds.
-    const createdAtSeconds = customer
-      ? Math.floor(new Date(customer.createdAt).getTime() / 1000)
-      : Number.POSITIVE_INFINITY;
-
     if (
       !customer ||
+      customer.active === false ||
       typeof issuedAt !== 'number' ||
-      issuedAt < createdAtSeconds
+      issuedAt < validFromSeconds(customer)
     ) {
       throw new UnauthorizedException(INVALID_TOKEN_MESSAGE);
     }
     return customer;
   }
+}
+
+/**
+ * The earliest `iat` still accepted: when the account was created or its
+ * password last changed. `iat` has whole seconds, so this has too: a token
+ * issued in the same second as a password change still passes, which is why
+ * changing the password also revokes the token it was changed with.
+ */
+function validFromSeconds(customer: Customer): number {
+  const times = [customer.createdAt, customer.passwordChangedAt].flatMap(
+    (time) => (time ? [new Date(time).getTime()] : []),
+  );
+  return Math.floor(Math.max(...times) / 1000);
 }

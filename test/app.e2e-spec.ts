@@ -25,10 +25,16 @@ import {
   MAX_FAILED_LOGIN_ATTEMPTS,
 } from '../src/modules/customer/customer.repository.js';
 import type {
+  AdminCustomerQuery,
+  CustomerAccountChange,
   CustomerContactField,
   CustomerWithPassword,
 } from '../src/modules/customer/customer.repository.js';
 import type { CustomerProfile } from '../src/modules/customer/interfaces/customer-profile.interface.js';
+import type {
+  CustomerAddress,
+  CustomerAddressInput,
+} from '../src/modules/customer/schemas/customer-address.schema.js';
 import { Counter } from '../src/database/schemas/counter.schema.js';
 import { Customer } from '../src/modules/customer/schemas/customer.schema.js';
 import { DirectoryRepository } from '../src/modules/directory/directory.repository.js';
@@ -146,6 +152,13 @@ class InMemoryCustomerRepository implements Pick<
   | 'findByCustomerId'
   | 'updateProfile'
   | 'findTakenContactField'
+  | 'findWithPassword'
+  | 'setPassword'
+  | 'addAddress'
+  | 'updateAddress'
+  | 'deleteAddress'
+  | 'findAdminPage'
+  | 'updateAccount'
 > {
   private customers = new Map<number, CustomerWithPassword>();
   private lastId = 0;
@@ -247,6 +260,107 @@ class InMemoryCustomerRepository implements Pick<
       if (taken) return Promise.resolve(field);
     }
     return Promise.resolve(null);
+  }
+
+  findWithPassword(customerId: number): Promise<CustomerWithPassword | null> {
+    const customer = this.customers.get(customerId);
+    return Promise.resolve(customer ? structuredClone(customer) : null);
+  }
+
+  setPassword(
+    customerId: number,
+    passwordHash: string,
+    changedAt: Date,
+  ): Promise<boolean> {
+    const customer = this.customers.get(customerId);
+    if (!customer) return Promise.resolve(false);
+    Object.assign(customer, {
+      passwordHash,
+      passwordChangedAt: changedAt,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+    });
+    return Promise.resolve(true);
+  }
+
+  addAddress(
+    customerId: number,
+    input: CustomerAddressInput,
+    maxAddresses: number,
+    now: Date,
+  ): Promise<CustomerAddress | null> {
+    const customer = this.customers.get(customerId);
+    if (!customer || (customer.addresses?.length ?? 0) >= maxAddresses) {
+      return Promise.resolve(null);
+    }
+    customer.lastAddressId = (customer.lastAddressId ?? 0) + 1;
+    const address = {
+      ...input,
+      addressId: customer.lastAddressId,
+      createdAt: now,
+    };
+    customer.addresses = [...(customer.addresses ?? []), address];
+    return Promise.resolve(structuredClone(address));
+  }
+
+  updateAddress(
+    customerId: number,
+    addressId: number,
+    input: CustomerAddressInput,
+  ): Promise<CustomerAddress | null> {
+    const address = this.customers
+      .get(customerId)
+      ?.addresses?.find((a) => a.addressId === addressId);
+    if (!address) return Promise.resolve(null);
+    Object.assign(address, input);
+    return Promise.resolve(structuredClone(address));
+  }
+
+  deleteAddress(customerId: number, addressId: number): Promise<boolean> {
+    const customer = this.customers.get(customerId);
+    const addresses = customer?.addresses ?? [];
+    const rest = addresses.filter((a) => a.addressId !== addressId);
+    if (!customer || rest.length === addresses.length) {
+      return Promise.resolve(false);
+    }
+    customer.addresses = rest;
+    return Promise.resolve(true);
+  }
+
+  findAdminPage(
+    query: AdminCustomerQuery,
+    page: PageRequest,
+  ): Promise<Page<Customer>> {
+    const text = query.text?.toLowerCase();
+    const matches = [...this.customers.values()]
+      .filter(
+        (c) =>
+          !text ||
+          String(c.customerId) === text ||
+          [c.email, c.firstName, c.lastName, c.phone].some((value) =>
+            value?.toLowerCase().includes(text),
+          ),
+      )
+      .filter((c) => query.role === undefined || c.roles?.includes(query.role))
+      .filter(
+        (c) =>
+          query.active === undefined || (c.active !== false) === query.active,
+      )
+      .sort((a, b) => b.customerId - a.customerId);
+    return Promise.all(
+      matches
+        .slice(skipOf(page), skipOf(page) + page.pageSize)
+        .map((c) => this.findByCustomerId(c.customerId) as Promise<Customer>),
+    ).then((items) => ({ items, totalCount: matches.length }));
+  }
+
+  updateAccount(
+    customerId: number,
+    change: CustomerAccountChange,
+  ): Promise<Customer | null> {
+    const customer = this.customers.get(customerId);
+    if (customer) Object.assign(customer, change, { updatedAt: new Date() });
+    return this.findByCustomerId(customerId);
   }
 }
 
@@ -912,7 +1026,10 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
 /** Stands in for the `districts` and `cities` collections. */
 class InMemoryDirectoryRepository implements Pick<
   DirectoryRepository,
-  'findPublishedDistricts' | 'findPublishedDistrict' | 'findPublishedCities'
+  | 'findPublishedDistricts'
+  | 'findPublishedDistrict'
+  | 'findPublishedCities'
+  | 'findPublishedCitiesByIds'
 > {
   private readonly districts: District[] = [
     { districtId: 14, name: 'Dhaka', published: true, displayOrder: 0 },
@@ -971,6 +1088,12 @@ class InMemoryDirectoryRepository implements Pick<
       InMemoryDirectoryRepository.ordered(
         this.cities.filter((c) => c.published && c.districtId === districtId),
       ),
+    );
+  }
+
+  findPublishedCitiesByIds(cityIds: readonly number[]): Promise<City[]> {
+    return Promise.resolve(
+      this.cities.filter((c) => c.published && cityIds.includes(c.cityId)),
     );
   }
 }
@@ -1861,6 +1984,337 @@ describe('Rs Stationers API (e2e)', () => {
       expectAppError(res.body, 'Invalid request headers', [
         'deviceId header is required',
       ]);
+    });
+  });
+
+  /** Signs in through the API; resolves to the response. */
+  const signIn = (password: string, email = 'jane@example.com') =>
+    request(http)
+      .post('/api/v1/customer/login')
+      .set('deviceId', DEVICE_ID)
+      .send({
+        Data: {
+          Phone: null,
+          Otp: null,
+          ChoosenEmail: null,
+          Email: email,
+          PhoneEnabled: false,
+          Password: password,
+          RememberMe: false,
+        },
+      });
+  /** Registers Sam, the second customer (id 2), and returns his token. */
+  const registerSam = () =>
+    registerCustomer({
+      ...janeInfo,
+      Email: 'sam@example.com',
+      FirstName: 'Sam',
+      Phone: null,
+      Password: JANE_PASSWORD,
+    });
+  const addressBook = (
+    method: 'get' | 'post' | 'put' | 'delete',
+    path: string,
+    token?: string,
+    data?: object,
+  ) => {
+    const req = request(http)
+      [method](`/api/v1/customer/addresses${path}`)
+      .set('deviceId', DEVICE_ID);
+    if (token) req.set('Token', token);
+    return data === undefined ? req : req.send({ Data: data });
+  };
+  const homeAddress = {
+    FirstName: ' Jane ',
+    LastName: 'Doe',
+    Email: null,
+    Phone: '+880 1700-000000',
+    DistrictId: 14,
+    CityId: 6,
+    Area: 'Mirpur 10',
+    StreetAddress: 'House 12, Road 5',
+    ZipPostalCode: '1216',
+  };
+  const homeSaved = {
+    Id: 1,
+    FirstName: 'Jane',
+    LastName: 'Doe',
+    Email: null,
+    Phone: '+8801700000000',
+    DistrictId: 14,
+    DistrictName: 'Dhaka',
+    CityId: 6,
+    CityName: 'Mirpur',
+    Area: 'Mirpur 10',
+    StreetAddress: 'House 12, Road 5',
+    ZipPostalCode: '1216',
+  };
+
+  describe('/api/v1/customer/addresses', () => {
+    /** A district without cities: no city needed. */
+    const officeAddress = {
+      FirstName: 'Jane',
+      LastName: 'Doe',
+      Email: 'JANE@work.example.com',
+      Phone: '01800000000',
+      DistrictId: 10,
+      StreetAddress: 'Agrabad 4',
+    };
+    const officeSaved = {
+      Id: 2,
+      FirstName: 'Jane',
+      LastName: 'Doe',
+      Email: 'jane@work.example.com',
+      Phone: '01800000000',
+      DistrictId: 10,
+      DistrictName: 'Chattogram',
+      CityId: null,
+      CityName: null,
+      Area: null,
+      StreetAddress: 'Agrabad 4',
+      ZipPostalCode: null,
+    };
+    const book = (Addresses: object[], Message = '') => ({
+      Data: { Addresses, MaxAddresses: 10 },
+      Message,
+      ErrorList: [''],
+    });
+
+    it('adds, lists, gets, edits and deletes addresses, never reusing an id', async () => {
+      const token = await registerCustomer();
+
+      let res = await addressBook('get', '', token).expect(200);
+      expect(res.body).toStrictEqual(book([]));
+
+      res = await addressBook('post', '', token, homeAddress).expect(200);
+      expect(res.body).toStrictEqual({
+        Data: homeSaved,
+        Message: 'The address has been added',
+        ErrorList: [''],
+      });
+      res = await addressBook('post', '', token, officeAddress).expect(200);
+      expect(res.body).toStrictEqual({
+        Data: officeSaved,
+        Message: 'The address has been added',
+        ErrorList: [''],
+      });
+
+      res = await addressBook('get', '', token).expect(200);
+      expect(res.body).toStrictEqual(book([homeSaved, officeSaved]));
+      res = await addressBook('get', '/1', token).expect(200);
+      expect(res.body).toStrictEqual({
+        Data: homeSaved,
+        Message: '',
+        ErrorList: [''],
+      });
+
+      res = await addressBook('put', '/1', token, {
+        ...homeAddress,
+        CityId: 4,
+        Area: '  ',
+      }).expect(200);
+      const edited = {
+        ...homeSaved,
+        CityId: 4,
+        CityName: 'Gulshan',
+        Area: null,
+      };
+      expect(res.body).toStrictEqual({
+        Data: edited,
+        Message: 'The address has been updated',
+        ErrorList: [''],
+      });
+
+      res = await addressBook('delete', '/2', token).expect(200);
+      expect(res.body).toStrictEqual(
+        book([edited], 'The address has been deleted'),
+      );
+
+      res = await addressBook('post', '', token, officeAddress).expect(200);
+      expect(res.body).toMatchObject({ Data: { Id: 3 } });
+    });
+
+    it("keeps each customer's address book to themselves", async () => {
+      const janeToken = await registerCustomer();
+      await addressBook('post', '', janeToken, homeAddress).expect(200);
+      const samToken = await registerSam();
+
+      const res = await addressBook('get', '', samToken).expect(200);
+      expect(res.body).toStrictEqual(book([]));
+      for (const [method, data] of [
+        ['get', undefined],
+        ['put', homeAddress],
+        ['delete', undefined],
+      ] as const) {
+        const notFound = await addressBook(method, '/1', samToken, data).expect(
+          404,
+        );
+        expectAppError(notFound.body, 'Address not found', [
+          'There is no address 1 in your address book',
+        ]);
+      }
+      await addressBook('get', '/1', janeToken).expect(200);
+    });
+
+    it('rejects an invalid address, listing every problem', async () => {
+      const token = await registerCustomer();
+
+      const res = await addressBook('post', '', token, {
+        FirstName: '  ',
+        Phone: '12',
+        DistrictId: 14,
+        CityId: 11,
+      }).expect(400);
+      expectAppError(res.body, 'Validation failed', [
+        'Data.FirstName is required',
+        'Data.LastName is required',
+        'Data.Phone must be 7 to 15 digits, optionally starting with +',
+        'Data.CityId must be a published city of the district',
+        'Data.StreetAddress is required',
+      ]);
+
+      const missingCity = await addressBook('post', '', token, {
+        ...homeAddress,
+        CityId: null,
+      }).expect(400);
+      expectAppError(missingCity.body, 'Validation failed', [
+        'Data.CityId is required',
+      ]);
+
+      const typed = await addressBook('post', '', token, {
+        ...homeAddress,
+        DistrictId: 'Dhaka',
+        Id: 5,
+      }).expect(400);
+      expect((typed.body as { ErrorList: string[] }).ErrorList).toEqual(
+        expect.arrayContaining([
+          'Data.property Id should not exist',
+          'Data.DistrictId must be an integer number',
+        ]),
+      );
+
+      await addressBook('get', '/abc', token).expect(400);
+      const list = await addressBook('get', '', token).expect(200);
+      expect(list.body).toStrictEqual(book([]));
+    });
+
+    it('holds at most 10 addresses', async () => {
+      const token = await registerCustomer();
+      for (let i = 0; i < 10; i++) {
+        await addressBook('post', '', token, homeAddress).expect(200);
+      }
+
+      const res = await addressBook('post', '', token, homeAddress).expect(400);
+      expectAppError(res.body, 'Your address book is full', [
+        'You can keep at most 10 addresses. Delete one to add another.',
+      ]);
+
+      await addressBook('delete', '/4', token).expect(200);
+      const added = await addressBook('post', '', token, homeAddress).expect(
+        200,
+      );
+      expect(added.body).toMatchObject({ Data: { Id: 11 } });
+    });
+
+    it('requires a valid Token', async () => {
+      const res = await addressBook('get', '').expect(401);
+      expect(res.body).toMatchObject({ Data: null });
+      await addressBook('post', '', signToken(1), homeAddress).expect(401);
+    });
+  });
+
+  describe('POST /api/v1/customer/changepassword', () => {
+    const NEW_PASSWORD = 'n3w-secret';
+    const changePassword = (token: string, data: object) =>
+      request(http)
+        .post('/api/v1/customer/changepassword')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', token)
+        .send({ Data: data });
+    const change = {
+      OldPassword: JANE_PASSWORD,
+      NewPassword: NEW_PASSWORD,
+      ConfirmNewPassword: NEW_PASSWORD,
+    };
+
+    it('changes the password, signs out every earlier token and returns a new one', async () => {
+      const token = await registerCustomer();
+      // Another device, signed in half a minute before the change.
+      customerRepository.setCreatedAt(1, new Date(Date.now() - 60_000));
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      const otherDevice = jwt.sign(
+        { CustomerId: 1, iat: nowSeconds - 30, exp: nowSeconds + 3600 },
+        { algorithm: 'HS256' },
+      );
+      await getInfo(otherDevice).expect(200);
+
+      const res = await changePassword(token, change).expect(200);
+      expect(res.body).toStrictEqual({
+        Data: { Token: expect.any(String) as unknown },
+        Message: 'Password was changed',
+        ErrorList: [''],
+      });
+      const newToken = (res.body as { Data: { Token: string } }).Data.Token;
+
+      for (const stale of [token, otherDevice]) {
+        const info = await getInfo(stale).expect(401);
+        expectAppError(info.body, 'Invalid or expired token');
+      }
+      await getInfo(newToken).expect(200);
+
+      await signIn(JANE_PASSWORD).expect(401);
+      await signIn(NEW_PASSWORD).expect(200);
+    });
+
+    it('rejects a wrong old password, and locks after 5', async () => {
+      const token = await registerCustomer();
+      const wrong = { ...change, OldPassword: 'not-my-password' };
+
+      for (let i = 0; i < 5; i++) {
+        const res = await changePassword(token, wrong).expect(400);
+        expectAppError(res.body, 'The old password is incorrect', [
+          'Data.OldPassword does not match your current password',
+        ]);
+      }
+      const locked = await changePassword(token, change).expect(429);
+      expectAppError(
+        locked.body,
+        'Too many failed sign-in attempts. Try again later.',
+      );
+      await signIn(JANE_PASSWORD).expect(429);
+      await getInfo(token).expect(200);
+    });
+
+    it('requires a confirmed new password of 6 characters or more that differs from the old one', async () => {
+      const token = await registerCustomer();
+
+      let res = await changePassword(token, {
+        ...change,
+        NewPassword: '12345',
+      }).expect(400);
+      expect((res.body as { ErrorList: string[] }).ErrorList).toContain(
+        'Data.NewPassword must be longer than or equal to 6 characters',
+      );
+
+      res = await changePassword(token, {
+        OldPassword: JANE_PASSWORD,
+        NewPassword: JANE_PASSWORD,
+        ConfirmNewPassword: 'something-else',
+      }).expect(400);
+      expectAppError(res.body, 'Validation failed', [
+        'Data.ConfirmNewPassword must match Data.NewPassword',
+        'Data.NewPassword must differ from Data.OldPassword',
+      ]);
+
+      await signIn(JANE_PASSWORD).expect(200);
+    });
+
+    it('requires a valid Token', async () => {
+      await request(http)
+        .post('/api/v1/customer/changepassword')
+        .set('deviceId', DEVICE_ID)
+        .send({ Data: change })
+        .expect(401);
     });
   });
 
@@ -2975,6 +3429,226 @@ describe('Rs Stationers API (e2e)', () => {
         .get('/api/v1/admin/settings')
         .set('Token', token)
         .expect(400);
+    });
+  });
+
+  describe('/api/v1/admin/customers', () => {
+    const admin = (
+      method: 'get' | 'put' | 'post',
+      path: string,
+      token?: string,
+      body?: object,
+    ) => {
+      const req = request(http)
+        [method](`/api/v1/admin/customers${path}`)
+        .set('deviceId', DEVICE_ID);
+      if (token) req.set('Token', token);
+      return body === undefined ? req : req.send(body);
+    };
+    /** Registers Jane (customer 1) and makes her an administrator. */
+    const adminToken = async () => {
+      const token = await registerCustomer();
+      customerRepository.setRoles(1, ['Registered', 'Administrators']);
+      return token;
+    };
+    const summary = (customerId: number, change: object = {}) => ({
+      customerId,
+      email: customerId === 1 ? 'jane@example.com' : 'sam@example.com',
+      firstName: customerId === 1 ? 'Jane' : 'Sam',
+      lastName: janeInfo.LastName,
+      phone: customerId === 1 ? janeInfo.Phone : null,
+      roles:
+        customerId === 1 ? ['Registered', 'Administrators'] : ['Registered'],
+      active: true,
+      lockedOut: false,
+      createdAt: expect.any(String) as unknown,
+      ...change,
+    });
+    const data = (res: { body: unknown }) =>
+      (res.body as { data: Record<string, unknown> }).data;
+
+    it('is only for customers with the ManageCustomers permission', async () => {
+      await admin('get', '').expect(401);
+      const token = await registerCustomer();
+
+      const res = await admin('get', '', token).expect(403);
+      expect(res.body).toMatchObject({
+        success: false,
+        statusCode: 403,
+        path: '/api/v1/admin/customers',
+      });
+      await admin('put', '/1/roles', token, {
+        roles: ['Registered', 'Administrators'],
+      }).expect(403);
+    });
+
+    it('lists and searches customers, newest first', async () => {
+      const token = await adminToken();
+      await registerSam();
+
+      let res = await admin('get', '', token).expect(200);
+      expect(res.body).toMatchObject({ success: true, message: 'Customers' });
+      expect(data(res)).toStrictEqual({
+        items: [summary(2), summary(1)],
+        pageNumber: 1,
+        pageSize: 20,
+        totalCount: 2,
+        totalPages: 1,
+      });
+
+      for (const [query, expected] of [
+        ['?q=SAM', [2]],
+        ['?q=2', [2]],
+        ['?role=Administrators', [1]],
+        ['?active=false', []],
+        ['?pageSize=1&pageNumber=2', [1]],
+      ] as const) {
+        res = await admin('get', query, token).expect(200);
+        expect(
+          (data(res).items as { customerId: number }[]).map(
+            (c) => c.customerId,
+          ),
+        ).toEqual(expected);
+      }
+
+      res = await admin('get', '?role=Boss&pageSize=500', token).expect(400);
+      expect(res.body).toMatchObject({ success: false, statusCode: 400 });
+    });
+
+    it("returns a customer's details and address book, never the password", async () => {
+      const token = await adminToken();
+      const samToken = await registerSam();
+      await addressBook('post', '', samToken, homeAddress).expect(200);
+
+      const res = await admin('get', '/2', token).expect(200);
+      expect(res.body).toMatchObject({ success: true, message: 'Customer' });
+      expect(data(res)).toStrictEqual({
+        ...summary(2),
+        gender: janeInfo.Gender,
+        dateOfBirth: janeInfo.DateOfBirth,
+        streetAddress: janeInfo.StreetAddress,
+        zipPostalCode: janeInfo.ZipPostalCode,
+        area: janeInfo.Area,
+        districtId: null,
+        cityId: null,
+        newsletter: janeInfo.Newsletter,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        passwordChangedAt: null,
+        updatedAt: expect.any(String) as unknown,
+        addresses: [
+          {
+            addressId: 1,
+            firstName: 'Jane',
+            lastName: 'Doe',
+            email: null,
+            phone: '+8801700000000',
+            districtId: 14,
+            cityId: 6,
+            area: 'Mirpur 10',
+            streetAddress: 'House 12, Road 5',
+            zipPostalCode: '1216',
+            createdAt: expect.any(String) as unknown,
+          },
+        ],
+      });
+
+      const missing = await admin('get', '/99', token).expect(404);
+      expect(missing.body).toMatchObject({
+        success: false,
+        statusCode: 404,
+        message: 'Customer not found',
+        errors: ['There is no customer with id 99'],
+      });
+    });
+
+    it('sets roles, which apply on the next request', async () => {
+      const token = await adminToken();
+      const samToken = await registerSam();
+      await admin('get', '', samToken).expect(403);
+
+      const res = await admin('put', '/2/roles', token, {
+        roles: ['Registered', 'Administrators'],
+      }).expect(200);
+      expect(res.body).toMatchObject({
+        message: 'Roles saved',
+        data: { roles: ['Registered', 'Administrators'] },
+      });
+      await admin('get', '', samToken).expect(200);
+
+      for (const [customerId, roles, error] of [
+        [2, ['Administrators'], 'roles must include Registered'],
+        [
+          1,
+          ['Registered'],
+          'You cannot take away your own ManageCustomers permission',
+        ],
+      ] as const) {
+        const refused = await admin('put', `/${customerId}/roles`, token, {
+          roles,
+        }).expect(400);
+        expect(refused.body).toMatchObject({
+          message: 'The change is not allowed',
+          errors: [error],
+        });
+      }
+      await admin('put', '/2/roles', token, { roles: ['Boss'] }).expect(400);
+      await admin('put', '/2/roles', token, { roles: [] }).expect(400);
+    });
+
+    it('deactivates a customer: their tokens stop working and they cannot sign in', async () => {
+      const token = await adminToken();
+      const samToken = await registerSam();
+
+      let res = await admin('put', '/2/active', token, {
+        active: false,
+      }).expect(200);
+      expect(res.body).toMatchObject({
+        message: 'Customer saved',
+        data: { active: false },
+      });
+      expectAppError(
+        (await getInfo(samToken).expect(401)).body,
+        'Invalid or expired token',
+      );
+      res = await signIn(JANE_PASSWORD, 'sam@example.com').expect(403);
+      expectAppError(res.body, 'This account has been deactivated', [
+        'Contact the store to reactivate your account',
+      ]);
+      // Without the right password, nothing is given away.
+      await signIn('wrong-password', 'sam@example.com').expect(401);
+
+      res = await admin('get', '?active=false', token).expect(200);
+      expect(data(res).totalCount).toBe(1);
+
+      await admin('put', '/2/active', token, { active: true }).expect(200);
+      await signIn(JANE_PASSWORD, 'sam@example.com').expect(200);
+
+      res = await admin('put', '/1/active', token, { active: false }).expect(
+        400,
+      );
+      expect(res.body).toMatchObject({
+        errors: ['You cannot deactivate your own account'],
+      });
+    });
+
+    it('unlocks sign-in after too many wrong passwords', async () => {
+      const token = await adminToken();
+      await registerSam();
+      for (let i = 0; i < 5; i++) {
+        await signIn('wrong-password', 'sam@example.com').expect(401);
+      }
+      await signIn(JANE_PASSWORD, 'sam@example.com').expect(429);
+      let res = await admin('get', '/2', token).expect(200);
+      expect(data(res)).toMatchObject({ lockedOut: true });
+
+      res = await admin('post', '/2/unlock', token).expect(200);
+      expect(res.body).toMatchObject({
+        message: 'Customer unlocked',
+        data: { lockedOut: false, failedLoginAttempts: 0, lockedUntil: null },
+      });
+      await signIn(JANE_PASSWORD, 'sam@example.com').expect(200);
+      await admin('post', '/99/unlock', token).expect(404);
     });
   });
 
@@ -4383,6 +5057,78 @@ describe('Rs Stationers API (e2e)', () => {
           UnitPrice: { type: 'number', nullable: true },
           InStock: { type: 'boolean' },
           Warnings: { type: 'array' },
+        },
+      });
+    });
+
+    it('documents the address book, password change and admin customer routes', async () => {
+      const res = await request(http).get('/api/docs-json').expect(200);
+      const document = res.body as OpenAPIObject;
+      const signedIn = [{ deviceId: [], token: [] }];
+      const jsonRef = (name: string) => ({
+        content: {
+          'application/json': {
+            schema: { $ref: `#/components/schemas/${name}` },
+          },
+        },
+      });
+
+      expect(document.tags).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'Admin - Customers' }),
+        ]),
+      );
+      const addresses = document.paths['/api/v1/customer/addresses'];
+      expect(addresses.get).toMatchObject({
+        summary: 'List the address book',
+        tags: ['Customer'],
+        security: signedIn,
+        responses: { 200: jsonRef('CustomerAddressListResponseDto') },
+      });
+      expect(addresses.post).toMatchObject({
+        summary: 'Add an address',
+        requestBody: jsonRef('CustomerAddressRequestDto'),
+        responses: { 200: jsonRef('CustomerAddressResponseDto') },
+      });
+      const address = document.paths['/api/v1/customer/addresses/{addressId}'];
+      expect(Object.keys(address).sort()).toEqual(['delete', 'get', 'put']);
+      expect(address.delete).toMatchObject({
+        responses: {
+          200: jsonRef('CustomerAddressListResponseDto'),
+          404: expect.anything() as unknown,
+        },
+      });
+      expect(
+        document.paths['/api/v1/customer/changepassword'].post,
+      ).toMatchObject({
+        summary: 'Change password',
+        security: signedIn,
+        requestBody: jsonRef('CustomerChangePasswordRequestDto'),
+        responses: {
+          200: jsonRef('CustomerChangePasswordResponseDto'),
+          429: expect.anything() as unknown,
+        },
+      });
+
+      for (const [path, method] of [
+        ['/api/v1/admin/customers', 'get'],
+        ['/api/v1/admin/customers/{customerId}', 'get'],
+        ['/api/v1/admin/customers/{customerId}/roles', 'put'],
+        ['/api/v1/admin/customers/{customerId}/active', 'put'],
+        ['/api/v1/admin/customers/{customerId}/unlock', 'post'],
+      ] as const) {
+        expect(document.paths[path][method]).toMatchObject({
+          tags: ['Admin - Customers'],
+          security: signedIn,
+          responses: { 403: expect.anything() as unknown },
+        });
+      }
+      expect(document.components?.schemas?.CustomerRolesFormDto).toMatchObject({
+        properties: {
+          roles: {
+            type: 'array',
+            items: { enum: ['Administrators', 'Registered'] },
+          },
         },
       });
     });

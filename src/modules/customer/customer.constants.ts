@@ -72,3 +72,12 @@ export const CUSTOMER_FORM_SETTINGS: Readonly<CustomerFormSettings> =
 /** `Message` of a successful `POST /customer/info`. */
 export const CUSTOMER_INFO_UPDATED_MESSAGE =
   'Customer Info updated successfully';
+
+/** Most addresses a customer can keep in the address book. */
+export const MAX_CUSTOMER_ADDRESSES = 10;
+
+/** `Message` of a successful `POST /customer/changepassword`, as in nopCommerce. */
+export const PASSWORD_CHANGED_MESSAGE = 'Password was changed';
+
+/** Sign-in refused because an administrator deactivated the account. */
+export const ACCOUNT_DEACTIVATED_MESSAGE = 'This account has been deactivated';
