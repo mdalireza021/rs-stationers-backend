@@ -1,0 +1,462 @@
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { notebook, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
+import { placedOrder } from '../../../test/fixtures/order.fixtures.js';
+import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
+import { ProductRepository } from '../catalog/product.repository.js';
+import { CustomerSessionService } from '../customer/customer-session.service.js';
+import type { CustomerAddressFormDto } from '../customer/dto/customer-address.dto.js';
+import { DirectoryService } from '../directory/directory.service.js';
+import { CashOnDeliveryPaymentMethod } from '../payment/cash-on-delivery.payment-method.js';
+import { PaymentService } from '../payment/payment.service.js';
+import { SettingsService } from '../settings/settings.service.js';
+import {
+  DEFAULT_STORE_SETTINGS,
+  type StoreSettings,
+} from '../settings/store-settings.js';
+import { ShippingService } from '../shipping/shipping.service.js';
+import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
+import type { StoredCartLine } from '../shopping-cart/shopping-cart.repository.js';
+import {
+  CheckoutService,
+  type CheckoutCaller,
+  parseIdempotencyKey,
+} from './checkout.service.js';
+import type { CheckoutFormDto } from './dto/checkout.dto.js';
+import { OrderProcessingService } from './order-processing.service.js';
+import { OrderRepository } from './order.repository.js';
+
+const now = new Date('2026-12-04T12:00:00Z');
+const signedIn: CheckoutCaller = {
+  session: { CustomerId: 5, exp: 2_000_000_000, iat: 1_700_000_000 },
+  client: { deviceId: 'device-1' } as CheckoutCaller['client'],
+};
+const guest: CheckoutCaller = { session: null, client: signedIn.client };
+
+const savedAddress = {
+  addressId: 1,
+  firstName: 'Jane',
+  lastName: 'Doe',
+  email: 'jane@example.com',
+  phone: '+8801700000000',
+  districtId: 14,
+  cityId: 6,
+  area: 'Mirpur 10',
+  streetAddress: 'House 12, Road 5',
+  zipPostalCode: '1216',
+  createdAt: now,
+};
+const officeAddress = {
+  ...savedAddress,
+  addressId: 2,
+  districtId: 10,
+  cityId: null,
+  area: null,
+  streetAddress: 'Agrabad C/A',
+};
+const jane = {
+  customerId: 5,
+  email: 'jane@example.com',
+  addresses: [savedAddress, officeAddress],
+};
+
+/** Two medium red sneakers and three 100-page notebooks: tk 3,260. */
+const sneakerLine: StoredCartLine = {
+  id: 'line-sneaker',
+  productId: 1001,
+  attributes: [
+    { attributeId: 1, valueIds: [11] },
+    { attributeId: 2, valueIds: [21] },
+  ],
+  attributesKey: '1:11|2:21',
+  quantity: 2,
+};
+const notebookLine: StoredCartLine = {
+  id: 'line-notebook',
+  productId: 1002,
+  attributes: [{ attributeId: 1, valueIds: [11] }],
+  attributesKey: '1:11',
+  quantity: 3,
+};
+
+const form = (change: Partial<CheckoutFormDto> = {}): CheckoutFormDto => ({
+  ShippingAddressId: 1,
+  ShippingMethodId: 1,
+  PaymentMethod: 'Payments.CashOnDelivery',
+  ...change,
+});
+
+const wholeAddress: CustomerAddressFormDto = {
+  FirstName: ' Rahim ',
+  LastName: 'Uddin',
+  Phone: '+880 1800-000000',
+  DistrictId: 10,
+  StreetAddress: 'Road 3',
+};
+
+const errorOf = async (promise: Promise<unknown>) =>
+  promise.catch((caught: unknown) => caught);
+
+describe('CheckoutService', () => {
+  let service: CheckoutService;
+  let settings: StoreSettings;
+  const sessions = { load: vi.fn() };
+  const cart = { findByOwner: vi.fn() };
+  const products = { findPublishedByIds: vi.fn() };
+  const directory = {
+    addressChoices: vi.fn((districtId: number | null) =>
+      Promise.resolve({
+        districts: [
+          { id: 10, name: 'Chattogram' },
+          { id: 14, name: 'Dhaka' },
+        ],
+        cities: districtId === 14 ? [{ id: 6, name: 'Mirpur' }] : [],
+      }),
+    ),
+    names: vi.fn(() =>
+      Promise.resolve({
+        districts: new Map([
+          [10, 'Chattogram'],
+          [14, 'Dhaka'],
+        ]),
+        cities: new Map([[6, 'Mirpur']]),
+      }),
+    ),
+  };
+  const shipping = { getOptions: vi.fn() };
+  const orders = { findByIdempotencyKey: vi.fn() };
+  const processing = { placeOrder: vi.fn() };
+
+  const summary = (caller: CheckoutCaller, change?: Partial<CheckoutFormDto>) =>
+    service.summary(caller, { Data: form(change) });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    settings = { ...DEFAULT_STORE_SETTINGS, codAdditionalFee: 20 };
+    sessions.load.mockResolvedValue(jane);
+    cart.findByOwner.mockResolvedValue([sneakerLine, notebookLine]);
+    products.findPublishedByIds.mockResolvedValue([sneaker(), notebook()]);
+    shipping.getOptions.mockResolvedValue({
+      options: [
+        {
+          shippingMethodId: 1,
+          name: 'Standard delivery',
+          description: null,
+          rate: 60,
+        },
+      ],
+      freeShipping: false,
+      amountToFreeShipping: null,
+    });
+    orders.findByIdempotencyKey.mockResolvedValue(null);
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        CheckoutService,
+        ProductVariantResolver,
+        { provide: CustomerSessionService, useValue: sessions },
+        {
+          provide: SettingsService,
+          useValue: { getStoreSettings: () => Promise.resolve(settings) },
+        },
+        { provide: ShoppingCartRepository, useValue: cart },
+        { provide: ProductRepository, useValue: products },
+        { provide: DirectoryService, useValue: directory },
+        { provide: ShippingService, useValue: shipping },
+        {
+          provide: PaymentService,
+          useValue: new PaymentService([new CashOnDeliveryPaymentMethod()]),
+        },
+        { provide: OrderRepository, useValue: orders },
+        { provide: OrderProcessingService, useValue: processing },
+      ],
+    }).compile();
+    service = moduleRef.get(CheckoutService);
+  });
+
+  describe('summary', () => {
+    it("prices the customer's cart with shipping to the address and the COD fee", async () => {
+      const res = await summary(signedIn, { CustomerNote: '  Call first ' });
+
+      expect(res.Data).toMatchObject({
+        Items: [
+          {
+            ProductId: 1001,
+            Sku: 'SNK-11-21',
+            Quantity: 2,
+            UnitPrice: 1450,
+            SubTotal: 2900,
+          },
+          { ProductId: 1002, Quantity: 3, UnitPrice: 120, SubTotal: 360 },
+        ],
+        ShippingAddress: {
+          FirstName: 'Jane',
+          DistrictName: 'Dhaka',
+          CityName: 'Mirpur',
+        },
+        BillingAddress: { FirstName: 'Jane', CityName: 'Mirpur' },
+        ShippingMethodId: 1,
+        ShippingMethodName: 'Standard delivery',
+        IsFreeShipping: false,
+        PaymentMethod: 'Payments.CashOnDelivery',
+        PaymentMethodName: 'Cash on delivery',
+        CustomerNote: 'Call first',
+        SubTotal: 3260,
+        Shipping: 60,
+        PaymentMethodAdditionalFee: 20,
+        Discount: 0,
+        OrderTotal: 3340,
+        FormattedOrderTotal: 'tk 3,340.00',
+      });
+      expect(shipping.getOptions).toHaveBeenCalledWith({
+        items: [{ isFreeShipping: true }, { isFreeShipping: false }],
+        subTotal: 3260,
+        districtId: 14,
+        cityId: 6,
+      });
+      expect(cart.findByOwner).toHaveBeenCalledWith(
+        { key: 'customer:5', customerId: 5, deviceId: 'device-1' },
+        'ShoppingCart',
+      );
+    });
+
+    it('bills another address book address when asked', async () => {
+      const res = await summary(signedIn, { BillingAddressId: 2 });
+
+      expect(res.Data.BillingAddress).toMatchObject({
+        StreetAddress: 'Agrabad C/A',
+        DistrictName: 'Chattogram',
+        CityId: null,
+      });
+      expect(res.Data.ShippingAddress.StreetAddress).toBe('House 12, Road 5');
+    });
+
+    it('asks guests to sign in while guest checkout is off', async () => {
+      const error = await errorOf(summary(guest));
+
+      expect(error).toBeInstanceOf(UnauthorizedException);
+      expect(cart.findByOwner).not.toHaveBeenCalled();
+    });
+
+    it('lets guests check out with a whole address when the store allows it', async () => {
+      settings.anonymousCheckoutAllowed = true;
+
+      const res = await summary(guest, {
+        ShippingAddressId: undefined,
+        ShippingAddress: wholeAddress,
+      });
+      expect(res.Data.ShippingAddress).toMatchObject({
+        FirstName: 'Rahim',
+        Phone: '+8801800000000',
+        DistrictName: 'Chattogram',
+        CityId: null,
+      });
+      expect(cart.findByOwner).toHaveBeenCalledWith(
+        { key: 'guest:device-1', customerId: null, deviceId: 'device-1' },
+        'ShoppingCart',
+      );
+      expect(sessions.load).not.toHaveBeenCalled();
+
+      // The address book is for signed-in customers.
+      const error = await errorOf(summary(guest));
+      expect((error as BadRequestException).getResponse()).toEqual({
+        message: 'Validation failed',
+        errors: [
+          'Data.ShippingAddressId needs a signed-in customer; send Data.ShippingAddress',
+        ],
+      });
+    });
+
+    it('refuses an empty cart', async () => {
+      cart.findByOwner.mockResolvedValue([]);
+
+      const error = await errorOf(summary(signedIn));
+      expect((error as BadRequestException).getResponse()).toEqual({
+        message: 'Your shopping cart is empty',
+        errors: ['Add products to your cart before checking out'],
+      });
+    });
+
+    it('lists every problem with the form', async () => {
+      const cases: [Partial<CheckoutFormDto>, string[]][] = [
+        [
+          { ShippingAddressId: null, PaymentMethod: 'Payments.Manual' },
+          [
+            'Data.ShippingAddressId or Data.ShippingAddress is required',
+            'Data.PaymentMethod must be one of: Payments.CashOnDelivery',
+          ],
+        ],
+        [
+          { ShippingAddress: wholeAddress, BillingAddressId: 9 },
+          [
+            'Send Data.ShippingAddressId or Data.ShippingAddress, not both',
+            'Data.BillingAddressId: there is no address 9 in your address book',
+          ],
+        ],
+        [
+          {
+            ShippingAddressId: undefined,
+            ShippingAddress: {
+              ...wholeAddress,
+              FirstName: ' ',
+              DistrictId: 14,
+            },
+          },
+          [
+            'Data.ShippingAddress.FirstName is required',
+            'Data.ShippingAddress.CityId is required',
+          ],
+        ],
+      ];
+      for (const [change, errors] of cases) {
+        const error = await errorOf(summary(signedIn, change));
+        expect((error as BadRequestException).getResponse()).toEqual({
+          message: 'Validation failed',
+          errors,
+        });
+      }
+    });
+
+    it('refuses an address book address whose place is no longer delivered to', async () => {
+      directory.addressChoices.mockResolvedValueOnce({
+        districts: [{ id: 14, name: 'Dhaka' }],
+        cities: [],
+      });
+
+      const error = await errorOf(summary(signedIn, { ShippingAddressId: 2 }));
+      expect((error as BadRequestException).getResponse()).toMatchObject({
+        errors: [
+          'Data.ShippingAddressId: address 2 is no longer valid; edit it or choose another',
+        ],
+      });
+    });
+
+    it("refuses a cart with lines that cannot be bought, as the cart's warnings say", async () => {
+      cart.findByOwner.mockResolvedValue([
+        { ...sneakerLine, quantity: 6 },
+        { ...notebookLine, productId: 1009 },
+      ]);
+
+      const error = await errorOf(summary(signedIn));
+      expect((error as BadRequestException).getResponse()).toEqual({
+        message: 'Your cart cannot be checked out',
+        errors: [
+          'Classic Canvas Sneaker: Only 5 left in stock',
+          'Product 1009: This product is no longer available',
+        ],
+      });
+      expect(shipping.getOptions).not.toHaveBeenCalled();
+    });
+
+    it("refuses a subtotal below the store's minimum", async () => {
+      settings.orderMinimumSubtotal = 5000;
+
+      const error = await errorOf(summary(signedIn));
+      expect((error as BadRequestException).getResponse()).toEqual({
+        message: 'Your cart cannot be checked out',
+        errors: ['Minimum order sub-total amount is tk 5,000.00'],
+      });
+    });
+
+    it('refuses a shipping method that does not deliver to the address', async () => {
+      const error = await errorOf(summary(signedIn, { ShippingMethodId: 2 }));
+      expect((error as BadRequestException).getResponse()).toEqual({
+        message: 'Validation failed',
+        errors: [
+          'Data.ShippingMethodId must be a shipping method that delivers to the address',
+        ],
+      });
+    });
+
+    it('charges no shipping when the order ships free', async () => {
+      shipping.getOptions.mockResolvedValue({
+        options: [
+          {
+            shippingMethodId: 1,
+            name: 'Standard delivery',
+            description: null,
+            rate: 0,
+          },
+        ],
+        freeShipping: true,
+        amountToFreeShipping: null,
+      });
+
+      const res = await summary(signedIn);
+      expect(res.Data).toMatchObject({
+        IsFreeShipping: true,
+        Shipping: 0,
+        OrderTotal: 3280,
+      });
+    });
+  });
+
+  describe('confirm', () => {
+    it('places the order the summary shows, under the idempotency key', async () => {
+      const order = placedOrder();
+      processing.placeOrder.mockResolvedValue(order);
+
+      const res = await service.confirm(
+        signedIn,
+        { Data: form() },
+        'checkout-0001',
+        now,
+      );
+      expect(res).toMatchObject({
+        Data: {
+          OrderId: 7,
+          CustomOrderNumber: 'RS-000007',
+          IsCancellable: true,
+        },
+        Message: 'Your order has been placed',
+        ErrorList: [''],
+      });
+      expect(orders.findByIdempotencyKey).toHaveBeenCalledWith(
+        'customer:5',
+        'checkout-0001',
+      );
+      expect(processing.placeOrder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          owner: { key: 'customer:5', customerId: 5, deviceId: 'device-1' },
+          totals: expect.objectContaining({ total: 3340 }) as unknown,
+        }),
+        'checkout-0001',
+        now,
+      );
+    });
+
+    it('returns the order a retry with the same key already placed, placing nothing', async () => {
+      orders.findByIdempotencyKey.mockResolvedValue(placedOrder());
+      // The first attempt emptied the cart.
+      cart.findByOwner.mockResolvedValue([]);
+
+      const res = await service.confirm(
+        signedIn,
+        { Data: form() },
+        'checkout-0001',
+        now,
+      );
+      expect(res.Data.OrderId).toBe(7);
+      expect(processing.placeOrder).not.toHaveBeenCalled();
+    });
+
+    it('requires a well-formed idempotency key', async () => {
+      const error = await errorOf(
+        service.confirm(signedIn, { Data: form() }, undefined, now),
+      );
+      expect((error as BadRequestException).getResponse()).toEqual({
+        message: 'Validation failed',
+        errors: ['Idempotency-Key header is required'],
+      });
+      expect(orders.findByIdempotencyKey).not.toHaveBeenCalled();
+    });
+  });
+
+  it('accepts idempotency keys of 8 to 100 safe characters', () => {
+    expect(parseIdempotencyKey(' 1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed ')).toBe(
+      '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',
+    );
+    for (const bad of ['short', 'has space inside', 'x'.repeat(101), '']) {
+      expect(() => parseIdempotencyKey(bad)).toThrow(BadRequestException);
+    }
+  });
+});

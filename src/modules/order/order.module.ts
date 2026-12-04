@@ -1,0 +1,48 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { IdSequenceModule } from '../../database/id-sequence.module.js';
+import { TransactionRunner } from '../../database/transaction-runner.js';
+import { CatalogModule } from '../catalog/catalog.module.js';
+import { CustomerModule } from '../customer/customer.module.js';
+import { DirectoryModule } from '../directory/directory.module.js';
+import { PaymentModule } from '../payment/payment.module.js';
+import { SettingsModule } from '../settings/settings.module.js';
+import { ShippingModule } from '../shipping/shipping.module.js';
+import { ShoppingCartModule } from '../shopping-cart/shopping-cart.module.js';
+import { AdminOrderController } from './admin-order.controller.js';
+import { CheckoutController } from './checkout.controller.js';
+import { CheckoutService } from './checkout.service.js';
+import { OrderAdminService } from './order-admin.service.js';
+import { OrderController } from './order.controller.js';
+import { OrderProcessingService } from './order-processing.service.js';
+import { OrderRepository } from './order.repository.js';
+import { OrderService } from './order.service.js';
+import { Order, OrderSchema } from './schemas/order.schema.js';
+
+/** Checkout, the customer's orders and the admin order API. */
+@Module({
+  imports: [
+    MongooseModule.forFeature([{ name: Order.name, schema: OrderSchema }]),
+    IdSequenceModule,
+    // Products, prices and stock.
+    CatalogModule,
+    // The cart, its lines and adding to it (reorder).
+    ShoppingCartModule,
+    // CustomerSessionService and the address book.
+    CustomerModule,
+    DirectoryModule,
+    SettingsModule,
+    ShippingModule,
+    PaymentModule,
+  ],
+  controllers: [CheckoutController, OrderController, AdminOrderController],
+  providers: [
+    CheckoutService,
+    OrderService,
+    OrderAdminService,
+    OrderProcessingService,
+    OrderRepository,
+    TransactionRunner,
+  ],
+})
+export class OrderModule {}

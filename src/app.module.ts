@@ -17,6 +17,7 @@ import { ProductModule } from './modules/product/product.module.js';
 import { SecurityModule } from './modules/security/security.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { ShippingModule } from './modules/shipping/shipping.module.js';
+import { OrderModule } from './modules/order/order.module.js';
 import { ShoppingCartModule } from './modules/shopping-cart/shopping-cart.module.js';
 import { WishlistModule } from './modules/wishlist/wishlist.module.js';
 
@@ -42,6 +43,7 @@ import { WishlistModule } from './modules/wishlist/wishlist.module.js';
     WishlistModule,
     SettingsModule,
     ShippingModule,
+    OrderModule,
   ],
   providers: [
     // Requires the deviceId header on every route without @SkipDeviceId().

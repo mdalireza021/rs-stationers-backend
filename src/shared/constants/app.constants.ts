@@ -11,6 +11,8 @@ export const API_TAGS = {
   PRODUCT: 'Product',
   SHOPPING_CART: 'Shopping cart',
   WISHLIST: 'Wishlist',
+  CHECKOUT: 'Checkout',
+  ORDER: 'Order',
   DIRECTORY: 'Directory',
   CATALOG: 'Catalog',
   ADMIN_CATEGORIES: 'Admin - Categories',
@@ -18,6 +20,7 @@ export const API_TAGS = {
   ADMIN_PRODUCTS: 'Admin - Products',
   ADMIN_CUSTOMERS: 'Admin - Customers',
   ADMIN_SHIPPING: 'Admin - Shipping',
+  ADMIN_ORDERS: 'Admin - Orders',
   ADMIN_SETTINGS: 'Admin - Settings',
 } as const;
 

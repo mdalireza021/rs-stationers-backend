@@ -67,6 +67,7 @@ describe('ProductVariantResolver', () => {
         sku: 'SNK-11-23',
         stockQuantity: 7,
         inStock: true,
+        stockKey: '1:11|2:23',
         pictureId: 1,
       });
     });
@@ -183,7 +184,15 @@ describe('ProductVariantResolver', () => {
         oldPrice: 1880,
         sku: 'SNK-11-23',
         stockQuantity: 7,
+        // The stock is the combination's, whatever the extras.
+        stockKey: '1:11|2:23',
       });
+    });
+
+    it('has no stock key for a partial selection', () => {
+      expect(
+        resolve(sneaker(), [{ attributeId: SIZE, valueIds: [M] }]).stockKey,
+      ).toBeNull();
     });
   });
 
@@ -198,6 +207,7 @@ describe('ProductVariantResolver', () => {
         sku: 'NB-A5',
         stockQuantity: 250,
         inStock: true,
+        stockKey: null,
         pictureId: null,
       });
     });

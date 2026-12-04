@@ -1,0 +1,30 @@
+import type { Customer } from '../customer/schemas/customer.schema.js';
+import type { PaymentMethod } from '../payment/payment-method.js';
+import type { OrderTotals } from '../pricing/order-totals.js';
+import type { CartOwner } from '../shopping-cart/cart-owner.js';
+import type { OrderAddress, OrderItem } from './schemas/order.schema.js';
+
+/** A cart line as it will be ordered. */
+export interface PlannedLine {
+  /** The cart line it comes from, removed when the order is placed. */
+  cartLineId: string;
+  item: OrderItem;
+}
+
+/**
+ * Everything an order would be if placed now, worked out from the cart and
+ * the checkout form: the summary shows it, and confirming places it.
+ */
+export interface CheckoutPlan {
+  owner: CartOwner;
+  /** Null for a guest. */
+  customer: Customer | null;
+  lines: PlannedLine[];
+  shippingAddress: OrderAddress;
+  billingAddress: OrderAddress;
+  shippingMethod: { shippingMethodId: number; name: string };
+  freeShipping: boolean;
+  paymentMethod: PaymentMethod;
+  totals: OrderTotals;
+  customerNote: string | null;
+}

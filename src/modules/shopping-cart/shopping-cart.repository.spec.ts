@@ -62,6 +62,7 @@ describe('ShoppingCartRepository', () => {
     deleteMany: vi.fn(),
     aggregate: vi.fn(),
     exists: vi.fn(),
+    countDocuments: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -421,6 +422,45 @@ describe('ShoppingCartRepository', () => {
     expect(items.deleteMany).toHaveBeenCalledWith({
       owner: 'customer:7',
       shoppingCartType: CART,
+    });
+  });
+
+  describe('removeCheckedOutLines', () => {
+    const lines = [
+      { id: lineId, quantity: 2 },
+      { id: '6750a1b2c3d4e5f601234568', quantity: 3 },
+    ];
+    const filter = {
+      owner: 'customer:7',
+      shoppingCartType: CART,
+      $or: [
+        { _id: lineId, quantity: 2 },
+        { _id: '6750a1b2c3d4e5f601234568', quantity: 3 },
+      ],
+    };
+
+    it('removes the lines while each is still in the cart with its quantity', async () => {
+      items.countDocuments.mockReturnValue(result(2));
+      items.deleteMany.mockReturnValue(result({ deletedCount: 2 }));
+
+      await expect(
+        repository.removeCheckedOutLines(customer, lines),
+      ).resolves.toBe(true);
+      expect(items.countDocuments).toHaveBeenCalledWith(filter, {
+        session: undefined,
+      });
+      expect(items.deleteMany).toHaveBeenCalledWith(filter, {
+        session: undefined,
+      });
+    });
+
+    it('removes nothing when a line changed or is gone', async () => {
+      items.countDocuments.mockReturnValue(result(1));
+
+      await expect(
+        repository.removeCheckedOutLines(customer, lines),
+      ).resolves.toBe(false);
+      expect(items.deleteMany).not.toHaveBeenCalled();
     });
   });
 });

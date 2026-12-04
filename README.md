@@ -8,9 +8,9 @@ business rules.
 
 > Status: early. Configuration, MongoDB connectivity, response/error conventions, Swagger, a health
 > check, customer sign-in, password change and address book, catalog browsing and search, the product
-> details page, the shopping cart and its shipping estimate, the wishlist, districts and cities, admin
-> roles and permissions, store settings, and the catalog, customer and shipping admin API are in place.
-> Checkout, orders and discounts are not implemented yet.
+> details page, the shopping cart and its shipping estimate, the wishlist, districts and cities,
+> checkout with cash on delivery, order history, admin roles and permissions, store settings, and the
+> catalog, customer, shipping and order admin API are in place. Discounts are not implemented yet.
 
 ---
 
@@ -107,6 +107,23 @@ An invalid value stops the app with a message listing every problem.
    Data is in `/opt/homebrew/var/mongodb`. The default config binds to `127.0.0.1` with no
    authentication, so use it for local development only.
 
+   **Placing orders needs a replica set**, because an order, its stock and the cart change in one
+   transaction. Without one, `POST /checkout/confirm` and cancelling an order answer 503 "The store
+   cannot take orders right now"; everything else works. To make the local server a one-member
+   replica set, add this to `/opt/homebrew/etc/mongod.conf`, restart the service, and initiate it
+   once:
+
+   ```yaml
+   replication:
+     replSetName: rs0
+   ```
+
+   ```bash
+   mongosh --quiet --eval "rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] })"
+   ```
+
+   Keep the same `MONGODB_URI`. Atlas clusters are replica sets already.
+
 3. Use the default URI from `.env.example`:
 
    ```
@@ -145,7 +162,7 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
 - Connection events are logged. Credentials are masked in every logged or thrown error.
 - Collections: `customers`, `counters`, `revoked_tokens`, `products`, `manufacturers`, `categories`,
   `shopping_cart_items` (cart and wishlist lines, told apart by `shoppingCartType`), `districts`,
-  `cities`, `settings`, `shipping_methods` and `shipping_rates`.
+  `cities`, `settings`, `shipping_methods`, `shipping_rates` and `orders`.
 - Public numeric ids (`customerId`, `districtId`, ...) come from named sequences in `counters`
   through `IdSequenceService` ([`src/database/id-sequence.service.ts`](src/database/id-sequence.service.ts)).
 - Load sample data for development with `npm run build && npm run db:seed`: two brands, categories
@@ -302,6 +319,10 @@ Clients send these headers on every request:
 | `GET\|PUT\|DELETE /api/v1/admin/shipping/methods/:shippingMethodId` | `ManageShipping` | Get, replace or delete a method (deleting also deletes its rates) |
 | `GET\|POST /api/v1/admin/shipping/rates` | `ManageShipping` | Page of rates by method and place; `shippingMethodId`, `districtId` / create one |
 | `GET\|PUT\|DELETE /api/v1/admin/shipping/rates/:shippingRateId` | `ManageShipping` | Get, replace or delete a rate |
+| `GET /api/v1/admin/orders` | `ManageOrders` | Page of orders, newest first; `orderStatus`, `paymentStatus`, `shippingStatus`, `customerId`, `createdFrom`, `createdTo`, `q` (order number, email or phone) |
+| `GET /api/v1/admin/orders/:orderId` | `ManageOrders` | The whole order with every note |
+| `POST /api/v1/admin/orders/:orderId/{process,ship,deliver,markpaid,cancel}` | `ManageOrders` | Move the order on (see _Checkout and orders_); returns the order |
+| `POST /api/v1/admin/orders/:orderId/notes` | `ManageOrders` | Add a note (`{ "note": "...", "displayToCustomer": true }`) |
 
 Store settings are read from the `settings` collection on every request that needs them (no
 in-memory cache), with defaults for any setting never saved.
@@ -460,8 +481,71 @@ nopCommerce's shipping by weight and place without the weight.
   `AmountToFreeShipping`, how much more the cart needs to ship free. `CityId` is required when the
   district has cities. `Warnings` says why there are no options: the cart is empty, or no method
   delivers there. Lines that cannot be bought do not count towards the subtotal.
-- Checkout will price shipping the same way, so the estimate and the order agree.
+- Checkout prices shipping the same way, so the estimate and the order agree.
 - Deactivate a method to stop offering it for a while; deleting it deletes its rates too.
+
+### Checkout and orders
+
+Checkout is stateless, as suits serverless and the app: the client sends the whole form each time,
+and nothing is kept between the summary and the order.
+
+| Route | Purpose |
+| ----- | ------- |
+| `POST /api/v1/checkout/summary` | Price the caller's cart for the form: lines, addresses, shipping, payment fee and total. Changes nothing |
+| `POST /api/v1/checkout/confirm` | Place the order (same body, plus the `Idempotency-Key` header); returns the order |
+| `GET /api/v1/order/history?PageNumber=1&PageSize=10` | The customer's orders, newest first |
+| `GET /api/v1/order/:orderId` | One of the customer's orders, with the notes the store wrote for them |
+| `POST /api/v1/order/:orderId/cancel` | Cancel an order while it is still Pending (`IsCancellable`) |
+| `POST /api/v1/order/:orderId/reorder` | Add the order's products to the cart again, at today's prices |
+
+The body of both checkout routes:
+
+```json
+{
+  "Data": {
+    "ShippingAddressId": 1,
+    "ShippingMethodId": 1,
+    "PaymentMethod": "Payments.CashOnDelivery",
+    "CustomerNote": "Please call before delivery"
+  }
+}
+```
+
+- They use the cart envelope and headers. Checkout needs a customer `Token` unless the
+  `anonymousCheckoutAllowed` store setting is on; guests then send a whole `ShippingAddress` (the
+  fields of an address book entry). Order routes always need a `Token`.
+- `ShippingAddressId` or `ShippingAddress` is required; `BillingAddressId` / `BillingAddress`
+  default to the delivery address. `ShippingMethodId` must be one of the options the shipping
+  estimate gives for the delivery address.
+- The cart is checked as a whole: every line must be buyable as it is (no cart `Warnings`), and the
+  subtotal must reach the `orderMinimumSubtotal` setting. Otherwise it is a 400 naming each problem.
+- **Payment:** cash on delivery only (`Payments.CashOnDelivery`), adding the `codAdditionalFee`
+  setting to the total. Payment methods implement `PaymentMethod`
+  ([`src/modules/payment/payment-method.ts`](src/modules/payment/payment-method.ts)), so a gateway
+  can be added beside it.
+- **Idempotency-Key:** generate one (a UUID) when the customer taps "Place order", and send the same
+  key on every retry of that order. A key already used by the same cart owner returns the order it
+  placed instead of placing another, so a lost response or a double tap never orders twice. 8 to 100
+  letters, digits, `-`, `_`, `:` or `.`.
+- Placing an order is one MongoDB transaction: each line's stock is taken (a 409 names a product that
+  sold out meanwhile), the checked-out cart lines are removed (a 409 if the cart changed during
+  checkout), and the order is saved with every price, name, SKU, value and address as they were.
+  Order numbers look like `RS-000123`.
+
+Orders follow nopCommerce's three statuses. An administrator moves them on:
+
+| Action | From | Result |
+| ------ | ---- | ------ |
+| `process` | Pending | Processing; the customer can no longer cancel |
+| `ship` | Not yet shipped | Shipped; the order is Processing |
+| `deliver` | Shipped | Delivered; cash on delivery is Paid too |
+| `markpaid` | Payment pending | Paid (e.g. paid in advance) |
+| `cancel` | Not shipped and not paid | Cancelled, payment Voided, stock put back |
+
+A delivered and paid order is Complete. Complete and cancelled orders do not change. Every change is
+noted in the order's history; customers see only notes written with `displayToCustomer`. Changes are
+conditional on the order being as it was read, so two administrators cannot apply conflicting
+changes (409).
 
 ## Project structure
 
@@ -488,7 +572,8 @@ src/
 ├── database/
 │   ├── database.module.ts      # MongooseModule.forRootAsync
 │   ├── database.constants.ts   # Pool/timeout/retry settings, ready-state map
-│   └── id-sequence.*.ts        # IdSequenceModule/Service: public numeric ids from the counters collection
+│   ├── id-sequence.*.ts        # IdSequenceModule/Service: public numeric ids from the counters collection
+│   └── transaction-runner.ts   # TransactionRunner: multi-document writes in one transaction
 ├── modules/
 │   ├── auth/                   # Customer Token verification (@nestjs/authentication + @nestjs/jwt)
 │   ├── catalog/                # /api/v1/catalog/*, /api/v1/admin/{categories,manufacturers,products}; products, manufacturers, categories collections; price/stock resolver
@@ -496,6 +581,8 @@ src/
 │   ├── directory/              # /api/v1/directory/districts[/:districtId/cities]; districts + cities collections
 │   ├── health/                 # GET /api/v1/health
 │   ├── home/                   # GET /api/v1/home/{applandingsettings,featuredproducts} (mobile app, legacy envelope)
+│   ├── order/                  # /api/v1/checkout/{summary,confirm}, /api/v1/order/*, /api/v1/admin/orders; orders collection; order state machine
+│   ├── payment/                # PaymentMethod interface and cash on delivery
 │   ├── product/                # GET /api/v1/product/:productId, POST .../attributechange
 │   ├── security/               # Roles, permissions, PermissionPolicy and @RequirePermission()
 │   ├── settings/               # /api/v1/admin/settings; settings collection
@@ -567,6 +654,9 @@ single Vercel Function on Fluid compute. No `vercel.json` or custom serverless a
      wishlist at once.
    - **Upgrading to the shipping release:** run it before adding shipping rates. It builds the unique
      index that keeps one rate per method and place.
+   - **Upgrading to the orders release:** run it before taking orders. It builds the order indexes
+     (the unique order numbers and `Idempotency-Key`s among them) and gives every product combination
+     saved without one the stock key that ordering uses to take its stock.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.
 
 How it behaves on serverless:
@@ -580,6 +670,8 @@ How it behaves on serverless:
   fails after the retries and the next invocation tries again.
 - Function limits apply, such as bundle size and maximum duration. Use Vercel Cron Jobs for scheduled
   work.
+- **Transactions:** orders are placed in MongoDB transactions, so the database must be a replica set
+  (every Atlas cluster is).
 
 Local Vercel emulation: `vercel dev` (CLI 48.4+).
 

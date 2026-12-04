@@ -16,6 +16,7 @@ export const ID_SEQUENCES = {
   PRODUCT: 'productId',
   SHIPPING_METHOD: 'shippingMethodId',
   SHIPPING_RATE: 'shippingRateId',
+  ORDER: 'orderId',
 } as const;
 
 export type IdSequenceName = (typeof ID_SEQUENCES)[keyof typeof ID_SEQUENCES];

@@ -39,6 +39,12 @@ export interface ResolvedVariant {
    */
   stockQuantity: number;
   inStock: boolean;
+  /**
+   * Where the variant's stock is kept: the `attributesKey` of its
+   * combination, or null for the product's own `stockQuantity` (a product
+   * without combinations). Also null when no single combination matches.
+   */
+  stockKey: string | null;
   pictureId: number | null;
 }
 
@@ -203,6 +209,7 @@ export class ProductVariantResolver {
       price: computedPrice,
       oldPrice: computedOldPrice,
       sku: product.sku,
+      stockKey: null,
       pictureId,
     };
     let variant: Omit<ResolvedVariant, 'inStock'>;
@@ -238,6 +245,7 @@ export class ProductVariantResolver {
                   : computedOldPrice,
             sku: combination.sku ?? product.sku,
             stockQuantity: combination.stockQuantity,
+            stockKey: variantKey,
             pictureId: combination.pictureId ?? pictureId,
           }
         : { ...base, isAvailable: false, stockQuantity: 0 };

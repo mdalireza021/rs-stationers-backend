@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { type Model, mongo, type Types } from 'mongoose';
+import { type ClientSession, type Model, mongo, type Types } from 'mongoose';
 import type { AttributeSelection } from '../catalog/product-variant.resolver.js';
 import type { CartOwner } from './cart-owner.js';
 import { ShoppingCartItem } from './schemas/shopping-cart-item.schema.js';
-import type { ShoppingCartType } from './shopping-cart-type.js';
+import { ShoppingCartType } from './shopping-cart-type.js';
 
 const DUPLICATE_KEY_ERROR = 11000;
 
@@ -224,6 +224,30 @@ export class ShoppingCartRepository {
       .deleteMany(this.listFilter(owner, type))
       .exec();
     return result.deletedCount;
+  }
+
+  /**
+   * Removes the cart lines an order was placed for, in the quantities it was
+   * placed for. False, removing nothing, unless every one of them is still
+   * in the owner's cart with that quantity: the cart changed since checkout
+   * read it (or another checkout took the lines), so the caller must abort.
+   */
+  async removeCheckedOutLines(
+    owner: CartOwner,
+    lines: readonly Pick<StoredCartLine, 'id' | 'quantity'>[],
+    session?: ClientSession,
+  ): Promise<boolean> {
+    if (lines.length === 0) return true;
+    const filter = {
+      ...this.listFilter(owner, ShoppingCartType.ShoppingCart),
+      $or: lines.map((line) => ({ _id: line.id, quantity: line.quantity })),
+    };
+    const matching = await this.items
+      .countDocuments(filter, { session })
+      .exec();
+    if (matching !== lines.length) return false;
+    const result = await this.items.deleteMany(filter, { session }).exec();
+    return result.deletedCount === lines.length;
   }
 
   /** Whether the owner's list has the product, with any values. */

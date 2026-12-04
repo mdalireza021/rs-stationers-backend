@@ -1,0 +1,406 @@
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
+import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
+import { STORE_FEATURES } from '../../shared/constants/store.constants.js';
+import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import { formatPrice } from '../catalog/price.formatter.js';
+import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
+import { ProductRepository } from '../catalog/product.repository.js';
+import type { Product } from '../catalog/schemas/product.schema.js';
+import { toAddressDraft } from '../customer/customer-address.mapper.js';
+import { checkCustomerAddress } from '../customer/customer-address.validator.js';
+import { text } from '../customer/customer.mapper.js';
+import { CustomerSessionService } from '../customer/customer-session.service.js';
+import type { CustomerAddressFormDto } from '../customer/dto/customer-address.dto.js';
+import type {
+  CustomerAddress,
+  CustomerAddressInput,
+} from '../customer/schemas/customer-address.schema.js';
+import type { Customer } from '../customer/schemas/customer.schema.js';
+import { DirectoryService } from '../directory/directory.service.js';
+import { PaymentService } from '../payment/payment.service.js';
+import { orderSubTotal, orderTotals } from '../pricing/order-totals.js';
+import { SettingsService } from '../settings/settings.service.js';
+import type { StoreSettings } from '../settings/store-settings.js';
+import { ShippingService } from '../shipping/shipping.service.js';
+import { cartOwner, type CartOwner } from '../shopping-cart/cart-owner.js';
+import {
+  CART_DISABLED_WARNING,
+  toCartItemDto,
+} from '../shopping-cart/cart.mapper.js';
+import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
+import { ShoppingCartType } from '../shopping-cart/shopping-cart-type.js';
+import type { CheckoutPlan, PlannedLine } from './checkout-plan.js';
+import type {
+  CheckoutFormDto,
+  CheckoutRequestDto,
+  CheckoutSummaryResponseDto,
+} from './dto/checkout.dto.js';
+import type { OrderDetailsResponseDto } from './dto/order.dto.js';
+import {
+  toCheckoutSummaryDto,
+  toOrderAddress,
+  toOrderDetailsDto,
+} from './order.mapper.js';
+import { OrderProcessingService } from './order-processing.service.js';
+import { OrderRepository } from './order.repository.js';
+
+export const SIGN_IN_TO_CHECK_OUT_MESSAGE = 'Please sign in to check out';
+export const CART_EMPTY_MESSAGE = 'Your shopping cart is empty';
+export const CART_NOT_READY_MESSAGE = 'Your cart cannot be checked out';
+export const ORDER_PLACED_MESSAGE = 'Your order has been placed';
+
+/** Letters, digits, `-`, `_`, `:` and `.`; a UUID fits. */
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_\-:.]{8,100}$/;
+
+/** Who is checking out. */
+export interface CheckoutCaller {
+  session: CustomerTokenClaims | null | undefined;
+  client: ClientInfo | undefined;
+}
+
+interface Checkout {
+  customer: Customer | null;
+  owner: CartOwner;
+  settings: StoreSettings;
+}
+
+const invalid = (...errors: string[]): BadRequestException =>
+  new BadRequestException({ message: VALIDATION_ERROR_MESSAGE, errors });
+
+/**
+ * The `Idempotency-Key` header, which lets a client retry a confirmation
+ * safely.
+ * @throws BadRequestException when it is missing or malformed.
+ */
+export function parseIdempotencyKey(header: string | undefined): string {
+  const key = header?.trim();
+  if (!key) throw invalid('Idempotency-Key header is required');
+  if (!IDEMPOTENCY_KEY_PATTERN.test(key)) {
+    throw invalid(
+      'Idempotency-Key must be 8 to 100 letters, digits, -, _, : or . (a UUID works)',
+    );
+  }
+  return key;
+}
+
+const addressInputOf = (address: CustomerAddress): CustomerAddressInput => ({
+  firstName: address.firstName,
+  lastName: address.lastName,
+  email: address.email,
+  phone: address.phone,
+  districtId: address.districtId,
+  cityId: address.cityId,
+  area: address.area,
+  streetAddress: address.streetAddress,
+  zipPostalCode: address.zipPostalCode,
+});
+
+/**
+ * Checkout without server-side checkout state, as the mobile app and
+ * serverless need: every request carries the whole form, the summary shows
+ * what confirming it would place, and confirming places it. The cart, the
+ * addresses, the shipping options and the totals are worked out the same way
+ * both times, from the cart as it is then.
+ */
+@Injectable()
+export class CheckoutService {
+  constructor(
+    private readonly sessions: CustomerSessionService,
+    private readonly settings: SettingsService,
+    private readonly cart: ShoppingCartRepository,
+    private readonly products: ProductRepository,
+    private readonly variants: ProductVariantResolver,
+    private readonly directory: DirectoryService,
+    private readonly shipping: ShippingService,
+    private readonly payments: PaymentService,
+    private readonly orders: OrderRepository,
+    private readonly processing: OrderProcessingService,
+  ) {}
+
+  /**
+   * What the order would be if confirmed now.
+   * @throws UnauthorizedException for a guest while guest checkout is off.
+   * @throws BadRequestException when the cart is empty or cannot be bought
+   *   as it is, or the form is invalid.
+   */
+  async summary(
+    caller: CheckoutCaller,
+    request: CheckoutRequestDto,
+  ): Promise<CheckoutSummaryResponseDto> {
+    const plan = await this.plan(await this.checkout(caller), request.Data);
+    return { Data: toCheckoutSummaryDto(plan), Message: '', ErrorList: [''] };
+  }
+
+  /**
+   * Places the order. A retry with the same idempotency key returns the
+   * order the first attempt placed, without placing another.
+   * @throws as `summary`; BadRequestException for a bad idempotency key;
+   *   ConflictException when stock ran out or the cart changed meanwhile.
+   */
+  async confirm(
+    caller: CheckoutCaller,
+    request: CheckoutRequestDto,
+    idempotencyKeyHeader: string | undefined,
+    now: Date = new Date(),
+  ): Promise<OrderDetailsResponseDto> {
+    const idempotencyKey = parseIdempotencyKey(idempotencyKeyHeader);
+    const checkout = await this.checkout(caller);
+    const order =
+      (await this.orders.findByIdempotencyKey(
+        checkout.owner.key,
+        idempotencyKey,
+      )) ??
+      (await this.processing.placeOrder(
+        await this.plan(checkout, request.Data),
+        idempotencyKey,
+        now,
+      ));
+    return {
+      Data: toOrderDetailsDto(order),
+      Message: ORDER_PLACED_MESSAGE,
+      ErrorList: [''],
+    };
+  }
+
+  /** Who checks out, with whose cart, under which store settings. */
+  private async checkout(caller: CheckoutCaller): Promise<Checkout> {
+    const [customer, settings] = await Promise.all([
+      caller.session ? this.sessions.load(caller.session) : null,
+      this.settings.getStoreSettings(),
+    ]);
+    if (!customer && !settings.anonymousCheckoutAllowed) {
+      throw new UnauthorizedException({
+        message: SIGN_IN_TO_CHECK_OUT_MESSAGE,
+        errors: ['Sign in or register to check out'],
+      });
+    }
+    const owner = cartOwner(
+      customer ? { customerId: customer.customerId } : null,
+      caller.client,
+    );
+    return { customer, owner, settings };
+  }
+
+  /** The order the form would place from the cart as it is now. */
+  private async plan(
+    { customer, owner, settings }: Checkout,
+    form: CheckoutFormDto,
+  ): Promise<CheckoutPlan> {
+    const cartLines = await this.cart.findByOwner(
+      owner,
+      ShoppingCartType.ShoppingCart,
+    );
+    if (cartLines.length === 0) {
+      throw new BadRequestException({
+        message: CART_EMPTY_MESSAGE,
+        errors: ['Add products to your cart before checking out'],
+      });
+    }
+
+    // The form first: an address or a payment method the customer must fix.
+    const errors: string[] = [];
+    const shippingAddress = await this.address(
+      customer,
+      form.ShippingAddressId,
+      form.ShippingAddress,
+      'Shipping',
+      errors,
+    );
+    const billingAddress = await this.address(
+      customer,
+      form.BillingAddressId,
+      form.BillingAddress,
+      'Billing',
+      errors,
+    );
+    const paymentMethod = this.payments.find(form.PaymentMethod);
+    if (!paymentMethod) {
+      errors.push(
+        `Data.PaymentMethod must be one of: ${this.payments.systemNames().join(', ')}`,
+      );
+    }
+    if (errors.length > 0 || !shippingAddress || !paymentMethod) {
+      throw invalid(...errors);
+    }
+
+    // Then the cart: every line must be buyable as it is, as the cart shows.
+    const products = new Map(
+      (
+        await this.products.findPublishedByIds(
+          cartLines.map((line) => line.productId),
+        )
+      ).map((product) => [product.productId, product]),
+    );
+    const problems: string[] = STORE_FEATURES.ShoppingCartEnabled
+      ? []
+      : [CART_DISABLED_WARNING];
+    const lines: (PlannedLine & { product: Product })[] = [];
+    for (const line of cartLines) {
+      const product = products.get(line.productId) ?? null;
+      const resolution = product
+        ? this.variants.resolve(product, line.attributes)
+        : null;
+      const priced = toCartItemDto(line, product, resolution);
+      if (
+        !product ||
+        !resolution?.ok ||
+        priced.Warnings.length > 0 ||
+        priced.UnitPrice === null ||
+        priced.SubTotal === null
+      ) {
+        const name = product?.name ?? `Product ${line.productId}`;
+        problems.push(
+          ...priced.Warnings.map((warning) => `${name}: ${warning}`),
+        );
+        continue;
+      }
+      lines.push({
+        cartLineId: line.id,
+        product,
+        item: {
+          productId: product.productId,
+          productName: product.name,
+          productSeName: product.seName,
+          sku: priced.Sku,
+          attributes: resolution.variant.selections,
+          attributeInfo: priced.AttributeInfo,
+          stockKey: resolution.variant.stockKey,
+          pictureUrl: priced.Picture?.ThumbImageUrl ?? null,
+          quantity: line.quantity,
+          unitPrice: priced.UnitPrice,
+          subTotal: priced.SubTotal,
+        },
+      });
+    }
+    const subTotal = orderSubTotal(lines.map((line) => line.item.subTotal));
+    if (problems.length === 0 && subTotal < settings.orderMinimumSubtotal) {
+      problems.push(
+        `Minimum order sub-total amount is ${formatPrice(settings.orderMinimumSubtotal)}`,
+      );
+    }
+    if (problems.length > 0) {
+      throw new BadRequestException({
+        message: CART_NOT_READY_MESSAGE,
+        errors: problems,
+      });
+    }
+
+    // Then shipping, which depends on the address and the cart.
+    const shipping = await this.shipping.getOptions({
+      items: lines.map((line) => ({
+        isFreeShipping: line.product.isFreeShipping,
+      })),
+      subTotal,
+      districtId: shippingAddress.districtId,
+      cityId: shippingAddress.cityId,
+    });
+    const option = shipping.options.find(
+      (candidate) => candidate.shippingMethodId === form.ShippingMethodId,
+    );
+    if (!option) {
+      throw invalid(
+        'Data.ShippingMethodId must be a shipping method that delivers to the address',
+      );
+    }
+
+    const billing = billingAddress ?? shippingAddress;
+    const names = await this.directory.names([
+      shippingAddress.cityId,
+      billing.cityId,
+    ]);
+    return {
+      owner,
+      customer,
+      lines: lines.map(({ cartLineId, item }) => ({ cartLineId, item })),
+      shippingAddress: toOrderAddress(shippingAddress, names),
+      billingAddress: toOrderAddress(billing, names),
+      shippingMethod: {
+        shippingMethodId: option.shippingMethodId,
+        name: option.name,
+      },
+      freeShipping: shipping.freeShipping,
+      paymentMethod,
+      totals: orderTotals({
+        subTotal,
+        shipping: option.rate,
+        paymentFee: paymentMethod.additionalFee(settings),
+        discount: 0,
+      }),
+      customerNote: text(form.CustomerNote),
+    };
+  }
+
+  /**
+   * The address the form gives as an address book id or a whole address, or
+   * null with the problems added to `errors`. A billing address may be left
+   * out (null, no error): the delivery address is billed.
+   */
+  private async address(
+    customer: Customer | null,
+    addressId: number | null | undefined,
+    form: CustomerAddressFormDto | null | undefined,
+    kind: 'Shipping' | 'Billing',
+    errors: string[],
+  ): Promise<CustomerAddressInput | null> {
+    const idField = `Data.${kind}AddressId`;
+    const formField = `Data.${kind}Address`;
+    const hasId = addressId !== null && addressId !== undefined;
+    const hasForm = form !== null && form !== undefined;
+
+    if (hasId && hasForm) {
+      errors.push(`Send ${idField} or ${formField}, not both`);
+      return null;
+    }
+    if (hasId) {
+      if (!customer) {
+        errors.push(`${idField} needs a signed-in customer; send ${formField}`);
+        return null;
+      }
+      const saved = customer.addresses?.find((a) => a.addressId === addressId);
+      if (!saved) {
+        errors.push(
+          `${idField}: there is no address ${addressId} in your address book`,
+        );
+        return null;
+      }
+      // The directory may have changed since the address was saved.
+      const input = addressInputOf(saved);
+      const check = checkCustomerAddress(
+        input,
+        await this.directory.addressChoices(input.districtId),
+      );
+      if (!check.valid) {
+        errors.push(
+          `${idField}: address ${addressId} is no longer valid; edit it or choose another`,
+        );
+        return null;
+      }
+      return check.address;
+    }
+    if (hasForm) {
+      const draft = toAddressDraft(form);
+      const check = checkCustomerAddress(
+        draft,
+        await this.directory.addressChoices(draft.districtId),
+      );
+      if (!check.valid) {
+        errors.push(
+          ...check.errors.map((error) =>
+            error.replace(/^Data\./, `${formField}.`),
+          ),
+        );
+        return null;
+      }
+      return check.address;
+    }
+    if (kind === 'Shipping') {
+      errors.push(`${idField} or ${formField} is required`);
+    }
+    return null;
+  }
+}

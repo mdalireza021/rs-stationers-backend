@@ -81,6 +81,22 @@ import {
   type StoredCartLine,
 } from '../src/modules/shopping-cart/shopping-cart.repository.js';
 import { ShoppingCartType } from '../src/modules/shopping-cart/shopping-cart-type.js';
+import type { ClientSession } from 'mongoose';
+import { TransactionRunner } from '../src/database/transaction-runner.js';
+import {
+  type AdminOrderQuery,
+  DuplicateOrderError,
+  type OrderInput,
+  OrderRepository,
+} from '../src/modules/order/order.repository.js';
+import type {
+  OrderChange,
+  OrderState,
+} from '../src/modules/order/order-state.js';
+import {
+  Order,
+  type OrderNote,
+} from '../src/modules/order/schemas/order.schema.js';
 import { ShippingMethod } from '../src/modules/shipping/schemas/shipping-method.schema.js';
 import { ShippingRate } from '../src/modules/shipping/schemas/shipping-rate.schema.js';
 import {
@@ -644,6 +660,39 @@ class InMemoryProductRepository implements PublicApi<ProductRepository> {
     return Promise.resolve(structuredClone(product));
   }
 
+  /** Mirrors the conditional `$inc`: all of it or nothing. */
+  reserveStock(
+    productId: number,
+    stockKey: string | null,
+    quantity: number,
+  ): Promise<boolean> {
+    const product = this.products.get(productId);
+    if (!product?.published || product.deleted) return Promise.resolve(false);
+    const holder =
+      stockKey === null
+        ? product
+        : product.combinations.find((c) => c.attributesKey === stockKey);
+    if (!holder || holder.stockQuantity < quantity) {
+      return Promise.resolve(false);
+    }
+    holder.stockQuantity -= quantity;
+    return Promise.resolve(true);
+  }
+
+  releaseStock(
+    productId: number,
+    stockKey: string | null,
+    quantity: number,
+  ): Promise<void> {
+    const product = this.products.get(productId);
+    const holder =
+      stockKey === null
+        ? product
+        : product?.combinations.find((c) => c.attributesKey === stockKey);
+    if (holder) holder.stockQuantity += quantity;
+    return Promise.resolve();
+  }
+
   setStock(
     productId: number,
     attributesKey: string | null,
@@ -1033,6 +1082,19 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
     this.lines = this.lines.filter((line) => line.list !== list);
     return Promise.resolve(before - this.lines.length);
   }
+
+  removeCheckedOutLines(
+    owner: CartOwner,
+    lines: readonly Pick<StoredCartLine, 'id' | 'quantity'>[],
+  ): Promise<boolean> {
+    const cart = this.inList(owner, ShoppingCartType.ShoppingCart);
+    const matching = cart.filter((line) =>
+      lines.some((l) => l.id === line.id && l.quantity === line.quantity),
+    );
+    if (matching.length !== lines.length) return Promise.resolve(false);
+    this.lines = this.lines.filter((line) => !matching.includes(line));
+    return Promise.resolve(true);
+  }
 }
 
 /** Stands in for the `districts` and `cities` collections. */
@@ -1303,6 +1365,140 @@ class InMemoryShippingRateRepository implements PublicApi<ShippingRateRepository
   }
 }
 
+/** Stands in for the `orders` collection and its unique idempotency index. */
+class InMemoryOrderRepository implements PublicApi<OrderRepository> {
+  private orders: Order[] = [];
+  private lastId = 0;
+
+  clear(): void {
+    this.orders = [];
+    this.lastId = 0;
+  }
+
+  all(): Order[] {
+    return structuredClone(this.orders);
+  }
+
+  nextOrderId(): Promise<number> {
+    return Promise.resolve(++this.lastId);
+  }
+
+  create(order: OrderInput): Promise<Order> {
+    if (
+      this.orders.some(
+        (o) =>
+          o.ownerKey === order.ownerKey &&
+          o.idempotencyKey === order.idempotencyKey,
+      )
+    ) {
+      return Promise.reject(new DuplicateOrderError());
+    }
+    const now = new Date();
+    const saved = { ...structuredClone(order), createdAt: now, updatedAt: now };
+    this.orders.push(saved);
+    return Promise.resolve(structuredClone(saved));
+  }
+
+  findById(orderId: number): Promise<Order | null> {
+    const order = this.orders.find((o) => o.orderId === orderId);
+    return Promise.resolve(order ? structuredClone(order) : null);
+  }
+
+  findByIdempotencyKey(
+    ownerKey: string,
+    idempotencyKey: string,
+  ): Promise<Order | null> {
+    const order = this.orders.find(
+      (o) => o.ownerKey === ownerKey && o.idempotencyKey === idempotencyKey,
+    );
+    return Promise.resolve(order ? structuredClone(order) : null);
+  }
+
+  findCustomerPage(
+    customerId: number,
+    page: PageRequest,
+  ): Promise<Page<Order>> {
+    return Promise.resolve(this.page((o) => o.customerId === customerId, page));
+  }
+
+  /** Mirrors the filters of `findAdminPage`. */
+  findAdminPage(
+    query: AdminOrderQuery,
+    page: PageRequest,
+  ): Promise<Page<Order>> {
+    const text = query.q?.toLowerCase();
+    return Promise.resolve(
+      this.page(
+        (o) =>
+          (!query.orderStatus || o.orderStatus === query.orderStatus) &&
+          (!query.paymentStatus || o.paymentStatus === query.paymentStatus) &&
+          (!query.shippingStatus ||
+            o.shippingStatus === query.shippingStatus) &&
+          (query.customerId === undefined ||
+            o.customerId === query.customerId) &&
+          (!query.createdFrom || (o.createdAt ?? 0) >= query.createdFrom) &&
+          (!query.createdTo || (o.createdAt ?? 0) <= query.createdTo) &&
+          (!text ||
+            [
+              o.customOrderNumber,
+              o.customerEmail,
+              o.shippingAddress.phone,
+            ].some((value) => value?.toLowerCase().includes(text))),
+        page,
+      ),
+    );
+  }
+
+  transition(
+    orderId: number,
+    from: OrderState,
+    change: Pick<OrderChange, 'state' | 'timestamps'>,
+    note: OrderNote,
+  ): Promise<Order | null> {
+    const order = this.orders.find(
+      (o) =>
+        o.orderId === orderId &&
+        o.orderStatus === from.orderStatus &&
+        o.paymentStatus === from.paymentStatus &&
+        o.shippingStatus === from.shippingStatus,
+    );
+    if (!order) return Promise.resolve(null);
+    Object.assign(order, change.state, change.timestamps);
+    order.notes.push(structuredClone(note));
+    return this.findById(orderId);
+  }
+
+  addNote(orderId: number, note: OrderNote): Promise<Order | null> {
+    const order = this.orders.find((o) => o.orderId === orderId);
+    order?.notes.push(structuredClone(note));
+    return this.findById(orderId);
+  }
+
+  /** Newest first, as `{ createdAt: -1, orderId: -1 }`. */
+  private page(
+    matches: (order: Order) => boolean,
+    { pageNumber, pageSize }: PageRequest,
+  ): Page<Order> {
+    const found = this.orders
+      .filter(matches)
+      .sort(
+        (a, b) =>
+          (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0) ||
+          b.orderId - a.orderId,
+      );
+    const start = (pageNumber - 1) * pageSize;
+    return {
+      items: structuredClone(found.slice(start, start + pageSize)),
+      totalCount: found.length,
+    };
+  }
+}
+
+/** Runs the work without a transaction: the fakes have none to roll back. */
+const passThroughTransactions: PublicApi<TransactionRunner> = {
+  run: (work) => work({} as ClientSession),
+};
+
 const productRepository = new InMemoryProductRepository();
 const manufacturerRepository = new InMemoryManufacturerRepository();
 const categoryRepository = new InMemoryCategoryRepository();
@@ -1310,6 +1506,7 @@ const shoppingCartRepository = new InMemoryShoppingCartRepository();
 const settingsRepository = new InMemorySettingsRepository();
 const shippingMethodRepository = new InMemoryShippingMethodRepository();
 const shippingRateRepository = new InMemoryShippingRateRepository();
+const orderRepository = new InMemoryOrderRepository();
 
 /** `CustomerInfoDto` with no customer values: store settings only. */
 const blankCustomerInfo = {
@@ -1451,6 +1648,12 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue(shippingMethodRepository)
       .overrideProvider(ShippingRateRepository)
       .useValue(shippingRateRepository)
+      .overrideProvider(getModelToken(Order.name))
+      .useValue({})
+      .overrideProvider(OrderRepository)
+      .useValue(orderRepository)
+      .overrideProvider(TransactionRunner)
+      .useValue(passThroughTransactions)
       .compile();
 
     app = moduleRef.createNestApplication<NestExpressApplication>({
@@ -1479,6 +1682,7 @@ describe('Rs Stationers API (e2e)', () => {
     settingsRepository.clear();
     shippingMethodRepository.clear();
     shippingRateRepository.clear();
+    orderRepository.clear();
   });
 
   describe('GET /api/v1/health', () => {
@@ -4231,6 +4435,498 @@ describe('Rs Stationers API (e2e)', () => {
     });
   });
 
+  describe('/api/v1/checkout and /api/v1/order', () => {
+    const KEY = 'order-key-0001';
+    /** 2 × tk 1,450 */
+    const sneakers = {
+      ProductId: 1001,
+      Quantity: 2,
+      Attributes: sizeAndColor(11, 21),
+    };
+    /** 3 × tk 160 */
+    const notebooks = {
+      ProductId: 1002,
+      Quantity: 3,
+      Attributes: [{ AttributeId: 1, ValueIds: [12] }],
+    };
+    const mirpur = {
+      FirstName: 'Jane',
+      LastName: 'Doe',
+      Phone: '+8801700000000',
+      DistrictId: 14,
+      CityId: 6,
+      Area: 'Mirpur 10',
+      StreetAddress: 'House 12, Road 5',
+      ZipPostalCode: '1216',
+    };
+    const form = (change: object = {}) => ({
+      ShippingAddressId: 1,
+      ShippingMethodId: 1,
+      PaymentMethod: 'Payments.CashOnDelivery',
+      ...change,
+    });
+    const checkout = (
+      step: 'summary' | 'confirm',
+      data: object,
+      { token, key }: { token?: string; key?: string } = {},
+    ) => {
+      const req = request(http)
+        .post(`/api/v1/checkout/${step}`)
+        .set('deviceId', DEVICE_ID);
+      if (token) req.set('Token', token);
+      if (key) req.set('Idempotency-Key', key);
+      return req.send({ Data: data });
+    };
+    const orders = (method: 'get' | 'post', path: string, token?: string) => {
+      const req = request(http)
+        [method](`/api/v1/order${path}`)
+        .set('deviceId', DEVICE_ID);
+      return token ? req.set('Token', token) : req;
+    };
+    const cartOf = async (token?: string) => {
+      const req = request(http)
+        .get('/api/v1/shoppingcart')
+        .set('deviceId', DEVICE_ID);
+      const res = await (token ? req.set('Token', token) : req).expect(200);
+      return (res.body as { Data: { Items: { ProductId: number }[] } }).Data;
+    };
+    const stockOf = async (productId: number, stockKey: string | null) => {
+      const product = (await productRepository.findById(productId))!;
+      return stockKey === null
+        ? product.stockQuantity
+        : product.combinations.find((c) => c.attributesKey === stockKey)!
+            .stockQuantity;
+    };
+    const data = (res: { body: unknown }) =>
+      (res.body as { Data: Record<string, unknown> }).Data;
+
+    /** Standard delivery: tk 60 in Dhaka, tk 120 elsewhere. */
+    const seedShipping = async () => {
+      const { shippingMethodId } = await shippingMethodRepository.create({
+        name: 'Standard delivery',
+        description: null,
+        displayOrder: 0,
+        active: true,
+      });
+      for (const [districtId, rate] of [
+        [null, 120],
+        [14, 60],
+      ] as const) {
+        await shippingRateRepository.create({
+          shippingMethodId,
+          districtId,
+          cityId: null,
+          rate,
+        });
+      }
+    };
+    /** Jane, signed in, with her Mirpur address (id 1), sneakers and notebooks in her cart. */
+    const janeWithCart = async () => {
+      await seedShipping();
+      const token = await registerCustomer();
+      await request(http)
+        .post('/api/v1/customer/addresses')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', token)
+        .send({ Data: mirpur })
+        .expect(200);
+      await addToCart(sneakers, { token }).expect(200);
+      await addToCart(notebooks, { token }).expect(200);
+      return token;
+    };
+
+    it('summarises the order, then places it once however often it is confirmed', async () => {
+      await settingsRepository.saveStoreSettings({
+        ...DEFAULT_STORE_SETTINGS,
+        codAdditionalFee: 20,
+      });
+      const token = await janeWithCart();
+
+      let res = await checkout(
+        'summary',
+        form({ CustomerNote: 'Call first' }),
+        {
+          token,
+        },
+      ).expect(200);
+      expect(res.body).toMatchObject({ Message: '', ErrorList: [''] });
+      expect(data(res)).toMatchObject({
+        Items: [
+          {
+            ProductId: 1001,
+            Sku: 'SNK-11-21',
+            Quantity: 2,
+            UnitPrice: 1450,
+            SubTotal: 2900,
+          },
+          { ProductId: 1002, Quantity: 3, UnitPrice: 160, SubTotal: 480 },
+        ],
+        ShippingAddress: { DistrictName: 'Dhaka', CityName: 'Mirpur' },
+        BillingAddress: { StreetAddress: 'House 12, Road 5' },
+        ShippingMethodName: 'Standard delivery',
+        PaymentMethodName: 'Cash on delivery',
+        CustomerNote: 'Call first',
+        SubTotal: 3380,
+        Shipping: 60,
+        PaymentMethodAdditionalFee: 20,
+        Discount: 0,
+        OrderTotal: 3460,
+        FormattedOrderTotal: 'tk 3,460.00',
+      });
+      // The summary changes nothing.
+      expect((await cartOf(token)).Items).toHaveLength(2);
+
+      res = await checkout('confirm', form({ CustomerNote: 'Call first' }), {
+        token,
+        key: KEY,
+      }).expect(200);
+      expect(res.body).toMatchObject({
+        Message: 'Your order has been placed',
+        ErrorList: [''],
+        Data: {
+          OrderId: 1,
+          CustomOrderNumber: 'RS-000001',
+          OrderStatus: 'Pending',
+          PaymentStatus: 'Pending',
+          ShippingStatus: 'NotYetShipped',
+          OrderTotal: 3460,
+          CustomerNote: 'Call first',
+          Notes: [],
+          IsCancellable: true,
+        },
+      });
+      expect(await stockOf(1001, '1:11|2:21')).toBe(3);
+      expect(await stockOf(1002, null)).toBe(247);
+      expect((await cartOf(token)).Items).toEqual([]);
+
+      // A retry, e.g. after a lost response, gets the same order.
+      res = await checkout('confirm', form(), { token, key: KEY }).expect(200);
+      expect(data(res)).toMatchObject({ OrderId: 1 });
+      expect(orderRepository.all()).toHaveLength(1);
+      expect(await stockOf(1001, '1:11|2:21')).toBe(3);
+
+      res = await orders('get', '/history', token).expect(200);
+      expect(data(res)).toMatchObject({
+        Orders: [
+          { OrderId: 1, ItemCount: 5, FormattedOrderTotal: 'tk 3,460.00' },
+        ],
+        TotalItems: 1,
+        TotalPages: 1,
+      });
+      res = await orders('get', '/1', token).expect(200);
+      expect(data(res)).toMatchObject({
+        OrderId: 1,
+        Items: [{ ProductId: 1001 }, { ProductId: 1002 }],
+        ShippingAddress: { FirstName: 'Jane', CityName: 'Mirpur' },
+      });
+    });
+
+    it('needs an Idempotency-Key to place an order', async () => {
+      const token = await janeWithCart();
+
+      let res = await checkout('confirm', form(), { token }).expect(400);
+      expectAppError(res.body, 'Validation failed', [
+        'Idempotency-Key header is required',
+      ]);
+      res = await checkout('confirm', form(), { token, key: 'abc' }).expect(
+        400,
+      );
+      expectAppError(res.body, 'Validation failed', [
+        'Idempotency-Key must be 8 to 100 letters, digits, -, _, : or . (a UUID works)',
+      ]);
+      expect(orderRepository.all()).toEqual([]);
+    });
+
+    it('asks guests to sign in, unless the store allows guest checkout', async () => {
+      await seedShipping();
+      await addToCart(notebooks).expect(200);
+
+      let res = await checkout('summary', form()).expect(401);
+      expectAppError(res.body, 'Please sign in to check out', [
+        'Sign in or register to check out',
+      ]);
+
+      await settingsRepository.saveStoreSettings({
+        ...DEFAULT_STORE_SETTINGS,
+        anonymousCheckoutAllowed: true,
+      });
+      res = await checkout('summary', form()).expect(400);
+      expectAppError(res.body, 'Validation failed', [
+        'Data.ShippingAddressId needs a signed-in customer; send Data.ShippingAddress',
+      ]);
+      res = await checkout(
+        'confirm',
+        form({
+          ShippingAddressId: null,
+          ShippingAddress: { ...mirpur, DistrictId: 10, CityId: null },
+        }),
+        { key: KEY },
+      ).expect(200);
+      expect(data(res)).toMatchObject({
+        OrderTotal: 600,
+        ShippingAddress: { DistrictName: 'Chattogram' },
+      });
+      expect(orderRepository.all()[0]).toMatchObject({
+        customerId: null,
+        ownerKey: `guest:${DEVICE_ID}`,
+      });
+      // Order pages are for signed-in customers.
+      await orders('get', '/history').expect(401);
+    });
+
+    it('refuses an order the cart or the form cannot make', async () => {
+      const token = await janeWithCart();
+
+      let res = await checkout(
+        'summary',
+        form({ ShippingAddressId: 9, ShippingMethodId: 1 }),
+        {
+          token,
+        },
+      ).expect(400);
+      expectAppError(res.body, 'Validation failed', [
+        'Data.ShippingAddressId: there is no address 9 in your address book',
+      ]);
+      res = await checkout('summary', form({ ShippingMethodId: 9 }), {
+        token,
+      }).expect(400);
+      expectAppError(res.body, 'Validation failed', [
+        'Data.ShippingMethodId must be a shipping method that delivers to the address',
+      ]);
+
+      await productRepository.setStock(1001, '1:11|2:21', 1);
+      res = await checkout('confirm', form(), { token, key: KEY }).expect(400);
+      expectAppError(res.body, 'Your cart cannot be checked out', [
+        'Classic Canvas Sneaker: Only 1 left in stock',
+      ]);
+
+      await request(http)
+        .delete('/api/v1/shoppingcart')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', token)
+        .expect(200);
+      res = await checkout('summary', form(), { token }).expect(400);
+      expectAppError(res.body, 'Your shopping cart is empty', [
+        'Add products to your cart before checking out',
+      ]);
+      expect(orderRepository.all()).toEqual([]);
+    });
+
+    it('lets the customer cancel a pending order, which puts the stock back, and reorder it', async () => {
+      const token = await janeWithCart();
+      await checkout('confirm', form(), { token, key: KEY }).expect(200);
+
+      let res = await orders('post', '/1/cancel', token).expect(200);
+      expect(res.body).toMatchObject({
+        Message: 'Your order has been cancelled',
+        Data: {
+          OrderStatus: 'Cancelled',
+          PaymentStatus: 'Voided',
+          IsCancellable: false,
+        },
+      });
+      expect(await stockOf(1001, '1:11|2:21')).toBe(5);
+      expect(await stockOf(1002, null)).toBe(250);
+
+      res = await orders('post', '/1/cancel', token).expect(409);
+      expectAppError(res.body, 'The order cannot be cancelled', [
+        'The order has been cancelled',
+      ]);
+
+      res = await orders('post', '/1/reorder', token).expect(200);
+      expect(res.body).toStrictEqual({
+        Data: { AddedProducts: 2, Warnings: [], TotalShoppingCartProducts: 5 },
+        Message: 'The products have been added to your shopping cart',
+        ErrorList: [''],
+      });
+      expect((await cartOf(token)).Items.map((item) => item.ProductId)).toEqual(
+        [1001, 1002],
+      );
+    });
+
+    it("keeps customers out of each other's orders", async () => {
+      const token = await janeWithCart();
+      await checkout('confirm', form(), { token, key: KEY }).expect(200);
+      const other = await registerCustomer({
+        ...janeInfo,
+        Email: 'john@example.com',
+        Phone: '+8801800000000',
+        Password: JANE_PASSWORD,
+      });
+
+      const res = await orders('get', '/1', other).expect(404);
+      expectAppError(res.body, 'Order not found', [
+        'There is no order 1 in your order history',
+      ]);
+      await orders('post', '/1/cancel', other).expect(404);
+      await orders('post', '/1/reorder', other).expect(404);
+      expect(
+        data(await orders('get', '/history', other).expect(200)),
+      ).toMatchObject({ Orders: [], TotalItems: 0 });
+    });
+
+    describe('/api/v1/admin/orders', () => {
+      const admin = (
+        method: 'get' | 'post',
+        path: string,
+        token?: string,
+        body?: object,
+      ) => {
+        const req = request(http)
+          [method](`/api/v1/admin/orders${path}`)
+          .set('deviceId', DEVICE_ID);
+        if (token) req.set('Token', token);
+        return body === undefined ? req : req.send(body);
+      };
+      const adminData = (res: { body: unknown }) =>
+        (res.body as { data: Record<string, unknown> }).data;
+      /** Jane, an administrator too, with order 1 placed. */
+      const placed = async () => {
+        const token = await janeWithCart();
+        customerRepository.setRoles(1, ['Registered', 'Administrators']);
+        await checkout('confirm', form(), { token, key: KEY }).expect(200);
+        return token;
+      };
+
+      it('is only for customers with the ManageOrders permission', async () => {
+        await admin('get', '').expect(401);
+        const token = await registerCustomer();
+        await admin('get', '', token).expect(403);
+        await admin('post', '/1/ship', token).expect(403);
+      });
+
+      it('moves an order from placed to complete, collecting cash on delivery', async () => {
+        const token = await placed();
+
+        let res = await admin('post', '/1/process', token).expect(200);
+        expect(res.body).toMatchObject({
+          success: true,
+          message: 'Order is being processed',
+          data: { orderStatus: 'Processing' },
+        });
+        // The customer can no longer cancel it.
+        res = await orders('post', '/1/cancel', token).expect(409);
+        expectAppError(res.body, 'The order cannot be cancelled', [
+          'The store is already processing the order; contact the store to cancel it',
+        ]);
+
+        res = await admin('post', '/1/ship', token).expect(200);
+        expect(adminData(res)).toMatchObject({
+          shippingStatus: 'Shipped',
+          shippedAt: expect.any(String) as unknown,
+        });
+        res = await admin('post', '/1/cancel', token).expect(409);
+        expect(res.body).toMatchObject({
+          message: 'The order cannot be cancelled',
+          errors: ['A shipped order cannot be cancelled'],
+        });
+
+        res = await admin('post', '/1/deliver', token).expect(200);
+        expect(adminData(res)).toMatchObject({
+          orderStatus: 'Complete',
+          paymentStatus: 'Paid',
+          shippingStatus: 'Delivered',
+          paidAt: expect.any(String) as unknown,
+          deliveredAt: expect.any(String) as unknown,
+        });
+        res = await admin('post', '/1/markpaid', token).expect(409);
+        expect(res.body).toMatchObject({ errors: ['The order is complete'] });
+
+        res = await admin('post', '/1/notes', token, {
+          note: ' Thanks for your order! ',
+          displayToCustomer: true,
+        }).expect(201);
+        expect(
+          (adminData(res).notes as { note: string }[]).map((n) => n.note),
+        ).toEqual([
+          'The order was placed',
+          'The order is being processed',
+          'The order has been shipped',
+          'The order has been delivered and paid for in cash',
+          'Thanks for your order!',
+        ]);
+        res = await orders('get', '/1', token).expect(200);
+        expect(data(res).Notes).toEqual([
+          {
+            Note: 'Thanks for your order!',
+            CreatedOn: expect.any(String) as unknown,
+          },
+        ]);
+      });
+
+      it('cancels an order before it ships, putting the stock back', async () => {
+        const token = await placed();
+        await admin('post', '/1/process', token).expect(200);
+
+        const res = await admin('post', '/1/cancel', token).expect(200);
+        expect(adminData(res)).toMatchObject({
+          orderStatus: 'Cancelled',
+          paymentStatus: 'Voided',
+          cancelledAt: expect.any(String) as unknown,
+        });
+        expect(await stockOf(1001, '1:11|2:21')).toBe(5);
+        await admin('post', '/9/cancel', token).expect(404);
+        await admin('post', '/1/notes', token, { note: ' ' }).expect(400);
+      });
+
+      it('lists orders newest first, with filters', async () => {
+        const token = await placed();
+        await addToCart(notebooks, { token }).expect(200);
+        await checkout('confirm', form(), {
+          token,
+          key: 'order-key-0002',
+        }).expect(200);
+        await admin('post', '/1/ship', token).expect(200);
+
+        let res = await admin('get', '', token).expect(200);
+        expect(res.body).toMatchObject({ message: 'Orders' });
+        expect(adminData(res)).toMatchObject({
+          totalCount: 2,
+          items: [
+            {
+              orderId: 2,
+              customerName: 'Jane Doe',
+              itemCount: 3,
+              orderTotal: 540,
+            },
+            { orderId: 1, shippingStatus: 'Shipped' },
+          ],
+        });
+        res = await admin('get', '?shippingStatus=NotYetShipped', token).expect(
+          200,
+        );
+        expect(adminData(res)).toMatchObject({
+          totalCount: 1,
+          items: [{ orderId: 2 }],
+        });
+        res = await admin('get', '?q=rs-000001&customerId=1', token).expect(
+          200,
+        );
+        expect(adminData(res)).toMatchObject({
+          totalCount: 1,
+          items: [{ orderId: 1 }],
+        });
+        await admin('get', '?orderStatus=Shipped', token).expect(400);
+
+        res = await admin('get', '/1', token).expect(200);
+        expect(res.body).toMatchObject({
+          message: 'Order',
+          data: {
+            orderId: 1,
+            customerId: 1,
+            paymentMethodSystemName: 'Payments.CashOnDelivery',
+            items: [{ productId: 1001 }, { productId: 1002 }],
+          },
+        });
+        // How stock is keyed stays inside the API.
+        expect(adminData(res).items).not.toContainEqual(
+          expect.objectContaining({ stockKey: expect.anything() as unknown }),
+        );
+        await admin('get', '/9', token).expect(404);
+      });
+    });
+  });
+
   /** The product ids of a storefront product list. */
   const ids = (body: unknown) =>
     (
@@ -5781,6 +6477,91 @@ describe('Rs Stationers API (e2e)', () => {
           },
         },
       );
+    });
+
+    it('documents the checkout, order and admin order routes', async () => {
+      const res = await request(http).get('/api/docs-json').expect(200);
+      const document = res.body as OpenAPIObject;
+      const signedIn = [{ deviceId: [], token: [] }];
+      const jsonRef = (name: string) => ({
+        content: {
+          'application/json': {
+            schema: { $ref: `#/components/schemas/${name}` },
+          },
+        },
+      });
+
+      expect(document.tags).toEqual(
+        expect.arrayContaining(
+          ['Checkout', 'Order', 'Admin - Orders'].map((name): unknown =>
+            expect.objectContaining({ name }),
+          ),
+        ),
+      );
+      expect(document.paths['/api/v1/checkout/summary'].post).toMatchObject({
+        summary: 'Checkout summary',
+        tags: ['Checkout'],
+        security: [{ deviceId: [], token: [] }, { deviceId: [] }],
+        requestBody: {
+          content: { 'application/json': expect.anything() as unknown },
+        },
+        responses: {
+          200: jsonRef('CheckoutSummaryResponseDto'),
+          400: expect.anything() as unknown,
+          401: expect.anything() as unknown,
+        },
+      });
+      const confirm = document.paths['/api/v1/checkout/confirm'].post;
+      expect(confirm).toMatchObject({
+        summary: 'Place the order',
+        tags: ['Checkout'],
+        responses: {
+          200: jsonRef('OrderDetailsResponseDto'),
+          409: expect.anything() as unknown,
+          503: expect.anything() as unknown,
+        },
+      });
+      expect(
+        confirm?.parameters?.map((p) =>
+          'name' in p ? [p.name, p.in, p.required] : null,
+        ),
+      ).toContainEqual(['Idempotency-Key', 'header', true]);
+
+      for (const [path, method, response] of [
+        ['/api/v1/order/history', 'get', 'OrderListResponseDto'],
+        ['/api/v1/order/{orderId}', 'get', 'OrderDetailsResponseDto'],
+        ['/api/v1/order/{orderId}/cancel', 'post', 'OrderDetailsResponseDto'],
+        ['/api/v1/order/{orderId}/reorder', 'post', 'ReorderResponseDto'],
+      ] as const) {
+        expect(document.paths[path][method]).toMatchObject({
+          tags: ['Order'],
+          security: signedIn,
+          responses: { 200: jsonRef(response) },
+        });
+      }
+
+      for (const [path, method, status] of [
+        ['/api/v1/admin/orders', 'get', 200],
+        ['/api/v1/admin/orders/{orderId}', 'get', 200],
+        ...(['process', 'ship', 'deliver', 'markpaid', 'cancel'] as const).map(
+          (action) =>
+            [`/api/v1/admin/orders/{orderId}/${action}`, 'post', 200] as const,
+        ),
+        ['/api/v1/admin/orders/{orderId}/notes', 'post', 201],
+      ] as const) {
+        expect(document.paths[path][method]).toMatchObject({
+          tags: ['Admin - Orders'],
+          security: signedIn,
+          responses: {
+            [status]: jsonRef(
+              path === '/api/v1/admin/orders'
+                ? 'AdminOrderPageResponseDto'
+                : 'AdminOrderResponseDto',
+            ),
+            403: expect.anything() as unknown,
+          },
+        });
+      }
     });
 
     it('documents the catalog and catalog admin routes', async () => {

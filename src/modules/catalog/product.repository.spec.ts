@@ -366,4 +366,71 @@ describe('ProductRepository', () => {
       [{ manufacturerIds: 6 }, { $pull: { manufacturerIds: 6 } }],
     ]);
   });
+
+  describe('reserveStock', () => {
+    const session = { id: 'session' } as never;
+
+    it("takes from the product's own stock only while there is enough", async () => {
+      products.updateOne.mockReturnValue(exec({ modifiedCount: 1 }));
+
+      await expect(
+        repository.reserveStock(1002, null, 3, session),
+      ).resolves.toBe(true);
+      expect(products.updateOne).toHaveBeenCalledWith(
+        {
+          productId: 1002,
+          published: true,
+          ...NOT_DELETED,
+          stockQuantity: { $gte: 3 },
+        },
+        { $inc: { stockQuantity: -3 } },
+        { session },
+      );
+
+      products.updateOne.mockReturnValue(exec({ modifiedCount: 0 }));
+      await expect(repository.reserveStock(1002, null, 300)).resolves.toBe(
+        false,
+      );
+    });
+
+    it("takes from the combination's stock, found by its key", async () => {
+      products.updateOne.mockReturnValue(exec({ modifiedCount: 1 }));
+
+      await repository.reserveStock(1001, '1:11|2:21', 2, session);
+      expect(products.updateOne).toHaveBeenCalledWith(
+        {
+          productId: 1001,
+          published: true,
+          ...NOT_DELETED,
+          combinations: {
+            $elemMatch: {
+              attributesKey: '1:11|2:21',
+              stockQuantity: { $gte: 2 },
+            },
+          },
+        },
+        { $inc: { 'combinations.$.stockQuantity': -2 } },
+        { session },
+      );
+    });
+  });
+
+  it('puts stock back where it was taken from', async () => {
+    products.updateOne.mockReturnValue(exec({ modifiedCount: 1 }));
+
+    await repository.releaseStock(1002, null, 3);
+    await repository.releaseStock(1001, '1:11|2:21', 2);
+    expect(products.updateOne.mock.calls).toEqual([
+      [
+        { productId: 1002 },
+        { $inc: { stockQuantity: 3 } },
+        { session: undefined },
+      ],
+      [
+        { productId: 1001, 'combinations.attributesKey': '1:11|2:21' },
+        { $inc: { 'combinations.$.stockQuantity': 2 } },
+        { session: undefined },
+      ],
+    ]);
+  });
 });

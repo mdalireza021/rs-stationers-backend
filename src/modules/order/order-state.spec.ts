@@ -1,0 +1,186 @@
+import { PaymentStatus } from '../payment/payment-status.js';
+import {
+  isCancellableByCustomer,
+  OrderAction,
+  type OrderActionContext,
+  type OrderState,
+  transition,
+} from './order-state.js';
+import { OrderStatus, ShippingStatus } from './order-status.js';
+
+const now = new Date('2026-12-04T12:00:00Z');
+const store: OrderActionContext = {
+  now,
+  paidOnDelivery: true,
+  byCustomer: false,
+};
+const customer: OrderActionContext = { ...store, byCustomer: true };
+
+const placed: OrderState = {
+  orderStatus: OrderStatus.Pending,
+  paymentStatus: PaymentStatus.Pending,
+  shippingStatus: ShippingStatus.NotYetShipped,
+};
+const processing: OrderState = {
+  ...placed,
+  orderStatus: OrderStatus.Processing,
+};
+const shipped: OrderState = {
+  ...processing,
+  shippingStatus: ShippingStatus.Shipped,
+};
+const paid: OrderState = { ...placed, paymentStatus: PaymentStatus.Paid };
+
+const errorOf = (
+  state: OrderState,
+  action: OrderAction,
+  context = store,
+): string | null => {
+  const result = transition(state, action, context);
+  return result.ok ? null : result.error;
+};
+
+describe('order state', () => {
+  it('processes a pending order', () => {
+    expect(transition(placed, OrderAction.Process, store)).toEqual({
+      ok: true,
+      change: {
+        state: processing,
+        timestamps: {},
+        note: 'The order is being processed',
+        releasesStock: false,
+      },
+    });
+    expect(errorOf(processing, OrderAction.Process)).toBe(
+      'The order is already being processed',
+    );
+  });
+
+  it('ships an order once, which also starts processing it', () => {
+    expect(transition(placed, OrderAction.Ship, store)).toEqual({
+      ok: true,
+      change: {
+        state: shipped,
+        timestamps: { shippedAt: now },
+        note: 'The order has been shipped',
+        releasesStock: false,
+      },
+    });
+    expect(errorOf(shipped, OrderAction.Ship)).toBe(
+      'The order has already been shipped',
+    );
+  });
+
+  it('delivers a shipped cash on delivery order as paid, which completes it', () => {
+    expect(transition(shipped, OrderAction.Deliver, store)).toEqual({
+      ok: true,
+      change: {
+        state: {
+          orderStatus: OrderStatus.Complete,
+          paymentStatus: PaymentStatus.Paid,
+          shippingStatus: ShippingStatus.Delivered,
+        },
+        timestamps: { deliveredAt: now, paidAt: now },
+        note: 'The order has been delivered and paid for in cash',
+        releasesStock: false,
+      },
+    });
+  });
+
+  it('delivers an order paid another way without collecting again', () => {
+    const result = transition(shipped, OrderAction.Deliver, {
+      ...store,
+      paidOnDelivery: false,
+    });
+    expect(result).toEqual({
+      ok: true,
+      change: {
+        state: { ...shipped, shippingStatus: ShippingStatus.Delivered },
+        timestamps: { deliveredAt: now },
+        note: 'The order has been delivered',
+        releasesStock: false,
+      },
+    });
+  });
+
+  it('delivers only a shipped order', () => {
+    expect(errorOf(placed, OrderAction.Deliver)).toBe(
+      'The order has not been shipped yet',
+    );
+    const delivered = {
+      ...shipped,
+      shippingStatus: ShippingStatus.Delivered,
+    };
+    expect(errorOf(delivered, OrderAction.Deliver)).toBe(
+      'The order has already been delivered',
+    );
+  });
+
+  it('marks a pending payment paid, completing a delivered order', () => {
+    expect(transition(placed, OrderAction.MarkPaid, store)).toMatchObject({
+      ok: true,
+      change: { state: paid, timestamps: { paidAt: now } },
+    });
+    const deliveredUnpaid: OrderState = {
+      ...shipped,
+      shippingStatus: ShippingStatus.Delivered,
+    };
+    expect(
+      transition(deliveredUnpaid, OrderAction.MarkPaid, store),
+    ).toMatchObject({
+      ok: true,
+      change: { state: { orderStatus: OrderStatus.Complete } },
+    });
+    expect(errorOf(paid, OrderAction.MarkPaid)).toBe(
+      'The order has already been paid',
+    );
+  });
+
+  it('cancels before shipping and payment, voiding the payment and releasing the stock', () => {
+    expect(transition(processing, OrderAction.Cancel, store)).toEqual({
+      ok: true,
+      change: {
+        state: {
+          orderStatus: OrderStatus.Cancelled,
+          paymentStatus: PaymentStatus.Voided,
+          shippingStatus: ShippingStatus.NotYetShipped,
+        },
+        timestamps: { cancelledAt: now },
+        note: 'The store cancelled the order',
+        releasesStock: true,
+      },
+    });
+    expect(errorOf(shipped, OrderAction.Cancel)).toBe(
+      'A shipped order cannot be cancelled',
+    );
+    expect(errorOf(paid, OrderAction.Cancel)).toBe(
+      'A paid order cannot be cancelled',
+    );
+  });
+
+  it('lets the customer only cancel, and only while the order is pending', () => {
+    expect(transition(placed, OrderAction.Cancel, customer)).toMatchObject({
+      ok: true,
+      change: { note: 'The customer cancelled the order', releasesStock: true },
+    });
+    expect(errorOf(processing, OrderAction.Cancel, customer)).toBe(
+      'The store is already processing the order; contact the store to cancel it',
+    );
+    expect(errorOf(placed, OrderAction.Ship, customer)).toBe(
+      'Only the store can do this',
+    );
+    expect(isCancellableByCustomer(placed)).toBe(true);
+    expect(isCancellableByCustomer(processing)).toBe(false);
+    expect(isCancellableByCustomer(paid)).toBe(false);
+  });
+
+  it('changes nothing about a cancelled or complete order', () => {
+    const cancelled = { ...placed, orderStatus: OrderStatus.Cancelled };
+    const complete = { ...placed, orderStatus: OrderStatus.Complete };
+    for (const action of Object.values(OrderAction)) {
+      expect(errorOf(cancelled, action)).toBe('The order has been cancelled');
+      expect(errorOf(complete, action)).toBe('The order is complete');
+    }
+    expect(isCancellableByCustomer(cancelled)).toBe(false);
+  });
+});

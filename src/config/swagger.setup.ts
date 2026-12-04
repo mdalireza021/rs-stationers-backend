@@ -55,6 +55,14 @@ export function setupSwagger(app: INestApplication, path: string): void {
     'Wishlist of a customer or guest: products saved to buy later',
   );
   builder.addTag(
+    API_TAGS.CHECKOUT,
+    'Checkout summary and placing an order (cash on delivery)',
+  );
+  builder.addTag(
+    API_TAGS.ORDER,
+    "The signed-in customer's orders: history, details, cancel and reorder",
+  );
+  builder.addTag(
     API_TAGS.CATALOG,
     'Category menu, category and brand pages, and product search',
   );
@@ -78,6 +86,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
   builder.addTag(
     API_TAGS.ADMIN_SHIPPING,
     'Shipping methods and their rates by district and city. Requires the ManageShipping permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_ORDERS,
+    'Orders: find them, process, ship, deliver, mark paid, cancel and add notes. Requires the ManageOrders permission.',
   );
   builder.addTag(
     API_TAGS.ADMIN_SETTINGS,

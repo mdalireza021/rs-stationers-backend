@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Model, PipelineStage, QueryFilter } from 'mongoose';
+import type {
+  ClientSession,
+  Model,
+  PipelineStage,
+  QueryFilter,
+} from 'mongoose';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
 import { escapeRegex } from '../../common/utils/regex.util.js';
 import {
@@ -271,6 +276,81 @@ export class ProductRepository {
     }
     await product.save();
     return product.toObject<Product>();
+  }
+
+  /**
+   * Takes `quantity` from the stock of a published product: its own stock
+   * when `stockKey` is null, else the stock of its combination with that
+   * `attributesKey`. Only when there is that much: false, changing nothing,
+   * when there is not (or no such product or combination), so stock never
+   * goes below zero however many orders race for it.
+   */
+  async reserveStock(
+    productId: number,
+    stockKey: string | null,
+    quantity: number,
+    session?: ClientSession,
+  ): Promise<boolean> {
+    const result =
+      stockKey === null
+        ? await this.products
+            .updateOne(
+              {
+                productId,
+                ...VISIBLE_PRODUCT,
+                stockQuantity: { $gte: quantity },
+              },
+              { $inc: { stockQuantity: -quantity } },
+              { session },
+            )
+            .exec()
+        : await this.products
+            .updateOne(
+              {
+                productId,
+                ...VISIBLE_PRODUCT,
+                combinations: {
+                  $elemMatch: {
+                    attributesKey: stockKey,
+                    stockQuantity: { $gte: quantity },
+                  },
+                },
+              },
+              { $inc: { 'combinations.$.stockQuantity': -quantity } },
+              { session },
+            )
+            .exec();
+    return result.modifiedCount > 0;
+  }
+
+  /**
+   * Puts `quantity` back into the stock `reserveStock` took it from, e.g. for
+   * a cancelled order. Hidden and deleted products get it back too; a
+   * combination that no longer exists does not.
+   */
+  async releaseStock(
+    productId: number,
+    stockKey: string | null,
+    quantity: number,
+    session?: ClientSession,
+  ): Promise<void> {
+    if (stockKey === null) {
+      await this.products
+        .updateOne(
+          { productId },
+          { $inc: { stockQuantity: quantity } },
+          { session },
+        )
+        .exec();
+      return;
+    }
+    await this.products
+      .updateOne(
+        { productId, 'combinations.attributesKey': stockKey },
+        { $inc: { 'combinations.$.stockQuantity': quantity } },
+        { session },
+      )
+      .exec();
   }
 
   /** Soft-deletes the product; false when there is no such product. */

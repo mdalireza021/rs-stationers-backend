@@ -1,0 +1,386 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsDate,
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { ApiSuccessResponseDto } from '../../../common/dto/api-response.dto.js';
+import {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_NUMBER,
+  MAX_PAGE_SIZE,
+} from '../../../common/paging.js';
+import { MAX_ID } from '../../../common/pipes/parse-positive-int.pipe.js';
+import { PaymentStatus } from '../../payment/payment-status.js';
+import { OrderStatus, ShippingStatus } from '../order-status.js';
+
+export const MAX_ORDER_NOTE_LENGTH = 2000;
+
+const trim = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? value.trim() : value;
+
+export class AdminOrderAddressDto {
+  @ApiProperty({ example: 'Jane' })
+  firstName: string;
+
+  @ApiProperty({ example: 'Doe' })
+  lastName: string;
+
+  @ApiProperty({ type: String, nullable: true, example: 'jane@example.com' })
+  email: string | null;
+
+  @ApiProperty({ example: '+8801700000000' })
+  phone: string;
+
+  @ApiProperty({ example: 14 })
+  districtId: number;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Dhaka' })
+  districtName: string | null;
+
+  @ApiProperty({ type: Number, nullable: true, example: 6 })
+  cityId: number | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Mirpur' })
+  cityName: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Mirpur 10' })
+  area: string | null;
+
+  @ApiProperty({ example: 'House 12, Road 5' })
+  streetAddress: string;
+
+  @ApiProperty({ type: String, nullable: true, example: '1216' })
+  zipPostalCode: string | null;
+}
+
+export class AdminOrderItemAttributeDto {
+  @ApiProperty({ example: 1 })
+  attributeId: number;
+
+  @ApiProperty({ type: Number, isArray: true, example: [12] })
+  valueIds: number[];
+}
+
+export class AdminOrderItemDto {
+  @ApiProperty({ example: 1001 })
+  productId: number;
+
+  @ApiProperty({ example: 'Classic Canvas Sneaker' })
+  productName: string;
+
+  @ApiProperty({ type: String, nullable: true, example: 'SNK-12-21' })
+  sku: string | null;
+
+  @ApiProperty({ example: 'Size: L; Color: Red' })
+  attributeInfo: string;
+
+  @ApiProperty({ type: () => [AdminOrderItemAttributeDto] })
+  attributes: AdminOrderItemAttributeDto[];
+
+  @ApiProperty({ example: 2 })
+  quantity: number;
+
+  @ApiProperty({ example: 1450 })
+  unitPrice: number;
+
+  @ApiProperty({ example: 2900 })
+  subTotal: number;
+}
+
+export class AdminOrderNoteDto {
+  @ApiProperty({ example: 'The order has been shipped' })
+  note: string;
+
+  @ApiProperty({ example: false })
+  displayToCustomer: boolean;
+
+  @ApiProperty({ type: Date })
+  createdAt: Date;
+}
+
+const ENUMS = {
+  orderStatus: { enum: OrderStatus, enumName: 'OrderStatus' },
+  paymentStatus: { enum: PaymentStatus, enumName: 'PaymentStatus' },
+  shippingStatus: { enum: ShippingStatus, enumName: 'ShippingStatus' },
+} as const;
+
+/** An order with everything an administrator needs to handle it. */
+export class AdminOrderDto {
+  @ApiProperty({ example: 1 })
+  orderId: number;
+
+  @ApiProperty({ example: 'RS-000001' })
+  customOrderNumber: string;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 5,
+    description: "Null for a guest's order.",
+  })
+  customerId: number | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'jane@example.com' })
+  customerEmail: string | null;
+
+  @ApiProperty(ENUMS.orderStatus)
+  orderStatus: OrderStatus;
+
+  @ApiProperty(ENUMS.paymentStatus)
+  paymentStatus: PaymentStatus;
+
+  @ApiProperty(ENUMS.shippingStatus)
+  shippingStatus: ShippingStatus;
+
+  @ApiProperty({ example: 'Payments.CashOnDelivery' })
+  paymentMethodSystemName: string;
+
+  @ApiProperty({ example: 'Cash on delivery' })
+  paymentMethodName: string;
+
+  @ApiProperty({ example: 1 })
+  shippingMethodId: number;
+
+  @ApiProperty({ example: 'Standard delivery' })
+  shippingMethodName: string;
+
+  @ApiProperty({ type: () => AdminOrderAddressDto })
+  shippingAddress: AdminOrderAddressDto;
+
+  @ApiProperty({ type: () => AdminOrderAddressDto })
+  billingAddress: AdminOrderAddressDto;
+
+  @ApiProperty({ type: () => [AdminOrderItemDto] })
+  items: AdminOrderItemDto[];
+
+  @ApiProperty({ example: 2900 })
+  orderSubtotal: number;
+
+  @ApiProperty({ example: 60 })
+  orderShipping: number;
+
+  @ApiProperty({ example: 0 })
+  paymentMethodAdditionalFee: number;
+
+  @ApiProperty({ example: 0 })
+  orderDiscount: number;
+
+  @ApiProperty({ example: 2960 })
+  orderTotal: number;
+
+  @ApiProperty({ type: String, nullable: true, example: null })
+  customerNote: string | null;
+
+  @ApiProperty({
+    type: () => [AdminOrderNoteDto],
+    description: 'The order history, oldest first.',
+  })
+  notes: AdminOrderNoteDto[];
+
+  @ApiProperty({ type: Date, nullable: true })
+  createdAt: Date | null;
+
+  @ApiProperty({ type: Date, nullable: true })
+  paidAt: Date | null;
+
+  @ApiProperty({ type: Date, nullable: true })
+  shippedAt: Date | null;
+
+  @ApiProperty({ type: Date, nullable: true })
+  deliveredAt: Date | null;
+
+  @ApiProperty({ type: Date, nullable: true })
+  cancelledAt: Date | null;
+}
+
+export class AdminOrderResponseDto extends ApiSuccessResponseDto<AdminOrderDto> {
+  @ApiProperty({ example: 'Order' })
+  declare message: string;
+
+  @ApiProperty({ type: () => AdminOrderDto })
+  data: AdminOrderDto;
+}
+
+/** An order in the admin order list. */
+export class AdminOrderListItemDto {
+  @ApiProperty({ example: 1 })
+  orderId: number;
+
+  @ApiProperty({ example: 'RS-000001' })
+  customOrderNumber: string;
+
+  @ApiProperty({ type: Number, nullable: true, example: 5 })
+  customerId: number | null;
+
+  @ApiProperty({
+    example: 'Jane Doe',
+    description: 'The name on the delivery address.',
+  })
+  customerName: string;
+
+  @ApiProperty({ type: String, nullable: true, example: 'jane@example.com' })
+  customerEmail: string | null;
+
+  @ApiProperty({
+    example: '+8801700000000',
+    description: 'The delivery phone.',
+  })
+  phone: string;
+
+  @ApiProperty(ENUMS.orderStatus)
+  orderStatus: OrderStatus;
+
+  @ApiProperty(ENUMS.paymentStatus)
+  paymentStatus: PaymentStatus;
+
+  @ApiProperty(ENUMS.shippingStatus)
+  shippingStatus: ShippingStatus;
+
+  @ApiProperty({ example: 3 })
+  itemCount: number;
+
+  @ApiProperty({ example: 2960 })
+  orderTotal: number;
+
+  @ApiProperty({ type: Date, nullable: true })
+  createdAt: Date | null;
+}
+
+export class AdminOrderPageDto {
+  @ApiProperty({ type: () => [AdminOrderListItemDto] })
+  items: AdminOrderListItemDto[];
+
+  @ApiProperty({ example: 1 })
+  pageNumber: number;
+
+  @ApiProperty({ example: 20 })
+  pageSize: number;
+
+  @ApiProperty({ example: 42 })
+  totalCount: number;
+
+  @ApiProperty({ example: 3 })
+  totalPages: number;
+}
+
+export class AdminOrderPageResponseDto extends ApiSuccessResponseDto<AdminOrderPageDto> {
+  @ApiProperty({ example: 'Orders' })
+  declare message: string;
+
+  @ApiProperty({ type: () => AdminOrderPageDto })
+  data: AdminOrderPageDto;
+}
+
+/** Query of `GET /admin/orders`. */
+export class AdminOrderListQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: MAX_PAGE_NUMBER, default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PAGE_NUMBER)
+  pageNumber: number = 1;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: MAX_PAGE_SIZE,
+    default: DEFAULT_PAGE_SIZE,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PAGE_SIZE)
+  pageSize: number = DEFAULT_PAGE_SIZE;
+
+  @ApiPropertyOptional(ENUMS.orderStatus)
+  @IsOptional()
+  @IsEnum(OrderStatus)
+  orderStatus?: OrderStatus;
+
+  @ApiPropertyOptional(ENUMS.paymentStatus)
+  @IsOptional()
+  @IsEnum(PaymentStatus)
+  paymentStatus?: PaymentStatus;
+
+  @ApiPropertyOptional(ENUMS.shippingStatus)
+  @IsOptional()
+  @IsEnum(ShippingStatus)
+  shippingStatus?: ShippingStatus;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: MAX_ID,
+    example: 5,
+    description: "A customer's orders.",
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
+  customerId?: number;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date-time',
+    example: '2026-12-01T00:00:00Z',
+    description: 'Placed at or after.',
+  })
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  createdFrom?: Date;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date-time',
+    example: '2026-12-31T23:59:59Z',
+    description: 'Placed at or before.',
+  })
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  createdTo?: Date;
+
+  @ApiPropertyOptional({
+    example: 'RS-0001',
+    description:
+      "Part of the order number, the customer's email or the delivery phone.",
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(254)
+  q?: string;
+}
+
+/** Body of `POST /admin/orders/:orderId/notes`. */
+export class AdminOrderNoteFormDto {
+  @ApiProperty({
+    example: 'Your parcel is with the courier.',
+    maxLength: MAX_ORDER_NOTE_LENGTH,
+  })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(MAX_ORDER_NOTE_LENGTH)
+  note: string;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: "Show the note on the customer's order page.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  displayToCustomer?: boolean;
+}

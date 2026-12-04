@@ -1,4 +1,4 @@
-import { lineSubTotal, orderSubTotal } from './order-totals.js';
+import { lineSubTotal, orderSubTotal, orderTotals } from './order-totals.js';
 
 describe('order totals', () => {
   it('multiplies the unit price by the quantity, in whole poisha', () => {
@@ -14,5 +14,33 @@ describe('order totals', () => {
 
   it('is 0 for an empty cart', () => {
     expect(orderSubTotal([])).toBe(0);
+  });
+
+  it('adds shipping and the payment fee, takes off the discount', () => {
+    expect(
+      orderTotals({
+        subTotal: 3260,
+        shipping: 60,
+        paymentFee: 20,
+        discount: 100.5,
+      }),
+    ).toEqual({
+      subTotal: 3260,
+      shipping: 60,
+      paymentFee: 20,
+      discount: 100.5,
+      total: 3239.5,
+    });
+    expect(
+      orderTotals({ subTotal: 0.1, shipping: 0.2, paymentFee: 0, discount: 0 })
+        .total,
+    ).toBe(0.3);
+  });
+
+  it('never totals below 0', () => {
+    expect(
+      orderTotals({ subTotal: 50, shipping: 0, paymentFee: 0, discount: 80 })
+        .total,
+    ).toBe(0);
   });
 });
