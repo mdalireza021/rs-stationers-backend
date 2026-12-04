@@ -8,6 +8,7 @@ import configuration from './config/configuration.js';
 import { validateEnvironment } from './config/validation.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { CustomerModule } from './modules/customer/customer.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { HomeModule } from './modules/home/home.module.js';
 
@@ -24,6 +25,7 @@ import { HomeModule } from './modules/home/home.module.js';
     // Feature modules
     HealthModule,
     HomeModule,
+    CustomerModule,
   ],
   providers: [
     // Requires the deviceId header on every route without @SkipDeviceId().

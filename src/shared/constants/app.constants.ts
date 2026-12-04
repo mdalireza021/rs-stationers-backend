@@ -7,6 +7,7 @@ export const VALIDATION_ERROR_MESSAGE = 'Validation failed';
 export const API_TAGS = {
   HEALTH: 'Health',
   HOME: 'Home',
+  CUSTOMER: 'Customer',
 } as const;
 
 /**

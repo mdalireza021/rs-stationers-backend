@@ -203,6 +203,36 @@ describe('Rs Stationers API (e2e)', () => {
     });
   });
 
+  describe('GET /api/v1/customer/login', () => {
+    it('is public and returns the mobile app envelope instead of the standard one', async () => {
+      const res = await request(http)
+        .get('/api/v1/customer/login')
+        .set('deviceId', DEVICE_ID)
+        .expect(200);
+
+      const body = res.body as Record<string, unknown>;
+      expect(Object.keys(body)).toEqual(['Data', 'Message', 'ErrorList']);
+      expect(body).toMatchObject({
+        Message: '',
+        ErrorList: [''],
+        Data: {
+          CustomerInfo: {
+            Email: 'filip.mitrovic@intelisale.com',
+            DistrictId: 0,
+            AvailableDistrict: [{ Group: null, Text: 'Dhaka', Value: '0' }],
+            AvailableCitys: [{ Group: null, Text: 'Mirpur', Value: '0' }],
+          },
+          Token: expect.any(String) as unknown,
+        },
+      });
+      expect(body).not.toHaveProperty('success');
+    });
+
+    it('returns 400 without a deviceId header', async () => {
+      await request(http).get('/api/v1/customer/login').expect(400);
+    });
+  });
+
   describe('client headers on a route that requires a customer', () => {
     it('returns 401 without a Token', async () => {
       const res = await request(http)
@@ -337,6 +367,47 @@ describe('Rs Stationers API (e2e)', () => {
       expect(
         document.paths['/api/v1/home/applandingsettings'].get?.security,
       ).toEqual([{ deviceId: [], token: [] }, { deviceId: [] }]);
+    });
+
+    it('documents the customer login response with nullable nested properties', async () => {
+      const res = await request(http).get('/api/docs-json').expect(200);
+      const document = res.body as OpenAPIObject;
+      const operation = document.paths['/api/v1/customer/login'].get;
+
+      expect(operation).toMatchObject({
+        summary: 'Customer Login',
+        tags: ['Customer'],
+        security: [{ deviceId: [] }],
+      });
+
+      const schemas = document.components?.schemas ?? {};
+      const props = (name: string) =>
+        (
+          schemas[name] as {
+            properties: Record<string, { nullable?: boolean }>;
+          }
+        ).properties;
+
+      expect(Object.keys(props('CustomerLoginResponseDto'))).toEqual([
+        'Data',
+        'Message',
+        'ErrorList',
+      ]);
+      for (const name of [
+        'CustomerLoginResponseDto',
+        'CustomerLoginDataDto',
+        'CustomerInfoDto',
+        'CustomerAddressOptionDto',
+      ]) {
+        for (const [key, schema] of Object.entries(props(name))) {
+          expect({ name, key, nullable: schema.nullable }).toEqual({
+            name,
+            key,
+            nullable: true,
+          });
+        }
+      }
+      expect(props('CustomerInfoDto')).toHaveProperty('AvailableCitys');
     });
 
     it('serves Swagger UI with its assets', async () => {

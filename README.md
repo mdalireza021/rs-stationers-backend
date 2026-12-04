@@ -270,6 +270,7 @@ src/
 │   └── database.constants.ts   # Pool/timeout/retry settings, ready-state map
 ├── modules/
 │   ├── auth/                   # Customer Token verification (@nestjs/authentication + @nestjs/jwt)
+│   ├── customer/               # GET /api/v1/customer/login (mobile app, legacy envelope; sample data for now)
 │   ├── health/                 # GET /api/v1/health
 │   └── home/                   # GET /api/v1/home/applandingsettings (mobile app, legacy envelope)
 └── shared/
