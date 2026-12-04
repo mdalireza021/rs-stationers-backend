@@ -28,6 +28,7 @@ describe('productIntegrityErrors', () => {
           { attributeId: 7, valueId: 1 },
           { attributeId: 2, valueId: 98 },
         ],
+        attributesKey: '',
         sku: null,
         stockQuantity: 1,
         overriddenPrice: null,
@@ -36,6 +37,7 @@ describe('productIntegrityErrors', () => {
       },
       {
         attributes: [],
+        attributesKey: '',
         sku: null,
         stockQuantity: 1,
         overriddenPrice: null,

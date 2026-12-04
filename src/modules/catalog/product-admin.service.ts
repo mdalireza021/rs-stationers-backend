@@ -1,0 +1,214 @@
+import { Injectable } from '@nestjs/common';
+import { totalPages } from '../../common/paging.js';
+import { slugify } from '../../common/utils/slug.util.js';
+import { attributeValueKey } from './attribute-key.js';
+import {
+  toAdminProductDto,
+  toAdminProductSummaryDto,
+  toProductInput,
+} from './catalog-admin.mapper.js';
+import {
+  invalid,
+  notFound,
+  SENAME_EMPTY_ERROR,
+  seNameInUse,
+} from './catalog-admin.errors.js';
+import { DuplicateSeNameError } from './catalog.errors.js';
+import { CategoryRepository } from './category.repository.js';
+import type {
+  AdminProductDto,
+  AdminProductListQueryDto,
+  AdminProductPageDto,
+  ProductFormDto,
+  ProductStockFormDto,
+} from './dto/admin/admin-product.dto.js';
+import { ManufacturerRepository } from './manufacturer.repository.js';
+import { productIntegrityErrors } from './product-integrity.js';
+import { type ProductInput, ProductRepository } from './product.repository.js';
+
+/** Product management for administrators. */
+@Injectable()
+export class ProductAdminService {
+  constructor(
+    private readonly products: ProductRepository,
+    private readonly categories: CategoryRepository,
+    private readonly manufacturers: ManufacturerRepository,
+  ) {}
+
+  /** A page of the products that are not deleted, newest first. */
+  async list(query: AdminProductListQueryDto): Promise<AdminProductPageDto> {
+    const page = await this.products.findAdminPage(
+      {
+        text: query.q || undefined,
+        categoryId: query.categoryId,
+        manufacturerId: query.manufacturerId,
+        published:
+          query.published === undefined
+            ? undefined
+            : query.published === 'true',
+      },
+      { pageNumber: query.pageNumber, pageSize: query.pageSize },
+    );
+    return {
+      items: page.items.map(toAdminProductSummaryDto),
+      pageNumber: query.pageNumber,
+      pageSize: query.pageSize,
+      totalCount: page.totalCount,
+      totalPages: totalPages(page.totalCount, query.pageSize),
+    };
+  }
+
+  /** @throws NotFoundException when there is no such product. */
+  async get(productId: number): Promise<AdminProductDto> {
+    const product = await this.products.findById(productId);
+    if (!product) throw notFound('product', productId);
+    return toAdminProductDto(product);
+  }
+
+  /**
+   * @throws BadRequestException listing every problem: unknown categories
+   *   or brands, an empty seName, or broken attributes and combinations.
+   * @throws ConflictException when another product uses the seName.
+   */
+  async create(form: ProductFormDto): Promise<AdminProductDto> {
+    const input = await this.validInput(form);
+    try {
+      return toAdminProductDto(await this.products.create(input));
+    } catch (error) {
+      throw this.conflictOr(error);
+    }
+  }
+
+  /**
+   * Replaces the product. Cart lines keep their values; any the product no
+   * longer has show a warning in the cart.
+   * @throws NotFoundException when there is no such product.
+   * @throws BadRequestException as `create`.
+   * @throws ConflictException when another product uses the seName.
+   */
+  async replace(
+    productId: number,
+    form: ProductFormDto,
+  ): Promise<AdminProductDto> {
+    if (!(await this.products.findById(productId))) {
+      throw notFound('product', productId);
+    }
+    const input = await this.validInput(form);
+    let replaced;
+    try {
+      replaced = await this.products.replace(productId, input);
+    } catch (error) {
+      throw this.conflictOr(error);
+    }
+    if (!replaced) throw notFound('product', productId);
+    return toAdminProductDto(replaced);
+  }
+
+  /** @throws NotFoundException when there is no such product. */
+  async setPublished(
+    productId: number,
+    published: boolean,
+  ): Promise<AdminProductDto> {
+    const product = await this.products.setPublished(productId, published);
+    if (!product) throw notFound('product', productId);
+    return toAdminProductDto(product);
+  }
+
+  /**
+   * Sets the stock of a product without combinations, or of one combination.
+   * @throws NotFoundException when there is no such product.
+   * @throws BadRequestException when values are given for a product without
+   *   combinations, left out for one with them, or match no combination.
+   */
+  async setStock(
+    productId: number,
+    form: ProductStockFormDto,
+  ): Promise<AdminProductDto> {
+    const product = await this.products.findById(productId);
+    if (!product) throw notFound('product', productId);
+
+    const attributes = form.attributes ?? null;
+    let key: string | null = null;
+    if (product.combinations.length === 0) {
+      if (attributes) {
+        throw invalid('product', [
+          'This product has no combinations: leave attributes out',
+        ]);
+      }
+    } else {
+      if (!attributes) {
+        throw invalid('product', [
+          'This product keeps stock per combination: give the combination in attributes',
+        ]);
+      }
+      key = attributeValueKey(attributes);
+      if (
+        !product.combinations.some(
+          (combination) => attributeValueKey(combination.attributes) === key,
+        )
+      ) {
+        throw invalid('product', [`The product has no combination ${key}`]);
+      }
+    }
+
+    const updated = await this.products.setStock(
+      productId,
+      key,
+      form.stockQuantity,
+    );
+    if (!updated) throw notFound('product', productId);
+    return toAdminProductDto(updated);
+  }
+
+  /**
+   * Soft-deletes the product: it leaves the store, and cart lines show it is
+   * no longer available.
+   * @throws NotFoundException when there is no such product.
+   */
+  async delete(productId: number): Promise<void> {
+    if (!(await this.products.softDelete(productId))) {
+      throw notFound('product', productId);
+    }
+  }
+
+  /** The stored product for the form, or every problem with it. */
+  private async validInput(form: ProductFormDto): Promise<ProductInput> {
+    const input = toProductInput(form, slugify(form.seName ?? form.name));
+    const errors: string[] = [];
+    if (!input.seName) errors.push(SENAME_EMPTY_ERROR);
+    errors.push(...productIntegrityErrors(input));
+
+    const [categoryIds, manufacturerIds] = await Promise.all([
+      input.categoryIds.length > 0
+        ? this.categories
+            .findAll()
+            .then((all) => new Set(all.map((category) => category.categoryId)))
+        : new Set<number>(),
+      input.manufacturerIds.length > 0
+        ? this.manufacturers
+            .findAll()
+            .then(
+              (all) =>
+                new Set(all.map((manufacturer) => manufacturer.manufacturerId)),
+            )
+        : new Set<number>(),
+    ]);
+    for (const id of input.categoryIds) {
+      if (!categoryIds.has(id)) errors.push(`Category ${id} does not exist`);
+    }
+    for (const id of input.manufacturerIds) {
+      if (!manufacturerIds.has(id)) {
+        errors.push(`Manufacturer ${id} does not exist`);
+      }
+    }
+
+    if (errors.length > 0) throw invalid('product', errors);
+    return input;
+  }
+
+  private conflictOr(error: unknown): unknown {
+    return error instanceof DuplicateSeNameError
+      ? seNameInUse('product', error.seName)
+      : error;
+  }
+}

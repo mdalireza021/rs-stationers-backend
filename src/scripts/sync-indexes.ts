@@ -4,6 +4,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { AppModule } from '../app.module.js';
 import { RevokedToken } from '../modules/auth/schemas/revoked-token.schema.js';
+import { Category } from '../modules/catalog/schemas/category.schema.js';
 import { Manufacturer } from '../modules/catalog/schemas/manufacturer.schema.js';
 import { Product } from '../modules/catalog/schemas/product.schema.js';
 import { Counter } from '../database/schemas/counter.schema.js';
@@ -12,13 +13,14 @@ import { City } from '../modules/directory/schemas/city.schema.js';
 import { District } from '../modules/directory/schemas/district.schema.js';
 import { ShoppingCartItem } from '../modules/shopping-cart/schemas/shopping-cart-item.schema.js';
 
-/** Models whose schema indexes must exist: unique keys and TTL expiry. */
+/** Models whose schema indexes must exist: unique keys, TTL expiry and catalog search. */
 const MODELS = [
   Customer.name,
   Counter.name,
   RevokedToken.name,
   Product.name,
   Manufacturer.name,
+  Category.name,
   ShoppingCartItem.name,
   District.name,
   City.name,

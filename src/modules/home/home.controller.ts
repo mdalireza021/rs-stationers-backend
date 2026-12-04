@@ -7,6 +7,7 @@ import { SkipResponseWrap } from '../../common/decorators/response.decorators.js
 import { MobileErrorResponseDto } from '../../common/dto/api-response.dto.js';
 import { MobileEnvelopeExceptionFilter } from '../../common/filters/mobile-envelope-exception.filter.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
+import { ProductOverviewListResponseDto } from '../catalog/dto/product-overview.dto.js';
 import { AppLandingSettingsResponseDto } from './dto/app-landing-settings.dto.js';
 import { HomeService } from './home.service.js';
 
@@ -35,5 +36,20 @@ export class HomeController {
   })
   getAppLandingSettings(): Promise<AppLandingSettingsResponseDto> {
     return this.homeService.getAppLandingSettings();
+  }
+
+  @Get('featuredproducts')
+  @SkipResponseWrap()
+  @ApiOperation({
+    summary: 'Get the featured products',
+    description:
+      "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Returns the products marked to show on the home page, in the store's order, each at its lowest price.",
+  })
+  @ApiOkResponse({
+    description: 'The featured products.',
+    type: ProductOverviewListResponseDto,
+  })
+  getFeaturedProducts(): Promise<ProductOverviewListResponseDto> {
+    return this.homeService.getFeaturedProducts();
   }
 }

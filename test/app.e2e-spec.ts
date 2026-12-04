@@ -40,8 +40,30 @@ import {
   DEFAULT_STORE_SETTINGS,
   type StoreSettings,
 } from '../src/modules/settings/store-settings.js';
-import { ManufacturerRepository } from '../src/modules/catalog/manufacturer.repository.js';
-import { ProductRepository } from '../src/modules/catalog/product.repository.js';
+import type { Page, PageRequest } from '../src/common/paging.js';
+import { skipOf } from '../src/common/paging.js';
+import { attributeValueKey } from '../src/modules/catalog/attribute-key.js';
+import {
+  type CatalogFilterOptions,
+  type CatalogFilters,
+  type CatalogScope,
+  ProductSorting,
+} from '../src/modules/catalog/catalog-query.js';
+import { DuplicateSeNameError } from '../src/modules/catalog/catalog.errors.js';
+import {
+  type CategoryInput,
+  CategoryRepository,
+} from '../src/modules/catalog/category.repository.js';
+import {
+  type ManufacturerInput,
+  ManufacturerRepository,
+} from '../src/modules/catalog/manufacturer.repository.js';
+import {
+  type AdminProductQuery,
+  type ProductInput,
+  ProductRepository,
+} from '../src/modules/catalog/product.repository.js';
+import { Category } from '../src/modules/catalog/schemas/category.schema.js';
 import { Manufacturer } from '../src/modules/catalog/schemas/manufacturer.schema.js';
 import { Product } from '../src/modules/catalog/schemas/product.schema.js';
 import type { CartOwner } from '../src/modules/shopping-cart/cart-owner.js';
@@ -52,7 +74,14 @@ import {
   ShoppingCartRepository,
   type StoredCartLine,
 } from '../src/modules/shopping-cart/shopping-cart.repository.js';
-import { bata, notebook, sneaker } from './fixtures/catalog.fixtures.js';
+import {
+  bata,
+  categories,
+  eraser,
+  matador,
+  notebook,
+  sneaker,
+} from './fixtures/catalog.fixtures.js';
 
 /**
  * The HTTP layer is tested against AppModule with the MongoDB connection
@@ -241,16 +270,58 @@ const revokedTokenModel = {
 
 const customerRepository = new InMemoryCustomerRepository();
 
+/** A repository's public methods, so a fake can implement a class with private members. */
+type PublicApi<T> = Pick<T, keyof T>;
+
+/** A seName is unique among `items`, deleted ones included, as its index enforces. */
+const assertSeNameFree = (
+  items: Iterable<{ seName: string }>,
+  seName: string,
+  isSelf: (item: { seName: string }) => boolean = () => false,
+): void => {
+  for (const item of items) {
+    if (item.seName === seName && !isSelf(item)) {
+      throw new DuplicateSeNameError(seName);
+    }
+  }
+};
+
+/** Mirrors `catalogSort` in memory. Search relevance is approximated by position. */
+const compareProducts =
+  (sorting: ProductSorting) =>
+  (a: Product, b: Product): number => {
+    const byId = a.productId - b.productId;
+    switch (sorting) {
+      case ProductSorting.NameAsc:
+        return a.name.localeCompare(b.name) || byId;
+      case ProductSorting.NameDesc:
+        return b.name.localeCompare(a.name) || byId;
+      case ProductSorting.PriceAsc:
+        return a.price - b.price || byId;
+      case ProductSorting.PriceDesc:
+        return b.price - a.price || byId;
+      case ProductSorting.CreatedOn:
+        return (
+          (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0) || -byId
+        );
+      case ProductSorting.Position:
+        return (
+          a.displayOrder - b.displayOrder ||
+          a.name.localeCompare(b.name) ||
+          byId
+        );
+    }
+  };
+
 /** Stands in for the `products` collection, holding the test fixtures. */
-class InMemoryProductRepository implements Pick<
-  ProductRepository,
-  'findPublished' | 'findPublishedByIds'
-> {
+class InMemoryProductRepository implements PublicApi<ProductRepository> {
   private readonly products = new Map<number, Product>();
+  private nextId = 1004;
 
   reset(): void {
     this.products.clear();
-    for (const product of [sneaker(), notebook()]) {
+    this.nextId = 1004;
+    for (const product of [sneaker(), notebook(), eraser()]) {
       this.products.set(product.productId, product);
     }
   }
@@ -261,10 +332,55 @@ class InMemoryProductRepository implements Pick<
     if (product) this.products.set(productId, { ...product, ...change });
   }
 
+  private visible(): Product[] {
+    return [...this.products.values()].filter(
+      (product) => product.published && !product.deleted,
+    );
+  }
+
+  private stored(productId: number): Product | undefined {
+    const product = this.products.get(productId);
+    return product && !product.deleted ? product : undefined;
+  }
+
+  /** Mirrors `catalogFilter`; text matches any word in the name, SKU or tags. */
+  private inScope(
+    scope: CatalogScope,
+    filters: CatalogFilters = {},
+  ): Product[] {
+    const words = scope.text?.toLowerCase().split(/\s+/).filter(Boolean);
+    return this.visible().filter(
+      (p) =>
+        (!scope.categoryIds ||
+          p.categoryIds.some((id) => scope.categoryIds?.includes(id))) &&
+        (scope.manufacturerId === undefined ||
+          p.manufacturerIds.includes(scope.manufacturerId)) &&
+        (!scope.showOnHomepage || p.showOnHomepage) &&
+        (!words ||
+          words.some((word) =>
+            [p.name, p.sku ?? '', ...p.tags].some((text) =>
+              text.toLowerCase().includes(word),
+            ),
+          )) &&
+        (!filters.manufacturerIds?.length ||
+          p.manufacturerIds.some((id) =>
+            filters.manufacturerIds?.includes(id),
+          )) &&
+        (filters.priceMin === undefined || p.price >= filters.priceMin) &&
+        (filters.priceMax === undefined || p.price <= filters.priceMax) &&
+        (filters.specifications ?? []).every((wanted) =>
+          p.specifications.some(
+            (spec) =>
+              spec.name === wanted.name && wanted.values.includes(spec.value),
+          ),
+        ),
+    );
+  }
+
   findPublished(productId: number): Promise<Product | null> {
     const product = this.products.get(productId);
     return Promise.resolve(
-      product?.published ? structuredClone(product) : null,
+      product?.published && !product.deleted ? structuredClone(product) : null,
     );
   }
 
@@ -272,21 +388,343 @@ class InMemoryProductRepository implements Pick<
     return Promise.resolve(
       [...new Set(ids)]
         .map((id) => this.products.get(id))
-        .filter((product) => product?.published === true)
+        .filter((product) => product?.published && !product.deleted)
         .map((product) => structuredClone(product as Product)),
     );
+  }
+
+  findCatalogPage(
+    scope: CatalogScope,
+    filters: CatalogFilters,
+    sorting: ProductSorting,
+    page: PageRequest,
+  ): Promise<Page<Product>> {
+    const matching = this.inScope(scope, filters).sort(
+      compareProducts(sorting),
+    );
+    const skip = skipOf(page);
+    return Promise.resolve({
+      items: structuredClone(matching.slice(skip, skip + page.pageSize)),
+      totalCount: matching.length,
+    });
+  }
+
+  findFilterOptions(scope: CatalogScope): Promise<CatalogFilterOptions> {
+    const products = this.inScope(scope);
+    const prices = products.map((product) => product.price);
+    const specifications = new Map<string, Set<string>>();
+    for (const spec of products.flatMap((product) => product.specifications)) {
+      specifications.set(
+        spec.name,
+        (specifications.get(spec.name) ?? new Set()).add(spec.value),
+      );
+    }
+    return Promise.resolve({
+      priceRange:
+        prices.length > 0
+          ? { min: Math.min(...prices), max: Math.max(...prices) }
+          : null,
+      manufacturerIds: [
+        ...new Set(products.flatMap((product) => product.manufacturerIds)),
+      ].sort((a, b) => a - b),
+      specifications: [...specifications]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, values]) => ({
+          name,
+          values: [...values].sort((a, b) => a.localeCompare(b)),
+        })),
+    });
+  }
+
+  findById(productId: number): Promise<Product | null> {
+    const product = this.stored(productId);
+    return Promise.resolve(product ? structuredClone(product) : null);
+  }
+
+  findAdminPage(
+    query: AdminProductQuery,
+    page: PageRequest,
+  ): Promise<Page<Product>> {
+    const text = query.text?.toLowerCase();
+    const matching = [...this.products.values()]
+      .filter(
+        (p) =>
+          !p.deleted &&
+          (!text ||
+            [p.name, p.sku ?? '', p.seName].some((field) =>
+              field.toLowerCase().includes(text),
+            )) &&
+          (query.categoryId === undefined ||
+            p.categoryIds.includes(query.categoryId)) &&
+          (query.manufacturerId === undefined ||
+            p.manufacturerIds.includes(query.manufacturerId)) &&
+          (query.published === undefined || p.published === query.published),
+      )
+      .sort((a, b) => b.productId - a.productId);
+    const skip = skipOf(page);
+    return Promise.resolve({
+      items: structuredClone(matching.slice(skip, skip + page.pageSize)),
+      totalCount: matching.length,
+    });
+  }
+
+  /** Keys the combinations, as the schema's pre-validate hook does. */
+  private keyed(input: ProductInput): ProductInput {
+    return {
+      ...input,
+      combinations: input.combinations.map((combination) => ({
+        ...combination,
+        attributesKey: attributeValueKey(combination.attributes),
+      })),
+    };
+  }
+
+  create(input: ProductInput): Promise<Product> {
+    assertSeNameFree(this.products.values(), input.seName);
+    const now = new Date();
+    const product: Product = {
+      ...this.keyed(input),
+      productId: this.nextId++,
+      deleted: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.products.set(product.productId, product);
+    return Promise.resolve(structuredClone(product));
+  }
+
+  replace(productId: number, input: ProductInput): Promise<Product | null> {
+    const product = this.stored(productId);
+    if (!product) return Promise.resolve(null);
+    assertSeNameFree(
+      this.products.values(),
+      input.seName,
+      (other) => other === product,
+    );
+    const replaced = {
+      ...product,
+      ...this.keyed(input),
+      updatedAt: new Date(),
+    };
+    this.products.set(productId, replaced);
+    return Promise.resolve(structuredClone(replaced));
+  }
+
+  setPublished(productId: number, published: boolean): Promise<Product | null> {
+    const product = this.stored(productId);
+    if (!product) return Promise.resolve(null);
+    product.published = published;
+    return Promise.resolve(structuredClone(product));
+  }
+
+  setStock(
+    productId: number,
+    attributesKey: string | null,
+    stockQuantity: number,
+  ): Promise<Product | null> {
+    const product = this.stored(productId);
+    if (!product) return Promise.resolve(null);
+    if (attributesKey === null) {
+      product.stockQuantity = stockQuantity;
+    } else {
+      const combination = product.combinations.find(
+        (candidate) =>
+          attributeValueKey(candidate.attributes) === attributesKey,
+      );
+      if (!combination) return Promise.resolve(null);
+      combination.stockQuantity = stockQuantity;
+    }
+    return Promise.resolve(structuredClone(product));
+  }
+
+  softDelete(productId: number): Promise<boolean> {
+    const product = this.stored(productId);
+    if (product) product.deleted = true;
+    return Promise.resolve(product !== undefined);
+  }
+
+  removeCategory(categoryId: number): Promise<void> {
+    for (const product of this.products.values()) {
+      product.categoryIds = product.categoryIds.filter(
+        (id) => id !== categoryId,
+      );
+    }
+    return Promise.resolve();
+  }
+
+  removeManufacturer(manufacturerId: number): Promise<void> {
+    for (const product of this.products.values()) {
+      product.manufacturerIds = product.manufacturerIds.filter(
+        (id) => id !== manufacturerId,
+      );
+    }
+    return Promise.resolve();
   }
 }
 
 /** Stands in for the `manufacturers` collection. */
-class InMemoryManufacturerRepository implements Pick<
-  ManufacturerRepository,
-  'findPublishedByIds'
-> {
+class InMemoryManufacturerRepository implements PublicApi<ManufacturerRepository> {
+  private readonly manufacturers = new Map<number, Manufacturer>();
+  private nextId = 7;
+
+  reset(): void {
+    this.manufacturers.clear();
+    this.nextId = 7;
+    for (const manufacturer of [bata, matador]) {
+      this.manufacturers.set(manufacturer.manufacturerId, { ...manufacturer });
+    }
+  }
+
+  private stored(): Manufacturer[] {
+    return [...this.manufacturers.values()]
+      .filter((manufacturer) => !manufacturer.deleted)
+      .sort(
+        (a, b) =>
+          a.displayOrder - b.displayOrder ||
+          a.name.localeCompare(b.name) ||
+          a.manufacturerId - b.manufacturerId,
+      );
+  }
+
+  findPublished(): Promise<Manufacturer[]> {
+    return Promise.resolve(
+      structuredClone(this.stored().filter((m) => m.published)),
+    );
+  }
+
+  async findPublishedById(
+    manufacturerId: number,
+  ): Promise<Manufacturer | null> {
+    const [found] = await this.findPublishedByIds([manufacturerId]);
+    return found ?? null;
+  }
+
   findPublishedByIds(ids: readonly number[]): Promise<Manufacturer[]> {
     return Promise.resolve(
-      [bata].filter((m) => ids.includes(m.manufacturerId)),
+      structuredClone(
+        this.stored().filter(
+          (m) => m.published && ids.includes(m.manufacturerId),
+        ),
+      ),
     );
+  }
+
+  findAll(): Promise<Manufacturer[]> {
+    return Promise.resolve(structuredClone(this.stored()));
+  }
+
+  findById(manufacturerId: number): Promise<Manufacturer | null> {
+    const found = this.stored().find(
+      (m) => m.manufacturerId === manufacturerId,
+    );
+    return Promise.resolve(found ? structuredClone(found) : null);
+  }
+
+  create(input: ManufacturerInput): Promise<Manufacturer> {
+    assertSeNameFree(this.manufacturers.values(), input.seName);
+    const manufacturer: Manufacturer = {
+      ...input,
+      manufacturerId: this.nextId++,
+      deleted: false,
+      createdAt: new Date(),
+    };
+    this.manufacturers.set(manufacturer.manufacturerId, manufacturer);
+    return Promise.resolve(structuredClone(manufacturer));
+  }
+
+  update(
+    manufacturerId: number,
+    input: ManufacturerInput,
+  ): Promise<Manufacturer | null> {
+    const found = this.stored().find(
+      (m) => m.manufacturerId === manufacturerId,
+    );
+    if (!found) return Promise.resolve(null);
+    assertSeNameFree(
+      this.manufacturers.values(),
+      input.seName,
+      (other) => other === found,
+    );
+    Object.assign(found, input);
+    return Promise.resolve(structuredClone(found));
+  }
+
+  softDelete(manufacturerId: number): Promise<boolean> {
+    const found = this.stored().find(
+      (m) => m.manufacturerId === manufacturerId,
+    );
+    if (found) found.deleted = true;
+    return Promise.resolve(found !== undefined);
+  }
+}
+
+/** Stands in for the `categories` collection. */
+class InMemoryCategoryRepository implements PublicApi<CategoryRepository> {
+  private readonly categories = new Map<number, Category>();
+  private nextId = 8;
+
+  reset(): void {
+    this.categories.clear();
+    this.nextId = 8;
+    for (const category of categories()) {
+      this.categories.set(category.categoryId, category);
+    }
+  }
+
+  private stored(): Category[] {
+    return [...this.categories.values()]
+      .filter((category) => !category.deleted)
+      .sort(
+        (a, b) =>
+          a.displayOrder - b.displayOrder ||
+          a.name.localeCompare(b.name) ||
+          a.categoryId - b.categoryId,
+      );
+  }
+
+  findAll(): Promise<Category[]> {
+    return Promise.resolve(structuredClone(this.stored()));
+  }
+
+  findById(categoryId: number): Promise<Category | null> {
+    const found = this.stored().find((c) => c.categoryId === categoryId);
+    return Promise.resolve(found ? structuredClone(found) : null);
+  }
+
+  create(input: CategoryInput): Promise<Category> {
+    assertSeNameFree(this.categories.values(), input.seName);
+    const category: Category = {
+      ...input,
+      categoryId: this.nextId++,
+      deleted: false,
+      createdAt: new Date(),
+    };
+    this.categories.set(category.categoryId, category);
+    return Promise.resolve(structuredClone(category));
+  }
+
+  update(categoryId: number, input: CategoryInput): Promise<Category | null> {
+    const found = this.stored().find((c) => c.categoryId === categoryId);
+    if (!found) return Promise.resolve(null);
+    assertSeNameFree(
+      this.categories.values(),
+      input.seName,
+      (other) => other === found,
+    );
+    Object.assign(found, input);
+    return Promise.resolve(structuredClone(found));
+  }
+
+  softDelete(categoryId: number): Promise<boolean> {
+    const found = this.stored().find((c) => c.categoryId === categoryId);
+    if (!found) return Promise.resolve(false);
+    found.deleted = true;
+    for (const child of this.stored()) {
+      if (child.parentCategoryId === categoryId) {
+        child.parentCategoryId = found.parentCategoryId;
+      }
+    }
+    return Promise.resolve(true);
   }
 }
 
@@ -531,6 +969,8 @@ class InMemorySettingsRepository implements Pick<
 }
 
 const productRepository = new InMemoryProductRepository();
+const manufacturerRepository = new InMemoryManufacturerRepository();
+const categoryRepository = new InMemoryCategoryRepository();
 const shoppingCartRepository = new InMemoryShoppingCartRepository();
 const settingsRepository = new InMemorySettingsRepository();
 
@@ -649,7 +1089,11 @@ describe('Rs Stationers API (e2e)', () => {
       .overrideProvider(ProductRepository)
       .useValue(productRepository)
       .overrideProvider(ManufacturerRepository)
-      .useValue(new InMemoryManufacturerRepository())
+      .useValue(manufacturerRepository)
+      .overrideProvider(getModelToken(Category.name))
+      .useValue({})
+      .overrideProvider(CategoryRepository)
+      .useValue(categoryRepository)
       .overrideProvider(ShoppingCartRepository)
       .useValue(shoppingCartRepository)
       .overrideProvider(getModelToken(District.name))
@@ -684,6 +1128,8 @@ describe('Rs Stationers API (e2e)', () => {
     customerRepository.clear();
     revokedTokenHashes.clear();
     productRepository.reset();
+    manufacturerRepository.reset();
+    categoryRepository.reset();
     shoppingCartRepository.clear();
     settingsRepository.clear();
   });
@@ -2209,6 +2655,920 @@ describe('Rs Stationers API (e2e)', () => {
     });
   });
 
+  /** The product ids of a storefront product list. */
+  const ids = (body: unknown) =>
+    (
+      body as { Data: { Products: { Items: { Id: number }[] } } }
+    ).Data.Products.Items.map((item) => item.Id);
+
+  describe('/api/v1/catalog', () => {
+    const get = (path: string) =>
+      request(http).get(`/api/v1${path}`).set('deviceId', DEVICE_ID);
+    const stationeryLink = {
+      Id: 1,
+      Name: 'Stationery',
+      SeName: 'stationery',
+      PictureUrl: null,
+    };
+    const notebooksLink = {
+      Id: 4,
+      Name: 'Notebooks',
+      SeName: 'notebooks',
+      PictureUrl: 'https://cdn.test/nb.png',
+    };
+    const erasersLink = {
+      Id: 5,
+      Name: 'Erasers',
+      SeName: 'erasers',
+      PictureUrl: null,
+    };
+    const eraserOverview = {
+      Id: 1003,
+      Name: 'Dust-Free Eraser',
+      SeName: 'dust-free-eraser',
+      ShortDescription: 'Soft eraser that leaves no dust',
+      Sku: 'ER-DF',
+      DefaultPictureModel: {
+        Id: 1,
+        ImageUrl: 'https://cdn.test/eraser.jpg',
+        ThumbImageUrl: 'https://cdn.test/eraser.jpg',
+        FullSizeImageUrl: 'https://cdn.test/eraser-full.jpg',
+        Title: 'eraser',
+        AlternateText: null,
+      },
+      Price: 15,
+      FormattedPrice: 'tk 15.00',
+      OldPrice: 20,
+      FormattedOldPrice: 'tk 20.00',
+      Discount: 25,
+      DiscountValue: 5,
+      FormattedDiscountValue: 'tk 5.00',
+      PriceFrom: false,
+      InStock: true,
+      MarkAsNew: false,
+      IsFreeShipping: false,
+      DisableBuyButton: false,
+      RequiresAttributes: false,
+    };
+    const notebookOverview = {
+      Id: 1002,
+      Name: 'A5 Spiral Notebook',
+      SeName: 'a5-spiral-notebook',
+      ShortDescription: null,
+      Sku: 'NB-A5',
+      DefaultPictureModel: null,
+      Price: 120,
+      FormattedPrice: 'From tk 120.00',
+      OldPrice: null,
+      FormattedOldPrice: null,
+      Discount: 0,
+      DiscountValue: 0,
+      FormattedDiscountValue: null,
+      PriceFrom: true,
+      InStock: true,
+      MarkAsNew: true,
+      IsFreeShipping: false,
+      DisableBuyButton: false,
+      RequiresAttributes: true,
+    };
+
+    it('GET categories returns the visible categories as a tree', async () => {
+      const res = await get('/catalog/categories').expect(200);
+      const node = (
+        link: object,
+        change: object = {},
+        SubCategories: object[] = [],
+      ) => ({
+        ...link,
+        IncludeInTopMenu: true,
+        ShowOnHomepage: false,
+        SubCategories,
+        ...change,
+      });
+
+      expect(res.body).toStrictEqual({
+        Data: [
+          node(stationeryLink, { ShowOnHomepage: true }, [
+            node(notebooksLink),
+            node(erasersLink, { IncludeInTopMenu: false }),
+          ]),
+          node({
+            Id: 2,
+            Name: 'Footwear',
+            SeName: 'footwear',
+            PictureUrl: null,
+          }),
+        ],
+        Message: '',
+        ErrorList: [''],
+      });
+    });
+
+    it('GET a category page lists the products of the category and its subcategories', async () => {
+      const res = await get('/catalog/category/1/products').expect(200);
+
+      expect(res.body).toStrictEqual({
+        Data: {
+          Id: 1,
+          Name: 'Stationery',
+          SeName: 'stationery',
+          Description: null,
+          PictureUrl: null,
+          Breadcrumb: [stationeryLink],
+          SubCategories: [notebooksLink, erasersLink],
+          Products: {
+            Items: [notebookOverview, eraserOverview],
+            PageNumber: 1,
+            PageSize: 20,
+            TotalItems: 2,
+            TotalPages: 1,
+          },
+          Filters: {
+            PriceRange: { Min: 15, Max: 120 },
+            Manufacturers: [{ Id: 6, Name: 'Matador' }],
+            Specifications: [{ Name: 'Material', Values: ['Rubber'] }],
+          },
+        },
+        Message: '',
+        ErrorList: [''],
+      });
+    });
+
+    it('GET a subcategory page shows its breadcrumb', async () => {
+      const res = await get('/catalog/category/4/products').expect(200);
+
+      expect(res.body).toMatchObject({
+        Data: {
+          Breadcrumb: [stationeryLink, notebooksLink],
+          SubCategories: [],
+          Products: { Items: [notebookOverview], TotalItems: 1 },
+        },
+      });
+    });
+
+    it('sorts, pages and filters a category page, offering every filter whatever is applied', async () => {
+      const list = (query: string) =>
+        get(`/catalog/category/1/products?${query}`).expect(200);
+
+      expect(ids((await list('OrderBy=10')).body)).toEqual([1003, 1002]);
+      expect(ids((await list('OrderBy=11')).body)).toEqual([1002, 1003]);
+      expect(ids((await list('OrderBy=5')).body)).toEqual([1002, 1003]);
+      expect(ids((await list('OrderBy=6')).body)).toEqual([1003, 1002]);
+
+      const second = await list('PageSize=1&PageNumber=2');
+      expect(second.body).toMatchObject({
+        Data: {
+          Products: {
+            Items: [{ Id: 1003 }],
+            PageNumber: 2,
+            PageSize: 1,
+            TotalItems: 2,
+            TotalPages: 2,
+          },
+        },
+      });
+
+      expect(ids((await list('PriceMin=100&PriceMax=200')).body)).toEqual([
+        1002,
+      ]);
+      expect(ids((await list('ManufacturerIds=6,9')).body)).toEqual([1003]);
+      expect(ids((await list('Spec=Material:Rubber')).body)).toEqual([1003]);
+      const none = await list('Spec=Material:Paper&Spec=Material:Felt');
+      expect(none.body).toMatchObject({
+        Data: {
+          Products: { Items: [], TotalItems: 0, TotalPages: 0 },
+          Filters: {
+            PriceRange: { Min: 15, Max: 120 },
+            Manufacturers: [{ Id: 6, Name: 'Matador' }],
+          },
+        },
+      });
+    });
+
+    it('leaves hidden and deleted products out of every list', async () => {
+      productRepository.update(1003, { published: false });
+      productRepository.update(1002, { deleted: true });
+
+      const res = await get('/catalog/category/1/products').expect(200);
+      expect(res.body).toMatchObject({
+        Data: {
+          Products: { Items: [], TotalItems: 0 },
+          Filters: { PriceRange: null, Manufacturers: [], Specifications: [] },
+        },
+      });
+    });
+
+    it.each([
+      [6, 'unpublished'],
+      [7, 'under an unpublished category'],
+      [99, 'unknown'],
+    ])('returns 404 for category %i (%s)', async (categoryId) => {
+      const res = await get(`/catalog/category/${categoryId}/products`).expect(
+        404,
+      );
+      expectAppError(res.body, 'Category not found', [
+        `There is no category with id ${categoryId}`,
+      ]);
+    });
+
+    it('returns 400 for an invalid query', async () => {
+      const res = await get(
+        '/catalog/category/1/products?OrderBy=3&PageSize=101&Spec=Material',
+      ).expect(400);
+      const { ErrorList } = res.body as { ErrorList: string[] };
+
+      expect(res.body).toMatchObject({
+        Data: null,
+        Message: 'Validation failed',
+      });
+      expect(ErrorList).toEqual(
+        expect.arrayContaining([
+          'PageSize must not be greater than 100',
+          'each value in Spec must look like Name:Value',
+        ]),
+      );
+      expect(ErrorList).toHaveLength(3);
+
+      await get('/catalog/category/abc/products').expect(400);
+      await request(http).get('/api/v1/catalog/categories').expect(400);
+    });
+
+    it('GET manufacturers returns the published brands in display order', async () => {
+      const res = await get('/catalog/manufacturers').expect(200);
+
+      expect(res.body).toStrictEqual({
+        Data: [
+          {
+            Id: 5,
+            Name: 'Bata',
+            SeName: 'bata',
+            Description: null,
+            PictureUrl: null,
+          },
+          {
+            Id: 6,
+            Name: 'Matador',
+            SeName: 'matador',
+            Description: '<p>Pens, erasers and more.</p>',
+            PictureUrl: 'https://cdn.test/matador.png',
+          },
+        ],
+        Message: '',
+        ErrorList: [''],
+      });
+    });
+
+    it('GET a brand page lists its products, with no brand filter', async () => {
+      const res = await get('/catalog/manufacturer/6/products').expect(200);
+
+      expect(res.body).toStrictEqual({
+        Data: {
+          Id: 6,
+          Name: 'Matador',
+          SeName: 'matador',
+          Description: '<p>Pens, erasers and more.</p>',
+          PictureUrl: 'https://cdn.test/matador.png',
+          Products: {
+            Items: [eraserOverview],
+            PageNumber: 1,
+            PageSize: 20,
+            TotalItems: 1,
+            TotalPages: 1,
+          },
+          Filters: {
+            PriceRange: { Min: 15, Max: 15 },
+            Manufacturers: [],
+            Specifications: [{ Name: 'Material', Values: ['Rubber'] }],
+          },
+        },
+        Message: '',
+        ErrorList: [''],
+      });
+
+      const missing = await get('/catalog/manufacturer/99/products').expect(
+        404,
+      );
+      expectAppError(missing.body, 'Manufacturer not found', [
+        'There is no manufacturer with id 99',
+      ]);
+    });
+
+    it('GET search finds products by name, SKU or tag, each at its lowest price', async () => {
+      const res = await get('/catalog/search?q=sneaker').expect(200);
+
+      expect(res.body).toMatchObject({
+        Data: {
+          Q: 'sneaker',
+          Products: {
+            Items: [
+              {
+                Id: 1001,
+                Price: 1300,
+                FormattedPrice: 'From tk 1,300.00',
+                OldPrice: 1500,
+                Discount: 13,
+                PriceFrom: true,
+                RequiresAttributes: true,
+                DefaultPictureModel: { Id: 1 },
+              },
+            ],
+            TotalItems: 1,
+          },
+          Filters: { Manufacturers: [{ Id: 5, Name: 'Bata' }] },
+        },
+        Message: '',
+      });
+
+      // The sneaker is tagged "Back to School".
+      expect(
+        ids((await get('/catalog/search?q=school').expect(200)).body),
+      ).toEqual([1003, 1001]);
+    });
+
+    it('GET search requires q of 2 to 200 characters', async () => {
+      const short = await get('/catalog/search?q=%20e%20').expect(400);
+      expectAppError(short.body, 'Validation failed', [
+        'q must be longer than or equal to 2 characters',
+      ]);
+      await get('/catalog/search').expect(400);
+    });
+
+    it('GET /home/featuredproducts lists the featured products in display order', async () => {
+      const res = await get('/home/featuredproducts').expect(200);
+
+      expect(res.body).toMatchObject({
+        Data: [notebookOverview, { Id: 1001, PriceFrom: true }],
+        Message: '',
+        ErrorList: [''],
+      });
+      expect((res.body as { Data: unknown[] }).Data).toHaveLength(2);
+    });
+  });
+
+  describe('/api/v1/admin catalog', () => {
+    type Method = 'get' | 'post' | 'put' | 'delete';
+    const call = (
+      method: Method,
+      path: string,
+      token?: string,
+      body?: object,
+    ) => {
+      let req = request(http)
+        [method](`/api/v1/admin${path}`)
+        .set('deviceId', DEVICE_ID);
+      if (token) req = req.set('Token', token);
+      return body ? req.send(body) : req;
+    };
+    const storefront = (path: string) =>
+      request(http).get(`/api/v1${path}`).set('deviceId', DEVICE_ID);
+    /** Registers Jane (customer 1) and makes her an administrator. */
+    const adminToken = async () => {
+      const token = await registerCustomer();
+      customerRepository.setRoles(1, ['Registered', 'Administrators']);
+      return token;
+    };
+    const ok = (message: string, data: unknown) => ({
+      success: true,
+      message,
+      data,
+      timestamp: expect.any(String) as unknown,
+    });
+    const failure = (
+      statusCode: number,
+      message: string,
+      errors: string[],
+    ) => ({
+      success: false,
+      statusCode,
+      message,
+      errors,
+    });
+
+    it.each(['/categories', '/manufacturers', '/products'])(
+      '%s requires a Token and the ManageCatalog permission',
+      async (path) => {
+        await call('get', path).expect(401);
+        const customer = await registerCustomer();
+        await call('get', path, customer).expect(403);
+        await call('post', path, customer, { name: 'X', price: 1 }).expect(403);
+      },
+    );
+
+    describe('categories', () => {
+      it('lists every category, published or not, in display order', async () => {
+        const res = await call('get', '/categories', await adminToken()).expect(
+          200,
+        );
+        const { data } = res.body as { data: { categoryId: number }[] };
+
+        expect(res.body).toMatchObject({
+          success: true,
+          message: 'Categories',
+        });
+        expect(data.map((category) => category.categoryId)).toEqual([
+          4, 7, 1, 5, 2, 6,
+        ]);
+        expect(data[5]).toStrictEqual({
+          categoryId: 6,
+          name: 'Archive',
+          seName: 'archive',
+          description: null,
+          parentCategoryId: 1,
+          pictureUrl: null,
+          published: false,
+          displayOrder: 2,
+          showOnHomepage: false,
+          includeInTopMenu: true,
+          createdAt: null,
+          updatedAt: null,
+        });
+      });
+
+      it('creates a category that then shows in the menu', async () => {
+        const token = await adminToken();
+
+        const res = await call('post', '/categories', token, {
+          name: 'Gel Pens',
+          parentCategoryId: 1,
+        }).expect(201);
+        expect(res.body).toStrictEqual(
+          ok('Category created', {
+            categoryId: 8,
+            name: 'Gel Pens',
+            seName: 'gel-pens',
+            description: null,
+            parentCategoryId: 1,
+            pictureUrl: null,
+            published: true,
+            displayOrder: 0,
+            showOnHomepage: false,
+            includeInTopMenu: true,
+            createdAt: expect.any(String) as unknown,
+            updatedAt: null,
+          }),
+        );
+
+        const menu = await storefront('/catalog/categories').expect(200);
+        expect(menu.body).toMatchObject({
+          Data: [
+            { Id: 1, SubCategories: [{ Id: 8 }, { Id: 4 }, { Id: 5 }] },
+            { Id: 2 },
+          ],
+        });
+        await call('get', '/categories/8', token).expect(200);
+      });
+
+      it('refuses a seName in use, a missing parent and a cycle', async () => {
+        const token = await adminToken();
+
+        const taken = await call('post', '/categories', token, {
+          name: 'Notebooks',
+        }).expect(409);
+        expect(taken.body).toMatchObject(
+          failure(409, 'SeName is already in use', [
+            'Another category uses the seName notebooks',
+          ]),
+        );
+
+        const invalid = await call('put', '/categories/1', token, {
+          name: 'Stationery',
+          parentCategoryId: 4,
+        }).expect(400);
+        expect(invalid.body).toMatchObject(
+          failure(400, 'The category is not valid', [
+            'A category cannot be placed under itself or one of its subcategories',
+          ]),
+        );
+
+        const orphan = await call('post', '/categories', token, {
+          name: 'Pens',
+          parentCategoryId: 99,
+        }).expect(400);
+        expect(orphan.body).toMatchObject(
+          failure(400, 'The category is not valid', [
+            'Parent category 99 does not exist',
+          ]),
+        );
+
+        const unnamed = await call('post', '/categories', token, {}).expect(
+          400,
+        );
+        expect(unnamed.body).toMatchObject({
+          success: false,
+          message: 'Validation failed',
+        });
+      });
+
+      it('updates a category, and hides it from the store when unpublished', async () => {
+        const token = await adminToken();
+
+        const res = await call('put', '/categories/5', token, {
+          name: 'Erasers',
+          published: false,
+        }).expect(200);
+        expect(res.body).toMatchObject(
+          ok('Category saved', { categoryId: 5, published: false }),
+        );
+        await storefront('/catalog/category/5/products').expect(404);
+
+        const missing = await call('put', '/categories/99', token, {
+          name: 'X',
+        }).expect(404);
+        expect(missing.body).toMatchObject(
+          failure(404, 'Category not found', [
+            'There is no category with id 99',
+          ]),
+        );
+      });
+
+      it('deletes a category, moving its subcategories up and taking it off products', async () => {
+        const token = await adminToken();
+
+        await call('delete', '/categories/5', token).expect(200);
+        expect(
+          ids(
+            (await storefront('/catalog/category/1/products').expect(200)).body,
+          ),
+        ).toEqual([1002]);
+        const eraserRes = await call('get', '/products/1003', token).expect(
+          200,
+        );
+        expect(eraserRes.body).toMatchObject({ data: { categoryIds: [] } });
+
+        const res = await call('delete', '/categories/1', token).expect(200);
+        expect(res.body).toStrictEqual(ok('Category deleted', null));
+        const menu = await storefront('/catalog/categories').expect(200);
+        expect(
+          (menu.body as { Data: { Id: number }[] }).Data.map((c) => c.Id),
+        ).toEqual([4, 2]);
+
+        await call('get', '/categories/1', token).expect(404);
+        await call('delete', '/categories/1', token).expect(404);
+      });
+    });
+
+    describe('manufacturers', () => {
+      it('creates, updates and deletes a brand, reflected in the store', async () => {
+        const token = await adminToken();
+
+        const created = await call('post', '/manufacturers', token, {
+          name: 'Faber Castell',
+          description: '<p>Pencils</p>',
+        }).expect(201);
+        expect(created.body).toStrictEqual(
+          ok('Manufacturer created', {
+            manufacturerId: 7,
+            name: 'Faber Castell',
+            seName: 'faber-castell',
+            description: '<p>Pencils</p>',
+            pictureUrl: null,
+            published: true,
+            displayOrder: 0,
+            createdAt: expect.any(String) as unknown,
+            updatedAt: null,
+          }),
+        );
+        const brands = async () =>
+          (
+            (await storefront('/catalog/manufacturers').expect(200)).body as {
+              Data: { Id: number }[];
+            }
+          ).Data.map((brand) => brand.Id);
+        expect(await brands()).toEqual([5, 7, 6]);
+
+        const list = await call('get', '/manufacturers', token).expect(200);
+        expect(list.body).toMatchObject({ message: 'Manufacturers' });
+
+        await call('put', '/manufacturers/6', token, {
+          name: 'Matador',
+          published: false,
+        }).expect(200);
+        expect(await brands()).toEqual([5, 7]);
+        await storefront('/catalog/manufacturer/6/products').expect(404);
+
+        const taken = await call('put', '/manufacturers/7', token, {
+          name: 'Faber Castell',
+          seName: 'Bata',
+        }).expect(409);
+        expect(taken.body).toMatchObject(
+          failure(409, 'SeName is already in use', [
+            'Another manufacturer uses the seName bata',
+          ]),
+        );
+
+        const deleted = await call('delete', '/manufacturers/6', token).expect(
+          200,
+        );
+        expect(deleted.body).toStrictEqual(ok('Manufacturer deleted', null));
+        const eraserRes = await call('get', '/products/1003', token).expect(
+          200,
+        );
+        expect(eraserRes.body).toMatchObject({ data: { manufacturerIds: [] } });
+        await call('get', '/manufacturers/6', token).expect(404);
+      });
+    });
+
+    describe('products', () => {
+      const pencil = {
+        name: 'HB Pencil',
+        price: 10,
+        stockQuantity: 100,
+        categoryIds: [4],
+        manufacturerIds: [6],
+        attributes: [
+          {
+            attributeId: 1,
+            name: 'Lead',
+            isRequired: true,
+            values: [
+              { valueId: 1, name: 'HB' },
+              { valueId: 2, name: '2B', priceAdjustment: 2 },
+            ],
+          },
+        ],
+        combinations: [
+          { attributes: [{ attributeId: 1, valueId: 1 }], stockQuantity: 40 },
+          { attributes: [{ attributeId: 1, valueId: 2 }], stockQuantity: 0 },
+        ],
+      };
+
+      it('lists products newest first, with filters', async () => {
+        const token = await adminToken();
+        const list = (query = '') =>
+          call('get', `/products${query}`, token).expect(200);
+
+        const res = await list();
+        expect(res.body).toMatchObject(
+          ok('Products', {
+            items: [
+              { productId: 1003, stockQuantity: 500, hasCombinations: false },
+              { productId: 1002 },
+              {
+                productId: 1001,
+                name: 'Classic Canvas Sneaker',
+                seName: 'classic-canvas-sneaker',
+                sku: 'SNK',
+                price: 1450,
+                published: true,
+                stockQuantity: 35,
+                hasCombinations: true,
+                categoryIds: [2],
+                manufacturerIds: [5],
+                updatedAt: null,
+              },
+            ],
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 3,
+            totalPages: 1,
+          }),
+        );
+
+        const idsOf = (body: unknown) =>
+          (body as { data: { items: { productId: number }[] } }).data.items.map(
+            (item) => item.productId,
+          );
+        expect(idsOf((await list('?q=nb-a5')).body)).toEqual([1002]);
+        expect(idsOf((await list('?categoryId=5')).body)).toEqual([1003]);
+        expect(idsOf((await list('?manufacturerId=5')).body)).toEqual([1001]);
+        expect(idsOf((await list('?published=false')).body)).toEqual([]);
+        expect(idsOf((await list('?pageSize=2&pageNumber=2')).body)).toEqual([
+          1001,
+        ]);
+        await call('get', '/products?published=yes', token).expect(400);
+      });
+
+      it('returns everything stored about a product', async () => {
+        const res = await call(
+          'get',
+          '/products/1001',
+          await adminToken(),
+        ).expect(200);
+
+        expect(res.body).toMatchObject(
+          ok('Product', {
+            productId: 1001,
+            categoryIds: [2],
+            combinations: expect.arrayContaining([
+              expect.objectContaining({
+                attributesKey: '1:12|2:21',
+                overriddenPrice: 1300,
+              }),
+            ]) as unknown,
+          }),
+        );
+        expect(
+          (res.body as { data: Record<string, unknown> }).data,
+        ).not.toHaveProperty('deleted');
+      });
+
+      it('creates a product that then shows in the store', async () => {
+        const token = await adminToken();
+
+        const res = await call('post', '/products', token, pencil).expect(201);
+        expect(res.body).toMatchObject(
+          ok('Product created', {
+            productId: 1004,
+            seName: 'hb-pencil',
+            published: true,
+            orderMinimumQuantity: 1,
+            combinations: [
+              { attributesKey: '1:1', stockQuantity: 40 },
+              { attributesKey: '1:2', stockQuantity: 0 },
+            ],
+          }),
+        );
+
+        const page = await storefront('/catalog/category/4/products').expect(
+          200,
+        );
+        expect(page.body).toMatchObject({
+          Data: {
+            Products: {
+              Items: [
+                { Id: 1002 },
+                {
+                  Id: 1004,
+                  Price: 10,
+                  FormattedPrice: 'From tk 10.00',
+                  PriceFrom: true,
+                  InStock: true,
+                },
+              ],
+            },
+          },
+        });
+        await storefront('/product/1004').expect(200);
+      });
+
+      it('refuses an invalid product, listing every problem', async () => {
+        const token = await adminToken();
+
+        const res = await call('post', '/products', token, {
+          ...pencil,
+          orderMinimumQuantity: 5,
+          orderMaximumQuantity: 2,
+          categoryIds: [99],
+          manufacturerIds: [7],
+          combinations: [{ attributes: [{ attributeId: 1, valueId: 3 }] }],
+        }).expect(400);
+        expect(res.body).toMatchObject(
+          failure(400, 'The product is not valid', [
+            'The minimum quantity (5) is above the maximum (2)',
+            'Combination 1 uses value 3, which attribute 1 does not have',
+            'Category 99 does not exist',
+            'Manufacturer 7 does not exist',
+          ]),
+        );
+
+        const taken = await call('post', '/products', token, {
+          name: 'A5 Spiral Notebook',
+          price: 1,
+        }).expect(409);
+        expect(taken.body).toMatchObject(
+          failure(409, 'SeName is already in use', [
+            'Another product uses the seName a5-spiral-notebook',
+          ]),
+        );
+
+        const malformed = await call('post', '/products', token, {
+          price: -1,
+        }).expect(400);
+        expect(malformed.body).toMatchObject({
+          success: false,
+          message: 'Validation failed',
+        });
+        await call('post', '/products', token, pencil).expect(201);
+      });
+
+      it('replaces a product: what is left out takes its default', async () => {
+        const token = await adminToken();
+
+        const res = await call('put', '/products/1002', token, {
+          name: 'A5 Spiral Notebook',
+          price: 130,
+          stockQuantity: 10,
+          categoryIds: [4],
+        }).expect(200);
+        expect(res.body).toMatchObject(
+          ok('Product saved', {
+            productId: 1002,
+            price: 130,
+            attributes: [],
+            markAsNew: false,
+            showOnHomepage: false,
+          }),
+        );
+
+        const page = await storefront('/catalog/category/4/products').expect(
+          200,
+        );
+        expect(page.body).toMatchObject({
+          Data: {
+            Products: {
+              Items: [
+                { Id: 1002, FormattedPrice: 'tk 130.00', PriceFrom: false },
+              ],
+            },
+          },
+        });
+        await call('put', '/products/99', token, pencil).expect(404);
+      });
+
+      it('publishes and hides a product', async () => {
+        const token = await adminToken();
+
+        const hidden = await call('put', '/products/1001/published', token, {
+          published: false,
+        }).expect(200);
+        expect(hidden.body).toMatchObject(
+          ok('Product saved', { productId: 1001, published: false }),
+        );
+        expect(
+          ids((await storefront('/catalog/search?q=sneaker').expect(200)).body),
+        ).toEqual([]);
+        await storefront('/product/1001').expect(404);
+
+        await call('put', '/products/1001/published', token, {
+          published: true,
+        }).expect(200);
+        await storefront('/product/1001').expect(200);
+        await call('put', '/products/1001/published', token, {}).expect(400);
+      });
+
+      it('sets the stock of a combination or of a product without combinations', async () => {
+        const token = await adminToken();
+
+        const res = await call('put', '/products/1001/stock', token, {
+          stockQuantity: 9,
+          attributes: [
+            { attributeId: 2, valueId: 22 },
+            { attributeId: 1, valueId: 13 },
+          ],
+        }).expect(200);
+        const { data } = res.body as {
+          data: {
+            combinations: { attributesKey: string; stockQuantity: number }[];
+          };
+        };
+        expect(res.body).toMatchObject({
+          success: true,
+          message: 'Stock saved',
+        });
+        expect(
+          data.combinations.find((c) => c.attributesKey === '1:13|2:22'),
+        ).toMatchObject({ stockQuantity: 9 });
+
+        const noCombination = await call('put', '/products/1001/stock', token, {
+          stockQuantity: 9,
+          attributes: [
+            { attributeId: 1, valueId: 13 },
+            { attributeId: 2, valueId: 23 },
+          ],
+        }).expect(400);
+        expect(noCombination.body).toMatchObject(
+          failure(400, 'The product is not valid', [
+            'The product has no combination 1:13|2:23',
+          ]),
+        );
+        await call('put', '/products/1001/stock', token, {
+          stockQuantity: 9,
+        }).expect(400);
+
+        await call('put', '/products/1003/stock', token, {
+          stockQuantity: 0,
+        }).expect(200);
+        const page = await storefront('/catalog/category/5/products').expect(
+          200,
+        );
+        expect(page.body).toMatchObject({
+          Data: { Products: { Items: [{ Id: 1003, InStock: false }] } },
+        });
+        await call('put', '/products/1003/stock', token, {
+          stockQuantity: -1,
+        }).expect(400);
+      });
+
+      it('deletes a product: it leaves the store and the admin lists', async () => {
+        const token = await adminToken();
+
+        const res = await call('delete', '/products/1003', token).expect(200);
+        expect(res.body).toStrictEqual(ok('Product deleted', null));
+        expect(
+          ids((await storefront('/catalog/search?q=eraser').expect(200)).body),
+        ).toEqual([]);
+        const missing = await call('get', '/products/1003', token).expect(404);
+        expect(missing.body).toMatchObject(
+          failure(404, 'Product not found', [
+            'There is no product with id 1003',
+          ]),
+        );
+        await call('delete', '/products/1003', token).expect(404);
+        await call('get', '/products/abc', token).expect(400);
+      });
+    });
+  });
+
   describe('client headers on a route that requires a customer', () => {
     it('returns 401 without a Token', async () => {
       const res = await request(http)
@@ -2644,6 +4004,117 @@ describe('Rs Stationers API (e2e)', () => {
           expect.arrayContaining(['200', '400', '401', '403']),
         );
       }
+    });
+
+    it('documents the catalog and catalog admin routes', async () => {
+      const res = await request(http).get('/api/docs-json').expect(200);
+      const document = res.body as OpenAPIObject;
+      const open = [{ deviceId: [], token: [] }, { deviceId: [] }];
+
+      expect(document.tags).toEqual(
+        expect.arrayContaining(
+          [
+            'Catalog',
+            'Admin - Categories',
+            'Admin - Manufacturers',
+            'Admin - Products',
+          ].map((name) => expect.objectContaining({ name }) as unknown),
+        ),
+      );
+      for (const path of [
+        '/api/v1/catalog/categories',
+        '/api/v1/catalog/category/{categoryId}/products',
+        '/api/v1/catalog/manufacturers',
+        '/api/v1/catalog/manufacturer/{manufacturerId}/products',
+        '/api/v1/catalog/search',
+      ]) {
+        expect({ path, ...document.paths[path].get }).toMatchObject({
+          path,
+          tags: ['Catalog'],
+          security: open,
+        });
+      }
+      expect(
+        document.paths['/api/v1/catalog/category/{categoryId}/products'].get
+          ?.parameters,
+      ).toEqual(
+        expect.arrayContaining(
+          ['categoryId', 'PageNumber', 'PageSize', 'OrderBy', 'Spec'].map(
+            (name) => expect.objectContaining({ name }) as unknown,
+          ),
+        ),
+      );
+      expect(document.paths['/api/v1/home/featuredproducts'].get).toMatchObject(
+        {
+          tags: ['Home'],
+          security: open,
+          responses: {
+            200: {
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/ProductOverviewListResponseDto',
+                  },
+                },
+              },
+            },
+          },
+        },
+      );
+
+      const admin = [
+        ['/api/v1/admin/categories', 'Admin - Categories', ['get', 'post']],
+        [
+          '/api/v1/admin/categories/{categoryId}',
+          'Admin - Categories',
+          ['get', 'put', 'delete'],
+        ],
+        [
+          '/api/v1/admin/manufacturers',
+          'Admin - Manufacturers',
+          ['get', 'post'],
+        ],
+        [
+          '/api/v1/admin/manufacturers/{manufacturerId}',
+          'Admin - Manufacturers',
+          ['get', 'put', 'delete'],
+        ],
+        ['/api/v1/admin/products', 'Admin - Products', ['get', 'post']],
+        [
+          '/api/v1/admin/products/{productId}',
+          'Admin - Products',
+          ['get', 'put', 'delete'],
+        ],
+        [
+          '/api/v1/admin/products/{productId}/published',
+          'Admin - Products',
+          ['put'],
+        ],
+        [
+          '/api/v1/admin/products/{productId}/stock',
+          'Admin - Products',
+          ['put'],
+        ],
+      ] as const;
+      for (const [path, tag, methods] of admin) {
+        for (const method of methods) {
+          const operation = document.paths[path]?.[method];
+          expect({ path, method, ...operation }).toMatchObject({
+            path,
+            method,
+            tags: [tag],
+            security: [{ deviceId: [], token: [] }],
+          });
+          expect(Object.keys(operation?.responses ?? {})).toEqual(
+            expect.arrayContaining(['401', '403']),
+          );
+        }
+      }
+      expect(
+        Object.keys(
+          document.paths['/api/v1/admin/products'].post?.responses ?? {},
+        ),
+      ).toEqual(expect.arrayContaining(['201', '400', '409']));
     });
 
     it('serves Swagger UI with its assets', async () => {

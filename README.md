@@ -7,9 +7,9 @@ Next.js website and Flutter mobile app both consume the same REST API; neither s
 business rules.
 
 > Status: early. Configuration, MongoDB connectivity, response/error conventions, Swagger, a health
-> check, customer sign-in, the product details page, the shopping cart, districts and cities, admin
-> roles and permissions, and store settings are in place. Catalog browsing, wishlist, addresses,
-> shipping, checkout, orders and discounts are not implemented yet.
+> check, customer sign-in, catalog browsing and search, the product details page, the shopping cart,
+> districts and cities, admin roles and permissions, store settings and the catalog admin API are in
+> place. Wishlist, addresses, shipping, checkout, orders and discounts are not implemented yet.
 
 ---
 
@@ -142,13 +142,15 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
   `appName` is set for Atlas monitoring.
 - `autoIndex` is on outside production only. In production, create indexes deliberately.
 - Connection events are logged. Credentials are masked in every logged or thrown error.
-- Collections: `customers`, `counters`, `revoked_tokens`, `products`, `manufacturers`,
+- Collections: `customers`, `counters`, `revoked_tokens`, `products`, `manufacturers`, `categories`,
   `shopping_cart_items`, `districts`, `cities` and `settings`.
 - Public numeric ids (`customerId`, `districtId`, ...) come from named sequences in `counters`
   through `IdSequenceService` ([`src/database/id-sequence.service.ts`](src/database/id-sequence.service.ts)).
-- Load sample products for development with `npm run build && npm run db:seed` (products 1001-1003,
-  see [`src/scripts/seed-products.ts`](src/scripts/seed-products.ts)). It is safe to re-run, and
-  refuses a production database unless run with `-- --force`.
+- Load sample data for development with `npm run build && npm run db:seed`: two brands, categories
+  1-4 (Footwear, and Stationery with Notebooks and Erasers) and products 1001-1003, see
+  [`src/scripts/seed-products.ts`](src/scripts/seed-products.ts). It is safe to re-run, moves the id
+  sequences past the sample ids so admin-created items never collide with them, and refuses a
+  production database unless run with `-- --force`.
 - Load the 64 districts of Bangladesh and the main areas of Dhaka with
   `npm run build && npm run db:seed:directory`. It only inserts what is missing, never changes
   existing districts or cities, and is safe to run against production.
@@ -279,9 +281,31 @@ Clients send these headers on every request:
 | --------------------------- | ---------------- | --------------------------------------------------------------------- |
 | `GET /api/v1/admin/settings` | `ManageSettings` | Store settings: minimum order subtotal, free shipping threshold, guest checkout, COD fee |
 | `PUT /api/v1/admin/settings` | `ManageSettings` | Replace every store setting; applies to the next request everywhere   |
+| `GET\|POST /api/v1/admin/categories` | `ManageCatalog` | List every category (published or not) / create one |
+| `GET\|PUT\|DELETE /api/v1/admin/categories/:categoryId` | `ManageCatalog` | Get, replace or delete a category |
+| `GET\|POST /api/v1/admin/manufacturers` | `ManageCatalog` | List every brand / create one |
+| `GET\|PUT\|DELETE /api/v1/admin/manufacturers/:manufacturerId` | `ManageCatalog` | Get, replace or delete a brand |
+| `GET /api/v1/admin/products` | `ManageCatalog` | Page of products, newest first; `q` (name, SKU, seName), `categoryId`, `manufacturerId`, `published` |
+| `POST /api/v1/admin/products` | `ManageCatalog` | Create a product with its pictures, specifications, attributes and combinations |
+| `GET\|PUT\|DELETE /api/v1/admin/products/:productId` | `ManageCatalog` | Get, replace or delete a product |
+| `PUT /api/v1/admin/products/:productId/published` | `ManageCatalog` | Publish or hide a product (`{ "published": false }`) |
+| `PUT /api/v1/admin/products/:productId/stock` | `ManageCatalog` | Set the stock of a product, or of one combination (`attributes`) |
 
 Store settings are read from the `settings` collection on every request that needs them (no
 in-memory cache), with defaults for any setting never saved.
+
+Catalog admin rules:
+
+- `PUT` replaces the whole item: anything left out of the body takes its default. `seName` defaults to
+  the name made URL-safe, and must be unique among items of its kind (409 otherwise), deleted ones
+  included.
+- Every product write is checked as a whole and refused with every problem listed in `errors`: ids of
+  pictures, attributes and values unique; combinations and pictures referring to what the product has;
+  one value per single-choice attribute in a combination; minimum quantity not above the maximum;
+  categories and brands that exist.
+- A category cannot be placed under itself or one of its subcategories.
+- Deletes are soft (`deleted: true`), since carts and orders refer to the items. A deleted category's
+  subcategories move up to its parent, and a deleted category or brand is taken off every product.
 
 ### Directory
 
@@ -289,6 +313,34 @@ in-memory cache), with defaults for any setting never saved.
 published districts and cities (`{ Id, Name }`) in the `Data` / `Message` / `ErrorList` envelope.
 They need the `deviceId` header and no `Token`. The customer profile's `AvailableDistrict` lists every
 published district, and `AvailableCitys` the cities of the customer's district.
+
+### Catalog
+
+Mobile app routes in the `Data` / `Message` / `ErrorList` envelope. Guests and signed-in customers
+can call them (`deviceId` required, `Token` optional). Only published, not deleted categories, brands
+and products appear.
+
+| Route                                                  | Purpose                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `GET /api/v1/catalog/categories`                       | The category tree for the menu, in display order                         |
+| `GET /api/v1/catalog/category/:categoryId/products`    | Category page: breadcrumb, subcategories, products of the category and all its subcategories |
+| `GET /api/v1/catalog/manufacturers`                    | The brands, in display order                                             |
+| `GET /api/v1/catalog/manufacturer/:manufacturerId/products` | Brand page with its products                                        |
+| `GET /api/v1/catalog/search?q=`                        | Products matching the words in `q` (2-200 characters), best match first  |
+| `GET /api/v1/home/featuredproducts`                    | Products marked to show on the home page (at most 20)                    |
+
+- Product lists take `PageNumber` (from 1), `PageSize` (1-100, default 20) and `OrderBy`, with
+  nopCommerce's values: `0` position (relevance for a search), `5`/`6` name A-Z/Z-A, `10`/`11` price
+  low-high/high-low, `15` newest.
+- Filters: `PriceMin` and `PriceMax` (base price), `ManufacturerIds=1,2` (any of these brands) and
+  `Spec=Material:Canvas` (repeatable: values of one specification widen the list, different
+  specifications narrow it). `Filters` in the response lists every choice over the whole list,
+  whatever filters are applied.
+- Each product shows its lowest price: the cheapest combination, or the cheapest value of each
+  required attribute. `PriceFrom` is true, and `FormattedPrice` reads `From tk ...`, when other
+  choices cost more.
+- An unpublished category hides its subcategories. Search uses the MongoDB text index on name
+  (weighted highest), SKU, tags and short description: create it with `npm run db:indexes`.
 
 ### Product details and cart
 
@@ -340,7 +392,8 @@ src/
 │   ├── interfaces/             # ApiSuccessResponse / ApiErrorResponse
 │   ├── middleware/             # Request logging
 │   ├── pipes/                  # ParsePositiveIntPipe, ParseObjectIdPipe (route params)
-│   └── utils/                  # Credential redaction
+│   ├── paging.ts               # Page requests, page size limits, total pages
+│   └── utils/                  # Credential redaction, slugs, regex escaping
 ├── config/
 │   ├── configuration.ts        # Typed AppConfig built from the validated env
 │   ├── validation.schema.ts    # Environment schema + validateEnvironment()
@@ -351,11 +404,11 @@ src/
 │   └── id-sequence.*.ts        # IdSequenceModule/Service: public numeric ids from the counters collection
 ├── modules/
 │   ├── auth/                   # Customer Token verification (@nestjs/authentication + @nestjs/jwt)
-│   ├── catalog/                # Products, brands and the attribute price/stock resolver (no routes)
+│   ├── catalog/                # /api/v1/catalog/*, /api/v1/admin/{categories,manufacturers,products}; products, manufacturers, categories collections; price/stock resolver
 │   ├── customer/               # /api/v1/customer/{login,register,info,logout} (mobile app, legacy envelope); customers collection
 │   ├── directory/              # /api/v1/directory/districts[/:districtId/cities]; districts + cities collections
 │   ├── health/                 # GET /api/v1/health
-│   ├── home/                   # GET /api/v1/home/applandingsettings (mobile app, legacy envelope)
+│   ├── home/                   # GET /api/v1/home/{applandingsettings,featuredproducts} (mobile app, legacy envelope)
 │   ├── product/                # GET /api/v1/product/:productId, POST .../attributechange
 │   ├── security/               # Roles, permissions, PermissionPolicy and @RequirePermission()
 │   ├── settings/               # /api/v1/admin/settings; settings collection
@@ -393,7 +446,7 @@ test/
 | `npm run test:e2e`    | HTTP e2e tests (`test/*.e2e-spec.ts`); no database needed |
 | `npm run test:cov`    | Unit tests with coverage                                  |
 | `npm run db:indexes`  | Create missing MongoDB indexes (after `build`)            |
-| `npm run db:seed`     | Load sample brands and products (after `build`)           |
+| `npm run db:seed`     | Load sample brands, categories and products (after `build`) |
 | `npm run db:seed:directory` | Insert missing districts and cities (after `build`) |
 | `npm run admin:grant` | Give a customer a role: `-- --email <email> [--role <role>]` (after `build`) |
 
@@ -414,7 +467,8 @@ single Vercel Function on Fluid compute. No `vercel.json` or custom serverless a
 3. Make sure Atlas network access allows Vercel (see _MongoDB setup_).
 4. The Node.js version comes from `"engines": { "node": "22.x" }` in `package.json`.
 5. Create the MongoDB indexes. Mongoose builds them automatically only outside production, and the
-   unique customer email/phone and the expiry of signed-out tokens depend on them. Run this once per
+   unique customer email/phone and seNames, the expiry of signed-out tokens and product search
+   (a text index) depend on them. Run this once per
    deploy that changes a schema, with the production `MONGODB_URI` in `.env` or the environment:
    `npm run build && npm run db:indexes`. It only creates missing indexes and is safe to re-run.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.

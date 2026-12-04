@@ -11,6 +11,9 @@ export const ID_SEQUENCES = {
   CUSTOMER: 'customerId',
   DISTRICT: 'districtId',
   CITY: 'cityId',
+  CATEGORY: 'categoryId',
+  MANUFACTURER: 'manufacturerId',
+  PRODUCT: 'productId',
 } as const;
 
 export type IdSequenceName = (typeof ID_SEQUENCES)[keyof typeof ID_SEQUENCES];

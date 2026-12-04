@@ -34,7 +34,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
     );
 
   builder.addTag(API_TAGS.HEALTH, 'Service availability and dependencies');
-  builder.addTag(API_TAGS.HOME, 'Mobile app landing and home page settings');
+  builder.addTag(
+    API_TAGS.HOME,
+    'Mobile app landing, home page settings and featured products',
+  );
   builder.addTag(API_TAGS.CUSTOMER, 'Customer sign-in and account');
   builder.addTag(
     API_TAGS.PRODUCT,
@@ -44,7 +47,23 @@ export function setupSwagger(app: INestApplication, path: string): void {
     API_TAGS.SHOPPING_CART,
     'Shopping cart of a customer or guest',
   );
+  builder.addTag(
+    API_TAGS.CATALOG,
+    'Category menu, category and brand pages, and product search',
+  );
   builder.addTag(API_TAGS.DIRECTORY, 'Districts and cities for addresses');
+  builder.addTag(
+    API_TAGS.ADMIN_CATEGORIES,
+    'Categories. Requires the ManageCatalog permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_MANUFACTURERS,
+    'Manufacturers (brands). Requires the ManageCatalog permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_PRODUCTS,
+    'Products with their attributes, combinations, stock and publishing. Requires the ManageCatalog permission.',
+  );
   builder.addTag(
     API_TAGS.ADMIN_SETTINGS,
     'Store settings. Requires the ManageSettings permission.',

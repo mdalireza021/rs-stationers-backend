@@ -1,13 +1,16 @@
 import { Test } from '@nestjs/testing';
+import { CatalogService } from '../catalog/catalog.service.js';
 import { DEFAULT_APP_LANDING_SETTINGS } from './home.constants.js';
 import { HomeService } from './home.service.js';
 
 describe('HomeService', () => {
   let service: HomeService;
+  const catalog = { featuredProducts: vi.fn() };
 
   beforeEach(async () => {
+    vi.resetAllMocks();
     const moduleRef = await Test.createTestingModule({
-      providers: [HomeService],
+      providers: [HomeService, { provide: CatalogService, useValue: catalog }],
     }).compile();
 
     service = moduleRef.get(HomeService);
@@ -40,5 +43,15 @@ describe('HomeService', () => {
     const second = await service.getAppLandingSettings();
     expect(second.Data?.StoreClosed).toBe(false);
     expect(second.Data?.CurrencyNavSelector?.CurrentCurrencyId).toBe(6);
+  });
+
+  it('returns the featured products in the Data/Message/ErrorList envelope', async () => {
+    catalog.featuredProducts.mockResolvedValue([{ Id: 1001 }]);
+
+    await expect(service.getFeaturedProducts()).resolves.toEqual({
+      Data: [{ Id: 1001 }],
+      Message: '',
+      ErrorList: [''],
+    });
   });
 });

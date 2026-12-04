@@ -11,6 +11,10 @@ export const API_TAGS = {
   PRODUCT: 'Product',
   SHOPPING_CART: 'Shopping cart',
   DIRECTORY: 'Directory',
+  CATALOG: 'Catalog',
+  ADMIN_CATEGORIES: 'Admin - Categories',
+  ADMIN_MANUFACTURERS: 'Admin - Manufacturers',
+  ADMIN_PRODUCTS: 'Admin - Products',
   ADMIN_SETTINGS: 'Admin - Settings',
 } as const;
 

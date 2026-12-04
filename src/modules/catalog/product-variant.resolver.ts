@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { attributeValueKey } from './attribute-key.js';
 import { byDisplayOrder } from './display-order.js';
 import { roundMoney } from './price.formatter.js';
 import {
   AttributeControlType,
-  type CombinationAttribute,
   type Product,
   type ProductAttribute,
   type ProductAttributeValue,
@@ -50,11 +50,7 @@ interface ChosenAttribute {
   values: ProductAttributeValue[];
 }
 
-const pairKey = (pairs: readonly CombinationAttribute[]): string =>
-  [...pairs]
-    .sort((a, b) => a.attributeId - b.attributeId || a.valueId - b.valueId)
-    .map((pair) => `${pair.attributeId}:${pair.valueId}`)
-    .join('|');
+const pairKey = attributeValueKey;
 
 const sum = (amounts: readonly number[]): number =>
   amounts.reduce((total, amount) => total + amount, 0);

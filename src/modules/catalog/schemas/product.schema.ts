@@ -1,7 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
-import { AttributeControlType } from './attribute-control-type.js';
+import { attributeValueKey } from '../attribute-key.js';
 import { productIntegrityErrors } from '../product-integrity.js';
+import { AttributeControlType } from './attribute-control-type.js';
 
 export { AttributeControlType };
 
@@ -124,6 +125,14 @@ export class ProductAttributeCombination {
   @Prop({ type: [CombinationAttributeSchema], default: [] })
   attributes: CombinationAttribute[];
 
+  /**
+   * `attributes` as a key, e.g. `1:12|2:21`, set from them whenever the
+   * product is validated. Lets a stock update find the combination in one
+   * query.
+   */
+  @Prop({ type: String, default: '' })
+  attributesKey: string;
+
   /** Falls back to the product's SKU when not set. */
   @Prop({ type: String, default: null, trim: true })
   sku: string | null;
@@ -165,6 +174,13 @@ export class Product {
 
   @Prop({ type: Boolean, default: true })
   published: boolean;
+
+  /**
+   * Soft delete: hidden from the store and the admin lists, but kept, since
+   * carts and orders refer to it.
+   */
+  @Prop({ type: Boolean, default: false })
+  deleted: boolean;
 
   @Prop({ type: String, required: true, trim: true })
   name: string;
@@ -212,6 +228,22 @@ export class Product {
   @Prop({ type: [Number], default: [] })
   manufacturerIds: number[];
 
+  /** The categories the product is listed in. */
+  @Prop({ type: [Number], default: [] })
+  categoryIds: number[];
+
+  /** Listed among the featured products on the home page. */
+  @Prop({ type: Boolean, default: false })
+  showOnHomepage: boolean;
+
+  /** Shown with a "new" badge in product lists. */
+  @Prop({ type: Boolean, default: false })
+  markAsNew: boolean;
+
+  /** Position in category and brand lists, lowest first. */
+  @Prop({ type: Number, default: 0 })
+  displayOrder: number;
+
   @Prop({
     type: [SchemaFactory.createForClass(ProductSpecification)],
     default: [],
@@ -241,9 +273,26 @@ export class Product {
 export type ProductDocument = HydratedDocument<Product>;
 export const ProductSchema = SchemaFactory.createForClass(Product);
 
-// Rejects products whose page would fail or that could never be bought. Runs
-// on `validate()` and `save()`, not on query updates: validate first.
+// Keys each combination by its values, then rejects products whose page would
+// fail or that could never be bought. Runs on `validate()`, `create()` and
+// `save()`, not on query updates: write whole products through documents.
 ProductSchema.pre('validate', function (this: ProductDocument) {
+  for (const combination of this.combinations) {
+    combination.attributesKey = attributeValueKey(combination.attributes);
+  }
   const errors = productIntegrityErrors(this);
   if (errors.length > 0) this.invalidate('attributes', errors.join('; '));
 });
+
+// Catalog search: names weigh most, then SKUs and tags.
+ProductSchema.index(
+  { name: 'text', sku: 'text', tags: 'text', shortDescription: 'text' },
+  {
+    name: 'product_text',
+    weights: { name: 10, sku: 8, tags: 4, shortDescription: 1 },
+  },
+);
+ProductSchema.index({ categoryIds: 1 });
+ProductSchema.index({ manufacturerIds: 1 });
+ProductSchema.index({ price: 1 });
+ProductSchema.index({ showOnHomepage: 1 });

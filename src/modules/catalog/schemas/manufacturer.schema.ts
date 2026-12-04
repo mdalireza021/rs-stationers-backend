@@ -11,8 +11,18 @@ export class Manufacturer {
   name: string;
 
   /** URL slug for the website, e.g. `bata`. */
-  @Prop({ type: String, required: true, trim: true, lowercase: true })
+  @Prop({
+    type: String,
+    required: true,
+    unique: true,
+    trim: true,
+    lowercase: true,
+  })
   seName: string;
+
+  /** HTML shown on the brand's page. */
+  @Prop({ type: String, default: null })
+  description: string | null;
 
   @Prop({ type: String, default: null, trim: true })
   pictureUrl: string | null;
@@ -20,8 +30,16 @@ export class Manufacturer {
   @Prop({ type: Boolean, default: true })
   published: boolean;
 
+  /** Soft delete: hidden from the store and the admin lists, but kept. */
+  @Prop({ type: Boolean, default: false })
+  deleted: boolean;
+
   @Prop({ type: Number, default: 0 })
   displayOrder: number;
+
+  /** Set by `timestamps`. */
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export type ManufacturerDocument = HydratedDocument<Manufacturer>;

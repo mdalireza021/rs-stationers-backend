@@ -5,19 +5,32 @@ import { getModelToken } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { AppModule } from '../app.module.js';
 import type { AppConfig } from '../config/configuration.js';
+import {
+  ID_SEQUENCES,
+  IdSequenceService,
+} from '../database/id-sequence.service.js';
+import { Category } from '../modules/catalog/schemas/category.schema.js';
 import { Manufacturer } from '../modules/catalog/schemas/manufacturer.schema.js';
 import {
   AttributeControlType,
   Product,
+  type ProductAttributeCombination,
 } from '../modules/catalog/schemas/product.schema.js';
 
 type SeedManufacturer = Pick<
   Manufacturer,
   'manufacturerId' | 'name' | 'seName' | 'pictureUrl'
 >;
-/** Seed products may leave out anything the schema has a default for. */
-type SeedProduct = Partial<Product> &
-  Pick<Product, 'productId' | 'seName' | 'name' | 'price'>;
+type SeedCategory = Partial<Category> &
+  Pick<Category, 'categoryId' | 'name' | 'seName' | 'parentCategoryId'>;
+/**
+ * Seed products may leave out anything the schema has a default for.
+ * Combination keys are set from their values when the product is validated.
+ */
+type SeedProduct = Partial<Omit<Product, 'combinations'>> &
+  Pick<Product, 'productId' | 'seName' | 'name' | 'price'> & {
+    combinations?: Omit<ProductAttributeCombination, 'attributesKey'>[];
+  };
 
 /** Placeholder pictures. `.png`, because the default SVG cannot be shown by Flutter. */
 const PICTURE_BASE = 'https://placehold.co';
@@ -39,6 +52,39 @@ const picture = (
 const MANUFACTURERS: SeedManufacturer[] = [
   { manufacturerId: 1, name: 'Bata', seName: 'bata', pictureUrl: null },
   { manufacturerId: 2, name: 'Matador', seName: 'matador', pictureUrl: null },
+];
+
+/** Footwear, and stationery with notebooks and erasers under it. */
+const CATEGORIES: SeedCategory[] = [
+  {
+    categoryId: 1,
+    name: 'Footwear',
+    seName: 'footwear',
+    parentCategoryId: null,
+    displayOrder: 1,
+  },
+  {
+    categoryId: 2,
+    name: 'Stationery',
+    seName: 'stationery',
+    parentCategoryId: null,
+    displayOrder: 0,
+    showOnHomepage: true,
+  },
+  {
+    categoryId: 3,
+    name: 'Notebooks',
+    seName: 'notebooks',
+    parentCategoryId: 2,
+    displayOrder: 0,
+  },
+  {
+    categoryId: 4,
+    name: 'Erasers',
+    seName: 'erasers',
+    parentCategoryId: 2,
+    displayOrder: 1,
+  },
 ];
 
 /** Size × color, each with its own SKU and stock; green XL is sold out. */
@@ -85,6 +131,8 @@ const PRODUCTS: SeedProduct[] = [
       picture(3, 'Sneaker Green', 'a5d6a7', 2),
     ],
     manufacturerIds: [1],
+    categoryIds: [1],
+    showOnHomepage: true,
     specifications: [
       { name: 'Material', value: 'Canvas', displayOrder: 0 },
       { name: 'Sole', value: 'Rubber', displayOrder: 1 },
@@ -152,6 +200,9 @@ const PRODUCTS: SeedProduct[] = [
     deliveryDate: '1-2 days',
     pictures: [picture(1, 'A5 Notebook', 'bbdefb', 0)],
     manufacturerIds: [2],
+    categoryIds: [3],
+    showOnHomepage: true,
+    markAsNew: true,
     specifications: [
       { name: 'Size', value: 'A5 (148 × 210 mm)', displayOrder: 0 },
       { name: 'Paper', value: '80 GSM, ruled', displayOrder: 1 },
@@ -204,6 +255,7 @@ const PRODUCTS: SeedProduct[] = [
     deliveryDate: '1-2 days',
     pictures: [picture(1, 'Eraser', 'fff9c4', 0)],
     manufacturerIds: [2],
+    categoryIds: [4],
     specifications: [{ name: 'Material', value: 'PVC-free', displayOrder: 0 }],
     tags: ['school'],
     attributes: [],
@@ -239,12 +291,13 @@ async function upsertAll(
 }
 
 /**
- * Loads sample brands and products for development: a sneaker with sizes,
- * colors and per-combination stock, a notebook without combinations and an
- * eraser without attributes. Safe to re-run: documents are matched by id and
- * replaced field by field. Refuses a production database (NODE_ENV) unless
- * run with `--force`, since it would overwrite products 1001-1003.
- * Run with `npm run build && npm run db:seed`.
+ * Loads sample categories, brands and products for development: a sneaker
+ * with sizes, colors and per-combination stock, a notebook without
+ * combinations and an eraser without attributes. Safe to re-run: documents
+ * are matched by id and replaced field by field, and the id sequences are
+ * moved past the seeded ids. Refuses a production database (NODE_ENV) unless
+ * run with `--force`, since it would overwrite products 1001-1003 and
+ * categories 1-4. Run with `npm run build && npm run db:seed`.
  */
 async function seedProducts(): Promise<void> {
   const logger = new Logger('SeedProducts');
@@ -268,11 +321,28 @@ async function seedProducts(): Promise<void> {
     const model = (name: string) =>
       app.get<Model<unknown>>(getModelToken(name), { strict: false });
 
+    await upsertAll(model(Category.name), 'categoryId', CATEGORIES);
     await upsertAll(model(Manufacturer.name), 'manufacturerId', MANUFACTURERS);
     await upsertAll(model(Product.name), 'productId', PRODUCTS);
 
+    // Ids the admin API hands out next must not collide with the seeded ones.
+    const ids = app.get(IdSequenceService, { strict: false });
+    const highest = (values: number[]) => Math.max(...values);
+    await ids.ensureAtLeast(
+      ID_SEQUENCES.CATEGORY,
+      highest(CATEGORIES.map((category) => category.categoryId)),
+    );
+    await ids.ensureAtLeast(
+      ID_SEQUENCES.MANUFACTURER,
+      highest(MANUFACTURERS.map((manufacturer) => manufacturer.manufacturerId)),
+    );
+    await ids.ensureAtLeast(
+      ID_SEQUENCES.PRODUCT,
+      highest(PRODUCTS.map((product) => product.productId)),
+    );
+
     logger.log(
-      `Seeded ${MANUFACTURERS.length} manufacturers and ${PRODUCTS.length} products: ${PRODUCTS.map((product) => product.productId).join(', ')}`,
+      `Seeded ${CATEGORIES.length} categories, ${MANUFACTURERS.length} manufacturers and ${PRODUCTS.length} products: ${PRODUCTS.map((product) => product.productId).join(', ')}`,
     );
   } finally {
     await app.close();

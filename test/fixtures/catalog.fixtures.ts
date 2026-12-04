@@ -1,3 +1,5 @@
+import { attributeValueKey } from '../../src/modules/catalog/attribute-key.js';
+import type { Category } from '../../src/modules/catalog/schemas/category.schema.js';
 import type { Manufacturer } from '../../src/modules/catalog/schemas/manufacturer.schema.js';
 import {
   AttributeControlType,
@@ -7,6 +9,16 @@ import {
 } from '../../src/modules/catalog/schemas/product.schema.js';
 
 /** Products as stored, with every default filled in, for tests. */
+
+/** A copy of `item` without `keys`, e.g. a stored product as an admin input. */
+export function without<T extends object, K extends keyof T>(
+  item: T,
+  ...keys: K[]
+): Omit<T, K> {
+  const copy: Partial<T> = { ...item };
+  for (const key of keys) delete copy[key];
+  return copy as Omit<T, K>;
+}
 
 const picture = (pictureId: number, name: string): ProductPicture => ({
   pictureId,
@@ -69,6 +81,11 @@ export const sneaker = (change: Partial<Product> = {}): Product => ({
   deliveryDate: '2-3 days',
   pictures: [picture(3, 'green'), picture(1, 'white'), picture(2, 'red')],
   manufacturerIds: [5],
+  categoryIds: [2],
+  showOnHomepage: true,
+  markAsNew: false,
+  displayOrder: 1,
+  deleted: false,
   specifications: [
     { name: 'Sole', value: 'Rubber', displayOrder: 1 },
     { name: 'Material', value: 'Canvas', displayOrder: 0 },
@@ -118,11 +135,13 @@ export const sneaker = (change: Partial<Product> = {}): Product => ({
   combinations: Object.entries(SNEAKER_STOCK).map(([key, stockQuantity]) => {
     const [size, color] = key.split(':').map(Number);
     const isLargeRed = key === '12:21';
+    const attributes = [
+      { attributeId: 2, valueId: color },
+      { attributeId: 1, valueId: size },
+    ];
     return {
-      attributes: [
-        { attributeId: 2, valueId: color },
-        { attributeId: 1, valueId: size },
-      ],
+      attributes,
+      attributesKey: attributeValueKey(attributes),
       sku: `SNK-${size}-${color}`,
       stockQuantity,
       overriddenPrice: isLargeRed ? 1300 : null,
@@ -152,6 +171,11 @@ export const notebook = (change: Partial<Product> = {}): Product => ({
   deliveryDate: null,
   pictures: [],
   manufacturerIds: [],
+  categoryIds: [4],
+  showOnHomepage: true,
+  markAsNew: true,
+  displayOrder: 0,
+  deleted: false,
   specifications: [],
   tags: [],
   attributes: [
@@ -171,11 +195,89 @@ export const notebook = (change: Partial<Product> = {}): Product => ({
   ...change,
 });
 
+/** An eraser without attributes, from Matador. */
+export const eraser = (change: Partial<Product> = {}): Product => ({
+  productId: 1003,
+  seName: 'dust-free-eraser',
+  published: true,
+  name: 'Dust-Free Eraser',
+  shortDescription: 'Soft eraser that leaves no dust',
+  fullDescription: null,
+  sku: 'ER-DF',
+  price: 15,
+  oldPrice: 20,
+  stockQuantity: 500,
+  orderMinimumQuantity: 1,
+  orderMaximumQuantity: 50,
+  disableBuyButton: false,
+  isFreeShipping: false,
+  deliveryDate: null,
+  pictures: [picture(1, 'eraser')],
+  manufacturerIds: [6],
+  categoryIds: [5],
+  showOnHomepage: false,
+  markAsNew: false,
+  displayOrder: 0,
+  deleted: false,
+  specifications: [{ name: 'Material', value: 'Rubber', displayOrder: 0 }],
+  tags: ['school'],
+  attributes: [],
+  combinations: [],
+  ...change,
+});
+
 export const bata: Manufacturer = {
   manufacturerId: 5,
   name: 'Bata',
   seName: 'bata',
+  description: null,
   pictureUrl: null,
   published: true,
+  deleted: false,
   displayOrder: 0,
 };
+
+export const matador: Manufacturer = {
+  manufacturerId: 6,
+  name: 'Matador',
+  seName: 'matador',
+  description: '<p>Pens, erasers and more.</p>',
+  pictureUrl: 'https://cdn.test/matador.png',
+  published: true,
+  deleted: false,
+  displayOrder: 1,
+};
+
+const category = (
+  categoryId: number,
+  name: string,
+  parentCategoryId: number | null,
+  displayOrder: number,
+  change: Partial<Category> = {},
+): Category => ({
+  categoryId,
+  name,
+  seName: name.toLowerCase().replace(/\s+/g, '-'),
+  description: null,
+  parentCategoryId,
+  pictureUrl: null,
+  published: true,
+  deleted: false,
+  displayOrder,
+  showOnHomepage: false,
+  includeInTopMenu: true,
+  ...change,
+});
+
+/**
+ * Stationery (notebooks, erasers and an unpublished archive whose
+ * subcategory is hidden with it) and footwear, as stored.
+ */
+export const categories = (): Category[] => [
+  category(1, 'Stationery', null, 0, { showOnHomepage: true }),
+  category(2, 'Footwear', null, 1),
+  category(4, 'Notebooks', 1, 0, { pictureUrl: 'https://cdn.test/nb.png' }),
+  category(5, 'Erasers', 1, 1, { includeInTopMenu: false }),
+  category(6, 'Archive', 1, 2, { published: false }),
+  category(7, 'Old stock', 6, 0),
+];
