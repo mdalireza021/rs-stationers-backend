@@ -7,9 +7,9 @@ Next.js website and Flutter mobile app both consume the same REST API; neither s
 business rules.
 
 > Status: early. Configuration, MongoDB connectivity, response/error conventions, Swagger, a health
-> check, customer sign-in, the product details page, adding to the cart, districts and cities, admin
-> roles and permissions, and store settings are in place. Cart management, catalog browsing,
-> wishlist, addresses, shipping, checkout, orders and discounts are not implemented yet.
+> check, customer sign-in, the product details page, the shopping cart, districts and cities, admin
+> roles and permissions, and store settings are in place. Catalog browsing, wishlist, addresses,
+> shipping, checkout, orders and discounts are not implemented yet.
 
 ---
 
@@ -300,6 +300,10 @@ can call them (`deviceId` required, `Token` optional).
 | `GET /api/v1/product/:productId`             | The product page, priced for the pre-selected attribute values                              |
 | `POST /api/v1/product/:productId/attributechange` | Price, old price, discount, SKU, stock and picture for the selected values (may be partial) |
 | `POST /api/v1/shoppingcart/items`            | Adds the product with its selected values to the cart                                       |
+| `GET /api/v1/shoppingcart`                   | The cart: lines priced at today's prices, subtotal, warnings, `IsCheckoutAllowed`           |
+| `PUT /api/v1/shoppingcart/items/:itemId`     | Sets a line's quantity (`{ "Data": { "Quantity": 3 } }`) and returns the cart               |
+| `DELETE /api/v1/shoppingcart/items/:itemId`  | Removes a line and returns the cart                                                         |
+| `DELETE /api/v1/shoppingcart`                | Empties the cart                                                                            |
 
 - Attributes are sent as `{ "AttributeId": 1, "ValueIds": [12] }`; only `Checkboxes` attributes take
   several values.
@@ -308,7 +312,17 @@ can call them (`deviceId` required, `Token` optional).
   no combination is not available.
 - A signed-in customer's cart is keyed by `customerId`; a guest's by `deviceId`. Adding the same product
   and values again raises the line's quantity, within the product's min/max and the variant's stock.
-  Guest cart lines expire 30 days after their last change.
+  A guest's cart expires 30 days after its last change.
+- `itemId` is the line's `Items[].Id` (24 hex characters). A line in another cart is a 404.
+- Cart lines store only the product and the selected values: prices, stock and limits are read from
+  the product on every request. A line that can no longer be bought (product unpublished, options
+  changed, too little stock, quantity outside min/max) stays in the cart with `Warnings` until it is
+  changed or removed, as nopCommerce's cart item warnings. `IsCheckoutAllowed` is false while any line
+  has warnings, or while the subtotal is below the `orderMinimumSubtotal` store setting.
+- Signing in or registering with a `deviceId` moves that device's guest cart into the customer's
+  cart (nopCommerce's `MigrateShoppingCart`): the same product and values add up into one line, never
+  above the product's maximum, and lines of products no longer sold are dropped. Sign-in never fails
+  because of the cart: anything not moved stays in the guest cart for the next sign-in.
 
 ## Project structure
 
@@ -325,6 +339,7 @@ src/
 │   ├── interceptors/           # ResponseTransformInterceptor (success envelope)
 │   ├── interfaces/             # ApiSuccessResponse / ApiErrorResponse
 │   ├── middleware/             # Request logging
+│   ├── pipes/                  # ParsePositiveIntPipe, ParseObjectIdPipe (route params)
 │   └── utils/                  # Credential redaction
 ├── config/
 │   ├── configuration.ts        # Typed AppConfig built from the validated env
@@ -344,7 +359,8 @@ src/
 │   ├── product/                # GET /api/v1/product/:productId, POST .../attributechange
 │   ├── security/               # Roles, permissions, PermissionPolicy and @RequirePermission()
 │   ├── settings/               # /api/v1/admin/settings; settings collection
-│   └── shopping-cart/          # POST /api/v1/shoppingcart/items; shopping_cart_items collection
+│   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
+│   └── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]]; shopping_cart_items collection
 └── shared/
     └── constants/              # App-wide constants (messages, Swagger tags, store settings)
 test/

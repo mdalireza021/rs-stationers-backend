@@ -1,0 +1,117 @@
+import { byDisplayOrder } from '../catalog/display-order.js';
+import { formatPrice } from '../catalog/price.formatter.js';
+import type {
+  AttributeSelection,
+  VariantResolution,
+} from '../catalog/product-variant.resolver.js';
+import type { Product } from '../catalog/schemas/product.schema.js';
+import { lineSubTotal, orderSubTotal } from '../pricing/order-totals.js';
+import { toPictureModel } from '../product/product.mapper.js';
+import { cartLineWarnings } from './cart-warnings.js';
+import type { CartDto, CartItemDto } from './dto/cart.dto.js';
+import type { StoredCartLine } from './shopping-cart.repository.js';
+
+/** Store rules for the cart as a whole. */
+export interface CartContext {
+  shoppingCartEnabled: boolean;
+  /** Orders below this subtotal cannot be placed; 0 means no minimum. */
+  orderMinimumSubtotal: number;
+}
+
+export const CART_DISABLED_WARNING = 'The shopping cart is disabled';
+
+/**
+ * The selected values for display, e.g. `Size: L; Extras: Gift wrap, Card`,
+ * in the product's display order. Values the product no longer has are left
+ * out; the line's warnings say so.
+ */
+export function attributeInfo(
+  product: Product,
+  selections: readonly AttributeSelection[],
+): string {
+  return byDisplayOrder(product.attributes)
+    .flatMap((attribute) => {
+      const selected = selections.find(
+        (selection) => selection.attributeId === attribute.attributeId,
+      );
+      const names = byDisplayOrder(attribute.values)
+        .filter((value) => selected?.valueIds.includes(value.valueId))
+        .map((value) => value.name);
+      return names.length > 0 ? [`${attribute.name}: ${names.join(', ')}`] : [];
+    })
+    .join('; ');
+}
+
+/**
+ * A cart line priced and checked against the product as it is now.
+ * `product` is null when it is no longer sold; `resolution` is the line's
+ * selection resolved against it.
+ */
+export function toCartItemDto(
+  line: StoredCartLine,
+  product: Product | null,
+  resolution: VariantResolution | null,
+): CartItemDto {
+  const variant = resolution?.ok ? resolution.variant : null;
+  const unitPrice = variant ? variant.price : null;
+  const subTotal =
+    unitPrice === null ? null : lineSubTotal(unitPrice, line.quantity);
+  // The variant's picture, else the product's main one.
+  const picture = product
+    ? (product.pictures.find(
+        (candidate) => candidate.pictureId === variant?.pictureId,
+      ) ?? byDisplayOrder(product.pictures)[0])
+    : undefined;
+
+  return {
+    Id: line.id,
+    ProductId: line.productId,
+    ProductName: product?.name ?? null,
+    ProductSeName: product?.seName ?? null,
+    Sku: variant?.sku ?? product?.sku ?? null,
+    Picture: picture ? toPictureModel(picture) : null,
+    AttributeInfo: product ? attributeInfo(product, line.attributes) : '',
+    Attributes: line.attributes.map((selection) => ({
+      AttributeId: selection.attributeId,
+      ValueIds: selection.valueIds,
+    })),
+    UnitPrice: unitPrice,
+    FormattedUnitPrice: unitPrice === null ? null : formatPrice(unitPrice),
+    SubTotal: subTotal,
+    FormattedSubTotal: subTotal === null ? null : formatPrice(subTotal),
+    Quantity: line.quantity,
+    OrderMinimumQuantity: product?.orderMinimumQuantity ?? null,
+    OrderMaximumQuantity: product?.orderMaximumQuantity ?? null,
+    Warnings: cartLineWarnings(product, resolution, line.quantity),
+  };
+}
+
+/** The whole cart from its lines, with the totals and cart-wide warnings. */
+export function toCartDto(items: CartItemDto[], context: CartContext): CartDto {
+  const subTotal = orderSubTotal(items.map((item) => item.SubTotal));
+  const warnings: string[] = [];
+
+  if (!context.shoppingCartEnabled) {
+    warnings.push(CART_DISABLED_WARNING);
+  }
+  if (items.length > 0 && subTotal < context.orderMinimumSubtotal) {
+    warnings.push(
+      `Minimum order sub-total amount is ${formatPrice(context.orderMinimumSubtotal)}`,
+    );
+  }
+
+  return {
+    Items: items,
+    SubTotal: subTotal,
+    FormattedSubTotal: formatPrice(subTotal),
+    TotalShoppingCartProducts: items.reduce(
+      (total, item) => total + item.Quantity,
+      0,
+    ),
+    Warnings: warnings,
+    IsCheckoutAllowed:
+      items.length > 0 &&
+      warnings.length === 0 &&
+      items.every((item) => item.Warnings.length === 0),
+  };
+}

@@ -1,0 +1,96 @@
+import type {
+  ResolvedVariant,
+  VariantResolution,
+} from '../catalog/product-variant.resolver.js';
+import type { Product } from '../catalog/schemas/product.schema.js';
+
+/**
+ * Why a cart line cannot be bought, as nopCommerce's cart item warnings.
+ * Adding to the cart refuses with these problems; the cart shows them on the
+ * lines already in it, since products, stock and limits change after adding.
+ */
+
+export const PRODUCT_UNAVAILABLE_WARNING =
+  'This product is no longer available';
+export const COMBINATION_UNAVAILABLE_WARNING =
+  'This combination of options is not available';
+export const OUT_OF_STOCK_WARNING = 'This product is out of stock';
+
+export const buyButtonDisabledWarning = (product: Product): string =>
+  `${product.name} cannot be bought at the moment`;
+
+/**
+ * Problems with the selected values: required attributes without a value
+ * (one message each), or else a combination that is not sold.
+ */
+export function selectionProblems(
+  product: Product,
+  variant: ResolvedVariant,
+): string[] {
+  if (!variant.isSelectionComplete) {
+    const names = new Map(
+      product.attributes.map((attribute) => [
+        attribute.attributeId,
+        attribute.name,
+      ]),
+    );
+    return variant.missingAttributeIds.map(
+      (attributeId) => `Please select ${names.get(attributeId)}`,
+    );
+  }
+  return variant.isAvailable ? [] : [COMBINATION_UNAVAILABLE_WARNING];
+}
+
+/**
+ * Problems with buying `quantity` of the variant: the product's minimum and
+ * maximum, and the stock. `inCart` is how many the cart already holds of a
+ * line being added to, which the messages mention; `quantity` includes it.
+ */
+export function quantityProblems(
+  product: Product,
+  variant: ResolvedVariant,
+  quantity: number,
+  inCart = 0,
+): string[] {
+  const alreadyInCart = inCart > 0 ? ` (${inCart} already in your cart)` : '';
+  const problems: string[] = [];
+
+  if (quantity < product.orderMinimumQuantity) {
+    problems.push(
+      `The minimum quantity for this product is ${product.orderMinimumQuantity}`,
+    );
+  }
+  if (quantity > product.orderMaximumQuantity) {
+    problems.push(
+      `You can buy at most ${product.orderMaximumQuantity} of this product${alreadyInCart}`,
+    );
+  }
+  if (!variant.inStock) {
+    problems.push(OUT_OF_STOCK_WARNING);
+  } else if (quantity > variant.stockQuantity) {
+    problems.push(
+      `Only ${variant.stockQuantity} left in stock${alreadyInCart}`,
+    );
+  }
+  return problems;
+}
+
+/**
+ * Everything that stops `quantity` of a cart line from being bought as it is
+ * now; empty when it can be. `product` is null when the product is gone or
+ * unpublished, and `resolution` is the line's selection resolved against it.
+ */
+export function cartLineWarnings(
+  product: Product | null,
+  resolution: VariantResolution | null,
+  quantity: number,
+): string[] {
+  if (!product || !resolution) return [PRODUCT_UNAVAILABLE_WARNING];
+  if (product.disableBuyButton) return [buyButtonDisabledWarning(product)];
+  // The product's attributes changed since the line was added.
+  if (!resolution.ok) return resolution.errors;
+
+  const selection = selectionProblems(product, resolution.variant);
+  if (selection.length > 0) return selection;
+  return quantityProblems(product, resolution.variant, quantity);
+}

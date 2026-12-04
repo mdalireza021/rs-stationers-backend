@@ -6,13 +6,26 @@ import {
 import { STORE_FEATURES } from '../../shared/constants/store.constants.js';
 import { PRODUCT_NOT_FOUND_MESSAGE } from '../catalog/catalog.constants.js';
 import { toAttributeSelections } from '../catalog/dto/selected-attribute.dto.js';
-import {
-  ProductVariantResolver,
-  type ResolvedVariant,
-} from '../catalog/product-variant.resolver.js';
+import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
-import type { Product } from '../catalog/schemas/product.schema.js';
+import { SettingsService } from '../settings/settings.service.js';
 import type { CartOwner } from './cart-owner.js';
+import {
+  buyButtonDisabledWarning,
+  cartLineWarnings,
+  quantityProblems,
+  selectionProblems,
+} from './cart-warnings.js';
+import {
+  CART_DISABLED_WARNING,
+  toCartDto,
+  toCartItemDto,
+} from './cart.mapper.js';
+import type {
+  CartDto,
+  CartResponseDto,
+  UpdateCartItemRequestDto,
+} from './dto/cart.dto.js';
 import type {
   AddToCartRequestDto,
   AddToCartResponseDto,
@@ -24,11 +37,23 @@ import {
 
 export const PRODUCT_ADDED_TO_CART_MESSAGE =
   'The product has been added to your shopping cart';
+export const CART_UPDATED_MESSAGE = 'The shopping cart has been updated';
+export const CART_ITEM_REMOVED_MESSAGE =
+  'The product has been removed from your shopping cart';
+export const CART_CLEARED_MESSAGE = 'Your shopping cart is empty';
+export const CART_ITEM_NOT_FOUND_MESSAGE = 'Cart item not found';
 const CANNOT_ADD_MESSAGE = 'The product could not be added to the cart';
+const CANNOT_UPDATE_MESSAGE = 'The cart item could not be updated';
 
 /** Throws 400 in the mobile envelope with these field-level errors. */
 const cannotAdd = (...errors: string[]): BadRequestException =>
   new BadRequestException({ message: CANNOT_ADD_MESSAGE, errors });
+
+const cartItemNotFound = (itemId: string): NotFoundException =>
+  new NotFoundException({
+    message: CART_ITEM_NOT_FOUND_MESSAGE,
+    errors: [`There is no item ${itemId} in your cart`],
+  });
 
 @Injectable()
 export class ShoppingCartService {
@@ -36,7 +61,70 @@ export class ShoppingCartService {
     private readonly products: ProductRepository,
     private readonly variants: ProductVariantResolver,
     private readonly cart: ShoppingCartRepository,
+    private readonly settings: SettingsService,
   ) {}
+
+  /** The owner's cart, priced and checked against today's products. */
+  async getCart(owner: CartOwner): Promise<CartResponseDto> {
+    return this.respond(await this.buildCart(owner), '');
+  }
+
+  /**
+   * Sets the quantity of a line in the owner's cart and returns the cart.
+   * The line must still be buyable in that quantity.
+   * @throws NotFoundException when the owner's cart has no such line.
+   * @throws BadRequestException when the cart is off, the product is no
+   *   longer sold or its options changed, or the quantity breaks the
+   *   product's limits or its stock.
+   */
+  async updateItem(
+    owner: CartOwner,
+    itemId: string,
+    request: UpdateCartItemRequestDto,
+    now: Date = new Date(),
+  ): Promise<CartResponseDto> {
+    const { Quantity } = request.Data;
+    if (!STORE_FEATURES.ShoppingCartEnabled) {
+      throw this.cannotUpdate(CART_DISABLED_WARNING);
+    }
+
+    const line = await this.cart.findLine(owner, itemId);
+    if (!line) throw cartItemNotFound(itemId);
+
+    const product = await this.products.findPublished(line.productId);
+    const resolution = product
+      ? this.variants.resolve(product, line.attributes)
+      : null;
+    const problems = cartLineWarnings(product, resolution, Quantity);
+    if (problems.length > 0) throw this.cannotUpdate(...problems);
+
+    // Removed by a concurrent request since it was read.
+    if (!(await this.cart.setQuantity(owner, itemId, Quantity, now))) {
+      throw cartItemNotFound(itemId);
+    }
+    return this.respond(await this.buildCart(owner), CART_UPDATED_MESSAGE);
+  }
+
+  /**
+   * Removes a line from the owner's cart and returns the cart.
+   * @throws NotFoundException when the owner's cart has no such line.
+   */
+  async removeItem(
+    owner: CartOwner,
+    itemId: string,
+    now: Date = new Date(),
+  ): Promise<CartResponseDto> {
+    if (!(await this.cart.deleteLine(owner, itemId, now))) {
+      throw cartItemNotFound(itemId);
+    }
+    return this.respond(await this.buildCart(owner), CART_ITEM_REMOVED_MESSAGE);
+  }
+
+  /** Empties the owner's cart. Succeeds when it is already empty. */
+  async clearCart(owner: CartOwner): Promise<CartResponseDto> {
+    await this.cart.deleteByOwner(owner);
+    return this.respond(await this.buildCart(owner), CART_CLEARED_MESSAGE);
+  }
 
   /**
    * Adds a product with its selected attribute values to the owner's cart.
@@ -64,7 +152,7 @@ export class ShoppingCartService {
       });
     }
     if (product.disableBuyButton) {
-      throw cannotAdd(`${product.name} cannot be bought at the moment`);
+      throw cannotAdd(buyButtonDisabledWarning(product));
     }
 
     const resolution = this.variants.resolve(
@@ -73,7 +161,8 @@ export class ShoppingCartService {
     );
     if (!resolution.ok) throw cannotAdd(...resolution.errors);
     const variant = resolution.variant;
-    this.assertBuyable(product, variant);
+    const selection = selectionProblems(product, variant);
+    if (selection.length > 0) throw cannotAdd(...selection);
 
     const line = {
       productId: product.productId,
@@ -81,7 +170,15 @@ export class ShoppingCartService {
       attributesKey: variant.selectionKey,
     };
     const inCart = await this.cart.findLineQuantity(owner, line);
-    this.assertQuantity(product, variant, inCart, Quantity);
+    // The line after adding must respect the limits and the stock; the first
+    // problem is the one to fix.
+    const [problem] = quantityProblems(
+      product,
+      variant,
+      inCart + Quantity,
+      inCart,
+    );
+    if (problem) throw cannotAdd(problem);
 
     let lineQuantity: number;
     try {
@@ -112,52 +209,37 @@ export class ShoppingCartService {
     };
   }
 
-  private assertBuyable(product: Product, variant: ResolvedVariant): void {
-    if (!variant.isSelectionComplete) {
-      const names = new Map(
-        product.attributes.map((attribute) => [
-          attribute.attributeId,
-          attribute.name,
-        ]),
-      );
-      throw cannotAdd(
-        ...variant.missingAttributeIds.map(
-          (attributeId) => `Please select ${names.get(attributeId)}`,
-        ),
-      );
-    }
-    if (!variant.isAvailable) {
-      throw cannotAdd('This combination of options is not available');
-    }
+  /**
+   * Every line priced and checked against the product as it is now. Lines
+   * are never dropped silently: one that cannot be bought stays, with
+   * warnings, until the customer removes it.
+   */
+  private async buildCart(owner: CartOwner): Promise<CartDto> {
+    const lines = await this.cart.findByOwner(owner);
+    const [products, settings] = await Promise.all([
+      this.products.findPublishedByIds(lines.map((line) => line.productId)),
+      this.settings.getStoreSettings(),
+    ]);
+    const byId = new Map(products.map((p) => [p.productId, p]));
+
+    const items = lines.map((line) => {
+      const product = byId.get(line.productId) ?? null;
+      const resolution = product
+        ? this.variants.resolve(product, line.attributes)
+        : null;
+      return toCartItemDto(line, product, resolution);
+    });
+    return toCartDto(items, {
+      shoppingCartEnabled: STORE_FEATURES.ShoppingCartEnabled,
+      orderMinimumSubtotal: settings.orderMinimumSubtotal,
+    });
   }
 
-  /** The line after adding must respect the order limits and the stock. */
-  private assertQuantity(
-    product: Product,
-    variant: ResolvedVariant,
-    inCart: number,
-    quantity: number,
-  ): void {
-    const total = inCart + quantity;
-    const alreadyInCart = inCart > 0 ? ` (${inCart} already in your cart)` : '';
+  private respond(cart: CartDto, message: string): CartResponseDto {
+    return { Data: cart, Message: message, ErrorList: [''] };
+  }
 
-    if (total < product.orderMinimumQuantity) {
-      throw cannotAdd(
-        `The minimum quantity for this product is ${product.orderMinimumQuantity}`,
-      );
-    }
-    if (total > product.orderMaximumQuantity) {
-      throw cannotAdd(
-        `You can buy at most ${product.orderMaximumQuantity} of this product${alreadyInCart}`,
-      );
-    }
-    if (!variant.inStock) {
-      throw cannotAdd('This product is out of stock');
-    }
-    if (total > variant.stockQuantity) {
-      throw cannotAdd(
-        `Only ${variant.stockQuantity} left in stock${alreadyInCart}`,
-      );
-    }
+  private cannotUpdate(...errors: string[]): BadRequestException {
+    return new BadRequestException({ message: CANNOT_UPDATE_MESSAGE, errors });
   }
 }

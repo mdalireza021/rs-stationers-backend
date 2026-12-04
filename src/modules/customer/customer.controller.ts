@@ -21,7 +21,11 @@ import {
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { ApiClientHeaders } from '../../common/decorators/client-headers.decorators.js';
+import {
+  ApiClientHeaders,
+  Client,
+} from '../../common/decorators/client-headers.decorators.js';
+import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import { SkipResponseWrap } from '../../common/decorators/response.decorators.js';
 import { MobileErrorResponseDto } from '../../common/dto/api-response.dto.js';
 import { MobileEnvelopeExceptionFilter } from '../../common/filters/mobile-envelope-exception.filter.js';
@@ -141,8 +145,9 @@ export class CustomerController {
   })
   login(
     @Body() request: CustomerLoginRequestDto,
+    @Client() client: ClientInfo | undefined,
   ): Promise<CustomerLoginResponseDto> {
-    return this.customerService.login(request);
+    return this.customerService.login(request, client);
   }
 
   @Get('register')
@@ -194,8 +199,9 @@ export class CustomerController {
   })
   register(
     @Body() request: CustomerRegisterRequestDto,
+    @Client() client: ClientInfo | undefined,
   ): Promise<CustomerLoginResponseDto> {
-    return this.customerService.register(request);
+    return this.customerService.register(request, client);
   }
 
   @Get('info')

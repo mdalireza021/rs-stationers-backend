@@ -3,13 +3,21 @@ import { Test } from '@nestjs/testing';
 import { notebook, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
+import { DEFAULT_STORE_SETTINGS } from '../settings/store-settings.js';
+import { SettingsService } from '../settings/settings.service.js';
 import type { CartOwner } from './cart-owner.js';
 import type { AddToCartFormDto } from './dto/add-to-cart.dto.js';
 import {
   CartLineLimitError,
   ShoppingCartRepository,
+  type StoredCartLine,
 } from './shopping-cart.repository.js';
-import { ShoppingCartService } from './shopping-cart.service.js';
+import {
+  CART_CLEARED_MESSAGE,
+  CART_ITEM_REMOVED_MESSAGE,
+  CART_UPDATED_MESSAGE,
+  ShoppingCartService,
+} from './shopping-cart.service.js';
 
 const guest: CartOwner = {
   key: 'guest:device-1',
@@ -21,15 +29,39 @@ const mediumRed = [
   { AttributeId: 1, ValueIds: [11] },
   { AttributeId: 2, ValueIds: [21] },
 ];
+/** Two medium red sneakers (tk 1,450, 5 in stock) and three notebooks. */
+const sneakerLine: StoredCartLine = {
+  id: '6750a1b2c3d4e5f601234567',
+  productId: 1001,
+  attributes: [
+    { attributeId: 1, valueIds: [11] },
+    { attributeId: 2, valueIds: [21] },
+  ],
+  attributesKey: '1:11|2:21',
+  quantity: 2,
+};
+const notebookLine: StoredCartLine = {
+  id: '6750a1b2c3d4e5f601234568',
+  productId: 1002,
+  attributes: [{ attributeId: 1, valueIds: [11] }],
+  attributesKey: '1:11',
+  quantity: 3,
+};
 
 describe('ShoppingCartService', () => {
   let service: ShoppingCartService;
-  const products = { findPublished: vi.fn() };
+  const products = { findPublished: vi.fn(), findPublishedByIds: vi.fn() };
   const cart = {
     findLineQuantity: vi.fn(),
     addQuantity: vi.fn(),
     countProducts: vi.fn(),
+    findByOwner: vi.fn(),
+    findLine: vi.fn(),
+    setQuantity: vi.fn(),
+    deleteLine: vi.fn(),
+    deleteByOwner: vi.fn(),
   };
+  const settings = { getStoreSettings: vi.fn() };
 
   const add = (change: Partial<AddToCartFormDto> = {}) =>
     service.addToCart(
@@ -67,6 +99,9 @@ describe('ShoppingCartService', () => {
         Promise.resolve(quantity),
     );
     cart.countProducts.mockResolvedValue(5);
+    cart.findByOwner.mockResolvedValue([sneakerLine, notebookLine]);
+    products.findPublishedByIds.mockResolvedValue([sneaker(), notebook()]);
+    settings.getStoreSettings.mockResolvedValue({ ...DEFAULT_STORE_SETTINGS });
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -74,6 +109,7 @@ describe('ShoppingCartService', () => {
         ProductVariantResolver,
         { provide: ProductRepository, useValue: products },
         { provide: ShoppingCartRepository, useValue: cart },
+        { provide: SettingsService, useValue: settings },
       ],
     }).compile();
 
@@ -222,5 +258,186 @@ describe('ShoppingCartService', () => {
     cart.addQuantity.mockRejectedValue(failure);
 
     await expect(add()).rejects.toBe(failure);
+  });
+
+  describe('getCart', () => {
+    it("prices every line of the owner's cart with today's products", async () => {
+      const result = await service.getCart(guest);
+
+      expect(cart.findByOwner).toHaveBeenCalledWith(guest);
+      expect(products.findPublishedByIds).toHaveBeenCalledWith([1001, 1002]);
+      expect(result.Message).toBe('');
+      expect(result.ErrorList).toEqual(['']);
+      expect(
+        result.Data.Items.map((item) => [
+          item.Id,
+          item.UnitPrice,
+          item.SubTotal,
+        ]),
+      ).toEqual([
+        [sneakerLine.id, 1450, 2900],
+        [notebookLine.id, 120, 360],
+      ]);
+      expect(result.Data).toMatchObject({
+        SubTotal: 3260,
+        FormattedSubTotal: 'tk 3,260.00',
+        TotalShoppingCartProducts: 5,
+        Warnings: [],
+        IsCheckoutAllowed: true,
+      });
+    });
+
+    it('keeps a line whose product is no longer sold, with a warning', async () => {
+      products.findPublishedByIds.mockResolvedValue([notebook()]);
+
+      const { Data } = await service.getCart(guest);
+      expect(Data.Items[0]).toMatchObject({
+        ProductName: null,
+        UnitPrice: null,
+        Warnings: ['This product is no longer available'],
+      });
+      expect(Data).toMatchObject({ SubTotal: 360, IsCheckoutAllowed: false });
+    });
+
+    it("warns about a subtotal below the store's minimum order", async () => {
+      settings.getStoreSettings.mockResolvedValue({
+        ...DEFAULT_STORE_SETTINGS,
+        orderMinimumSubtotal: 5000,
+      });
+
+      const { Data } = await service.getCart(guest);
+      expect(Data.Warnings).toEqual([
+        'Minimum order sub-total amount is tk 5,000.00',
+      ]);
+      expect(Data.IsCheckoutAllowed).toBe(false);
+    });
+
+    it('returns an empty cart that cannot be checked out', async () => {
+      cart.findByOwner.mockResolvedValue([]);
+      products.findPublishedByIds.mockResolvedValue([]);
+
+      const { Data } = await service.getCart(guest);
+      expect(Data).toEqual({
+        Items: [],
+        SubTotal: 0,
+        FormattedSubTotal: 'tk 0.00',
+        TotalShoppingCartProducts: 0,
+        Warnings: [],
+        IsCheckoutAllowed: false,
+      });
+    });
+  });
+
+  describe('updateItem', () => {
+    const update = (quantity: number, itemId = sneakerLine.id) =>
+      service.updateItem(guest, itemId, { Data: { Quantity: quantity } }, now);
+    const expectCannotUpdate = async (
+      result: Promise<unknown>,
+      errors: string[],
+    ) => {
+      await expect(result).rejects.toBeInstanceOf(BadRequestException);
+      await expect(result).rejects.toMatchObject({
+        response: { message: 'The cart item could not be updated', errors },
+      });
+      expect(cart.setQuantity).not.toHaveBeenCalled();
+    };
+
+    beforeEach(() => {
+      cart.findLine.mockResolvedValue(sneakerLine);
+      cart.setQuantity.mockResolvedValue(true);
+    });
+
+    it('sets the quantity of the line and returns the cart', async () => {
+      const result = await update(4);
+
+      expect(cart.findLine).toHaveBeenCalledWith(guest, sneakerLine.id);
+      expect(products.findPublished).toHaveBeenCalledWith(1001);
+      expect(cart.setQuantity).toHaveBeenCalledWith(
+        guest,
+        sneakerLine.id,
+        4,
+        now,
+      );
+      expect(result.Message).toBe(CART_UPDATED_MESSAGE);
+      expect(result.Data.Items).toHaveLength(2);
+    });
+
+    it("returns 404 for a line that is not in the owner's cart", async () => {
+      cart.findLine.mockResolvedValue(null);
+
+      const result = update(4, '6750a1b2c3d4e5f6000000ff');
+      await expect(result).rejects.toBeInstanceOf(NotFoundException);
+      await expect(result).rejects.toMatchObject({
+        response: {
+          message: 'Cart item not found',
+          errors: ['There is no item 6750a1b2c3d4e5f6000000ff in your cart'],
+        },
+      });
+      expect(cart.setQuantity).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 when the line was removed while updating', async () => {
+      cart.setQuantity.mockResolvedValue(false);
+
+      await expect(update(4)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('refuses a quantity above the stock or the maximum', async () => {
+      await expectCannotUpdate(update(6), ['Only 5 left in stock']);
+      await expectCannotUpdate(update(11), [
+        'You can buy at most 10 of this product',
+        'Only 5 left in stock',
+      ]);
+    });
+
+    it('refuses a quantity below the minimum', async () => {
+      cart.findLine.mockResolvedValue(notebookLine);
+      products.findPublished.mockResolvedValue(notebook());
+
+      await expectCannotUpdate(update(1, notebookLine.id), [
+        'The minimum quantity for this product is 2',
+      ]);
+    });
+
+    it('refuses to update a line whose product is no longer sold', async () => {
+      products.findPublished.mockResolvedValue(null);
+
+      await expectCannotUpdate(update(1), [
+        'This product is no longer available',
+      ]);
+    });
+  });
+
+  describe('removeItem', () => {
+    it('removes the line and returns the cart', async () => {
+      cart.deleteLine.mockResolvedValue(true);
+      cart.findByOwner.mockResolvedValue([notebookLine]);
+
+      const result = await service.removeItem(guest, sneakerLine.id, now);
+      expect(cart.deleteLine).toHaveBeenCalledWith(guest, sneakerLine.id, now);
+      expect(result.Message).toBe(CART_ITEM_REMOVED_MESSAGE);
+      expect(result.Data.Items.map((item) => item.Id)).toEqual([
+        notebookLine.id,
+      ]);
+    });
+
+    it("returns 404 for a line that is not in the owner's cart", async () => {
+      cart.deleteLine.mockResolvedValue(false);
+
+      await expect(
+        service.removeItem(guest, sneakerLine.id, now),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  it('empties the cart, even when it is already empty', async () => {
+    cart.deleteByOwner.mockResolvedValue(0);
+    cart.findByOwner.mockResolvedValue([]);
+    products.findPublishedByIds.mockResolvedValue([]);
+
+    const result = await service.clearCart(guest);
+    expect(cart.deleteByOwner).toHaveBeenCalledWith(guest);
+    expect(result.Message).toBe(CART_CLEARED_MESSAGE);
+    expect(result.Data.Items).toEqual([]);
   });
 });

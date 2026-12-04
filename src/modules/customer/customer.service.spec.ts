@@ -5,10 +5,12 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import { CustomerTokenService } from '../auth/customer-token.service.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
 import { DirectoryService } from '../directory/directory.service.js';
 import type { AddressChoices } from '../directory/interfaces/address-choices.interface.js';
+import { CartMigrationService } from '../shopping-cart/cart-migration.service.js';
 import { CustomerSessionService } from './customer-session.service.js';
 import { CUSTOMER_INFO_UPDATED_MESSAGE } from './customer.constants.js';
 import { toCustomerInfoDto } from './customer.mapper.js';
@@ -57,6 +59,21 @@ const session: CustomerTokenClaims = {
   iat: createdAtSeconds,
 };
 const now = new Date('2026-12-04T12:00:00Z');
+const client: ClientInfo = {
+  deviceId: 'device-1',
+  userAgent: null,
+  isMobileApp: false,
+};
+const guestOwner = {
+  key: 'guest:device-1',
+  customerId: null,
+  deviceId: 'device-1',
+};
+const customerOwner = {
+  key: 'customer:7',
+  customerId: 7,
+  deviceId: 'device-1',
+};
 
 const loginForm = (change: Partial<CustomerLoginFormDto> = {}) => ({
   Data: {
@@ -84,6 +101,7 @@ describe('CustomerService', () => {
   };
   const tokens = { sign: vi.fn(), revoke: vi.fn() };
   const directory = { addressChoices: vi.fn() };
+  const cartMigration = { migrate: vi.fn() };
   const passwords = {
     hash: vi.fn(),
     verify: vi.fn(),
@@ -100,6 +118,7 @@ describe('CustomerService', () => {
     passwords.verify.mockResolvedValue(true);
     passwords.verifyDummy.mockResolvedValue(false);
     directory.addressChoices.mockResolvedValue(choices);
+    cartMigration.migrate.mockResolvedValue(0);
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -108,6 +127,7 @@ describe('CustomerService', () => {
         { provide: CustomerTokenService, useValue: tokens },
         { provide: PasswordHasher, useValue: passwords },
         { provide: DirectoryService, useValue: directory },
+        { provide: CartMigrationService, useValue: cartMigration },
         CustomerSessionService,
       ],
     }).compile();
@@ -144,6 +164,7 @@ describe('CustomerService', () => {
     it('signs the customer in with the right password', async () => {
       const result = await service.login(
         loginForm({ Email: ' JANE@example.com ' }),
+        undefined,
         now,
       );
 
@@ -158,6 +179,33 @@ describe('CustomerService', () => {
       });
     });
 
+    it("moves the device's guest cart into the customer's cart", async () => {
+      await service.login(loginForm(), client, now);
+
+      expect(cartMigration.migrate).toHaveBeenCalledWith(
+        guestOwner,
+        customerOwner,
+      );
+    });
+
+    it('signs in even when the guest cart cannot be moved', async () => {
+      cartMigration.migrate.mockRejectedValue(new Error('connection lost'));
+
+      await expect(
+        service.login(loginForm(), client, now),
+      ).resolves.toMatchObject({ Data: { Token: 'signed-token' } });
+    });
+
+    it('moves no cart without a device or after a failed sign-in', async () => {
+      await service.login(loginForm(), undefined, now);
+      passwords.verify.mockResolvedValue(false);
+      await expect(
+        service.login(loginForm(), client, now),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+
+      expect(cartMigration.migrate).not.toHaveBeenCalled();
+    });
+
     it('clears earlier failed attempts on success', async () => {
       repository.findForLogin.mockResolvedValue({
         ...jane,
@@ -165,14 +213,14 @@ describe('CustomerService', () => {
         failedLoginAttempts: 3,
       });
 
-      await service.login(loginForm(), now);
+      await service.login(loginForm(), undefined, now);
       expect(repository.resetFailedLogins).toHaveBeenCalledWith(7);
     });
 
     it('rejects a wrong password and counts the failure', async () => {
       passwords.verify.mockResolvedValue(false);
 
-      const result = service.login(loginForm(), now);
+      const result = service.login(loginForm(), undefined, now);
       await expect(result).rejects.toBeInstanceOf(UnauthorizedException);
       await expect(result).rejects.toMatchObject({
         message: 'Invalid email or password',
@@ -184,7 +232,7 @@ describe('CustomerService', () => {
     it('answers an unknown email like a wrong password, after a dummy check', async () => {
       repository.findForLogin.mockResolvedValue(null);
 
-      const result = service.login(loginForm(), now);
+      const result = service.login(loginForm(), undefined, now);
       await expect(result).rejects.toBeInstanceOf(UnauthorizedException);
       await expect(result).rejects.toMatchObject({
         message: 'Invalid email or password',
@@ -200,7 +248,7 @@ describe('CustomerService', () => {
         lockedUntil: new Date(now.getTime() + 60_000),
       });
 
-      const result = service.login(loginForm(), now);
+      const result = service.login(loginForm(), undefined, now);
       await expect(result).rejects.toBeInstanceOf(HttpException);
       await expect(result).rejects.toMatchObject({ status: 429 });
       expect(passwords.verify).not.toHaveBeenCalled();
@@ -213,14 +261,20 @@ describe('CustomerService', () => {
         lockedUntil: new Date(now.getTime() - 1),
       });
 
-      await expect(service.login(loginForm(), now)).resolves.toMatchObject({
+      await expect(
+        service.login(loginForm(), undefined, now),
+      ).resolves.toMatchObject({
         Data: { Token: 'signed-token' },
       });
       expect(repository.resetFailedLogins).toHaveBeenCalledWith(7);
     });
 
     it('rejects phone sign-in', async () => {
-      const result = service.login(loginForm({ PhoneEnabled: true }), now);
+      const result = service.login(
+        loginForm({ PhoneEnabled: true }),
+        undefined,
+        now,
+      );
 
       await expect(result).rejects.toBeInstanceOf(BadRequestException);
       await expect(result).rejects.toMatchObject({
@@ -232,6 +286,7 @@ describe('CustomerService', () => {
     it('requires an email and a password', async () => {
       const result = service.login(
         loginForm({ Email: '  ', Password: null }),
+        undefined,
         now,
       );
 
@@ -278,6 +333,19 @@ describe('CustomerService', () => {
         Message: '',
         ErrorList: [''],
       });
+    });
+
+    it("moves the device's guest cart into the new account", async () => {
+      repository.create.mockResolvedValue(jane);
+
+      await service.register(
+        { Data: { ...janeInfo, Password: 'secret1' } },
+        client,
+      );
+      expect(cartMigration.migrate).toHaveBeenCalledWith(
+        guestOwner,
+        customerOwner,
+      );
     });
 
     it('rejects a form without an email', async () => {

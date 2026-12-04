@@ -22,4 +22,13 @@ export class ProductRepository {
       .exec();
     return product ? product.toObject<Product>() : null;
   }
+
+  /** The published products among these ids, in no particular order. */
+  async findPublishedByIds(productIds: readonly number[]): Promise<Product[]> {
+    if (productIds.length === 0) return [];
+    const products = await this.products
+      .find({ productId: { $in: [...new Set(productIds)] }, published: true })
+      .exec();
+    return products.map((product) => product.toObject<Product>());
+  }
 }

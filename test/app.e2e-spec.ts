@@ -36,7 +36,10 @@ import { City } from '../src/modules/directory/schemas/city.schema.js';
 import { District } from '../src/modules/directory/schemas/district.schema.js';
 import { StoreSettingsRecord } from '../src/modules/settings/schemas/store-settings.schema.js';
 import { SettingsRepository } from '../src/modules/settings/settings.repository.js';
-import type { StoreSettings } from '../src/modules/settings/store-settings.js';
+import {
+  DEFAULT_STORE_SETTINGS,
+  type StoreSettings,
+} from '../src/modules/settings/store-settings.js';
 import { ManufacturerRepository } from '../src/modules/catalog/manufacturer.repository.js';
 import { ProductRepository } from '../src/modules/catalog/product.repository.js';
 import { Manufacturer } from '../src/modules/catalog/schemas/manufacturer.schema.js';
@@ -47,6 +50,7 @@ import {
   type CartLineInput,
   CartLineLimitError,
   ShoppingCartRepository,
+  type StoredCartLine,
 } from '../src/modules/shopping-cart/shopping-cart.repository.js';
 import { bata, notebook, sneaker } from './fixtures/catalog.fixtures.js';
 
@@ -240,7 +244,7 @@ const customerRepository = new InMemoryCustomerRepository();
 /** Stands in for the `products` collection, holding the test fixtures. */
 class InMemoryProductRepository implements Pick<
   ProductRepository,
-  'findPublished'
+  'findPublished' | 'findPublishedByIds'
 > {
   private readonly products = new Map<number, Product>();
 
@@ -251,10 +255,25 @@ class InMemoryProductRepository implements Pick<
     }
   }
 
+  /** Changes a product, as an administrator would. */
+  update(productId: number, change: Partial<Product>): void {
+    const product = this.products.get(productId);
+    if (product) this.products.set(productId, { ...product, ...change });
+  }
+
   findPublished(productId: number): Promise<Product | null> {
     const product = this.products.get(productId);
     return Promise.resolve(
       product?.published ? structuredClone(product) : null,
+    );
+  }
+
+  findPublishedByIds(ids: readonly number[]): Promise<Product[]> {
+    return Promise.resolve(
+      [...new Set(ids)]
+        .map((id) => this.products.get(id))
+        .filter((product) => product?.published === true)
+        .map((product) => structuredClone(product as Product)),
     );
   }
 }
@@ -274,26 +293,74 @@ class InMemoryManufacturerRepository implements Pick<
 /** Stands in for the `shopping_cart_items` collection. */
 class InMemoryShoppingCartRepository implements Pick<
   ShoppingCartRepository,
-  'findLineQuantity' | 'addQuantity' | 'countProducts'
+  | 'findLineQuantity'
+  | 'addQuantity'
+  | 'mergeLine'
+  | 'countProducts'
+  | 'findByOwner'
+  | 'findLine'
+  | 'setQuantity'
+  | 'deleteLine'
+  | 'deleteByOwner'
 > {
-  private readonly lines = new Map<string, number>();
+  /** Lines in the order they were added, as `find().sort(createdAt)`. */
+  private lines: (StoredCartLine & { owner: string })[] = [];
+  private nextId = 1;
 
   clear(): void {
-    this.lines.clear();
+    this.lines = [];
+    this.nextId = 1;
   }
 
-  private key(
+  private find(
     owner: CartOwner,
     line: Pick<CartLineInput, 'productId' | 'attributesKey'>,
-  ): string {
-    return `${owner.key}|${line.productId}|${line.attributesKey}`;
+  ) {
+    return this.lines.find(
+      (candidate) =>
+        candidate.owner === owner.key &&
+        candidate.productId === line.productId &&
+        candidate.attributesKey === line.attributesKey,
+    );
+  }
+
+  /** Sets the line's quantity, creating it with a new ObjectId-like id. */
+  private save(
+    owner: CartOwner,
+    line: CartLineInput,
+    quantity: number,
+  ): number {
+    const existing = this.find(owner, line);
+    if (existing) {
+      existing.quantity = quantity;
+    } else {
+      this.lines.push({
+        id: (this.nextId++).toString(16).padStart(24, '0'),
+        owner: owner.key,
+        productId: line.productId,
+        attributes: structuredClone(line.attributes),
+        attributesKey: line.attributesKey,
+        quantity,
+      });
+    }
+    return quantity;
+  }
+
+  private toStored(line: StoredCartLine): StoredCartLine {
+    return structuredClone({
+      id: line.id,
+      productId: line.productId,
+      attributes: line.attributes,
+      attributesKey: line.attributesKey,
+      quantity: line.quantity,
+    });
   }
 
   findLineQuantity(
     owner: CartOwner,
     line: Pick<CartLineInput, 'productId' | 'attributesKey'>,
   ): Promise<number> {
-    return Promise.resolve(this.lines.get(this.key(owner, line)) ?? 0);
+    return Promise.resolve(this.find(owner, line)?.quantity ?? 0);
   }
 
   addQuantity(
@@ -302,21 +369,77 @@ class InMemoryShoppingCartRepository implements Pick<
     quantity: number,
     maxLineQuantity: number,
   ): Promise<number> {
-    const key = this.key(owner, line);
-    const next = (this.lines.get(key) ?? 0) + quantity;
+    const next = (this.find(owner, line)?.quantity ?? 0) + quantity;
     if (next > maxLineQuantity) {
       return Promise.reject(new CartLineLimitError(maxLineQuantity));
     }
-    this.lines.set(key, next);
-    return Promise.resolve(next);
+    return Promise.resolve(this.save(owner, line, next));
+  }
+
+  mergeLine(
+    owner: CartOwner,
+    line: CartLineInput,
+    quantity: number,
+    maxLineQuantity: number,
+  ): Promise<number> {
+    const current = this.find(owner, line)?.quantity ?? 0;
+    const next = current + Math.min(quantity, maxLineQuantity);
+    return Promise.resolve(
+      this.save(
+        owner,
+        line,
+        next > maxLineQuantity ? Math.max(current, maxLineQuantity) : next,
+      ),
+    );
   }
 
   countProducts(owner: CartOwner): Promise<number> {
-    let total = 0;
-    for (const [key, quantity] of this.lines) {
-      if (key.startsWith(`${owner.key}|`)) total += quantity;
-    }
-    return Promise.resolve(total);
+    return Promise.resolve(
+      this.lines
+        .filter((line) => line.owner === owner.key)
+        .reduce((total, line) => total + line.quantity, 0),
+    );
+  }
+
+  findByOwner(owner: CartOwner): Promise<StoredCartLine[]> {
+    return Promise.resolve(
+      this.lines
+        .filter((line) => line.owner === owner.key)
+        .map((line) => this.toStored(line)),
+    );
+  }
+
+  findLine(owner: CartOwner, lineId: string): Promise<StoredCartLine | null> {
+    const line = this.lines.find(
+      (candidate) => candidate.owner === owner.key && candidate.id === lineId,
+    );
+    return Promise.resolve(line ? this.toStored(line) : null);
+  }
+
+  setQuantity(
+    owner: CartOwner,
+    lineId: string,
+    quantity: number,
+  ): Promise<boolean> {
+    const line = this.lines.find(
+      (candidate) => candidate.owner === owner.key && candidate.id === lineId,
+    );
+    if (line) line.quantity = quantity;
+    return Promise.resolve(line !== undefined);
+  }
+
+  deleteLine(owner: CartOwner, lineId: string): Promise<boolean> {
+    const before = this.lines.length;
+    this.lines = this.lines.filter(
+      (line) => !(line.owner === owner.key && line.id === lineId),
+    );
+    return Promise.resolve(this.lines.length < before);
+  }
+
+  deleteByOwner(owner: CartOwner): Promise<number> {
+    const before = this.lines.length;
+    this.lines = this.lines.filter((line) => line.owner !== owner.key);
+    return Promise.resolve(before - this.lines.length);
   }
 }
 
@@ -1014,7 +1137,13 @@ describe('Rs Stationers API (e2e)', () => {
             ...janeInfo,
             Password: JANE_PASSWORD,
             AvailableCitys: [
-              { ...janeInfo.AvailableCitys[0], Selected: 'yes' },
+              {
+                Disabled: false,
+                Group: null,
+                Selected: 'yes',
+                Text: 'Mirpur',
+                Value: '6',
+              },
             ],
           },
         },
@@ -1538,6 +1667,347 @@ describe('Rs Stationers API (e2e)', () => {
         .post('/api/v1/shoppingcart/items')
         .send({ Data: { ProductId: 1001, Quantity: 1, Attributes: null } })
         .expect(400);
+      expectAppError(res.body, 'Invalid request headers', [
+        'deviceId header is required',
+      ]);
+    });
+  });
+
+  describe('/api/v1/shoppingcart', () => {
+    type CartBody = {
+      Data: {
+        Items: { Id: string; Quantity: number; ProductId: number }[];
+        SubTotal: number;
+      };
+    };
+    const cartRequest = (
+      method: 'get' | 'put' | 'delete',
+      path: string,
+      {
+        deviceId = DEVICE_ID,
+        token,
+      }: { deviceId?: string; token?: string } = {},
+    ) => {
+      const req = request(http)
+        [method](`/api/v1/shoppingcart${path}`)
+        .set('deviceId', deviceId);
+      return token ? req.set('Token', token) : req;
+    };
+    const getCart = (options?: { deviceId?: string; token?: string }) =>
+      cartRequest('get', '', options);
+    const updateItem = (
+      itemId: string,
+      quantity: number,
+      options?: { deviceId?: string; token?: string },
+    ) =>
+      cartRequest('put', `/items/${itemId}`, options).send({
+        Data: { Quantity: quantity },
+      });
+    const removeItem = (
+      itemId: string,
+      options?: { deviceId?: string; token?: string },
+    ) => cartRequest('delete', `/items/${itemId}`, options);
+    /** Registers a second customer from another device. */
+    const otherCustomerToken = async () => {
+      const res = await request(http)
+        .post('/api/v1/customer/register')
+        .set('deviceId', 'sams-device')
+        .send({
+          Data: {
+            ...janeInfo,
+            Email: 'sam@example.com',
+            Phone: '+8801800000000',
+            Password: JANE_PASSWORD,
+          },
+        })
+        .expect(200);
+      return (res.body as { Data: { Token: string } }).Data.Token;
+    };
+    /** The ids of the lines in the cart, oldest first. */
+    const lineIds = async (options?: { deviceId?: string; token?: string }) => {
+      const res = await getCart(options).expect(200);
+      return (res.body as CartBody).Data.Items.map((item) => item.Id);
+    };
+    const mediumRed = {
+      ProductId: 1001,
+      Quantity: 2,
+      Attributes: sizeAndColor(11, 21),
+    };
+    const notebooks = {
+      ProductId: 1002,
+      Quantity: 3,
+      Attributes: [{ AttributeId: 1, ValueIds: [12] }],
+    };
+    const emptyCart = {
+      Items: [],
+      SubTotal: 0,
+      FormattedSubTotal: 'tk 0.00',
+      TotalShoppingCartProducts: 0,
+      Warnings: [],
+      IsCheckoutAllowed: false,
+    };
+
+    it('returns the empty cart of a new device', async () => {
+      const res = await getCart().expect(200);
+      expect(res.body).toStrictEqual({
+        Data: emptyCart,
+        Message: '',
+        ErrorList: [''],
+      });
+    });
+
+    it("prices every line at today's prices", async () => {
+      await addToCart(mediumRed).expect(200);
+      await addToCart(notebooks).expect(200);
+
+      const res = await getCart().expect(200);
+      expect(res.body).toStrictEqual({
+        Data: {
+          Items: [
+            {
+              Id: expect.stringMatching(/^[0-9a-f]{24}$/) as unknown,
+              ProductId: 1001,
+              ProductName: 'Classic Canvas Sneaker',
+              ProductSeName: 'classic-canvas-sneaker',
+              Sku: 'SNK-11-21',
+              Picture: {
+                Id: 2,
+                ImageUrl: 'https://cdn.test/red.jpg',
+                ThumbImageUrl: 'https://cdn.test/red.jpg',
+                FullSizeImageUrl: 'https://cdn.test/red-full.jpg',
+                Title: 'red',
+                AlternateText: null,
+              },
+              AttributeInfo: 'Size: M; Color: Red',
+              Attributes: sizeAndColor(11, 21),
+              UnitPrice: 1450,
+              FormattedUnitPrice: 'tk 1,450.00',
+              SubTotal: 2900,
+              FormattedSubTotal: 'tk 2,900.00',
+              Quantity: 2,
+              OrderMinimumQuantity: 1,
+              OrderMaximumQuantity: 10,
+              Warnings: [],
+            },
+            {
+              Id: expect.stringMatching(/^[0-9a-f]{24}$/) as unknown,
+              ProductId: 1002,
+              ProductName: 'A5 Spiral Notebook',
+              ProductSeName: 'a5-spiral-notebook',
+              Sku: 'NB-A5',
+              Picture: null,
+              AttributeInfo: 'Pages: 200 pages',
+              Attributes: [{ AttributeId: 1, ValueIds: [12] }],
+              UnitPrice: 160,
+              FormattedUnitPrice: 'tk 160.00',
+              SubTotal: 480,
+              FormattedSubTotal: 'tk 480.00',
+              Quantity: 3,
+              OrderMinimumQuantity: 2,
+              OrderMaximumQuantity: 100,
+              Warnings: [],
+            },
+          ],
+          SubTotal: 3380,
+          FormattedSubTotal: 'tk 3,380.00',
+          TotalShoppingCartProducts: 5,
+          Warnings: [],
+          IsCheckoutAllowed: true,
+        },
+        Message: '',
+        ErrorList: [''],
+      });
+    });
+
+    it('keeps lines that can no longer be bought, with warnings that block checkout', async () => {
+      await addToCart(mediumRed).expect(200);
+      await addToCart(notebooks).expect(200);
+      productRepository.update(1001, { published: false });
+      productRepository.update(1002, { price: 100 });
+
+      const res = await getCart().expect(200);
+      expect(res.body).toMatchObject({
+        Data: {
+          Items: [
+            {
+              ProductId: 1001,
+              ProductName: null,
+              UnitPrice: null,
+              SubTotal: null,
+              Warnings: ['This product is no longer available'],
+            },
+            // Today's price: 100 + 40 for 200 pages.
+            { ProductId: 1002, UnitPrice: 140, SubTotal: 420, Warnings: [] },
+          ],
+          SubTotal: 420,
+          TotalShoppingCartProducts: 5,
+          Warnings: [],
+          IsCheckoutAllowed: false,
+        },
+      });
+    });
+
+    it("warns about a subtotal below the store's minimum order", async () => {
+      await settingsRepository.saveStoreSettings({
+        ...DEFAULT_STORE_SETTINGS,
+        orderMinimumSubtotal: 5000,
+      });
+      await addToCart(notebooks).expect(200);
+
+      const res = await getCart().expect(200);
+      expect(res.body).toMatchObject({
+        Data: {
+          Warnings: ['Minimum order sub-total amount is tk 5,000.00'],
+          IsCheckoutAllowed: false,
+        },
+      });
+    });
+
+    it('changes the quantity of a line and returns the cart', async () => {
+      await addToCart(mediumRed).expect(200);
+      const [itemId] = await lineIds();
+
+      const res = await updateItem(itemId, 4).expect(200);
+      expect(res.body).toMatchObject({
+        Data: {
+          Items: [{ Id: itemId, Quantity: 4, SubTotal: 5800 }],
+          SubTotal: 5800,
+          TotalShoppingCartProducts: 4,
+        },
+        Message: 'The shopping cart has been updated',
+        ErrorList: [''],
+      });
+    });
+
+    it('refuses a quantity the line cannot be bought in', async () => {
+      await addToCart(mediumRed).expect(200);
+      const [itemId] = await lineIds();
+
+      const tooMany = await updateItem(itemId, 6).expect(400);
+      expectAppError(tooMany.body, 'The cart item could not be updated', [
+        'Only 5 left in stock',
+      ]);
+      const none = await updateItem(itemId, 0).expect(400);
+      expectAppError(none.body, 'Validation failed', [
+        'Data.Quantity must not be less than 1',
+      ]);
+
+      const res = await getCart().expect(200);
+      expect(res.body).toMatchObject({ Data: { Items: [{ Quantity: 2 }] } });
+    });
+
+    it('removes one line, then empties the cart', async () => {
+      await addToCart(mediumRed).expect(200);
+      await addToCart(notebooks).expect(200);
+      const [sneakers, books] = await lineIds();
+
+      // Ids are not case-sensitive.
+      const removed = await removeItem(sneakers.toUpperCase()).expect(200);
+      expect(removed.body).toMatchObject({
+        Data: { Items: [{ Id: books }], TotalShoppingCartProducts: 3 },
+        Message: 'The product has been removed from your shopping cart',
+      });
+
+      const cleared = await cartRequest('delete', '').expect(200);
+      expect(cleared.body).toStrictEqual({
+        Data: emptyCart,
+        Message: 'Your shopping cart is empty',
+        ErrorList: [''],
+      });
+      // Emptying an empty cart is not an error.
+      await cartRequest('delete', '').expect(200);
+    });
+
+    it("cannot reach a line in another device's or customer's cart", async () => {
+      const token = await registerCustomer();
+      await addToCart(mediumRed, { token }).expect(200);
+      await addToCart(notebooks, { deviceId: 'other-device' }).expect(200);
+      const [itemId] = await lineIds({ token });
+      const notFound = (res: { body: unknown }) =>
+        expectAppError(res.body, 'Cart item not found', [
+          `There is no item ${itemId} in your cart`,
+        ]);
+
+      // The customer's device without the Token is a guest cart.
+      notFound(await updateItem(itemId, 3).expect(404));
+      notFound(
+        await removeItem(itemId, { deviceId: 'other-device' }).expect(404),
+      );
+      notFound(
+        await updateItem(itemId, 3, {
+          token: await otherCustomerToken(),
+        }).expect(404),
+      );
+      const res = await getCart({ token }).expect(200);
+      expect(res.body).toMatchObject({
+        Data: { Items: [{ Id: itemId, Quantity: 2 }] },
+      });
+    });
+
+    it('rejects a malformed line id', async () => {
+      const res = await removeItem('not-an-id').expect(400);
+      expectAppError(res.body, 'Validation failed', [
+        'itemId must be 24 hexadecimal characters',
+      ]);
+    });
+
+    it("moves the device's guest cart into the account on register", async () => {
+      await addToCart(mediumRed).expect(200);
+      await addToCart(notebooks).expect(200);
+
+      const token = await registerCustomer();
+
+      const customerCart = await getCart({ token }).expect(200);
+      expect(customerCart.body).toMatchObject({
+        Data: {
+          Items: [
+            { ProductId: 1001, Quantity: 2 },
+            { ProductId: 1002, Quantity: 3 },
+          ],
+          TotalShoppingCartProducts: 5,
+        },
+      });
+      await expect(lineIds()).resolves.toEqual([]);
+    });
+
+    it("adds the device's guest cart to the customer's on login", async () => {
+      const token = await registerCustomer();
+      await addToCart(notebooks, { token }).expect(200);
+      await addToCart({ ...notebooks, Quantity: 2 }).expect(200);
+      await addToCart({ ...mediumRed, Quantity: 1 }).expect(200);
+
+      await request(http)
+        .post('/api/v1/customer/login')
+        .set('deviceId', DEVICE_ID)
+        .send({
+          Data: {
+            Phone: null,
+            Otp: null,
+            ChoosenEmail: null,
+            Email: 'jane@example.com',
+            PhoneEnabled: false,
+            Password: JANE_PASSWORD,
+            RememberMe: false,
+          },
+        })
+        .expect(200);
+
+      const res = await getCart({ token }).expect(200);
+      expect(res.body).toMatchObject({
+        Data: {
+          // The same notebooks add up into one line.
+          Items: [
+            { ProductId: 1002, Quantity: 5 },
+            { ProductId: 1001, Quantity: 1 },
+          ],
+          TotalShoppingCartProducts: 6,
+        },
+      });
+      await expect(lineIds()).resolves.toEqual([]);
+    });
+
+    it('returns 400 without a deviceId header', async () => {
+      const res = await request(http).get('/api/v1/shoppingcart').expect(400);
       expectAppError(res.body, 'Invalid request headers', [
         'deviceId header is required',
       ]);
@@ -2103,6 +2573,44 @@ describe('Rs Stationers API (e2e)', () => {
       expect(document.paths['/api/v1/shoppingcart/items'].post).toMatchObject({
         summary: 'Add a product to the cart',
         tags: ['Shopping cart'],
+      });
+      const cartRef = {
+        200: {
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/CartResponseDto' },
+            },
+          },
+        },
+      };
+      const cart = document.paths['/api/v1/shoppingcart'];
+      expect(cart.get).toMatchObject({
+        summary: 'Get the shopping cart',
+        tags: ['Shopping cart'],
+        security: [{ deviceId: [], token: [] }, { deviceId: [] }],
+        responses: cartRef,
+      });
+      expect(cart.delete).toMatchObject({
+        summary: 'Empty the shopping cart',
+        responses: cartRef,
+      });
+      const item = document.paths['/api/v1/shoppingcart/items/{itemId}'];
+      expect(item.put).toMatchObject({
+        summary: 'Change the quantity of a cart line',
+        parameters: expect.arrayContaining([
+          expect.objectContaining({ name: 'itemId', in: 'path' }),
+        ]) as unknown,
+        responses: { ...cartRef, 404: expect.anything() as unknown },
+      });
+      expect(item.delete).toMatchObject({
+        summary: 'Remove a cart line',
+        responses: { ...cartRef, 404: expect.anything() as unknown },
+      });
+      expect(document.components?.schemas?.CartItemDto).toMatchObject({
+        properties: {
+          UnitPrice: { type: 'number', nullable: true },
+          Warnings: { type: 'array' },
+        },
       });
       expect(document.components?.schemas?.ProductDetailsDto).toMatchObject({
         properties: {

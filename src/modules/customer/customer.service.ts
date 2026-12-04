@@ -4,11 +4,16 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { CustomerTokenService } from '../auth/customer-token.service.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
+import { redactCredentials } from '../../common/utils/redact.util.js';
 import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
+import { CartMigrationService } from '../shopping-cart/cart-migration.service.js';
+import { cartOwner } from '../shopping-cart/cart-owner.js';
 import { DirectoryService } from '../directory/directory.service.js';
 import { validateCustomerProfile } from './customer-profile.validator.js';
 import {
@@ -51,12 +56,15 @@ const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';
 
 @Injectable()
 export class CustomerService {
+  private readonly logger = new Logger(CustomerService.name);
+
   constructor(
     private readonly customers: CustomerRepository,
     private readonly tokens: CustomerTokenService,
     private readonly passwords: PasswordHasher,
     private readonly sessions: CustomerSessionService,
     private readonly directory: DirectoryService,
+    private readonly cartMigration: CartMigrationService,
   ) {}
 
   /** Login form defaults in the mobile app's `Data` / `Message` / `ErrorList` envelope. */
@@ -69,13 +77,15 @@ export class CustomerService {
   }
 
   /**
-   * Signs a customer in with email and password.
+   * Signs a customer in with email and password, and moves the cart the
+   * device built as a guest into the customer's cart.
    * @throws BadRequestException for phone sign-in or a missing email/password.
    * @throws UnauthorizedException for unknown emails and wrong passwords alike.
    * @throws HttpException 429 while sign-in is locked after wrong passwords.
    */
   async login(
     request: CustomerLoginRequestDto,
+    client?: ClientInfo,
     now: Date = new Date(),
   ): Promise<CustomerLoginResponseDto> {
     const { Email, Password, PhoneEnabled } = request.Data;
@@ -115,6 +125,7 @@ export class CustomerService {
       await this.customers.resetFailedLogins(customer.customerId);
     }
 
+    await this.mergeGuestCart(client, customer.customerId);
     return this.signedIn(customer);
   }
 
@@ -127,12 +138,13 @@ export class CustomerService {
 
   /**
    * Creates the customer and signs them in: returns the stored profile and a
-   * customer token.
+   * customer token. The cart the device built as a guest becomes theirs.
    * @throws BadRequestException when the profile breaks a business rule.
    * @throws ConflictException when the email or phone is already registered.
    */
   async register(
     request: CustomerRegisterRequestDto,
+    client?: ClientInfo,
   ): Promise<CustomerLoginResponseDto> {
     const profile = await this.validProfile(request.Data);
     await this.assertContactAvailable(profile);
@@ -143,6 +155,7 @@ export class CustomerService {
       this.customers.create(profile, passwordHash),
     );
 
+    await this.mergeGuestCart(client, customer.customerId);
     return this.signedIn(customer);
   }
 
@@ -210,6 +223,29 @@ export class CustomerService {
       Message: '',
       ErrorList: [''],
     };
+  }
+
+  /**
+   * Moves the device's guest cart into the customer's. Best effort: signing
+   * in never fails because of the cart, and lines not moved stay in the guest
+   * cart for the next sign-in.
+   */
+  private async mergeGuestCart(
+    client: ClientInfo | undefined,
+    customerId: number,
+  ): Promise<void> {
+    if (!client?.deviceId) return;
+    try {
+      await this.cartMigration.migrate(
+        cartOwner(null, client),
+        cartOwner({ customerId }, client),
+      );
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Could not move the guest cart to customer ${customerId}: ${redactCredentials(reason)}`,
+      );
+    }
   }
 
   /** The profile form, with the district and city lists for its district. */
