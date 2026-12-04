@@ -14,16 +14,6 @@ export class CustomerInfoDto {
   })
   Email: string | null;
 
-  @ApiProperty({ type: Boolean, nullable: true, example: false })
-  UsernamesEnabled: boolean | null;
-
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    example: 'filip.mitrovic@intelisale.com',
-  })
-  Username: string | null;
-
   @ApiProperty({ type: Boolean, nullable: true, example: true })
   GenderEnabled: boolean | null;
 

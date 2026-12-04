@@ -1,35 +1,51 @@
+import type { CustomerLoginFormDto } from './dto/customer-login-form.dto.js';
 import type { CustomerLoginDataDto } from './dto/customer-login-response.dto.js';
 
 /**
- * Sample login data returned until customers are authenticated against
- * MongoDB. Treat as read-only: `CustomerService` hands out copies.
+ * Login form defaults returned by `GET /customer/login`. Treat as read-only:
+ * `CustomerService` hands out copies.
  */
-export const SAMPLE_CUSTOMER_LOGIN_DATA: Readonly<CustomerLoginDataDto> =
+export const DEFAULT_CUSTOMER_LOGIN_FORM: Readonly<CustomerLoginFormDto> =
+  Object.freeze({
+    Phone: null,
+    Otp: null,
+    ChoosenEmail: null,
+    Email: null,
+    PhoneEnabled: false,
+    Password: null,
+    RememberMe: false,
+  });
+
+/**
+ * MOCK login result for client development, returned by `POST
+ * /customer/login` until customers are authenticated against MongoDB. The
+ * token is a fixed placeholder: it is not signed with this API's JWT_SECRET,
+ * so this API itself rejects it. Treat as read-only.
+ */
+export const MOCK_CUSTOMER_LOGIN_DATA: Readonly<CustomerLoginDataDto> =
   Object.freeze({
     CustomerInfo: {
-      Email: 'filip.mitrovic@intelisale.com',
-      UsernamesEnabled: false,
-      Username: 'filip.mitrovic@intelisale.com',
+      Email: '',
       GenderEnabled: true,
       Gender: '',
       FirstNameEnabled: true,
-      FirstName: 'Filip',
+      FirstName: '',
       FirstNameRequired: true,
       LastNameEnabled: true,
-      LastName: 'Mitrovic',
+      LastName: '',
       LastNameRequired: true,
       DateOfBirthEnabled: true,
       DateOfBirth: '2026-12-04T17:33:00+06:00',
       DateOfBirthRequired: false,
       StreetAddressEnabled: true,
       StreetAddressRequired: true,
-      StreetAddress: 'Marsala Birjuzova',
+      StreetAddress: '',
       ZipPostalCodeEnabled: true,
       ZipPostalCodeRequired: true,
-      ZipPostalCode: '23312',
+      ZipPostalCode: '',
       AreaEnabled: true,
       AreaRequired: true,
-      Area: 'Banatsko Novo selo',
+      Area: '',
       DistrictEnabled: false,
       DistrictRequired: false,
       DistrictId: 0,
@@ -56,7 +72,7 @@ export const SAMPLE_CUSTOMER_LOGIN_DATA: Readonly<CustomerLoginDataDto> =
       ],
       PhoneEnabled: true,
       PhoneRequired: true,
-      Phone: '+38169797115',
+      Phone: '',
       NewsletterEnabled: true,
       Newsletter: true,
     },

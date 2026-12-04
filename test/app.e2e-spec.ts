@@ -203,11 +203,51 @@ describe('Rs Stationers API (e2e)', () => {
     });
   });
 
-  describe('GET /api/v1/customer/login', () => {
-    it('is public and returns the mobile app envelope instead of the standard one', async () => {
+  describe('/api/v1/customer/login', () => {
+    const loginBody = {
+      Data: {
+        Phone: null,
+        Otp: null,
+        ChoosenEmail: null,
+        Email: 'test@gmail.com',
+        PhoneEnabled: false,
+        Password: '123456',
+        RememberMe: false,
+      },
+    };
+
+    it('GET is public and returns exactly the login form defaults', async () => {
       const res = await request(http)
         .get('/api/v1/customer/login')
         .set('deviceId', DEVICE_ID)
+        .expect(200);
+
+      expect(JSON.stringify(res.body)).toBe(
+        JSON.stringify({
+          Data: {
+            Phone: null,
+            Otp: null,
+            ChoosenEmail: null,
+            Email: null,
+            PhoneEnabled: false,
+            Password: null,
+            RememberMe: false,
+          },
+          Message: '',
+          ErrorList: [''],
+        }),
+      );
+    });
+
+    it('GET returns 400 without a deviceId header', async () => {
+      await request(http).get('/api/v1/customer/login').expect(400);
+    });
+
+    it('POST is public, returns 200 and the customer info and token', async () => {
+      const res = await request(http)
+        .post('/api/v1/customer/login')
+        .set('deviceId', DEVICE_ID)
+        .send(loginBody)
         .expect(200);
 
       const body = res.body as Record<string, unknown>;
@@ -217,7 +257,7 @@ describe('Rs Stationers API (e2e)', () => {
         ErrorList: [''],
         Data: {
           CustomerInfo: {
-            Email: 'filip.mitrovic@intelisale.com',
+            Email: '',
             DistrictId: 0,
             AvailableDistrict: [{ Group: null, Text: 'Dhaka', Value: '0' }],
             AvailableCitys: [{ Group: null, Text: 'Mirpur', Value: '0' }],
@@ -225,11 +265,76 @@ describe('Rs Stationers API (e2e)', () => {
           Token: expect.any(String) as unknown,
         },
       });
-      expect(body).not.toHaveProperty('success');
+    });
+
+    it('POST accepts null for every form property', async () => {
+      const allNull = Object.fromEntries(
+        Object.keys(loginBody.Data).map((key) => [key, null]),
+      );
+
+      await request(http)
+        .post('/api/v1/customer/login')
+        .set('deviceId', DEVICE_ID)
+        .send({ Data: allNull })
+        .expect(200);
+    });
+
+    it.each([
+      ['without Data', {}, 'Data must be an object'],
+      [
+        'with a missing property',
+        { Data: { ...loginBody.Data, Password: undefined } },
+        'Data.Password must be a string',
+      ],
+      [
+        'with a wrong type',
+        { Data: { ...loginBody.Data, RememberMe: 'yes' } },
+        'Data.RememberMe must be a boolean value',
+      ],
+      [
+        'with an unknown property',
+        { Data: { ...loginBody.Data, IsAdmin: true } },
+        'Data.property IsAdmin should not exist',
+      ],
+    ])('POST returns 400 %s', async (_case, body, error) => {
+      const res = await request(http)
+        .post('/api/v1/customer/login')
+        .set('deviceId', DEVICE_ID)
+        .send(body)
+        .expect(400);
+
+      expect((res.body as { errors?: string[] }).errors).toContain(error);
+    });
+  });
+
+  describe('GET /api/v1/customer/logout', () => {
+    it('returns exactly the Message/ErrorList envelope for a signed-in customer', async () => {
+      const res = await request(http)
+        .get('/api/v1/customer/logout')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', signToken(6039754))
+        .expect(200);
+
+      expect(res.body).toStrictEqual({ Message: '', ErrorList: [''] });
+    });
+
+    it('returns 401 without a valid Token', async () => {
+      for (const token of [undefined, 'not-a-jwt', signToken(1, -60)]) {
+        const req = request(http)
+          .get('/api/v1/customer/logout')
+          .set('deviceId', DEVICE_ID);
+        if (token) req.set('Token', token);
+
+        const res = await req.expect(401);
+        expect(res.body).toMatchObject({ success: false, statusCode: 401 });
+      }
     });
 
     it('returns 400 without a deviceId header', async () => {
-      await request(http).get('/api/v1/customer/login').expect(400);
+      await request(http)
+        .get('/api/v1/customer/logout')
+        .set('Token', signToken(6039754))
+        .expect(400);
     });
   });
 
@@ -372,12 +477,46 @@ describe('Rs Stationers API (e2e)', () => {
     it('documents the customer login response with nullable nested properties', async () => {
       const res = await request(http).get('/api/docs-json').expect(200);
       const document = res.body as OpenAPIObject;
-      const operation = document.paths['/api/v1/customer/login'].get;
+      const { get, post } = document.paths['/api/v1/customer/login'];
 
-      expect(operation).toMatchObject({
-        summary: 'Customer Login',
+      expect(get).toMatchObject({
+        summary: 'Get customer login configuration',
         tags: ['Customer'],
         security: [{ deviceId: [] }],
+        responses: {
+          200: {
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/CustomerLoginFormResponseDto',
+                },
+              },
+            },
+          },
+        },
+      });
+      expect(post).toMatchObject({
+        summary: 'Customer login',
+        tags: ['Customer'],
+        security: [{ deviceId: [] }],
+        requestBody: {
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/CustomerLoginRequestDto' },
+            },
+          },
+        },
+        responses: {
+          200: {
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/CustomerLoginResponseDto',
+                },
+              },
+            },
+          },
+        },
       });
 
       const schemas = document.components?.schemas ?? {};
@@ -398,6 +537,8 @@ describe('Rs Stationers API (e2e)', () => {
         'CustomerLoginDataDto',
         'CustomerInfoDto',
         'CustomerAddressOptionDto',
+        'CustomerLoginFormResponseDto',
+        'CustomerLoginFormDto',
       ]) {
         for (const [key, schema] of Object.entries(props(name))) {
           expect({ name, key, nullable: schema.nullable }).toEqual({
@@ -408,6 +549,38 @@ describe('Rs Stationers API (e2e)', () => {
         }
       }
       expect(props('CustomerInfoDto')).toHaveProperty('AvailableCitys');
+      expect(props('CustomerLoginFormDto')).toHaveProperty('ChoosenEmail');
+    });
+
+    it('documents the customer logout response', async () => {
+      const res = await request(http).get('/api/docs-json').expect(200);
+      const document = res.body as OpenAPIObject;
+
+      expect(document.paths['/api/v1/customer/logout'].get).toMatchObject({
+        summary: 'Customer Logout',
+        tags: ['Customer'],
+        security: [{ deviceId: [], token: [] }],
+        responses: {
+          200: {
+            description: 'Customer logged out successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/CustomerLogoutResponseDto',
+                },
+              },
+            },
+          },
+        },
+      });
+      expect(
+        document.components?.schemas?.CustomerLogoutResponseDto,
+      ).toMatchObject({
+        properties: {
+          Message: { type: 'string', nullable: true },
+          ErrorList: { type: 'array', nullable: true },
+        },
+      });
     });
 
     it('serves Swagger UI with its assets', async () => {

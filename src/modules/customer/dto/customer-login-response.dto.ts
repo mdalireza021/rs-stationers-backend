@@ -18,7 +18,7 @@ export class CustomerLoginDataDto {
 }
 
 /**
- * Body of `GET /customer/login`. The mobile app expects this
+ * Body of `POST /customer/login`. The mobile app expects this
  * `Data` / `Message` / `ErrorList` envelope instead of the API's standard
  * success envelope, so the route skips `ResponseTransformInterceptor`.
  */
