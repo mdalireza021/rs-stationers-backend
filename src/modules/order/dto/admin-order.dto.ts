@@ -19,6 +19,7 @@ import {
   MAX_PAGE_SIZE,
 } from '../../../common/paging.js';
 import { MAX_ID } from '../../../common/pipes/parse-positive-int.pipe.js';
+import { DiscountType } from '../../discount/discount-type.js';
 import { PaymentStatus } from '../../payment/payment-status.js';
 import { OrderStatus, ShippingStatus } from '../order-status.js';
 
@@ -89,11 +90,35 @@ export class AdminOrderItemDto {
   @ApiProperty({ example: 2 })
   quantity: number;
 
-  @ApiProperty({ example: 1450 })
+  @ApiProperty({ example: 1450, description: 'After product discounts.' })
   unitPrice: number;
 
   @ApiProperty({ example: 2900 })
   subTotal: number;
+
+  @ApiProperty({
+    example: 0,
+    description: 'What product discounts took off the line.',
+  })
+  discount: number;
+}
+
+/** A discount the order got, as it was when the order was placed. */
+export class AdminOrderDiscountDto {
+  @ApiProperty({ example: 2 })
+  discountId: number;
+
+  @ApiProperty({ example: 'Welcome tk 100 off' })
+  name: string;
+
+  @ApiProperty({ enum: DiscountType, enumName: 'DiscountType' })
+  discountType: DiscountType;
+
+  @ApiProperty({ type: String, nullable: true, example: 'WELCOME100' })
+  couponCode: string | null;
+
+  @ApiProperty({ example: 100, description: 'What it took off in all.' })
+  amount: number;
 }
 
 export class AdminOrderNoteDto {
@@ -162,10 +187,13 @@ export class AdminOrderDto {
   @ApiProperty({ type: () => [AdminOrderItemDto] })
   items: AdminOrderItemDto[];
 
-  @ApiProperty({ example: 2900 })
+  @ApiProperty({ example: 2900, description: 'After product discounts.' })
   orderSubtotal: number;
 
-  @ApiProperty({ example: 60 })
+  @ApiProperty({ example: 0 })
+  orderSubTotalDiscount: number;
+
+  @ApiProperty({ example: 60, description: 'After shipping discounts.' })
   orderShipping: number;
 
   @ApiProperty({ example: 0 })
@@ -176,6 +204,9 @@ export class AdminOrderDto {
 
   @ApiProperty({ example: 2960 })
   orderTotal: number;
+
+  @ApiProperty({ type: () => [AdminOrderDiscountDto] })
+  discounts: AdminOrderDiscountDto[];
 
   @ApiProperty({ type: String, nullable: true, example: null })
   customerNote: string | null;

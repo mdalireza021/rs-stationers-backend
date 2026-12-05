@@ -8,7 +8,8 @@ import { PRODUCT_NOT_FOUND_MESSAGE } from '../catalog/catalog.constants.js';
 import { toAttributeSelections } from '../catalog/dto/selected-attribute.dto.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
-import type { CartOwner } from '../shopping-cart/cart-owner.js';
+import { DiscountService } from '../discount/discount.service.js';
+import type { CartOwner, Shopper } from '../shopping-cart/cart-owner.js';
 import {
   alreadyInNote,
   limitProblems,
@@ -66,11 +67,15 @@ export class WishlistService {
     private readonly variants: ProductVariantResolver,
     private readonly lists: ShoppingCartRepository,
     private readonly shoppingCart: ShoppingCartService,
+    private readonly discounts: DiscountService,
   ) {}
 
-  /** The owner's wishlist, priced and checked against today's products. */
-  async getWishlist(owner: CartOwner): Promise<WishlistResponseDto> {
-    return this.respond(await this.buildWishlist(owner), '');
+  /**
+   * The shopper's wishlist, priced with their discounts and checked against
+   * today's products.
+   */
+  async getWishlist(shopper: Shopper): Promise<WishlistResponseDto> {
+    return this.respond(await this.buildWishlist(shopper), '');
   }
 
   /**
@@ -156,15 +161,15 @@ export class WishlistService {
    * @throws NotFoundException when the owner's wishlist has no such line.
    */
   async removeItem(
-    owner: CartOwner,
+    shopper: Shopper,
     itemId: string,
     now: Date = new Date(),
   ): Promise<WishlistResponseDto> {
-    if (!(await this.lists.deleteLine(owner, WISHLIST, itemId, now))) {
+    if (!(await this.lists.deleteLine(shopper.owner, WISHLIST, itemId, now))) {
       throw wishlistItemNotFound(itemId);
     }
     return this.respond(
-      await this.buildWishlist(owner),
+      await this.buildWishlist(shopper),
       WISHLIST_ITEM_REMOVED_MESSAGE,
     );
   }
@@ -178,10 +183,11 @@ export class WishlistService {
    *   stays in the wishlist.
    */
   async moveToCart(
-    owner: CartOwner,
+    shopper: Shopper,
     itemId: string,
     now: Date = new Date(),
   ): Promise<WishlistResponseDto> {
+    const { owner } = shopper;
     const line = await this.lists.findLine(owner, WISHLIST, itemId);
     if (!line) throw wishlistItemNotFound(itemId);
 
@@ -198,7 +204,7 @@ export class WishlistService {
     await this.lists.deleteLine(owner, WISHLIST, line.id, now);
 
     return this.respond(
-      await this.buildWishlist(owner),
+      await this.buildWishlist(shopper),
       WISHLIST_ITEM_MOVED_MESSAGE,
     );
   }
@@ -208,10 +214,12 @@ export class WishlistService {
    * are never dropped silently: one that can no longer be bought stays, with
    * warnings, until the customer removes it.
    */
-  private async buildWishlist(owner: CartOwner): Promise<WishlistDto> {
-    const [lines, totalShoppingCartProducts] = await Promise.all([
+  private async buildWishlist(shopper: Shopper): Promise<WishlistDto> {
+    const { owner } = shopper;
+    const [lines, totalShoppingCartProducts, discounts] = await Promise.all([
       this.lists.findByOwner(owner, WISHLIST),
       this.lists.countProducts(owner, ShoppingCartType.ShoppingCart),
+      this.discounts.forShopper(shopper),
     ]);
     const products = new Map(
       (
@@ -226,7 +234,7 @@ export class WishlistService {
       const resolution = product
         ? this.variants.resolve(product, line.attributes)
         : null;
-      return toWishlistItemDto(line, product, resolution);
+      return toWishlistItemDto(line, product, resolution, discounts.calculator);
     });
     return toWishlistDto(items, totalShoppingCartProducts);
   }

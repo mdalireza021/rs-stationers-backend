@@ -16,6 +16,11 @@ import {
   Product,
   type ProductAttributeCombination,
 } from '../modules/catalog/schemas/product.schema.js';
+import {
+  DiscountLimitation,
+  DiscountType,
+} from '../modules/discount/discount-type.js';
+import { Discount } from '../modules/discount/schemas/discount.schema.js';
 import { ShippingMethod } from '../modules/shipping/schemas/shipping-method.schema.js';
 import { ShippingRate } from '../modules/shipping/schemas/shipping-rate.schema.js';
 
@@ -319,6 +324,49 @@ const SHIPPING_RATES: SeedShippingRate[] = [
   },
 ];
 
+/** Seed discounts may leave out anything the schema has a default for. */
+type SeedDiscount = Partial<Discount> &
+  Pick<Discount, 'discountId' | 'name' | 'discountType'>;
+
+/**
+ * 10% off notebooks for everyone; tk 100 off a first order of tk 1,000 or
+ * more with WELCOME100; free delivery on orders of tk 2,000 or more with
+ * FREESHIP, for the first 100 orders.
+ */
+const DISCOUNTS: SeedDiscount[] = [
+  {
+    discountId: 1,
+    name: '10% off notebooks',
+    discountType: DiscountType.AssignedToCategories,
+    usePercentage: true,
+    discountPercentage: 10,
+    categoryIds: [3],
+  },
+  {
+    discountId: 2,
+    name: 'Welcome tk 100 off',
+    discountType: DiscountType.AssignedToOrderSubTotal,
+    discountAmount: 100,
+    requiresCouponCode: true,
+    couponCode: 'WELCOME100',
+    minimumSubTotal: 1000,
+    discountLimitation: DiscountLimitation.NTimesPerCustomer,
+    limitationTimes: 1,
+  },
+  {
+    discountId: 3,
+    name: 'Free delivery over tk 2,000',
+    discountType: DiscountType.AssignedToShipping,
+    usePercentage: true,
+    discountPercentage: 100,
+    requiresCouponCode: true,
+    couponCode: 'FREESHIP',
+    minimumSubTotal: 2000,
+    discountLimitation: DiscountLimitation.NTimesOnly,
+    limitationTimes: 100,
+  },
+];
+
 /**
  * Upserts a model's documents by their numeric id. Each document is built
  * and validated through the schema first, so stored documents carry every
@@ -328,6 +376,8 @@ async function upsertAll(
   model: Model<unknown>,
   idField: string,
   documents: readonly object[],
+  /** Set only when the document is new, e.g. a count the store keeps. */
+  insertOnly: readonly string[] = [],
 ): Promise<void> {
   for (const data of documents) {
     const document = new model(data);
@@ -336,14 +386,51 @@ async function upsertAll(
     delete fields._id;
     delete fields.createdAt;
     delete fields.updatedAt;
+    const onInsert: Record<string, unknown> = {};
+    for (const field of insertOnly) {
+      onInsert[field] = fields[field];
+      delete fields[field];
+    }
     await model
       .updateOne(
         { [idField]: fields[idField] },
-        { $set: fields },
+        insertOnly.length > 0
+          ? { $set: fields, $setOnInsert: onInsert }
+          : { $set: fields },
         { upsert: true },
       )
       .exec();
   }
+}
+
+/**
+ * Coupon codes are unique, so a seeded discount whose code another
+ * discount has (one an administrator made) is left out rather than
+ * overwriting that discount. Returns the discounts to upsert.
+ */
+async function withFreeCouponCodes(
+  model: Model<unknown>,
+  logger: Logger,
+): Promise<SeedDiscount[]> {
+  const free: SeedDiscount[] = [];
+  for (const discount of DISCOUNTS) {
+    const taken =
+      discount.couponCode &&
+      (await model
+        .exists({
+          couponCode: discount.couponCode,
+          discountId: { $ne: discount.discountId },
+        })
+        .exec());
+    if (taken) {
+      logger.warn(
+        `Skipped discount ${discount.discountId}: another discount has the coupon code ${discount.couponCode}`,
+      );
+    } else {
+      free.push(discount);
+    }
+  }
+  return free;
 }
 
 /**
@@ -370,14 +457,15 @@ async function clearSeededPlaces(model: Model<unknown>): Promise<void> {
 }
 
 /**
- * Loads sample categories, brands, products and shipping for development: a
- * sneaker with sizes, colors and per-combination stock, a notebook without
- * combinations, an eraser without attributes, and standard and express
- * delivery with Dhaka rates. Safe to re-run: documents are matched by id and
- * replaced field by field, and the id sequences are moved past the seeded
- * ids. Refuses a production database (NODE_ENV) unless run with `--force`,
- * since it would overwrite products 1001-1003, categories 1-4, shipping
- * methods 1-2 and their rates. Run with `npm run build && npm run db:seed`.
+ * Loads sample categories, brands, products, shipping and discounts for
+ * development: a sneaker with sizes, colors and per-combination stock, a
+ * notebook without combinations, an eraser without attributes, standard and
+ * express delivery with Dhaka rates, and the discounts in `DISCOUNTS`. Safe
+ * to re-run: documents are matched by id and replaced field by field, and
+ * the id sequences are moved past the seeded ids. Refuses a production
+ * database (NODE_ENV) unless run with `--force`, since it would overwrite
+ * products 1001-1003, categories 1-4, shipping methods 1-2 and their rates,
+ * and discounts 1-3. Run with `npm run build && npm run db:seed`.
  */
 async function seedProducts(): Promise<void> {
   const logger = new Logger('SeedProducts');
@@ -392,7 +480,7 @@ async function seedProducts(): Promise<void> {
       !process.argv.includes('--force')
     ) {
       logger.error(
-        'Refusing to seed a production database: it would overwrite products 1001-1003 and shipping methods 1-2. Run with --force to do it anyway.',
+        'Refusing to seed a production database: it would overwrite products 1001-1003, shipping methods 1-2 and discounts 1-3. Run with --force to do it anyway.',
       );
       process.exitCode = 1;
       return;
@@ -411,6 +499,11 @@ async function seedProducts(): Promise<void> {
     );
     await clearSeededPlaces(model(ShippingRate.name));
     await upsertAll(model(ShippingRate.name), 'shippingRateId', SHIPPING_RATES);
+    const discounts = await withFreeCouponCodes(model(Discount.name), logger);
+    // Uses of a seeded discount stay counted across re-runs.
+    await upsertAll(model(Discount.name), 'discountId', discounts, [
+      'usageCount',
+    ]);
 
     // Ids the admin API hands out next must not collide with the seeded ones.
     const ids = app.get(IdSequenceService, { strict: false });
@@ -435,9 +528,13 @@ async function seedProducts(): Promise<void> {
       ID_SEQUENCES.SHIPPING_RATE,
       highest(SHIPPING_RATES.map((rate) => rate.shippingRateId)),
     );
+    await ids.ensureAtLeast(
+      ID_SEQUENCES.DISCOUNT,
+      highest(DISCOUNTS.map((discount) => discount.discountId)),
+    );
 
     logger.log(
-      `Seeded ${CATEGORIES.length} categories, ${MANUFACTURERS.length} manufacturers, ${PRODUCTS.length} products (${PRODUCTS.map((product) => product.productId).join(', ')}), ${SHIPPING_METHODS.length} shipping methods and ${SHIPPING_RATES.length} shipping rates`,
+      `Seeded ${CATEGORIES.length} categories, ${MANUFACTURERS.length} manufacturers, ${PRODUCTS.length} products (${PRODUCTS.map((product) => product.productId).join(', ')}), ${SHIPPING_METHODS.length} shipping methods, ${SHIPPING_RATES.length} shipping rates and ${discounts.length} discounts (coupon codes ${discounts.flatMap((discount) => discount.couponCode ?? []).join(', ')})`,
     );
   } finally {
     await app.close();

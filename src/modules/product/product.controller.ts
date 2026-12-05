@@ -86,8 +86,8 @@ export class ProductController {
     @CurrentSession() session: CustomerTokenClaims | null,
     @Client() client: ClientInfo | undefined,
   ): Promise<ProductDetailsResponseDto> {
-    const owner = await this.cartOwners.forRequest(session, client);
-    return this.productService.getDetails(productId, owner);
+    const shopper = await this.cartOwners.shopperFor(session, client);
+    return this.productService.getDetails(productId, shopper);
   }
 
   @Post(':productId/attributechange')
@@ -129,10 +129,13 @@ export class ProductController {
     type: MobileErrorResponseDto,
   })
   @NOT_FOUND_DOCS
-  changeAttributes(
+  async changeAttributes(
     @Param('productId', ParsePositiveIntPipe) productId: number,
     @Body() request: AttributeChangeRequestDto,
+    @CurrentSession() session: CustomerTokenClaims | null,
+    @Client() client: ClientInfo | undefined,
   ): Promise<AttributeChangeResponseDto> {
-    return this.productService.changeAttributes(productId, request);
+    const shopper = await this.cartOwners.shopperFor(session, client);
+    return this.productService.changeAttributes(productId, request, shopper);
   }
 }

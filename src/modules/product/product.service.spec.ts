@@ -9,15 +9,20 @@ import {
 import { ManufacturerRepository } from '../catalog/manufacturer.repository.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
-import type { CartOwner } from '../shopping-cart/cart-owner.js';
+import { discountOf } from '../../../test/fixtures/discount.fixtures.js';
+import { DiscountCalculator } from '../discount/discount-engine.js';
+import { DiscountType } from '../discount/discount-type.js';
+import { DiscountService } from '../discount/discount.service.js';
+import type { CartOwner, Shopper } from '../shopping-cart/cart-owner.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import { ProductService } from './product.service.js';
 
-const guest: CartOwner = {
+const guestOwner: CartOwner = {
   key: 'guest:device-1',
   customerId: null,
   deviceId: 'device-1',
 };
+const guest: Shopper = { owner: guestOwner, roles: [] };
 
 const picture = (id: number, name: string) => ({
   Id: id,
@@ -48,6 +53,12 @@ describe('ProductService', () => {
   const manufacturers = { findPublishedByIds: vi.fn() };
   const cart = { countProducts: vi.fn(), hasProduct: vi.fn() };
   const config = { get: vi.fn() };
+  const discounts = { forShopper: vi.fn() };
+  const discountedBy = (...list: Parameters<typeof discountOf>[0][]) =>
+    discounts.forShopper.mockResolvedValue({
+      calculator: new DiscountCalculator(list.map((d) => discountOf(d))),
+      coupons: [],
+    });
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -56,6 +67,7 @@ describe('ProductService', () => {
     cart.countProducts.mockResolvedValue(3);
     cart.hasProduct.mockResolvedValue(true);
     config.get.mockReturnValue('https://rs.test');
+    discountedBy();
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -65,6 +77,7 @@ describe('ProductService', () => {
         { provide: ManufacturerRepository, useValue: manufacturers },
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: ConfigService, useValue: config },
+        { provide: DiscountService, useValue: discounts },
       ],
     }).compile();
 
@@ -177,8 +190,16 @@ describe('ProductService', () => {
 
       expect(products.findPublished).toHaveBeenCalledWith(1001);
       expect(manufacturers.findPublishedByIds).toHaveBeenCalledWith([5]);
-      expect(cart.countProducts).toHaveBeenCalledWith(guest, 'ShoppingCart');
-      expect(cart.hasProduct).toHaveBeenCalledWith(guest, 'Wishlist', 1001);
+      expect(cart.countProducts).toHaveBeenCalledWith(
+        guestOwner,
+        'ShoppingCart',
+      );
+      expect(cart.hasProduct).toHaveBeenCalledWith(
+        guestOwner,
+        'Wishlist',
+        1001,
+      );
+      expect(discounts.forShopper).toHaveBeenCalledWith(guest);
       expect(config.get).toHaveBeenCalledWith('store.websiteUrl', {
         infer: true,
       });
@@ -204,6 +225,22 @@ describe('ProductService', () => {
         Sku: 'NB-A5',
         StockAvailability: '250 in stock',
         DisableBuyButton: true,
+      });
+    });
+
+    it("takes the shopper's product discount off the price", async () => {
+      products.findPublished.mockResolvedValue(notebook());
+      discountedBy({ categoryIds: [4] });
+
+      const { Data } = await service.getDetails(1002, guest);
+
+      expect(Data).toMatchObject({
+        Price: 108,
+        FormattedPrice: 'tk 108.00',
+        OldPrice: 120,
+        Discount: 10,
+        DiscountValue: 12,
+        FormattedDiscountValue: 'tk 12.00',
       });
     });
 
@@ -262,7 +299,7 @@ describe('ProductService', () => {
   describe('changeAttributes', () => {
     const change = (
       Attributes: { AttributeId: number; ValueIds: number[] }[] | null,
-    ) => service.changeAttributes(1001, { Data: { Attributes } });
+    ) => service.changeAttributes(1001, { Data: { Attributes } }, guest);
 
     it('returns the price block for the selection', async () => {
       await expect(
@@ -292,6 +329,29 @@ describe('ProductService', () => {
         Message: '',
         ErrorList: [''],
       });
+    });
+
+    it("prices the selection with the shopper's discount", async () => {
+      discountedBy({
+        discountType: DiscountType.AssignedToManufacturers,
+        usePercentage: false,
+        discountAmount: 100,
+        categoryIds: [],
+        manufacturerIds: [5],
+      });
+
+      const { Data } = await change([
+        { AttributeId: 1, ValueIds: [13] },
+        { AttributeId: 2, ValueIds: [21] },
+      ]);
+      // The old price stays the higher one, so the saving counts both.
+      expect(Data).toMatchObject({
+        Price: 1450,
+        OldPrice: 1900,
+        Discount: 23,
+        DiscountValue: 450,
+      });
+      expect(discounts.forShopper).toHaveBeenCalledWith(guest);
     });
 
     it('describes sold-out and unavailable selections', async () => {

@@ -15,7 +15,12 @@ import {
 } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
-import type { CartOwner } from '../shopping-cart/cart-owner.js';
+import {
+  type DiscountCalculator,
+  discountedPrice,
+} from '../discount/discount-engine.js';
+import { DiscountService } from '../discount/discount.service.js';
+import type { Shopper } from '../shopping-cart/cart-owner.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import { ShoppingCartType } from '../shopping-cart/shopping-cart-type.js';
 import { STORE_FEATURES } from '../../shared/constants/store.constants.js';
@@ -26,6 +31,16 @@ import type {
 import type { ProductDetailsResponseDto } from './dto/product-details.dto.js';
 import { toProductDetailsDto, toProductVariantDto } from './product.mapper.js';
 
+/** The variant at its price less the product's discount, if it has one. */
+const withDiscount = (
+  calculator: DiscountCalculator,
+  product: Product,
+  variant: ResolvedVariant,
+): ResolvedVariant => ({
+  ...variant,
+  ...discountedPrice(calculator, product, variant.price, variant.oldPrice),
+});
+
 @Injectable()
 export class ProductService {
   private readonly logger = new Logger(ProductService.name);
@@ -35,32 +50,40 @@ export class ProductService {
     private readonly manufacturers: ManufacturerRepository,
     private readonly variants: ProductVariantResolver,
     private readonly cart: ShoppingCartRepository,
+    private readonly discounts: DiscountService,
     private readonly config: ConfigService<AppConfig, true>,
   ) {}
 
   /**
-   * The product page, priced for the pre-selected attribute values, with the
-   * number of items in the caller's cart and whether their wishlist has the
-   * product.
+   * The product page, priced for the pre-selected attribute values with the
+   * shopper's discounts, with the number of items in the caller's cart and
+   * whether their wishlist has the product.
    * @throws NotFoundException when the product does not exist or is hidden.
    */
   async getDetails(
     productId: number,
-    owner: CartOwner,
+    shopper: Shopper,
   ): Promise<ProductDetailsResponseDto> {
-    const [product, totalShoppingCartProducts, isInWishlist] =
+    const { owner } = shopper;
+    const [product, totalShoppingCartProducts, isInWishlist, discounts] =
       await Promise.all([
         this.findProduct(productId),
         this.cart.countProducts(owner, ShoppingCartType.ShoppingCart),
         STORE_FEATURES.WishlistEnabled &&
           this.cart.hasProduct(owner, ShoppingCartType.Wishlist, productId),
+        this.discounts.forShopper(shopper),
       ]);
     const manufacturers = await this.manufacturers.findPublishedByIds(
       product.manufacturerIds,
     );
+    const variant = withDiscount(
+      discounts.calculator,
+      product,
+      this.initialVariant(product),
+    );
 
     return {
-      Data: toProductDetailsDto(product, this.initialVariant(product), {
+      Data: toProductDetailsDto(product, variant, {
         manufacturers,
         websiteUrl: this.config.get('store.websiteUrl', { infer: true }),
         totalShoppingCartProducts,
@@ -72,8 +95,8 @@ export class ProductService {
   }
 
   /**
-   * Price, SKU, stock and picture for the customer's selection, which may be
-   * partial.
+   * Price (with the shopper's discounts), SKU, stock and picture for the
+   * customer's selection, which may be partial.
    * @throws NotFoundException when the product does not exist or is hidden.
    * @throws BadRequestException when a selected attribute or value is not the
    *   product's, or a single-choice attribute gets several values.
@@ -81,8 +104,12 @@ export class ProductService {
   async changeAttributes(
     productId: number,
     request: AttributeChangeRequestDto,
+    shopper: Shopper,
   ): Promise<AttributeChangeResponseDto> {
-    const product = await this.findProduct(productId);
+    const [product, discounts] = await Promise.all([
+      this.findProduct(productId),
+      this.discounts.forShopper(shopper),
+    ]);
     const resolution = this.variants.resolve(
       product,
       toAttributeSelections(request.Data.Attributes),
@@ -95,7 +122,10 @@ export class ProductService {
     }
 
     return {
-      Data: toProductVariantDto(product, resolution.variant),
+      Data: toProductVariantDto(
+        product,
+        withDiscount(discounts.calculator, product, resolution.variant),
+      ),
       Message: '',
       ErrorList: [''],
     };

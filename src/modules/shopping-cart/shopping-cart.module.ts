@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { CustomerModule } from '../customer/customer.module.js';
+import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { ShippingModule } from '../shipping/shipping.module.js';
 import { CartOwnerService } from './cart-owner.service.js';
@@ -18,11 +19,18 @@ import { ShoppingCartService } from './shopping-cart.service.js';
     SettingsModule,
     // For the shipping estimate.
     ShippingModule,
+    // For discounts and coupon codes.
+    DiscountDataModule,
   ],
   controllers: [ShoppingCartController],
   providers: [ShoppingCartService, CartOwnerService],
   // The product page shows how many items are in the caller's cart; the
   // wishlist moves lines into the cart with the cart's own checks.
-  exports: [ShoppingCartDataModule, CartOwnerService, ShoppingCartService],
+  exports: [
+    ShoppingCartDataModule,
+    DiscountDataModule,
+    CartOwnerService,
+    ShoppingCartService,
+  ],
 })
 export class ShoppingCartModule {}

@@ -10,6 +10,11 @@ import {
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { Customer } from '../customer/schemas/customer.schema.js';
+import { DiscountType } from '../discount/discount-type.js';
+import {
+  DiscountService,
+  DiscountUnavailableError,
+} from '../discount/discount.service.js';
 import { CashOnDeliveryPaymentMethod } from '../payment/cash-on-delivery.payment-method.js';
 import { PaymentStatus } from '../payment/payment-status.js';
 import { PaymentService } from '../payment/payment.service.js';
@@ -17,6 +22,7 @@ import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repositor
 import type { CheckoutPlan } from './checkout-plan.js';
 import {
   CART_CHANGED_ERROR,
+  DISCOUNT_UNAVAILABLE_ERROR,
   ORDER_CHANGED_MESSAGE,
   OrderProcessingService,
 } from './order-processing.service.js';
@@ -42,12 +48,29 @@ const plan = (): CheckoutPlan => ({
   paymentMethod: new CashOnDeliveryPaymentMethod(),
   totals: {
     subTotal: 3260,
+    subTotalDiscount: 0,
     shipping: 60,
     paymentFee: 0,
     discount: 0,
     total: 3320,
   },
+  discounts: [],
   customerNote: 'Please call first',
+});
+
+const welcome = {
+  discountId: 2,
+  name: 'Welcome tk 100 off',
+  discountType: DiscountType.AssignedToOrderSubTotal,
+  couponCode: 'WELCOME100',
+  amount: 100,
+};
+
+/** The plan with the welcome coupon's tk 100 off the subtotal. */
+const discountedPlan = (): CheckoutPlan => ({
+  ...plan(),
+  totals: { ...plan().totals, subTotalDiscount: 100, total: 3220 },
+  discounts: [welcome],
 });
 
 const conflictOf = async (promise: Promise<unknown>) => {
@@ -66,6 +89,11 @@ describe('OrderProcessingService', () => {
   };
   const products = { reserveStock: vi.fn(), releaseStock: vi.fn() };
   const cart = { removeCheckedOutLines: vi.fn() };
+  const discounts = {
+    recordUses: vi.fn(),
+    clearCoupons: vi.fn(),
+    giveBackUses: vi.fn(),
+  };
   const transactions = {
     run: vi.fn((work: (s: ClientSession) => Promise<unknown>) => work(session)),
   };
@@ -85,6 +113,7 @@ describe('OrderProcessingService', () => {
         { provide: OrderRepository, useValue: orders },
         { provide: ProductRepository, useValue: products },
         { provide: ShoppingCartRepository, useValue: cart },
+        { provide: DiscountService, useValue: discounts },
         {
           provide: PaymentService,
           useValue: new PaymentService([new CashOnDeliveryPaymentMethod()]),
@@ -124,6 +153,50 @@ describe('OrderProcessingService', () => {
         orderStatus: OrderStatus.Pending,
         paymentStatus: PaymentStatus.Pending,
       });
+      expect(discounts.clearCoupons).toHaveBeenCalledWith(owner, session);
+    });
+
+    it("records the order's discount uses in the transaction", async () => {
+      await service.placeOrder(discountedPlan(), 'checkout-0001', now);
+
+      expect(discounts.recordUses).toHaveBeenCalledWith(
+        { orderId: 7, customOrderNumber: 'RS-000007', customerId: 5 },
+        [{ discountId: 2, amount: 100 }],
+        now,
+        session,
+      );
+      expect(orders.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderSubTotalDiscount: 100,
+          orderTotal: 3220,
+          discounts: [welcome],
+        }),
+        session,
+      );
+    });
+
+    it('places nothing when a discount can no longer be used', async () => {
+      discounts.recordUses.mockRejectedValue(new DiscountUnavailableError(2));
+
+      expect(
+        await conflictOf(
+          service.placeOrder(discountedPlan(), 'checkout-0001', now),
+        ),
+      ).toEqual({
+        message: 'Your order could not be placed',
+        errors: [`Welcome tk 100 off: ${DISCOUNT_UNAVAILABLE_ERROR}`],
+      });
+      expect(orders.create).not.toHaveBeenCalled();
+    });
+
+    it('returns the order a double tap placed when it used up the discount', async () => {
+      const placed = placedOrder();
+      discounts.recordUses.mockRejectedValue(new DiscountUnavailableError(2));
+      orders.findByIdempotencyKey.mockResolvedValue(placed);
+
+      await expect(
+        service.placeOrder(discountedPlan(), 'checkout-0001', now),
+      ).resolves.toBe(placed);
     });
 
     it('places nothing when a product sold out meanwhile', async () => {
@@ -282,6 +355,7 @@ describe('OrderProcessingService', () => {
         [1001, '1:11|2:21', 2, session],
         [1002, null, 3, session],
       ]);
+      expect(discounts.giveBackUses).toHaveBeenCalledWith(7, session);
     });
 
     it('refuses what the order state does not allow, changing nothing', async () => {
@@ -316,8 +390,9 @@ describe('OrderProcessingService', () => {
           ),
         ),
       ).toMatchObject({ message: ORDER_CHANGED_MESSAGE });
-      // The stock goes back only with the status change.
+      // The stock and discount uses go back only with the status change.
       expect(products.releaseStock).not.toHaveBeenCalled();
+      expect(discounts.giveBackUses).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { ShoppingCartModule } from '../shopping-cart/shopping-cart.module.js';
 import { ProductController } from './product.controller.js';
 import { ProductService } from './product.service.js';
@@ -9,6 +10,8 @@ import { ProductService } from './product.service.js';
     CatalogModule,
     // For the number of items in the cart, shown on the product page.
     ShoppingCartModule,
+    // The shopper's discounts, in the prices.
+    DiscountDataModule,
   ],
   controllers: [ProductController],
   providers: [ProductService],

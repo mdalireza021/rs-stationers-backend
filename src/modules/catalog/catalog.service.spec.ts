@@ -8,6 +8,10 @@ import {
   notebook,
   sneaker,
 } from '../../../test/fixtures/catalog.fixtures.js';
+import { discountOf } from '../../../test/fixtures/discount.fixtures.js';
+import { DiscountCalculator } from '../discount/discount-engine.js';
+import { DiscountType } from '../discount/discount-type.js';
+import { DiscountService } from '../discount/discount.service.js';
 import { ProductSorting } from './catalog-query.js';
 import { CatalogService, toSpecificationFilters } from './catalog.service.js';
 import { CategoryRepository } from './category.repository.js';
@@ -58,6 +62,7 @@ describe('CatalogService', () => {
     findPublishedByIds: vi.fn(),
   };
   const categoryRepository = { findAll: vi.fn() };
+  const discounts = { forAnyone: vi.fn() };
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -69,6 +74,7 @@ describe('CatalogService', () => {
     products.findFilterOptions.mockResolvedValue(options);
     manufacturers.findPublishedByIds.mockResolvedValue([bata, matador]);
     manufacturers.findPublishedById.mockResolvedValue(matador);
+    discounts.forAnyone.mockResolvedValue(DiscountCalculator.NONE);
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -77,6 +83,7 @@ describe('CatalogService', () => {
         { provide: ProductRepository, useValue: products },
         { provide: ManufacturerRepository, useValue: manufacturers },
         { provide: CategoryRepository, useValue: categoryRepository },
+        { provide: DiscountService, useValue: discounts },
       ],
     }).compile();
     service = moduleRef.get(CatalogService);
@@ -237,6 +244,42 @@ describe('CatalogService', () => {
     );
     expect(featured).toEqual([
       expect.objectContaining({ Id: 1001, Price: 1300, PriceFrom: true }),
+    ]);
+  });
+
+  it('lists prices less the discounts anyone gets', async () => {
+    discounts.forAnyone.mockResolvedValue(
+      new DiscountCalculator([
+        discountOf({ categoryIds: [4] }),
+        discountOf({
+          discountId: 2,
+          discountType: DiscountType.AssignedToSkus,
+          usePercentage: false,
+          discountAmount: 100,
+          categoryIds: [],
+          productIds: [1001],
+        }),
+      ]),
+    );
+    products.findCatalogPage.mockResolvedValue({
+      items: [sneaker(), notebook(), eraser()],
+      totalCount: 3,
+    });
+
+    const featured = await service.featuredProducts();
+    expect(
+      featured.map(({ Id, Price, OldPrice, PriceFrom }) => ({
+        Id,
+        Price,
+        OldPrice,
+        PriceFrom,
+      })),
+    ).toEqual([
+      // The variant's own old price, when higher, stays the old price.
+      { Id: 1001, Price: 1200, OldPrice: 1500, PriceFrom: true },
+      { Id: 1002, Price: 108, OldPrice: 120, PriceFrom: true },
+      // No discount: the price block is the product's own.
+      { Id: 1003, Price: 15, OldPrice: 20, PriceFrom: false },
     ]);
   });
 

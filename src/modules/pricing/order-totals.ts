@@ -23,26 +23,41 @@ export function orderSubTotal(
 
 /** What an order costs, part by part, in Taka. */
 export interface OrderTotals {
+  /** The lines, after product discounts. */
   subTotal: number;
+  /** Taken off the subtotal by subtotal discounts. */
+  subTotalDiscount: number;
+  /** After shipping discounts. */
   shipping: number;
   /** The payment method's fee, e.g. for cash on delivery. */
   paymentFee: number;
+  /** Taken off the order total by order total discounts. */
   discount: number;
-  /** subTotal + shipping + paymentFee − discount, never below 0. */
+  /**
+   * subTotal − subTotalDiscount + shipping + paymentFee − discount, never
+   * below 0.
+   */
   total: number;
 }
 
-/** Adds up an order from its subtotal, shipping, payment fee and discount. */
+/** Adds up an order from its parts. */
 export function orderTotals(parts: Omit<OrderTotals, 'total'>): OrderTotals {
   const subTotal = roundMoney(parts.subTotal);
+  const subTotalDiscount = roundMoney(parts.subTotalDiscount);
   const shipping = roundMoney(parts.shipping);
   const paymentFee = roundMoney(parts.paymentFee);
   const discount = roundMoney(parts.discount);
   return {
     subTotal,
+    subTotalDiscount,
     shipping,
     paymentFee,
     discount,
-    total: roundMoney(Math.max(0, subTotal + shipping + paymentFee - discount)),
+    total: roundMoney(
+      Math.max(
+        0,
+        subTotal - subTotalDiscount + shipping + paymentFee - discount,
+      ),
+    ),
   };
 }

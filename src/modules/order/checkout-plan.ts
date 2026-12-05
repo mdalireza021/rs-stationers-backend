@@ -2,7 +2,11 @@ import type { Customer } from '../customer/schemas/customer.schema.js';
 import type { PaymentMethod } from '../payment/payment-method.js';
 import type { OrderTotals } from '../pricing/order-totals.js';
 import type { CartOwner } from '../shopping-cart/cart-owner.js';
-import type { OrderAddress, OrderItem } from './schemas/order.schema.js';
+import type {
+  OrderAddress,
+  OrderDiscount,
+  OrderItem,
+} from './schemas/order.schema.js';
 
 /** A cart line as it will be ordered. */
 export interface PlannedLine {
@@ -26,5 +30,7 @@ export interface CheckoutPlan {
   freeShipping: boolean;
   paymentMethod: PaymentMethod;
   totals: OrderTotals;
+  /** The discounts in `totals` and the lines, and what each took off. */
+  discounts: OrderDiscount[];
   customerNote: string | null;
 }

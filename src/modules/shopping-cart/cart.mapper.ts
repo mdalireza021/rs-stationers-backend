@@ -5,10 +5,19 @@ import type {
   VariantResolution,
 } from '../catalog/product-variant.resolver.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
-import { lineSubTotal, orderSubTotal } from '../pricing/order-totals.js';
+import {
+  DiscountCalculator,
+  type DiscountedProduct,
+  minimumSubTotalProblem,
+  targetsProduct,
+} from '../discount/discount-engine.js';
+import { discountLine } from '../discount/discount-pricing.js';
+import { isProductDiscountType } from '../discount/discount-type.js';
+import type { AppliedCoupon } from '../discount/discount.service.js';
+import { orderSubTotal } from '../pricing/order-totals.js';
 import { toPictureModel } from '../product/product.mapper.js';
 import { cartLineWarnings } from './cart-warnings.js';
-import type { CartDto, CartItemDto } from './dto/cart.dto.js';
+import type { AppliedCouponDto, CartDto, CartItemDto } from './dto/cart.dto.js';
 import type { StoredCartLine } from './shopping-cart.repository.js';
 
 /** Store rules for the cart as a whole. */
@@ -18,7 +27,30 @@ export interface CartContext {
   orderMinimumSubtotal: number;
 }
 
+/** The shopper's discounts, and the products in the cart they may target. */
+export interface CartDiscounts {
+  calculator: DiscountCalculator;
+  coupons: AppliedCoupon[];
+  products: DiscountedProduct[];
+}
+
+export const NO_CART_DISCOUNTS: CartDiscounts = {
+  calculator: DiscountCalculator.NONE,
+  coupons: [],
+  products: [],
+};
+
+/** How a cart line is priced and checked. */
+export interface CartItemOptions {
+  /** Default: the cart's warnings. */
+  warnings?: string[];
+  /** Default: none. */
+  discounts?: DiscountCalculator;
+}
+
 export const CART_DISABLED_WARNING = 'The shopping cart is disabled';
+export const COUPON_DISCOUNTS_NOTHING =
+  'It discounts none of the products in your cart';
 
 /**
  * The selected values for display, e.g. `Size: L; Extras: Gift wrap, Card`,
@@ -43,20 +75,31 @@ export function attributeInfo(
 }
 
 /**
- * A cart line priced and checked against the product as it is now.
- * `product` is null when it is no longer sold; `resolution` is the line's
- * selection resolved against it. `warnings` default to the cart's.
+ * A cart line priced (with the product's discounts) and checked against the
+ * product as it is now. `product` is null when it is no longer sold;
+ * `resolution` is the line's selection resolved against it.
  */
 export function toCartItemDto(
   line: StoredCartLine,
   product: Product | null,
   resolution: VariantResolution | null,
-  warnings: string[] = cartLineWarnings(product, resolution, line.quantity),
+  options: CartItemOptions = {},
 ): CartItemDto {
+  const warnings =
+    options.warnings ?? cartLineWarnings(product, resolution, line.quantity);
   const variant = resolution?.ok ? resolution.variant : null;
-  const unitPrice = variant ? variant.price : null;
-  const subTotal =
-    unitPrice === null ? null : lineSubTotal(unitPrice, line.quantity);
+  const priced =
+    variant && product
+      ? discountLine(
+          options.discounts ?? DiscountCalculator.NONE,
+          product,
+          variant.price,
+          line.quantity,
+        )
+      : null;
+  const unitPrice = priced?.unitPrice ?? null;
+  const subTotal = priced?.subTotal ?? null;
+  const discount = priced?.discount ?? 0;
   // The variant's picture, else the product's main one.
   const picture = product
     ? (product.pictures.find(
@@ -80,6 +123,8 @@ export function toCartItemDto(
     FormattedUnitPrice: unitPrice === null ? null : formatPrice(unitPrice),
     SubTotal: subTotal,
     FormattedSubTotal: subTotal === null ? null : formatPrice(subTotal),
+    Discount: discount,
+    FormattedDiscount: discount > 0 ? formatPrice(discount) : null,
     Quantity: line.quantity,
     OrderMinimumQuantity: product?.orderMinimumQuantity ?? null,
     OrderMaximumQuantity: product?.orderMaximumQuantity ?? null,
@@ -87,9 +132,40 @@ export function toCartItemDto(
   };
 }
 
-/** The whole cart from its lines, with the totals and cart-wide warnings. */
-export function toCartDto(items: CartItemDto[], context: CartContext): CartDto {
+/** An applied coupon code, and whether its discount counts for this cart. */
+export function toAppliedCouponDto(
+  coupon: AppliedCoupon,
+  subTotal: number,
+  products: readonly DiscountedProduct[],
+): AppliedCouponDto {
+  const { couponCode, discount } = coupon;
+  const problem =
+    coupon.problem ??
+    (discount ? minimumSubTotalProblem(discount, subTotal) : null);
+  const discountsNothing =
+    problem === null &&
+    discount !== null &&
+    isProductDiscountType(discount.discountType) &&
+    !products.some((product) => targetsProduct(discount, product));
+  return {
+    CouponCode: couponCode,
+    DiscountName: discount?.name ?? null,
+    IsValid: problem === null,
+    Message: problem ?? (discountsNothing ? COUPON_DISCOUNTS_NOTHING : null),
+  };
+}
+
+/**
+ * The whole cart from its lines, with the totals, the subtotal discount, the
+ * coupon codes and cart-wide warnings.
+ */
+export function toCartDto(
+  items: CartItemDto[],
+  context: CartContext,
+  discounts: CartDiscounts = NO_CART_DISCOUNTS,
+): CartDto {
   const subTotal = orderSubTotal(items.map((item) => item.SubTotal));
+  const subTotalDiscount = discounts.calculator.forSubTotal(subTotal).amount;
   const warnings: string[] = [];
 
   if (!context.shoppingCartEnabled) {
@@ -105,6 +181,12 @@ export function toCartDto(items: CartItemDto[], context: CartContext): CartDto {
     Items: items,
     SubTotal: subTotal,
     FormattedSubTotal: formatPrice(subTotal),
+    SubTotalDiscount: subTotalDiscount,
+    FormattedSubTotalDiscount:
+      subTotalDiscount > 0 ? formatPrice(subTotalDiscount) : null,
+    AppliedCoupons: discounts.coupons.map((coupon) =>
+      toAppliedCouponDto(coupon, subTotal, discounts.products),
+    ),
     TotalShoppingCartProducts: items.reduce(
       (total, item) => total + item.Quantity,
       0,

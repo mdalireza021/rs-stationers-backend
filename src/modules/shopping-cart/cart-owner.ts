@@ -10,6 +10,13 @@ export interface CartOwner {
   deviceId: string | null;
 }
 
+/** Who is shopping: the cart's owner and, for a customer, their roles. */
+export interface Shopper {
+  owner: CartOwner;
+  /** Empty for a guest. */
+  roles: readonly string[];
+}
+
 /**
  * A signed-in customer's cart follows the account; a guest's belongs to the
  * device that sent the `deviceId` header.

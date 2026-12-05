@@ -20,6 +20,9 @@ import { ShoppingCartType } from '../modules/shopping-cart/shopping-cart-type.js
 import { ShippingMethod } from '../modules/shipping/schemas/shipping-method.schema.js';
 import { ShippingRate } from '../modules/shipping/schemas/shipping-rate.schema.js';
 import { Order } from '../modules/order/schemas/order.schema.js';
+import { CartState } from '../modules/discount/schemas/cart-state.schema.js';
+import { DiscountUsage } from '../modules/discount/schemas/discount-usage.schema.js';
+import { Discount } from '../modules/discount/schemas/discount.schema.js';
 
 /** Models whose schema indexes must exist: unique keys, TTL expiry and catalog search. */
 const MODELS = [
@@ -35,6 +38,9 @@ const MODELS = [
   ShippingMethod.name,
   ShippingRate.name,
   Order.name,
+  Discount.name,
+  DiscountUsage.name,
+  CartState.name,
 ];
 
 /**

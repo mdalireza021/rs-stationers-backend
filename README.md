@@ -9,8 +9,9 @@ business rules.
 > Status: early. Configuration, MongoDB connectivity, response/error conventions, Swagger, a health
 > check, customer sign-in, password change and address book, catalog browsing and search, the product
 > details page, the shopping cart and its shipping estimate, the wishlist, districts and cities,
-> checkout with cash on delivery, order history, admin roles and permissions, store settings, and the
-> catalog, customer, shipping and order admin API are in place. Discounts are not implemented yet.
+> discounts and coupon codes, checkout with cash on delivery, order history, admin roles and
+> permissions, store settings, and the catalog, customer, shipping, discount and order admin API are in
+> place. Email, password recovery and rate limiting are not implemented yet.
 
 ---
 
@@ -162,12 +163,14 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
 - Connection events are logged. Credentials are masked in every logged or thrown error.
 - Collections: `customers`, `counters`, `revoked_tokens`, `products`, `manufacturers`, `categories`,
   `shopping_cart_items` (cart and wishlist lines, told apart by `shoppingCartType`), `districts`,
-  `cities`, `settings`, `shipping_methods`, `shipping_rates` and `orders`.
+  `cities`, `settings`, `shipping_methods`, `shipping_rates`, `orders`, `discounts`,
+  `discount_usage_history` and `cart_states` (the coupon codes applied to each cart).
 - Public numeric ids (`customerId`, `districtId`, ...) come from named sequences in `counters`
   through `IdSequenceService` ([`src/database/id-sequence.service.ts`](src/database/id-sequence.service.ts)).
 - Load sample data for development with `npm run build && npm run db:seed`: two brands, categories
-  1-4 (Footwear, and Stationery with Notebooks and Erasers), products 1001-1003, and shipping methods
-  1-2 (Standard: 60 in Dhaka, 120 elsewhere; Express: 150, Dhaka only), see
+  1-4 (Footwear, and Stationery with Notebooks and Erasers), products 1001-1003, shipping methods
+  1-2 (Standard: 60 in Dhaka, 120 elsewhere; Express: 150, Dhaka only), and discounts 1-3 (10% off
+  notebooks; coupon codes `WELCOME100` and `FREESHIP`), see
   [`src/scripts/seed-products.ts`](src/scripts/seed-products.ts). It is safe to re-run, moves the id
   sequences past the sample ids so admin-created items never collide with them, and refuses a
   production database unless run with `-- --force`.
@@ -323,6 +326,9 @@ Clients send these headers on every request:
 | `GET /api/v1/admin/orders/:orderId` | `ManageOrders` | The whole order with every note |
 | `POST /api/v1/admin/orders/:orderId/{process,ship,deliver,markpaid,cancel}` | `ManageOrders` | Move the order on (see _Checkout and orders_); returns the order |
 | `POST /api/v1/admin/orders/:orderId/notes` | `ManageOrders` | Add a note (`{ "note": "...", "displayToCustomer": true }`) |
+| `GET\|POST /api/v1/admin/discounts` | `ManageDiscounts` | Page of discounts, newest first, with `timesUsed`; `discountType`, `active`, `q` (name or coupon code) / create one |
+| `GET\|PUT\|DELETE /api/v1/admin/discounts/:discountId` | `ManageDiscounts` | Get, replace or delete a discount (see _Discounts and coupon codes_) |
+| `GET /api/v1/admin/discounts/:discountId/usage` | `ManageDiscounts` | Page of the orders that used the discount, newest first, with what it took off each |
 
 Store settings are read from the `settings` collection on every request that needs them (no
 in-memory cache), with defaults for any setting never saved.
@@ -418,11 +424,13 @@ can call them (`deviceId` required, `Token` optional).
 | `GET /api/v1/product/:productId`             | The product page, priced for the pre-selected attribute values                              |
 | `POST /api/v1/product/:productId/attributechange` | Price, old price, discount, SKU, stock and picture for the selected values (may be partial) |
 | `POST /api/v1/shoppingcart/items`            | Adds the product with its selected values to the cart                                       |
-| `GET /api/v1/shoppingcart`                   | The cart: lines priced at today's prices, subtotal, warnings, `IsCheckoutAllowed`           |
+| `GET /api/v1/shoppingcart`                   | The cart: lines priced at today's prices less discounts, subtotal, subtotal discount, applied coupon codes, warnings, `IsCheckoutAllowed` |
 | `PUT /api/v1/shoppingcart/items/:itemId`     | Sets a line's quantity (`{ "Data": { "Quantity": 3 } }`) and returns the cart               |
 | `DELETE /api/v1/shoppingcart/items/:itemId`  | Removes a line and returns the cart                                                         |
 | `DELETE /api/v1/shoppingcart`                | Empties the cart                                                                            |
 | `GET /api/v1/shoppingcart/estimateshipping`  | Shipping options and prices for the cart to a district and city (see _Shipping_)            |
+| `POST /api/v1/shoppingcart/applycoupon`      | Applies a coupon code (`{ "Data": { "CouponCode": "WELCOME100" } }`) and returns the cart    |
+| `DELETE /api/v1/shoppingcart/coupon/:couponCode` | Removes an applied coupon code and returns the cart                                      |
 
 - Attributes are sent as `{ "AttributeId": 1, "ValueIds": [12] }`; only `Checkboxes` attributes take
   several values.
@@ -464,6 +472,49 @@ guest's belongs to the `deviceId` (and expires 30 days after its last change, li
 - The product page's `IsInWishlist` is true when the caller's wishlist has the product with any
   values.
 
+### Discounts and coupon codes
+
+Discounts (`discounts`) follow nopCommerce's. Each has a type, which says what it reduces:
+
+| Type | Reduces |
+| ---- | ------- |
+| `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers` | The unit price of the products it targets (`productIds`, `categoryIds`, `manufacturerIds`; a category's own products, not its subcategories') |
+| `AssignedToOrderSubTotal` | The subtotal |
+| `AssignedToShipping` | The shipping rate |
+| `AssignedToOrderTotal` | The order total |
+
+- **Amount:** a percentage (`usePercentage`, `discountPercentage`, at most `maximumDiscountAmount`)
+  or a fixed `discountAmount`, never more than what it reduces.
+- **Who and when:** `active`, `startDate` and `endDate`; `customerRoles` (signed-in customers with
+  one of the roles; empty for everyone); `minimumSubTotal` (the subtotal after product discounts,
+  not for product discounts).
+- **Coupon codes:** a discount with `requiresCouponCode` applies only to carts its `couponCode` was
+  applied to (`POST /api/v1/shoppingcart/applycoupon`). Codes are 1 to 50 letters, digits, `-` or `_`,
+  unique and not case-sensitive; a cart has at most 5. Applying refuses a code that does not exist
+  or that the shopper cannot use now, but not a cart below the minimum subtotal: the cart's
+  `AppliedCoupons` then says how much more to add. A guest's codes expire with their cart and move to
+  the account on sign-in, like the cart. Placing an order forgets the codes it used.
+- **Limits:** `Unlimited`, `NTimesOnly` (`limitationTimes` orders in all) or `NTimesPerCustomer`
+  (`limitationTimes` orders per signed-in customer; guests cannot use it). Uses are counted when the
+  order is placed, in its transaction: an order that would go over the limit is a 409 and nothing is
+  ordered. Cancelling an order gives its uses back.
+- **Best discount:** at each level (each product's unit price, then the subtotal, shipping and the
+  total) the shopper gets the single best discount, or the sum of the `isCumulative` ones if that is
+  more.
+- Product pages, the cart, the wishlist and checkout price with every discount the shopper gets.
+  Category, brand, search and featured product lists show only the discounts anyone gets (no coupon
+  code or role), with the price before discounts as the old price; their price filters and sorting
+  use the price before discounts.
+- Orders keep each discount's name, coupon code and amount (`Discounts`), so they read the same after
+  the discount changes or is deleted. `discount_usage_history` lists the orders that used each
+  discount.
+- Discounts are read from MongoDB on every request (no in-memory cache), so an administrator's change
+  applies at once. Admin rules: a percentage needs `discountPercentage` above 0 and a fixed discount
+  `discountAmount` above 0; `maximumDiscountAmount` only with a percentage; `startDate` not after
+  `endDate`; `couponCode` exactly when `requiresCouponCode`; a product discount needs its own target
+  list naming products, categories or brands that exist, and no other; known roles only. A coupon
+  code another discount has is a 409.
+
 ### Shipping
 
 Shipping methods (`shipping_methods`) are priced by place with rates (`shipping_rates`), as
@@ -481,7 +532,8 @@ nopCommerce's shipping by weight and place without the weight.
   `AmountToFreeShipping`, how much more the cart needs to ship free. `CityId` is required when the
   district has cities. `Warnings` says why there are no options: the cart is empty, or no method
   delivers there. Lines that cannot be bought do not count towards the subtotal.
-- Checkout prices shipping the same way, so the estimate and the order agree.
+- Checkout prices shipping the same way, so the estimate and the order agree. Both take the
+  shopper's shipping discounts off the rates.
 - Deactivate a method to stop offering it for a while; deleting it deletes its rates too.
 
 ### Checkout and orders
@@ -491,7 +543,7 @@ and nothing is kept between the summary and the order.
 
 | Route | Purpose |
 | ----- | ------- |
-| `POST /api/v1/checkout/summary` | Price the caller's cart for the form: lines, addresses, shipping, payment fee and total. Changes nothing |
+| `POST /api/v1/checkout/summary` | Price the caller's cart for the form: lines, addresses, shipping, payment fee, discounts and total. Changes nothing |
 | `POST /api/v1/checkout/confirm` | Place the order (same body, plus the `Idempotency-Key` header); returns the order |
 | `GET /api/v1/order/history?PageNumber=1&PageSize=10` | The customer's orders, newest first |
 | `GET /api/v1/order/:orderId` | One of the customer's orders, with the notes the store wrote for them |
@@ -527,10 +579,14 @@ The body of both checkout routes:
   key on every retry of that order. A key already used by the same cart owner returns the order it
   placed instead of placing another, so a lost response or a double tap never orders twice. 8 to 100
   letters, digits, `-`, `_`, `:` or `.`.
+- Totals: `SubTotal` (the lines after product discounts) − `SubTotalDiscount` + `Shipping` (after
+  shipping discounts) + `PaymentMethodAdditionalFee` − `Discount` (order total discounts) =
+  `OrderTotal`. `Discounts` lists each discount and what it took off.
 - Placing an order is one MongoDB transaction: each line's stock is taken (a 409 names a product that
   sold out meanwhile), the checked-out cart lines are removed (a 409 if the cart changed during
-  checkout), and the order is saved with every price, name, SKU, value and address as they were.
-  Order numbers look like `RS-000123`.
+  checkout), the discount uses are counted (a 409 names a discount used up meanwhile), the coupon
+  codes are forgotten, and the order is saved with every price, name, SKU, value, discount and
+  address as they were. Order numbers look like `RS-000123`.
 
 Orders follow nopCommerce's three statuses. An administrator moves them on:
 
@@ -540,7 +596,7 @@ Orders follow nopCommerce's three statuses. An administrator moves them on:
 | `ship` | Not yet shipped | Shipped; the order is Processing |
 | `deliver` | Shipped | Delivered; cash on delivery is Paid too |
 | `markpaid` | Payment pending | Paid (e.g. paid in advance) |
-| `cancel` | Not shipped and not paid | Cancelled, payment Voided, stock put back |
+| `cancel` | Not shipped and not paid | Cancelled, payment Voided, stock and discount uses put back |
 
 A delivered and paid order is Complete. Complete and cancelled orders do not change. Every change is
 noted in the order's history; customers see only notes written with `displayToCustomer`. Changes are
@@ -579,6 +635,7 @@ src/
 │   ├── catalog/                # /api/v1/catalog/*, /api/v1/admin/{categories,manufacturers,products}; products, manufacturers, categories collections; price/stock resolver
 │   ├── customer/               # /api/v1/customer/{login,register,info,changepassword,logout,addresses} (mobile app, legacy envelope), /api/v1/admin/customers; customers collection
 │   ├── directory/              # /api/v1/directory/districts[/:districtId/cities]; districts + cities collections
+│   ├── discount/               # /api/v1/admin/discounts; discounts, discount_usage_history and cart_states collections; discount engine (best discount per level) and coupon codes
 │   ├── health/                 # GET /api/v1/health
 │   ├── home/                   # GET /api/v1/home/{applandingsettings,featuredproducts} (mobile app, legacy envelope)
 │   ├── order/                  # /api/v1/checkout/{summary,confirm}, /api/v1/order/*, /api/v1/admin/orders; orders collection; order state machine
@@ -588,7 +645,7 @@ src/
 │   ├── settings/               # /api/v1/admin/settings; settings collection
 │   ├── shipping/               # /api/v1/admin/shipping/{methods,rates}; shipping_methods + shipping_rates collections; ShippingService (options by place)
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
-│   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/estimateshipping; shopping_cart_items collection (carts and wishlists)
+│   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{estimateshipping,applycoupon,coupon/:couponCode}; shopping_cart_items collection (carts and wishlists)
 │   └── wishlist/               # /api/v1/wishlist[/items[/:itemId[/movetocart]]]
 └── shared/
     └── constants/              # App-wide constants (messages, Swagger tags, store settings)
@@ -657,6 +714,9 @@ single Vercel Function on Fluid compute. No `vercel.json` or custom serverless a
    - **Upgrading to the orders release:** run it before taking orders. It builds the order indexes
      (the unique order numbers and `Idempotency-Key`s among them) and gives every product combination
      saved without one the stock key that ordering uses to take its stock.
+   - **Upgrading to the discounts release:** run it before creating discounts. It builds the unique
+     coupon code index, the usage history indexes and the expiry of guests' coupon codes. Orders
+     placed before it read as orders without discounts.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.
 
 How it behaves on serverless:

@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { notebook, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
 import { ProductRepository } from '../catalog/product.repository.js';
+import { DiscountService } from '../discount/discount.service.js';
 import { CartMigrationService } from './cart-migration.service.js';
 import type { CartOwner } from './cart-owner.js';
 import {
@@ -47,6 +48,7 @@ describe('CartMigrationService', () => {
     deleteLine: vi.fn(),
   };
   const products = { findPublishedByIds: vi.fn() };
+  const discounts = { mergeCoupons: vi.fn() };
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -62,6 +64,7 @@ describe('CartMigrationService', () => {
         CartMigrationService,
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: ProductRepository, useValue: products },
+        { provide: DiscountService, useValue: discounts },
       ],
     }).compile();
     service = moduleRef.get(CartMigrationService);
@@ -126,6 +129,11 @@ describe('CartMigrationService', () => {
     expect(cart.findByOwner).toHaveBeenCalledTimes(2);
     expect(products.findPublishedByIds).not.toHaveBeenCalled();
     expect(cart.mergeLine).not.toHaveBeenCalled();
+  });
+
+  it("moves the guest's coupon codes too", async () => {
+    await service.migrate(guest, customer, now);
+    expect(discounts.mergeCoupons).toHaveBeenCalledWith(guest, customer, now);
   });
 
   it('does nothing when both carts are the same', async () => {

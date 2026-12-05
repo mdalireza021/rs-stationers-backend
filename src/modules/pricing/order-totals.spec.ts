@@ -16,31 +16,43 @@ describe('order totals', () => {
     expect(orderSubTotal([])).toBe(0);
   });
 
-  it('adds shipping and the payment fee, takes off the discount', () => {
+  it('adds shipping and the payment fee, takes off the discounts', () => {
     expect(
       orderTotals({
         subTotal: 3260,
+        subTotalDiscount: 200,
         shipping: 60,
         paymentFee: 20,
         discount: 100.5,
       }),
     ).toEqual({
       subTotal: 3260,
+      subTotalDiscount: 200,
       shipping: 60,
       paymentFee: 20,
       discount: 100.5,
-      total: 3239.5,
+      total: 3039.5,
     });
     expect(
-      orderTotals({ subTotal: 0.1, shipping: 0.2, paymentFee: 0, discount: 0 })
-        .total,
+      orderTotals({
+        subTotal: 0.1,
+        subTotalDiscount: 0,
+        shipping: 0.2,
+        paymentFee: 0,
+        discount: 0,
+      }).total,
     ).toBe(0.3);
   });
 
   it('never totals below 0', () => {
     expect(
-      orderTotals({ subTotal: 50, shipping: 0, paymentFee: 0, discount: 80 })
-        .total,
+      orderTotals({
+        subTotal: 50,
+        subTotalDiscount: 0,
+        shipping: 0,
+        paymentFee: 0,
+        discount: 80,
+      }).total,
     ).toBe(0);
   });
 });

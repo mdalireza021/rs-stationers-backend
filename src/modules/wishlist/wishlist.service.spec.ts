@@ -7,7 +7,11 @@ import {
 } from '../../../test/fixtures/catalog.fixtures.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
-import type { CartOwner } from '../shopping-cart/cart-owner.js';
+import { discountOf } from '../../../test/fixtures/discount.fixtures.js';
+import { DiscountCalculator } from '../discount/discount-engine.js';
+import { DiscountType } from '../discount/discount-type.js';
+import { DiscountService } from '../discount/discount.service.js';
+import type { CartOwner, Shopper } from '../shopping-cart/cart-owner.js';
 import type { AddToCartFormDto } from '../shopping-cart/dto/add-to-cart.dto.js';
 import {
   CartLineLimitError,
@@ -30,6 +34,7 @@ const guest: CartOwner = {
   customerId: null,
   deviceId: 'device-1',
 };
+const shopper: Shopper = { owner: guest, roles: [] };
 const now = new Date('2026-12-04T12:00:00Z');
 
 /** Sneaker, XL green: sold, but out of stock. */
@@ -63,6 +68,7 @@ describe('WishlistService', () => {
     deleteLine: vi.fn(),
   };
   const shoppingCart = { addProduct: vi.fn() };
+  const discounts = { forShopper: vi.fn() };
 
   const add = (form: Partial<AddToCartFormDto>) =>
     service.addToWishlist(
@@ -93,6 +99,10 @@ describe('WishlistService', () => {
     lists.countProducts.mockResolvedValue(4);
     lists.findByOwner.mockResolvedValue([xlGreen, goneLine]);
     lists.deleteLine.mockResolvedValue(true);
+    discounts.forShopper.mockResolvedValue({
+      calculator: DiscountCalculator.NONE,
+      coupons: [],
+    });
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -101,6 +111,7 @@ describe('WishlistService', () => {
         { provide: ProductRepository, useValue: products },
         { provide: ShoppingCartRepository, useValue: lists },
         { provide: ShoppingCartService, useValue: shoppingCart },
+        { provide: DiscountService, useValue: discounts },
       ],
     }).compile();
     service = moduleRef.get(WishlistService);
@@ -190,8 +201,30 @@ describe('WishlistService', () => {
     });
   });
 
+  it("prices the wishlist with the shopper's discounts", async () => {
+    discounts.forShopper.mockResolvedValue({
+      calculator: new DiscountCalculator([
+        discountOf({
+          discountType: DiscountType.AssignedToSkus,
+          categoryIds: [],
+          productIds: [1001],
+        }),
+      ]),
+      coupons: [],
+    });
+
+    const { Data } = await service.getWishlist(shopper);
+    expect(discounts.forShopper).toHaveBeenCalledWith(shopper);
+    expect(Data.Items[0]).toMatchObject({
+      UnitPrice: 1395,
+      SubTotal: 1395,
+      Discount: 155,
+      FormattedDiscount: 'tk 155.00',
+    });
+  });
+
   it("lists the wishlist at today's prices, with stock and warnings per line", async () => {
-    const result = await service.getWishlist(guest);
+    const result = await service.getWishlist(shopper);
 
     expect(lists.findByOwner).toHaveBeenCalledWith(guest, WISHLIST);
     expect(lists.countProducts).toHaveBeenCalledWith(guest, CART);
@@ -225,7 +258,7 @@ describe('WishlistService', () => {
 
   describe('removeItem', () => {
     it('removes the line and returns the wishlist', async () => {
-      const result = await service.removeItem(guest, goneLine.id, now);
+      const result = await service.removeItem(shopper, goneLine.id, now);
 
       expect(lists.deleteLine).toHaveBeenCalledWith(
         guest,
@@ -240,7 +273,7 @@ describe('WishlistService', () => {
       lists.deleteLine.mockResolvedValue(false);
 
       await expect(
-        service.removeItem(guest, goneLine.id),
+        service.removeItem(shopper, goneLine.id),
       ).rejects.toMatchObject({
         status: 404,
         response: {
@@ -256,7 +289,7 @@ describe('WishlistService', () => {
       lists.findLine.mockResolvedValue(xlGreen);
       shoppingCart.addProduct.mockResolvedValue({});
 
-      const result = await service.moveToCart(guest, xlGreen.id, now);
+      const result = await service.moveToCart(shopper, xlGreen.id, now);
 
       expect(lists.findLine).toHaveBeenCalledWith(guest, WISHLIST, xlGreen.id);
       expect(shoppingCart.addProduct).toHaveBeenCalledWith(
@@ -283,7 +316,9 @@ describe('WishlistService', () => {
       });
       shoppingCart.addProduct.mockRejectedValue(refusal);
 
-      await expect(service.moveToCart(guest, xlGreen.id)).rejects.toBe(refusal);
+      await expect(service.moveToCart(shopper, xlGreen.id)).rejects.toBe(
+        refusal,
+      );
       expect(lists.deleteLine).not.toHaveBeenCalled();
     });
 
@@ -292,7 +327,7 @@ describe('WishlistService', () => {
       products.findPublished.mockResolvedValue(null);
 
       await expect(
-        service.moveToCart(guest, goneLine.id),
+        service.moveToCart(shopper, goneLine.id),
       ).rejects.toMatchObject({
         status: 400,
         response: {
@@ -307,11 +342,11 @@ describe('WishlistService', () => {
     it('returns 404 for a line not in the wishlist', async () => {
       lists.findLine.mockResolvedValue(null);
 
-      await expect(service.moveToCart(guest, xlGreen.id)).rejects.toMatchObject(
-        {
-          status: 404,
-        },
-      );
+      await expect(
+        service.moveToCart(shopper, xlGreen.id),
+      ).rejects.toMatchObject({
+        status: 404,
+      });
     });
   });
 });

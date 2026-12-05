@@ -154,6 +154,19 @@ export class ProductRepository {
     };
   }
 
+  /** Which of these products exist, published or not (deleted ones do not). */
+  async existingIds(productIds: readonly number[]): Promise<Set<number>> {
+    if (productIds.length === 0) return new Set();
+    const found = await this.products
+      .find(
+        { productId: { $in: [...productIds] }, ...NOT_DELETED },
+        { productId: 1, _id: 0 },
+      )
+      .lean<{ productId: number }[]>()
+      .exec();
+    return new Set(found.map((product) => product.productId));
+  }
+
   /** The product with this id, published or not; null when there is none. */
   async findById(productId: number): Promise<Product | null> {
     const product = await this.products

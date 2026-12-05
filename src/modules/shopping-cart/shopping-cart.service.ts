@@ -10,6 +10,8 @@ import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { AttributeSelection } from '../catalog/product-variant.resolver.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
+import { discountedRate } from '../discount/discount-pricing.js';
+import { DiscountService } from '../discount/discount.service.js';
 import { orderSubTotal } from '../pricing/order-totals.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type {
@@ -18,7 +20,7 @@ import type {
 } from '../shipping/dto/estimate-shipping.dto.js';
 import { toEstimateShippingDto } from '../shipping/shipping.mapper.js';
 import { ShippingService } from '../shipping/shipping.service.js';
-import type { CartOwner } from './cart-owner.js';
+import type { CartOwner, Shopper } from './cart-owner.js';
 import {
   buyButtonDisabledWarning,
   cartLineWarnings,
@@ -27,6 +29,7 @@ import {
 } from './cart-warnings.js';
 import {
   CART_DISABLED_WARNING,
+  type CartDiscounts,
   toCartDto,
   toCartItemDto,
 } from './cart.mapper.js';
@@ -41,6 +44,7 @@ import type {
   AddToCartResponseDto,
   AddToCartResultDto,
 } from './dto/add-to-cart.dto.js';
+import type { ApplyCouponRequestDto } from './dto/coupon.dto.js';
 import {
   CartLineLimitError,
   ShoppingCartRepository,
@@ -55,6 +59,12 @@ interface PricedLine {
   product: Product | null;
 }
 
+/** The priced lines with the discounts that priced them. */
+interface PricedCart {
+  lines: PricedLine[];
+  discounts: CartDiscounts;
+}
+
 export const PRODUCT_ADDED_TO_CART_MESSAGE =
   'The product has been added to your shopping cart';
 export const CART_UPDATED_MESSAGE = 'The shopping cart has been updated';
@@ -64,6 +74,8 @@ export const CART_CLEARED_MESSAGE = 'Your shopping cart is empty';
 export const CART_ITEM_NOT_FOUND_MESSAGE = 'Cart item not found';
 export const CANNOT_ADD_TO_CART_MESSAGE =
   'The product could not be added to the cart';
+export const COUPON_APPLIED_MESSAGE = 'The coupon code has been applied';
+export const COUPON_REMOVED_MESSAGE = 'The coupon code has been removed';
 const CANNOT_UPDATE_MESSAGE = 'The cart item could not be updated';
 
 /** Throws 400 in the mobile envelope with these field-level errors. */
@@ -84,11 +96,37 @@ export class ShoppingCartService {
     private readonly cart: ShoppingCartRepository,
     private readonly settings: SettingsService,
     private readonly shipping: ShippingService,
+    private readonly discounts: DiscountService,
   ) {}
 
-  /** The owner's cart, priced and checked against today's products. */
-  async getCart(owner: CartOwner): Promise<CartResponseDto> {
-    return this.respond(await this.buildCart(owner), '');
+  /** The shopper's cart, priced with their discounts against today's products. */
+  async getCart(shopper: Shopper): Promise<CartResponseDto> {
+    return this.respond(await this.buildCart(shopper), '');
+  }
+
+  /**
+   * Applies a coupon code to the shopper's cart and returns the cart.
+   * @throws BadRequestException when no discount has the code, the shopper
+   *   cannot use it now, or the cart has the most codes it may have.
+   */
+  async applyCoupon(
+    shopper: Shopper,
+    request: ApplyCouponRequestDto,
+  ): Promise<CartResponseDto> {
+    await this.discounts.applyCoupon(shopper, request.Data.CouponCode);
+    return this.respond(await this.buildCart(shopper), COUPON_APPLIED_MESSAGE);
+  }
+
+  /**
+   * Removes a coupon code from the shopper's cart and returns the cart.
+   * @throws NotFoundException when the cart does not have it applied.
+   */
+  async removeCoupon(
+    shopper: Shopper,
+    couponCode: string,
+  ): Promise<CartResponseDto> {
+    await this.discounts.removeCoupon(shopper.owner, couponCode);
+    return this.respond(await this.buildCart(shopper), COUPON_REMOVED_MESSAGE);
   }
 
   /**
@@ -100,11 +138,12 @@ export class ShoppingCartService {
    *   product's limits or its stock.
    */
   async updateItem(
-    owner: CartOwner,
+    shopper: Shopper,
     itemId: string,
     request: UpdateCartItemRequestDto,
     now: Date = new Date(),
   ): Promise<CartResponseDto> {
+    const { owner } = shopper;
     const { Quantity } = request.Data;
     if (!STORE_FEATURES.ShoppingCartEnabled) {
       throw this.cannotUpdate(CART_DISABLED_WARNING);
@@ -124,7 +163,7 @@ export class ShoppingCartService {
     if (!(await this.cart.setQuantity(owner, CART, itemId, Quantity, now))) {
       throw cartItemNotFound(itemId);
     }
-    return this.respond(await this.buildCart(owner), CART_UPDATED_MESSAGE);
+    return this.respond(await this.buildCart(shopper), CART_UPDATED_MESSAGE);
   }
 
   /**
@@ -132,20 +171,26 @@ export class ShoppingCartService {
    * @throws NotFoundException when the owner's cart has no such line.
    */
   async removeItem(
-    owner: CartOwner,
+    shopper: Shopper,
     itemId: string,
     now: Date = new Date(),
   ): Promise<CartResponseDto> {
-    if (!(await this.cart.deleteLine(owner, CART, itemId, now))) {
+    if (!(await this.cart.deleteLine(shopper.owner, CART, itemId, now))) {
       throw cartItemNotFound(itemId);
     }
-    return this.respond(await this.buildCart(owner), CART_ITEM_REMOVED_MESSAGE);
+    return this.respond(
+      await this.buildCart(shopper),
+      CART_ITEM_REMOVED_MESSAGE,
+    );
   }
 
-  /** Empties the owner's cart. Succeeds when it is already empty. */
-  async clearCart(owner: CartOwner): Promise<CartResponseDto> {
-    await this.cart.deleteByOwner(owner, CART);
-    return this.respond(await this.buildCart(owner), CART_CLEARED_MESSAGE);
+  /**
+   * Empties the shopper's cart. Succeeds when it is already empty. Coupon
+   * codes stay applied.
+   */
+  async clearCart(shopper: Shopper): Promise<CartResponseDto> {
+    await this.cart.deleteByOwner(shopper.owner, CART);
+    return this.respond(await this.buildCart(shopper), CART_CLEARED_MESSAGE);
   }
 
   /**
@@ -252,13 +297,13 @@ export class ShoppingCartService {
   }
 
   /**
-   * Every line priced and checked against the product as it is now. Lines
-   * are never dropped silently: one that cannot be bought stays, with
-   * warnings, until the customer removes it.
+   * Every line priced with the shopper's discounts and checked against the
+   * product as it is now. Lines are never dropped silently: one that cannot
+   * be bought stays, with warnings, until the customer removes it.
    */
-  private async buildCart(owner: CartOwner): Promise<CartDto> {
-    const [lines, settings] = await Promise.all([
-      this.pricedLines(owner),
+  private async buildCart(shopper: Shopper): Promise<CartDto> {
+    const [{ lines, discounts }, settings] = await Promise.all([
+      this.priceCart(shopper),
       this.settings.getStoreSettings(),
     ]);
     return toCartDto(
@@ -267,50 +312,74 @@ export class ShoppingCartService {
         shoppingCartEnabled: STORE_FEATURES.ShoppingCartEnabled,
         orderMinimumSubtotal: settings.orderMinimumSubtotal,
       },
+      discounts,
     );
   }
 
-  private async pricedLines(owner: CartOwner): Promise<PricedLine[]> {
-    const lines = await this.cart.findByOwner(owner, CART);
+  private async priceCart(shopper: Shopper): Promise<PricedCart> {
+    const [lines, { calculator, coupons }] = await Promise.all([
+      this.cart.findByOwner(shopper.owner, CART),
+      this.discounts.forShopper(shopper),
+    ]);
     const products = await this.products.findPublishedByIds(
       lines.map((line) => line.productId),
     );
     const byId = new Map(products.map((p) => [p.productId, p]));
 
-    return lines.map((line) => {
-      const product = byId.get(line.productId) ?? null;
-      const resolution = product
-        ? this.variants.resolve(product, line.attributes)
-        : null;
-      return { item: toCartItemDto(line, product, resolution), product };
-    });
+    return {
+      lines: lines.map((line) => {
+        const product = byId.get(line.productId) ?? null;
+        const resolution = product
+          ? this.variants.resolve(product, line.attributes)
+          : null;
+        return {
+          item: toCartItemDto(line, product, resolution, {
+            discounts: calculator,
+          }),
+          product,
+        };
+      }),
+      discounts: { calculator, coupons, products },
+    };
   }
 
   /**
-   * The shipping options for the owner's cart to a district and city, as
-   * nopCommerce's shipping estimate: the same prices checkout will charge.
-   * Lines that can no longer be priced are left out.
+   * The shipping options for the shopper's cart to a district and city, as
+   * nopCommerce's shipping estimate: the same prices, shipping discounts
+   * included, that checkout will charge. Lines that can no longer be priced
+   * are left out.
    * @throws BadRequestException when the place is not one customers can
    *   choose.
    */
   async estimateShipping(
-    owner: CartOwner,
+    shopper: Shopper,
     query: EstimateShippingQueryDto,
   ): Promise<EstimateShippingResponseDto> {
-    const lines = await this.pricedLines(owner);
+    const {
+      lines,
+      discounts: { calculator },
+    } = await this.priceCart(shopper);
     const shippable = lines.flatMap(({ item, product }) =>
       product && item.SubTotal !== null
         ? [{ isFreeShipping: product.isFreeShipping, subTotal: item.SubTotal }]
         : [],
     );
+    const subTotal = orderSubTotal(shippable.map((line) => line.subTotal));
     const result = await this.shipping.getOptions({
       items: shippable,
-      subTotal: orderSubTotal(shippable.map((line) => line.subTotal)),
+      subTotal,
       districtId: query.DistrictId,
       cityId: query.CityId ?? null,
     });
+    const options = result.options.map((option) => ({
+      ...option,
+      rate: discountedRate(calculator, option.rate, subTotal),
+    }));
     return {
-      Data: toEstimateShippingDto(result, shippable.length === 0),
+      Data: toEstimateShippingDto(
+        { ...result, options },
+        shippable.length === 0,
+      ),
       Message: '',
       ErrorList: [''],
     };

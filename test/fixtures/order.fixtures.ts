@@ -43,6 +43,7 @@ export const sneakerItem = (change: Partial<OrderItem> = {}): OrderItem => ({
   quantity: 2,
   unitPrice: 1450,
   subTotal: 2900,
+  discount: 0,
   ...change,
 });
 
@@ -59,6 +60,7 @@ export const notebookItem = (change: Partial<OrderItem> = {}): OrderItem => ({
   quantity: 3,
   unitPrice: 120,
   subTotal: 360,
+  discount: 0,
   ...change,
 });
 
@@ -81,10 +83,12 @@ export const placedOrder = (change: Partial<Order> = {}): Order => ({
   billingAddress: janeAddress(),
   items: [sneakerItem(), notebookItem()],
   orderSubtotal: 3260,
+  orderSubTotalDiscount: 0,
   orderShipping: 60,
   paymentMethodAdditionalFee: 0,
   orderDiscount: 0,
   orderTotal: 3320,
+  discounts: [],
   customerNote: null,
   notes: [
     {

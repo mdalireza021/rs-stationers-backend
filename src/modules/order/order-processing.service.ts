@@ -1,6 +1,10 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { ProductRepository } from '../catalog/product.repository.js';
+import {
+  DiscountService,
+  DiscountUnavailableError,
+} from '../discount/discount.service.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import type { CheckoutPlan, PlannedLine } from './checkout-plan.js';
@@ -13,6 +17,8 @@ export const ORDER_NOT_PLACED_MESSAGE = 'Your order could not be placed';
 export const ORDER_CHANGED_MESSAGE = 'The order has changed';
 export const CART_CHANGED_ERROR =
   'Your cart changed during checkout; review it and try again';
+export const DISCOUNT_UNAVAILABLE_ERROR =
+  'the discount can no longer be used; review your cart and try again';
 
 /** A line's stock ran out between checking the cart and placing the order. */
 class OutOfStockError extends Error {
@@ -36,17 +42,20 @@ export class OrderProcessingService {
     private readonly products: ProductRepository,
     private readonly cart: ShoppingCartRepository,
     private readonly payments: PaymentService,
+    private readonly discounts: DiscountService,
     private readonly transactions: TransactionRunner,
   ) {}
 
   /**
    * Places the order a checkout plan describes. In one transaction it takes
-   * every line's stock, removes the lines from the cart and saves the order,
-   * so either all of it happens or none. A request with the same idempotency
-   * key as one that placed an order, even one running at the same time, gets
-   * that order.
-   * @throws ConflictException when a product sold out or the cart changed
-   *   since the plan was made: nothing was ordered.
+   * every line's stock, removes the lines from the cart, records the
+   * discount uses (enforcing their limits), forgets the coupon codes and
+   * saves the order, so either all of it happens or none. A request with the
+   * same idempotency key as one that placed an order, even one running at the
+   * same time, gets that order.
+   * @throws ConflictException when a product sold out, a discount can no
+   *   longer be used or the cart changed since the plan was made: nothing was
+   *   ordered.
    */
   async placeOrder(
     plan: CheckoutPlan,
@@ -91,13 +100,28 @@ export class OrderProcessingService {
           session,
         );
         if (!removed) throw new CartChangedError();
+        await this.discounts.recordUses(
+          {
+            orderId,
+            customOrderNumber: order.customOrderNumber,
+            customerId: order.customerId,
+          },
+          plan.discounts.map(({ discountId, amount }) => ({
+            discountId,
+            amount,
+          })),
+          now,
+          session,
+        );
+        await this.discounts.clearCoupons(plan.owner, session);
         return this.orders.create(order, session);
       });
     } catch (error) {
       if (
         error instanceof DuplicateOrderError ||
         error instanceof OutOfStockError ||
-        error instanceof CartChangedError
+        error instanceof CartChangedError ||
+        error instanceof DiscountUnavailableError
       ) {
         // A concurrent request with the same key (a double tap) may have
         // placed the order while this one ran, taking its cart lines and
@@ -122,14 +146,25 @@ export class OrderProcessingService {
           errors: [CART_CHANGED_ERROR],
         });
       }
+      if (error instanceof DiscountUnavailableError) {
+        const name =
+          plan.discounts.find(
+            (discount) => discount.discountId === error.discountId,
+          )?.name ?? `Discount ${error.discountId}`;
+        throw new ConflictException({
+          message: ORDER_NOT_PLACED_MESSAGE,
+          errors: [`${name}: ${DISCOUNT_UNAVAILABLE_ERROR}`],
+        });
+      }
       throw error;
     }
   }
 
   /**
    * Applies an action to an order, if its rules allow it now, and returns
-   * the changed order. Cancelling also puts the stock back, in the same
-   * transaction as the status change, so it happens exactly once.
+   * the changed order. Cancelling also puts the stock back and gives the
+   * discount uses back, in the same transaction as the status change, so it
+   * happens exactly once.
    * @throws ConflictException when the rules do not allow it, or another
    *   request changed the order first.
    */
@@ -178,6 +213,7 @@ export class OrderProcessingService {
                 session,
               );
             }
+            await this.discounts.giveBackUses(order.orderId, session);
           }
           return saved;
         })

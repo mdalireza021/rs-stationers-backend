@@ -5,6 +5,7 @@ import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { CustomerModule } from '../customer/customer.module.js';
 import { DirectoryModule } from '../directory/directory.module.js';
+import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { PaymentModule } from '../payment/payment.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { ShippingModule } from '../shipping/shipping.module.js';
@@ -31,6 +32,8 @@ import { Order, OrderSchema } from './schemas/order.schema.js';
     // CustomerSessionService and the address book.
     CustomerModule,
     DirectoryModule,
+    // The shopper's discounts and their usage.
+    DiscountDataModule,
     SettingsModule,
     ShippingModule,
     PaymentModule,

@@ -22,8 +22,19 @@ import type {
 } from '../customer/schemas/customer-address.schema.js';
 import type { Customer } from '../customer/schemas/customer.schema.js';
 import { DirectoryService } from '../directory/directory.service.js';
+import {
+  type AppliedDiscount,
+  type DiscountCalculator,
+  totalsByDiscount,
+} from '../discount/discount-engine.js';
+import {
+  discountedTotals,
+  discountLine,
+} from '../discount/discount-pricing.js';
+import { DiscountService } from '../discount/discount.service.js';
 import { PaymentService } from '../payment/payment.service.js';
-import { orderSubTotal, orderTotals } from '../pricing/order-totals.js';
+import { orderSubTotal } from '../pricing/order-totals.js';
+import { rolesOf } from '../security/permissions.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { StoreSettings } from '../settings/store-settings.js';
 import { ShippingService } from '../shipping/shipping.service.js';
@@ -41,6 +52,7 @@ import type {
   CheckoutSummaryResponseDto,
 } from './dto/checkout.dto.js';
 import type { OrderDetailsResponseDto } from './dto/order.dto.js';
+import type { OrderDiscount } from './schemas/order.schema.js';
 import {
   toCheckoutSummaryDto,
   toOrderAddress,
@@ -67,6 +79,7 @@ interface Checkout {
   customer: Customer | null;
   owner: CartOwner;
   settings: StoreSettings;
+  discounts: DiscountCalculator;
 }
 
 const invalid = (...errors: string[]): BadRequestException =>
@@ -88,6 +101,18 @@ export function parseIdempotencyKey(header: string | undefined): string {
   return key;
 }
 
+/** What each discount took off, as the order keeps it. */
+const toOrderDiscounts = (
+  applied: readonly AppliedDiscount[],
+): OrderDiscount[] =>
+  totalsByDiscount(applied).map(({ discount, amount }) => ({
+    discountId: discount.discountId,
+    name: discount.name,
+    discountType: discount.discountType,
+    couponCode: discount.couponCode,
+    amount,
+  }));
+
 const addressInputOf = (address: CustomerAddress): CustomerAddressInput => ({
   firstName: address.firstName,
   lastName: address.lastName,
@@ -104,8 +129,8 @@ const addressInputOf = (address: CustomerAddress): CustomerAddressInput => ({
  * Checkout without server-side checkout state, as the mobile app and
  * serverless need: every request carries the whole form, the summary shows
  * what confirming it would place, and confirming places it. The cart, the
- * addresses, the shipping options and the totals are worked out the same way
- * both times, from the cart as it is then.
+ * addresses, the shipping options, the discounts and the totals are worked
+ * out the same way both times, from the cart as it is then.
  */
 @Injectable()
 export class CheckoutService {
@@ -118,6 +143,7 @@ export class CheckoutService {
     private readonly directory: DirectoryService,
     private readonly shipping: ShippingService,
     private readonly payments: PaymentService,
+    private readonly discounts: DiscountService,
     private readonly orders: OrderRepository,
     private readonly processing: OrderProcessingService,
   ) {}
@@ -131,8 +157,12 @@ export class CheckoutService {
   async summary(
     caller: CheckoutCaller,
     request: CheckoutRequestDto,
+    now: Date = new Date(),
   ): Promise<CheckoutSummaryResponseDto> {
-    const plan = await this.plan(await this.checkout(caller), request.Data);
+    const plan = await this.plan(
+      await this.checkout(caller, now),
+      request.Data,
+    );
     return { Data: toCheckoutSummaryDto(plan), Message: '', ErrorList: [''] };
   }
 
@@ -149,7 +179,7 @@ export class CheckoutService {
     now: Date = new Date(),
   ): Promise<OrderDetailsResponseDto> {
     const idempotencyKey = parseIdempotencyKey(idempotencyKeyHeader);
-    const checkout = await this.checkout(caller);
+    const checkout = await this.checkout(caller, now);
     const order =
       (await this.orders.findByIdempotencyKey(
         checkout.owner.key,
@@ -167,8 +197,11 @@ export class CheckoutService {
     };
   }
 
-  /** Who checks out, with whose cart, under which store settings. */
-  private async checkout(caller: CheckoutCaller): Promise<Checkout> {
+  /**
+   * Who checks out, with whose cart and discounts, under which store
+   * settings.
+   */
+  private async checkout(caller: CheckoutCaller, now: Date): Promise<Checkout> {
     const [customer, settings] = await Promise.all([
       caller.session ? this.sessions.load(caller.session) : null,
       this.settings.getStoreSettings(),
@@ -183,12 +216,16 @@ export class CheckoutService {
       customer ? { customerId: customer.customerId } : null,
       caller.client,
     );
-    return { customer, owner, settings };
+    const { calculator } = await this.discounts.forShopper(
+      { owner, roles: customer ? rolesOf(customer) : [] },
+      now,
+    );
+    return { customer, owner, settings, discounts: calculator };
   }
 
   /** The order the form would place from the cart as it is now. */
   private async plan(
-    { customer, owner, settings }: Checkout,
+    { customer, owner, settings, discounts }: Checkout,
     form: CheckoutFormDto,
   ): Promise<CheckoutPlan> {
     const cartLines = await this.cart.findByOwner(
@@ -240,6 +277,7 @@ export class CheckoutService {
       ? []
       : [CART_DISABLED_WARNING];
     const lines: (PlannedLine & { product: Product })[] = [];
+    const applied: AppliedDiscount[] = [];
     for (const line of cartLines) {
       const product = products.get(line.productId) ?? null;
       const resolution = product
@@ -259,6 +297,13 @@ export class CheckoutService {
         );
         continue;
       }
+      const discounted = discountLine(
+        discounts,
+        product,
+        resolution.variant.price,
+        line.quantity,
+      );
+      applied.push(...discounted.applied);
       lines.push({
         cartLineId: line.id,
         product,
@@ -272,8 +317,9 @@ export class CheckoutService {
           stockKey: resolution.variant.stockKey,
           pictureUrl: priced.Picture?.ThumbImageUrl ?? null,
           quantity: line.quantity,
-          unitPrice: priced.UnitPrice,
-          subTotal: priced.SubTotal,
+          unitPrice: discounted.unitPrice,
+          subTotal: discounted.subTotal,
+          discount: discounted.discount,
         },
       });
     }
@@ -308,6 +354,12 @@ export class CheckoutService {
       );
     }
 
+    const totals = discountedTotals(discounts, {
+      subTotal,
+      shippingRate: option.rate,
+      paymentFee: paymentMethod.additionalFee(settings),
+    });
+
     const billing = billingAddress ?? shippingAddress;
     const names = await this.directory.names([
       shippingAddress.cityId,
@@ -325,12 +377,8 @@ export class CheckoutService {
       },
       freeShipping: shipping.freeShipping,
       paymentMethod,
-      totals: orderTotals({
-        subTotal,
-        shipping: option.rate,
-        paymentFee: paymentMethod.additionalFee(settings),
-        discount: 0,
-      }),
+      totals: totals.totals,
+      discounts: toOrderDiscounts([...applied, ...totals.applied]),
       customerNote: text(form.CustomerNote),
     };
   }

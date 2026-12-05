@@ -76,7 +76,7 @@ export class OrderItemDto {
   @ApiProperty({ example: 2 })
   Quantity: number;
 
-  @ApiProperty({ example: 1450 })
+  @ApiProperty({ example: 1450, description: 'After product discounts.' })
   UnitPrice: number;
 
   @ApiProperty({ example: 'tk 1,450.00' })
@@ -87,17 +87,56 @@ export class OrderItemDto {
 
   @ApiProperty({ example: 'tk 2,900.00' })
   FormattedSubTotal: string;
+
+  @ApiProperty({
+    example: 0,
+    description: 'What product discounts took off the line.',
+  })
+  Discount: number;
+
+  @ApiProperty({ example: 'tk 0.00' })
+  FormattedDiscount: string;
+}
+
+/** A discount the order got, and what it took off in all. */
+export class OrderDiscountDto {
+  @ApiProperty({ example: 'Welcome tk 100 off' })
+  Name: string;
+
+  @ApiProperty({ type: String, nullable: true, example: 'WELCOME100' })
+  CouponCode: string | null;
+
+  @ApiProperty({ example: 100 })
+  Amount: number;
+
+  @ApiProperty({ example: 'tk 100.00' })
+  FormattedAmount: string;
 }
 
 /** What the order costs, part by part. */
 export class OrderTotalsDto {
-  @ApiProperty({ example: 2900 })
+  @ApiProperty({
+    example: 2900,
+    description: 'The items, after product discounts.',
+  })
   SubTotal: number;
 
   @ApiProperty({ example: 'tk 2,900.00' })
   FormattedSubTotal: string;
 
-  @ApiProperty({ example: 60, description: '0 when the order ships free.' })
+  @ApiProperty({
+    example: 0,
+    description: 'Taken off the subtotal by subtotal discounts.',
+  })
+  SubTotalDiscount: number;
+
+  @ApiProperty({ example: 'tk 0.00' })
+  FormattedSubTotalDiscount: string;
+
+  @ApiProperty({
+    example: 60,
+    description: 'After shipping discounts; 0 when the order ships free.',
+  })
   Shipping: number;
 
   @ApiProperty({ example: 'tk 60.00' })
@@ -112,7 +151,10 @@ export class OrderTotalsDto {
   @ApiProperty({ example: 'tk 0.00' })
   FormattedPaymentMethodAdditionalFee: string;
 
-  @ApiProperty({ example: 0 })
+  @ApiProperty({
+    example: 0,
+    description: 'Taken off the order total by order total discounts.',
+  })
   Discount: number;
 
   @ApiProperty({ example: 'tk 0.00' })
@@ -121,12 +163,19 @@ export class OrderTotalsDto {
   @ApiProperty({
     example: 2960,
     description:
-      'What the customer pays: subtotal + shipping + fee − discount.',
+      'What the customer pays: subtotal − subtotal discount + shipping + fee − discount.',
   })
   OrderTotal: number;
 
   @ApiProperty({ example: 'tk 2,960.00' })
   FormattedOrderTotal: string;
+
+  @ApiProperty({
+    type: () => [OrderDiscountDto],
+    description:
+      'Every discount the order gets (on products, the subtotal, shipping or the total), and what each takes off.',
+  })
+  Discounts: OrderDiscountDto[];
 }
 
 export class OrderNoteDto {

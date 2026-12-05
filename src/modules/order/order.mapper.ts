@@ -13,6 +13,7 @@ import type { CheckoutSummaryDto } from './dto/checkout.dto.js';
 import type {
   OrderAddressDto,
   OrderDetailsDto,
+  OrderDiscountDto,
   OrderItemDto,
   OrderSummaryDto,
   OrderTotalsDto,
@@ -20,7 +21,12 @@ import type {
 import { isCancellableByCustomer, type OrderState } from './order-state.js';
 import { OrderStatus, ShippingStatus } from './order-status.js';
 import type { OrderInput } from './order.repository.js';
-import type { Order, OrderAddress, OrderItem } from './schemas/order.schema.js';
+import type {
+  Order,
+  OrderAddress,
+  OrderDiscount,
+  OrderItem,
+} from './schemas/order.schema.js';
 
 /** The number customers see: `RS-` and the order id, e.g. `RS-000123`. */
 export const toCustomOrderNumber = (orderId: number): string =>
@@ -84,10 +90,12 @@ export function toOrderInput(
     billingAddress: plan.billingAddress,
     items: plan.lines.map((line) => line.item),
     orderSubtotal: totals.subTotal,
+    orderSubTotalDiscount: totals.subTotalDiscount,
     orderShipping: totals.shipping,
     paymentMethodAdditionalFee: totals.paymentFee,
     orderDiscount: totals.discount,
     orderTotal: totals.total,
+    discounts: plan.discounts,
     customerNote: plan.customerNote,
     notes: [
       {
@@ -136,13 +144,27 @@ export function toOrderItemDto(item: OrderItem): OrderItemDto {
     FormattedUnitPrice: formatPrice(item.unitPrice),
     SubTotal: item.subTotal,
     FormattedSubTotal: formatPrice(item.subTotal),
+    Discount: item.discount ?? 0,
+    FormattedDiscount: formatPrice(item.discount ?? 0),
   };
 }
 
-function toTotalsDto(totals: OrderTotals): OrderTotalsDto {
+const toOrderDiscountDto = (discount: OrderDiscount): OrderDiscountDto => ({
+  Name: discount.name,
+  CouponCode: discount.couponCode,
+  Amount: discount.amount,
+  FormattedAmount: formatPrice(discount.amount),
+});
+
+function toTotalsDto(
+  totals: OrderTotals,
+  discounts: readonly OrderDiscount[],
+): OrderTotalsDto {
   return {
     SubTotal: totals.subTotal,
     FormattedSubTotal: formatPrice(totals.subTotal),
+    SubTotalDiscount: totals.subTotalDiscount,
+    FormattedSubTotalDiscount: formatPrice(totals.subTotalDiscount),
     Shipping: totals.shipping,
     FormattedShipping: formatPrice(totals.shipping),
     PaymentMethodAdditionalFee: totals.paymentFee,
@@ -151,11 +173,13 @@ function toTotalsDto(totals: OrderTotals): OrderTotalsDto {
     FormattedDiscount: formatPrice(totals.discount),
     OrderTotal: totals.total,
     FormattedOrderTotal: formatPrice(totals.total),
+    Discounts: discounts.map(toOrderDiscountDto),
   };
 }
 
 const totalsOf = (order: Order): OrderTotals => ({
   subTotal: order.orderSubtotal,
+  subTotalDiscount: order.orderSubTotalDiscount ?? 0,
   shipping: order.orderShipping,
   paymentFee: order.paymentMethodAdditionalFee,
   discount: order.orderDiscount,
@@ -176,7 +200,7 @@ export function toCheckoutSummaryDto(plan: CheckoutPlan): CheckoutSummaryDto {
     PaymentMethod: plan.paymentMethod.systemName,
     PaymentMethodName: plan.paymentMethod.name,
     CustomerNote: plan.customerNote,
-    ...toTotalsDto(plan.totals),
+    ...toTotalsDto(plan.totals, plan.discounts),
   };
 }
 
@@ -200,7 +224,7 @@ export function toOrderDetailsDto(order: Order): OrderDetailsDto {
       .filter((note) => note.displayToCustomer)
       .map((note) => ({ Note: note.note, CreatedOn: note.createdAt })),
     IsCancellable: isCancellableByCustomer(stateOf(order)),
-    ...toTotalsDto(totalsOf(order)),
+    ...toTotalsDto(totalsOf(order), order.discounts ?? []),
   };
 }
 
@@ -260,12 +284,21 @@ export function toAdminOrderDto(order: Order): AdminOrderDto {
       quantity: item.quantity,
       unitPrice: item.unitPrice,
       subTotal: item.subTotal,
+      discount: item.discount ?? 0,
     })),
     orderSubtotal: order.orderSubtotal,
+    orderSubTotalDiscount: order.orderSubTotalDiscount ?? 0,
     orderShipping: order.orderShipping,
     paymentMethodAdditionalFee: order.paymentMethodAdditionalFee,
     orderDiscount: order.orderDiscount,
     orderTotal: order.orderTotal,
+    discounts: (order.discounts ?? []).map((discount) => ({
+      discountId: discount.discountId,
+      name: discount.name,
+      discountType: discount.discountType,
+      couponCode: discount.couponCode,
+      amount: discount.amount,
+    })),
     customerNote: order.customerNote,
     notes: order.notes.map((note) => ({
       note: note.note,

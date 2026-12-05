@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
+import { DiscountType } from '../../discount/discount-type.js';
 import { PaymentStatus } from '../../payment/payment-status.js';
 import { OrderStatus, ShippingStatus } from '../order-status.js';
 
@@ -91,12 +92,43 @@ export class OrderItem {
   @Prop({ type: Number, required: true, min: 1 })
   quantity: number;
 
+  /** After product discounts. */
   @Prop({ type: Number, required: true, min: 0 })
   unitPrice: number;
 
   /** `unitPrice` × `quantity`. */
   @Prop({ type: Number, required: true, min: 0 })
   subTotal: number;
+
+  /**
+   * What product discounts took off the line, in Taka. Missing on orders
+   * placed before discounts, which had none.
+   */
+  @Prop({ type: Number, default: 0, min: 0 })
+  discount?: number;
+}
+
+/**
+ * A discount the order got, as it was when the order was placed, and what it
+ * took off in all (from the products, the subtotal, shipping or the total).
+ */
+@Schema({ _id: false })
+export class OrderDiscount {
+  @Prop({ type: Number, required: true })
+  discountId: number;
+
+  @Prop({ type: String, required: true })
+  name: string;
+
+  @Prop({ type: String, enum: Object.values(DiscountType), required: true })
+  discountType: DiscountType;
+
+  /** The coupon code it needed, or null. */
+  @Prop({ type: String, default: null })
+  couponCode: string | null;
+
+  @Prop({ type: Number, required: true, min: 0 })
+  amount: number;
 }
 
 /** A line in the order's history, as nopCommerce's order notes. */
@@ -175,22 +207,41 @@ export class Order {
   @Prop({ type: [SchemaFactory.createForClass(OrderItem)], default: [] })
   items: OrderItem[];
 
-  /** The sum of the items' subtotals, in Taka. */
+  /** The sum of the items' subtotals (after product discounts), in Taka. */
   @Prop({ type: Number, required: true, min: 0 })
   orderSubtotal: number;
 
+  /**
+   * Taken off the subtotal by subtotal discounts. Missing on orders placed
+   * before discounts.
+   */
+  @Prop({ type: Number, default: 0, min: 0 })
+  orderSubTotalDiscount?: number;
+
+  /** After shipping discounts. */
   @Prop({ type: Number, required: true, min: 0 })
   orderShipping: number;
 
   @Prop({ type: Number, required: true, min: 0 })
   paymentMethodAdditionalFee: number;
 
+  /** Taken off the order total by order total discounts. */
   @Prop({ type: Number, required: true, min: 0 })
   orderDiscount: number;
 
-  /** What the customer pays: subtotal + shipping + fee − discount. */
+  /**
+   * What the customer pays: subtotal − subtotal discount + shipping + fee −
+   * discount.
+   */
   @Prop({ type: Number, required: true, min: 0 })
   orderTotal: number;
+
+  /**
+   * Every discount the order got. Cancelling the order gives their uses
+   * back. Missing on orders placed before discounts.
+   */
+  @Prop({ type: [SchemaFactory.createForClass(OrderDiscount)], default: [] })
+  discounts?: OrderDiscount[];
 
   @Prop({ type: String, default: null })
   customerNote: string | null;

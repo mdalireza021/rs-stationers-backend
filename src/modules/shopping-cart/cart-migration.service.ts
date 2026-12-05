@@ -1,18 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { ProductRepository } from '../catalog/product.repository.js';
+import { DiscountService } from '../discount/discount.service.js';
 import type { CartOwner } from './cart-owner.js';
 import { ShoppingCartRepository } from './shopping-cart.repository.js';
 import { ShoppingCartType } from './shopping-cart-type.js';
 
 /**
- * Moves a guest's cart and wishlist into the customer's when they sign in or
- * register, as nopCommerce's `MigrateShoppingCart`.
+ * Moves a guest's cart, wishlist and coupon codes into the customer's when
+ * they sign in or register, as nopCommerce's `MigrateShoppingCart`.
  */
 @Injectable()
 export class CartMigrationService {
   constructor(
     private readonly cart: ShoppingCartRepository,
     private readonly products: ProductRepository,
+    private readonly discounts: DiscountService,
   ) {}
 
   /**
@@ -21,8 +23,8 @@ export class CartMigrationService {
    * above the product's maximum quantity. Stock is not capped here: the cart
    * warns about it. Lines of products no longer sold are dropped. Each guest
    * line is deleted once merged, so a failure part-way loses nothing and the
-   * rest is merged at the next sign-in. Returns how many guest lines were
-   * moved.
+   * rest is merged at the next sign-in. The guest's coupon codes join the
+   * customer's, up to the limit. Returns how many guest lines were moved.
    */
   async migrate(
     guest: CartOwner,
@@ -34,6 +36,7 @@ export class CartMigrationService {
     for (const type of Object.values(ShoppingCartType)) {
       moved += await this.migrateList(guest, customer, type, now);
     }
+    await this.discounts.mergeCoupons(guest, customer, now);
     return moved;
   }
 

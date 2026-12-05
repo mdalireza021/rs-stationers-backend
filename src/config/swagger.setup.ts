@@ -48,7 +48,7 @@ export function setupSwagger(app: INestApplication, path: string): void {
   );
   builder.addTag(
     API_TAGS.SHOPPING_CART,
-    'Shopping cart of a customer or guest, and its shipping estimate',
+    'Shopping cart of a customer or guest: coupon codes and the shipping estimate',
   );
   builder.addTag(
     API_TAGS.WISHLIST,
@@ -90,6 +90,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
   builder.addTag(
     API_TAGS.ADMIN_ORDERS,
     'Orders: find them, process, ship, deliver, mark paid, cancel and add notes. Requires the ManageOrders permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_DISCOUNTS,
+    'Discounts and coupon codes, and the orders that used them. Requires the ManageDiscounts permission.',
   );
   builder.addTag(
     API_TAGS.ADMIN_SETTINGS,

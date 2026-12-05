@@ -56,7 +56,7 @@ export class CartItemDto {
     nullable: true,
     example: 1550,
     description:
-      "Today's price of one item with these values. Null when the line cannot be priced: the product is no longer sold, or its options changed.",
+      "Today's price of one item with these values, after product discounts. Null when the line cannot be priced: the product is no longer sold, or its options changed.",
   })
   UnitPrice: number | null;
 
@@ -73,6 +73,21 @@ export class CartItemDto {
 
   @ApiProperty({ type: String, nullable: true, example: 'tk 3,100.00' })
   FormattedSubTotal: string | null;
+
+  @ApiProperty({
+    example: 0,
+    description:
+      'What product discounts took off the line; already taken out of `UnitPrice` and `SubTotal`.',
+  })
+  Discount: number;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: null,
+    description: 'Null when the line has no discount.',
+  })
+  FormattedDiscount: string | null;
 
   @ApiProperty({ example: 2 })
   Quantity: number;
@@ -97,6 +112,36 @@ export class CartItemDto {
   Warnings: string[];
 }
 
+/** A coupon code applied to the cart. */
+export class AppliedCouponDto {
+  @ApiProperty({ example: 'WELCOME100', description: 'In upper case.' })
+  CouponCode: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Welcome tk 100 off',
+    description: 'Null when no discount has the code any more.',
+  })
+  DiscountName: string | null;
+
+  @ApiProperty({
+    example: true,
+    description:
+      'Whether its discount counts now. A code that does not stays applied, and counts again once it can (e.g. when the cart reaches its minimum subtotal).',
+  })
+  IsValid: boolean;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: null,
+    description:
+      'Why it does not count, or that it discounts none of the products in the cart.',
+  })
+  Message: string | null;
+}
+
 /** The whole cart. */
 export class CartDto {
   @ApiProperty({ type: () => [CartItemDto] })
@@ -110,6 +155,27 @@ export class CartDto {
 
   @ApiProperty({ example: 'tk 3,100.00' })
   FormattedSubTotal: string;
+
+  @ApiProperty({
+    example: 0,
+    description:
+      'Taken off `SubTotal` by subtotal discounts, such as a coupon. Shipping and order total discounts are applied at checkout, which knows the shipping.',
+  })
+  SubTotalDiscount: number;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: null,
+    description: 'Null when there is no subtotal discount.',
+  })
+  FormattedSubTotalDiscount: string | null;
+
+  @ApiProperty({
+    type: () => [AppliedCouponDto],
+    description: 'The coupon codes applied, in the order applied.',
+  })
+  AppliedCoupons: AppliedCouponDto[];
 
   @ApiProperty({
     example: 2,

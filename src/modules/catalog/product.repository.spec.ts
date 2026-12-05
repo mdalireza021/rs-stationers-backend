@@ -126,6 +126,21 @@ describe('ProductRepository', () => {
     expect(products.find).not.toHaveBeenCalled();
   });
 
+  it('says which products exist, published or not', async () => {
+    const lean = { lean: () => exec([{ productId: 1001 }]) };
+    products.find.mockReturnValue(lean);
+
+    await expect(repository.existingIds([1001, 404])).resolves.toEqual(
+      new Set([1001]),
+    );
+    expect(products.find).toHaveBeenCalledWith(
+      { productId: { $in: [1001, 404] }, ...NOT_DELETED },
+      { productId: 1, _id: 0 },
+    );
+    await expect(repository.existingIds([])).resolves.toEqual(new Set());
+    expect(products.find).toHaveBeenCalledTimes(1);
+  });
+
   it('reads one page of a catalog list and counts the whole list', async () => {
     const chain = findChain([Model.hydrate(notebook())]);
     products.find.mockReturnValue(chain);

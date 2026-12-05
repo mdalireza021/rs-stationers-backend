@@ -6,7 +6,14 @@ import { ProductRepository } from '../catalog/product.repository.js';
 import { DEFAULT_STORE_SETTINGS } from '../settings/store-settings.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { ShippingService } from '../shipping/shipping.service.js';
-import type { CartOwner } from './cart-owner.js';
+import {
+  discountOf,
+  welcomeCoupon,
+} from '../../../test/fixtures/discount.fixtures.js';
+import { DiscountCalculator } from '../discount/discount-engine.js';
+import { DiscountType } from '../discount/discount-type.js';
+import { DiscountService } from '../discount/discount.service.js';
+import type { CartOwner, Shopper } from './cart-owner.js';
 import type { AddToCartFormDto } from './dto/add-to-cart.dto.js';
 import {
   CartLineLimitError,
@@ -17,6 +24,8 @@ import {
   CART_CLEARED_MESSAGE,
   CART_ITEM_REMOVED_MESSAGE,
   CART_UPDATED_MESSAGE,
+  COUPON_APPLIED_MESSAGE,
+  COUPON_REMOVED_MESSAGE,
   ShoppingCartService,
 } from './shopping-cart.service.js';
 import { ShoppingCartType } from './shopping-cart-type.js';
@@ -28,6 +37,7 @@ const guest: CartOwner = {
   customerId: null,
   deviceId: 'device-1',
 };
+const shopper: Shopper = { owner: guest, roles: [] };
 const now = new Date('2026-12-04T12:00:00Z');
 const mediumRed = [
   { AttributeId: 1, ValueIds: [11] },
@@ -67,6 +77,11 @@ describe('ShoppingCartService', () => {
   };
   const settings = { getStoreSettings: vi.fn() };
   const shipping = { getOptions: vi.fn() };
+  const discounts = {
+    forShopper: vi.fn(),
+    applyCoupon: vi.fn(),
+    removeCoupon: vi.fn(),
+  };
 
   const add = (change: Partial<AddToCartFormDto> = {}) =>
     service.addToCart(
@@ -107,6 +122,10 @@ describe('ShoppingCartService', () => {
     cart.findByOwner.mockResolvedValue([sneakerLine, notebookLine]);
     products.findPublishedByIds.mockResolvedValue([sneaker(), notebook()]);
     settings.getStoreSettings.mockResolvedValue({ ...DEFAULT_STORE_SETTINGS });
+    discounts.forShopper.mockResolvedValue({
+      calculator: DiscountCalculator.NONE,
+      coupons: [],
+    });
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -116,6 +135,7 @@ describe('ShoppingCartService', () => {
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: SettingsService, useValue: settings },
         { provide: ShippingService, useValue: shipping },
+        { provide: DiscountService, useValue: discounts },
       ],
     }).compile();
 
@@ -276,7 +296,7 @@ describe('ShoppingCartService', () => {
 
   describe('getCart', () => {
     it("prices every line of the owner's cart with today's products", async () => {
-      const result = await service.getCart(guest);
+      const result = await service.getCart(shopper);
 
       expect(cart.findByOwner).toHaveBeenCalledWith(guest, CART);
       expect(products.findPublishedByIds).toHaveBeenCalledWith([1001, 1002]);
@@ -304,7 +324,7 @@ describe('ShoppingCartService', () => {
     it('keeps a line whose product is no longer sold, with a warning', async () => {
       products.findPublishedByIds.mockResolvedValue([notebook()]);
 
-      const { Data } = await service.getCart(guest);
+      const { Data } = await service.getCart(shopper);
       expect(Data.Items[0]).toMatchObject({
         ProductName: null,
         UnitPrice: null,
@@ -319,7 +339,7 @@ describe('ShoppingCartService', () => {
         orderMinimumSubtotal: 5000,
       });
 
-      const { Data } = await service.getCart(guest);
+      const { Data } = await service.getCart(shopper);
       expect(Data.Warnings).toEqual([
         'Minimum order sub-total amount is tk 5,000.00',
       ]);
@@ -330,11 +350,14 @@ describe('ShoppingCartService', () => {
       cart.findByOwner.mockResolvedValue([]);
       products.findPublishedByIds.mockResolvedValue([]);
 
-      const { Data } = await service.getCart(guest);
+      const { Data } = await service.getCart(shopper);
       expect(Data).toEqual({
         Items: [],
         SubTotal: 0,
         FormattedSubTotal: 'tk 0.00',
+        SubTotalDiscount: 0,
+        FormattedSubTotalDiscount: null,
+        AppliedCoupons: [],
         TotalShoppingCartProducts: 0,
         Warnings: [],
         IsCheckoutAllowed: false,
@@ -344,7 +367,12 @@ describe('ShoppingCartService', () => {
 
   describe('updateItem', () => {
     const update = (quantity: number, itemId = sneakerLine.id) =>
-      service.updateItem(guest, itemId, { Data: { Quantity: quantity } }, now);
+      service.updateItem(
+        shopper,
+        itemId,
+        { Data: { Quantity: quantity } },
+        now,
+      );
     const expectCannotUpdate = async (
       result: Promise<unknown>,
       errors: string[],
@@ -428,7 +456,7 @@ describe('ShoppingCartService', () => {
       cart.deleteLine.mockResolvedValue(true);
       cart.findByOwner.mockResolvedValue([notebookLine]);
 
-      const result = await service.removeItem(guest, sneakerLine.id, now);
+      const result = await service.removeItem(shopper, sneakerLine.id, now);
       expect(cart.deleteLine).toHaveBeenCalledWith(
         guest,
         CART,
@@ -445,7 +473,7 @@ describe('ShoppingCartService', () => {
       cart.deleteLine.mockResolvedValue(false);
 
       await expect(
-        service.removeItem(guest, sneakerLine.id, now),
+        service.removeItem(shopper, sneakerLine.id, now),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
@@ -455,10 +483,93 @@ describe('ShoppingCartService', () => {
     cart.findByOwner.mockResolvedValue([]);
     products.findPublishedByIds.mockResolvedValue([]);
 
-    const result = await service.clearCart(guest);
+    const result = await service.clearCart(shopper);
     expect(cart.deleteByOwner).toHaveBeenCalledWith(guest, CART);
     expect(result.Message).toBe(CART_CLEARED_MESSAGE);
     expect(result.Data.Items).toEqual([]);
+  });
+
+  describe('discounts', () => {
+    const halfShipping = discountOf({
+      discountId: 3,
+      discountType: DiscountType.AssignedToShipping,
+      discountPercentage: 50,
+      categoryIds: [],
+    });
+
+    beforeEach(() => {
+      discounts.forShopper.mockResolvedValue({
+        calculator: new DiscountCalculator([
+          discountOf({ categoryIds: [4] }),
+          welcomeCoupon({ minimumSubTotal: 2000 }),
+          halfShipping,
+        ]),
+        coupons: [
+          {
+            couponCode: 'WELCOME100',
+            discount: welcomeCoupon(),
+            problem: null,
+          },
+        ],
+      });
+    });
+
+    it("prices the cart with the shopper's discounts", async () => {
+      const { Data } = await service.getCart(shopper);
+      expect(discounts.forShopper).toHaveBeenCalledWith(shopper);
+      expect(
+        Data.Items.map((item) => [
+          item.UnitPrice,
+          item.SubTotal,
+          item.Discount,
+        ]),
+      ).toEqual([
+        [1450, 2900, 0],
+        [108, 324, 36],
+      ]);
+      expect(Data).toMatchObject({
+        SubTotal: 3224,
+        SubTotalDiscount: 100,
+        AppliedCoupons: [{ CouponCode: 'WELCOME100', IsValid: true }],
+      });
+    });
+
+    it('applies and removes coupon codes', async () => {
+      await expect(
+        service.applyCoupon(shopper, { Data: { CouponCode: 'welcome100' } }),
+      ).resolves.toMatchObject({ Message: COUPON_APPLIED_MESSAGE });
+      expect(discounts.applyCoupon).toHaveBeenCalledWith(shopper, 'welcome100');
+
+      await expect(
+        service.removeCoupon(shopper, 'WELCOME100'),
+      ).resolves.toMatchObject({ Message: COUPON_REMOVED_MESSAGE });
+      expect(discounts.removeCoupon).toHaveBeenCalledWith(guest, 'WELCOME100');
+    });
+
+    it('estimates shipping with the shipping discount', async () => {
+      shipping.getOptions.mockResolvedValue({
+        options: [
+          {
+            shippingMethodId: 1,
+            name: 'Standard delivery',
+            description: null,
+            rate: 60,
+          },
+        ],
+        freeShipping: false,
+        amountToFreeShipping: null,
+      });
+      const { Data } = await service.estimateShipping(shopper, {
+        DistrictId: 14,
+        CityId: 6,
+      });
+      expect(Data.ShippingOptions).toMatchObject([
+        { Rate: 30, FormattedRate: 'tk 30.00' },
+      ]);
+      expect(shipping.getOptions).toHaveBeenCalledWith(
+        expect.objectContaining({ subTotal: 3224 }),
+      );
+    });
   });
 
   describe('estimateShipping', () => {
@@ -479,7 +590,7 @@ describe('ShoppingCartService', () => {
 
     it("prices shipping for the cart's lines to the place", async () => {
       await expect(
-        service.estimateShipping(guest, { DistrictId: 14, CityId: 6 }),
+        service.estimateShipping(shopper, { DistrictId: 14, CityId: 6 }),
       ).resolves.toEqual({
         Data: {
           ShippingOptions: [
@@ -514,7 +625,7 @@ describe('ShoppingCartService', () => {
     it('leaves out lines that can no longer be priced', async () => {
       products.findPublishedByIds.mockResolvedValue([notebook()]);
 
-      await service.estimateShipping(guest, { DistrictId: 14 });
+      await service.estimateShipping(shopper, { DistrictId: 14 });
 
       expect(shipping.getOptions).toHaveBeenCalledWith({
         items: [{ isFreeShipping: false, subTotal: 360 }],
@@ -527,7 +638,7 @@ describe('ShoppingCartService', () => {
     it('offers nothing for an empty cart, but still checks the place', async () => {
       cart.findByOwner.mockResolvedValue([]);
 
-      const { Data } = await service.estimateShipping(guest, {
+      const { Data } = await service.estimateShipping(shopper, {
         DistrictId: 14,
       });
 
@@ -548,7 +659,7 @@ describe('ShoppingCartService', () => {
         amountToFreeShipping: null,
       });
 
-      const { Data } = await service.estimateShipping(guest, {
+      const { Data } = await service.estimateShipping(shopper, {
         DistrictId: 14,
       });
       expect(Data.Warnings).toEqual([

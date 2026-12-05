@@ -79,8 +79,8 @@ export class WishlistController {
     @CurrentSession() session: CustomerTokenClaims | null,
     @Client() client: ClientInfo | undefined,
   ): Promise<WishlistResponseDto> {
-    const owner = await this.owners.forRequest(session, client);
-    return this.wishlistService.getWishlist(owner);
+    const shopper = await this.owners.shopperFor(session, client);
+    return this.wishlistService.getWishlist(shopper);
   }
 
   @Post('items')
@@ -153,8 +153,8 @@ export class WishlistController {
     @CurrentSession() session: CustomerTokenClaims | null,
     @Client() client: ClientInfo | undefined,
   ): Promise<WishlistResponseDto> {
-    const owner = await this.owners.forRequest(session, client);
-    return this.wishlistService.removeItem(owner, itemId);
+    const shopper = await this.owners.shopperFor(session, client);
+    return this.wishlistService.removeItem(shopper, itemId);
   }
 
   @Post('items/:itemId/movetocart')
@@ -179,7 +179,7 @@ export class WishlistController {
     @CurrentSession() session: CustomerTokenClaims | null,
     @Client() client: ClientInfo | undefined,
   ): Promise<WishlistResponseDto> {
-    const owner = await this.owners.forRequest(session, client);
-    return this.wishlistService.moveToCart(owner, itemId);
+    const shopper = await this.owners.shopperFor(session, client);
+    return this.wishlistService.moveToCart(shopper, itemId);
   }
 }
