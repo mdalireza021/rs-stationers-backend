@@ -13,9 +13,9 @@ import {
   notFound,
   productChanged,
   SENAME_EMPTY_ERROR,
-  seNameInUse,
+  seNameConflictOr,
 } from './catalog-admin.errors.js';
-import { DuplicateSeNameError, ProductChangedError } from './catalog.errors.js';
+import { ProductChangedError } from './catalog.errors.js';
 import { CategoryRepository } from './category.repository.js';
 import type {
   AdminProductDto,
@@ -28,6 +28,7 @@ import { ManufacturerRepository } from './manufacturer.repository.js';
 import { productIntegrityErrors } from './product-integrity.js';
 import { withStoredValues } from './product-replacement.js';
 import { type ProductInput, ProductRepository } from './product.repository.js';
+import { SeNameService } from './se-name.service.js';
 import { DiscountRepository } from '../discount/discount.repository.js';
 
 /** Product management for administrators. */
@@ -38,6 +39,7 @@ export class ProductAdminService {
     private readonly categories: CategoryRepository,
     private readonly manufacturers: ManufacturerRepository,
     private readonly discounts: DiscountRepository,
+    private readonly seNames: SeNameService,
   ) {}
 
   /** A page of the products that are not deleted, newest first. */
@@ -71,15 +73,24 @@ export class ProductAdminService {
   }
 
   /**
+   * A seName derived from the name gets `-2`, `-3`, ... when another
+   * product, category or brand uses it.
    * @throws BadRequestException listing every problem: unknown categories
    *   or brands, an empty seName, or broken attributes and combinations.
-   * @throws ConflictException when another product uses the seName.
+   * @throws ConflictException when another item uses the seName given.
    */
   async create(form: ProductFormDto): Promise<AdminProductDto> {
     const input = toProductInput(form, slugify(form.seName ?? form.name));
     await this.assertValid(input);
     try {
-      return toAdminProductDto(await this.products.create(input));
+      const seName = await this.seNames.choose(
+        input.seName,
+        { kind: 'product', id: null },
+        { derived: form.seName == null },
+      );
+      return toAdminProductDto(
+        await this.products.create({ ...input, seName }),
+      );
     } catch (error) {
       throw this.conflictOr(error);
     }
@@ -92,8 +103,8 @@ export class ProductAdminService {
    * show a warning in the cart.
    * @throws NotFoundException when there is no such product.
    * @throws BadRequestException as `create`.
-   * @throws ConflictException when another product uses the seName, or the
-   *   product kept changing while the edit was saved.
+   * @throws ConflictException when another item uses the seName given, or
+   *   the product kept changing while the edit was saved.
    */
   async replace(
     productId: number,
@@ -108,6 +119,13 @@ export class ProductAdminService {
     await this.assertValid(withStoredValues(replacement, stored));
     let replaced;
     try {
+      if (form.seName != null) {
+        await this.seNames.choose(
+          replacement.seName,
+          { kind: 'product', id: productId },
+          { derived: false },
+        );
+      }
       replaced = await this.products.replace(productId, replacement);
     } catch (error) {
       throw this.conflictOr(error);
@@ -218,12 +236,9 @@ export class ProductAdminService {
   }
 
   private conflictOr(error: unknown): unknown {
-    if (error instanceof DuplicateSeNameError) {
-      return seNameInUse('product', error.seName);
-    }
     if (error instanceof ProductChangedError) {
       return productChanged(error.productId);
     }
-    return error;
+    return seNameConflictOr('product', error);
   }
 }

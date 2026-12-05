@@ -117,49 +117,43 @@ describe('Racing requests against MongoDB', () => {
     },
   );
 
-  // Finding D2, fixed in batch D: each sign-in reads the guest lines before
-  // any of them deletes them, so each adds them to the customer's cart.
-  it.fails(
-    'moves the guest cart once when the customer signs in twice at once',
-    async () => {
-      await store.customer(1, 'integration-device-of-customer-1');
-      await store.addToCart(undefined, ERASER, 2, GUEST_DEVICE).expect(ok);
+  // Finding D2, fixed in batch D: each guest line is taken and merged in one
+  // transaction, so a sign-in that read it too finds it gone.
+  it('moves the guest cart once when the customer signs in twice at once', async () => {
+    await store.customer(1, 'integration-device-of-customer-1');
+    await store.addToCart(undefined, ERASER, 2, GUEST_DEVICE).expect(ok);
 
-      const signIns = await Promise.all(
-        Array.from({ length: 5 }, () =>
-          store.login('customer1@example.com', PASSWORD, GUEST_DEVICE),
-        ),
-      );
+    const signIns = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        store.login('customer1@example.com', PASSWORD, GUEST_DEVICE),
+      ),
+    );
 
-      for (const res of signIns) ok(res);
-      const token = (signIns[0].body as Body).Data!.Token as string;
-      expect(await store.cartQuantities(token)).toEqual({ [ERASER]: 2 });
-    },
-  );
+    for (const res of signIns) ok(res);
+    const token = (signIns[0].body as Body).Data!.Token as string;
+    expect(await store.cartQuantities(token)).toEqual({ [ERASER]: 2 });
+  });
 
-  // Finding D3, fixed in batch D: each request adds the line to the cart
-  // before any of them removes it from the wishlist.
-  it.fails(
-    'moves a wishlist line to the cart once, however many requests race',
-    async () => {
-      const token = await store.customer(1);
-      await store
-        .call('post', '/wishlist/items', { token })
-        .send({ Data: { ProductId: ERASER, Quantity: 1, Attributes: [] } })
-        .expect(ok);
-      const wishlist = await store
-        .call('get', '/wishlist', { token })
-        .expect(ok);
-      const itemId = (wishlist.body as { Data: { Items: { Id: string }[] } })
-        .Data.Items[0].Id;
+  // Finding D3, fixed in batch D: the line is added to the cart and taken
+  // from the wishlist in one transaction, so it moves once.
+  it('moves a wishlist line to the cart once, however many requests race', async () => {
+    const token = await store.customer(1);
+    await store
+      .call('post', '/wishlist/items', { token })
+      .send({ Data: { ProductId: ERASER, Quantity: 1, Attributes: [] } })
+      .expect(ok);
+    const wishlist = await store.call('get', '/wishlist', { token }).expect(ok);
+    const itemId = (wishlist.body as { Data: { Items: { Id: string }[] } }).Data
+      .Items[0].Id;
 
-      await Promise.all(
-        Array.from({ length: 5 }, () =>
-          store.call('post', `/wishlist/items/${itemId}/movetocart`, { token }),
-        ),
-      );
+    const moves = await statuses(
+      Array.from({ length: 5 }, () =>
+        store.call('post', `/wishlist/items/${itemId}/movetocart`, { token }),
+      ),
+    );
 
-      expect(await store.cartQuantities(token)).toEqual({ [ERASER]: 1 });
-    },
-  );
+    // One moved it; the others found it gone.
+    expect(moves).toEqual([200, 404, 404, 404, 404]);
+    expect(await store.cartQuantities(token)).toEqual({ [ERASER]: 1 });
+  });
 });

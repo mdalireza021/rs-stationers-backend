@@ -161,7 +161,7 @@ export class WishlistController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Move a wishlist line to the cart',
-    description: `${WISHLIST_OWNER_NOTE} Adds the line to the cart with its quantity and values, with every check of adding to the cart (including stock), then removes it from the wishlist. If the cart refuses it, the line stays in the wishlist. Returns the wishlist, with the new number of items in the cart.`,
+    description: `${WISHLIST_OWNER_NOTE} Adds the line to the cart with its quantity and values, with every check of adding to the cart (including stock), and removes it from the wishlist, in one transaction. If the cart refuses it, the line stays in the wishlist; of requests racing to move the same line, one moves it and the others get 404. Returns the wishlist, with the new number of items in the cart.`,
   })
   @ITEM_ID_PARAM
   @ApiOkResponse({

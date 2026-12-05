@@ -38,8 +38,8 @@ export const ApiWriteErrors = (what: string, conflict?: string) =>
     }),
     ApiConflictResponse({
       description: conflict
-        ? `Another ${what} uses the seName, ${conflict}.`
-        : `Another ${what} uses the seName.`,
+        ? `Another product, category or brand uses the seName sent, ${conflict}.`
+        : 'Another product, category or brand uses the seName sent.',
       type: ApiErrorResponseDto,
     }),
   );

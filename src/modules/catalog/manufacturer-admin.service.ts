@@ -8,9 +8,8 @@ import {
   invalid,
   notFound,
   SENAME_EMPTY_ERROR,
-  seNameInUse,
+  seNameConflictOr,
 } from './catalog-admin.errors.js';
-import { DuplicateSeNameError } from './catalog.errors.js';
 import type {
   AdminManufacturerDto,
   ManufacturerFormDto,
@@ -20,6 +19,8 @@ import {
   ManufacturerRepository,
 } from './manufacturer.repository.js';
 import { ProductRepository } from './product.repository.js';
+import type { Manufacturer } from './schemas/manufacturer.schema.js';
+import { SeNameService } from './se-name.service.js';
 import { DiscountRepository } from '../discount/discount.repository.js';
 
 /** Brand management for administrators. */
@@ -29,6 +30,7 @@ export class ManufacturerAdminService {
     private readonly manufacturers: ManufacturerRepository,
     private readonly products: ProductRepository,
     private readonly discounts: DiscountRepository,
+    private readonly seNames: SeNameService,
   ) {}
 
   /** Every brand that is not deleted, in display order. */
@@ -44,12 +46,14 @@ export class ManufacturerAdminService {
   }
 
   /**
+   * A seName derived from the name gets `-2`, `-3`, ... when another
+   * product, category or brand uses it.
    * @throws BadRequestException when the seName is empty.
-   * @throws ConflictException when another brand uses the seName.
+   * @throws ConflictException when another item uses the seName given.
    */
   async create(form: ManufacturerFormDto): Promise<AdminManufacturerDto> {
-    const input = this.validInput(form);
     try {
+      const input = await this.validInput(form, null);
       return toAdminManufacturerDto(await this.manufacturers.create(input));
     } catch (error) {
       throw this.conflictOr(error);
@@ -60,15 +64,17 @@ export class ManufacturerAdminService {
    * Replaces the brand.
    * @throws NotFoundException when there is no such brand.
    * @throws BadRequestException when the seName is empty.
-   * @throws ConflictException when another brand uses the seName.
+   * @throws ConflictException when another item uses the seName given.
    */
   async update(
     manufacturerId: number,
     form: ManufacturerFormDto,
   ): Promise<AdminManufacturerDto> {
-    const input = this.validInput(form);
+    const stored = await this.manufacturers.findById(manufacturerId);
+    if (!stored) throw notFound('manufacturer', manufacturerId);
     let updated;
     try {
+      const input = await this.validInput(form, stored);
       updated = await this.manufacturers.update(manufacturerId, input);
     } catch (error) {
       throw this.conflictOr(error);
@@ -89,15 +95,24 @@ export class ManufacturerAdminService {
     await this.discounts.removeTarget('manufacturerIds', manufacturerId);
   }
 
-  private validInput(form: ManufacturerFormDto): ManufacturerInput {
+  /** `stored` is the brand being replaced; null for a new one. */
+  private async validInput(
+    form: ManufacturerFormDto,
+    stored: Manufacturer | null,
+  ): Promise<ManufacturerInput> {
     const seName = slugify(form.seName ?? form.name);
     if (!seName) throw invalid('manufacturer', [SENAME_EMPTY_ERROR]);
-    return toManufacturerInput(form, seName);
+    return toManufacturerInput(
+      form,
+      await this.seNames.choose(
+        seName,
+        { kind: 'manufacturer', id: stored?.manufacturerId ?? null },
+        { derived: form.seName == null, current: stored?.seName },
+      ),
+    );
   }
 
   private conflictOr(error: unknown): unknown {
-    return error instanceof DuplicateSeNameError
-      ? seNameInUse('manufacturer', error.seName)
-      : error;
+    return seNameConflictOr('manufacturer', error);
   }
 }

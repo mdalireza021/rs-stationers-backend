@@ -379,8 +379,14 @@ Customer admin rules:
 Catalog admin rules:
 
 - `PUT` replaces the whole item: anything left out of the body takes its default. `seName` defaults to
-  the name made URL-safe, and must be unique among items of its kind (409 otherwise), deleted ones
-  included.
+  the name made URL-safe.
+- Products, categories and brands share one URL space (`https://<store>/<seName>`), so a seName is
+  unique across all three, deleted items included (they keep theirs, as in nopCommerce). A seName
+  made from the name that another item uses gets `-2`, `-3` and so on (a category `notebooks` and a
+  product named Notebooks: `notebooks-2`); an item keeps its own numbered seName when saved again. A
+  `seName` sent in the body is kept as it is, and is a 409 naming the item that uses it (`A
+  manufacturer uses the seName bata`). Two administrators saving the same new seName at the same
+  moment for items of different kinds can both get it.
 - A product `PUT` keeps what it leaves out of `seName`, `published` and stock (the product's, and each
   combination's, matched by its values). It saves only if the product is unchanged since it was
   read, and otherwise reads it again, so stock that orders take meanwhile is never written back. If
@@ -513,6 +519,12 @@ can call them (`deviceId` required, `Token` optional).
 - A signed-in customer's cart is keyed by `customerId`; a guest's by `deviceId`. Adding the same product
   and values again raises the line's quantity, within the product's min/max and the variant's stock.
   A guest's cart expires 30 days after its last change.
+- The product's minimum and maximum count every line of the product together, whatever its values,
+  and lines that take from the same stock count against it together: every line of a product without
+  combinations, and lines of one combination that differ only in values outside it (e.g. a gift wrap
+  option). Adding says how many the cart already holds (`Only 5 left in stock (3 already in your
+  cart)`); a line's warning, how many its other lines hold (`(3 more in your cart with other
+  options)`). Checkout checks the same.
 - `itemId` is the line's `Items[].Id` (24 hex characters). A line in another cart is a 404.
 - Cart lines store only the product and the selected values: prices, stock and limits are read from
   the product on every request. A line that can no longer be bought (product unpublished, options
@@ -521,8 +533,9 @@ can call them (`deviceId` required, `Token` optional).
   has warnings, or while the subtotal is below the `orderMinimumSubtotal` store setting.
 - Signing in or registering with a `deviceId` moves that device's guest cart and wishlist into the
   customer's (nopCommerce's `MigrateShoppingCart`): the same product and values add up into one line,
-  never above the product's maximum, and lines of products no longer sold are dropped. Sign-in never
-  fails because of them: anything not moved stays with the guest for the next sign-in.
+  never above the product's maximum, and lines of products no longer sold are dropped. Each guest line
+  is taken and merged in one transaction, so two sign-ins at once move it once. Sign-in never fails
+  because of them: anything not moved stays with the guest for the next sign-in.
 
 ### Wishlist
 
@@ -534,7 +547,7 @@ guest's belongs to the `deviceId` (and expires 30 days after its last change, li
 | `GET /api/v1/wishlist`                             | The wishlist: lines at today's prices, `InStock` and `Warnings` per line, item counts of the wishlist and the cart |
 | `POST /api/v1/wishlist/items`                      | Adds a product with its selected values (same body as adding to the cart)    |
 | `DELETE /api/v1/wishlist/items/:itemId`            | Removes a line and returns the wishlist                                      |
-| `POST /api/v1/wishlist/items/:itemId/movetocart`   | Adds the line to the cart with every cart check, then removes it from the wishlist |
+| `POST /api/v1/wishlist/items/:itemId/movetocart`   | Adds the line to the cart with every cart check and removes it from the wishlist, in one transaction; a request racing another for the same line gets 404 |
 
 - Wishlist lines are stored with the cart lines (`shoppingCartType: Wishlist`), as nopCommerce does. A
   product can be in the cart and the wishlist at once.
@@ -970,7 +983,7 @@ storage are replaced by in-memory fakes too.
 
 The integration suite (`test/integration/`) runs the real `AppModule` against a real MongoDB, for
 what fakes cannot show: transactions, unique and TTL indexes, and requests that race (checkouts
-for the last items, a repeated `Idempotency-Key` with the same or another body, a limited coupon, overlapping email runs, wrong
+for the last items, a repeated `Idempotency-Key` with the same or another body, a limited coupon, a guest cart merged by two sign-ins, a wishlist line moved twice, overlapping email runs, wrong
 passwords sent at once, two administrators demoting each other). Only the SMTP sender is replaced,
 and work after the response runs at once and is awaited by the test.
 

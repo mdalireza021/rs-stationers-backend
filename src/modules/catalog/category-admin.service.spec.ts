@@ -3,6 +3,7 @@ import { DiscountRepository } from '../discount/discount.repository.js';
 import { categories } from '../../../test/fixtures/catalog.fixtures.js';
 import { DuplicateSeNameError } from './catalog.errors.js';
 import { CategoryAdminService } from './category-admin.service.js';
+import { SeNameService } from './se-name.service.js';
 import { CategoryRepository } from './category.repository.js';
 import { ProductRepository } from './product.repository.js';
 
@@ -17,6 +18,8 @@ describe('CategoryAdminService', () => {
   };
   const products = { removeCategory: vi.fn() };
   const discounts = { removeTarget: vi.fn() };
+  /** Keeps every seName, as when no other item uses it. */
+  const seNames = { choose: vi.fn() };
 
   const expectInvalid = async (result: Promise<unknown>, errors: string[]) => {
     await expect(result).rejects.toMatchObject({
@@ -27,6 +30,9 @@ describe('CategoryAdminService', () => {
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    seNames.choose.mockImplementation((seName: string) =>
+      Promise.resolve(seName),
+    );
     repository.findAll.mockResolvedValue(categories());
     repository.findById.mockImplementation((id: number) =>
       Promise.resolve(categories().find((c) => c.categoryId === id) ?? null),
@@ -44,6 +50,7 @@ describe('CategoryAdminService', () => {
         { provide: CategoryRepository, useValue: repository },
         { provide: ProductRepository, useValue: products },
         { provide: DiscountRepository, useValue: discounts },
+        { provide: SeNameService, useValue: seNames },
       ],
     }).compile();
     service = moduleRef.get(CategoryAdminService);

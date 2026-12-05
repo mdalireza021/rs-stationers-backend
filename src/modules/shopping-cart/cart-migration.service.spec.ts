@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import { TransactionRunner } from '../../database/transaction-runner.js';
 import { notebook, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import { DiscountService } from '../discount/discount.service.js';
@@ -40,24 +41,43 @@ const sneakers = line('6750a1b2c3d4e5f601234561', 1001, 12);
 const books = line('6750a1b2c3d4e5f601234562', 1002, 3);
 const gone = line('6750a1b2c3d4e5f601234563', 404, 1);
 
+/** Stands in for a transaction's session; each transaction gets its own. */
+type FakeSession = { transaction: number };
+
 describe('CartMigrationService', () => {
   let service: CartMigrationService;
   const cart = {
     findByOwner: vi.fn(),
+    takeLine: vi.fn(),
     mergeLine: vi.fn(),
-    deleteLine: vi.fn(),
   };
   const products = { findPublishedByIds: vi.fn() };
   const discounts = { mergeCoupons: vi.fn() };
+  let transactionCount = 0;
+  const transactions = {
+    run: vi.fn((work: (session: FakeSession) => Promise<unknown>) =>
+      work({ transaction: ++transactionCount }),
+    ),
+  };
+  const session = (transaction: number) => ({ transaction });
 
   beforeEach(async () => {
-    vi.resetAllMocks();
+    vi.clearAllMocks();
+    transactionCount = 0;
     cart.findByOwner.mockImplementation((_owner, type) =>
       Promise.resolve(type === CART ? [sneakers, gone, books] : []),
     );
+    // Each line is still in the guest's list, as read.
+    cart.takeLine.mockImplementation(
+      (_owner: CartOwner, type: ShoppingCartType, id: string) =>
+        Promise.resolve(
+          [sneakers, books, gone].find((candidate) => candidate.id === id) ??
+            null,
+        ),
+    );
     cart.mergeLine.mockResolvedValue(1);
-    cart.deleteLine.mockResolvedValue(true);
     products.findPublishedByIds.mockResolvedValue([sneaker(), notebook()]);
+    discounts.mergeCoupons.mockResolvedValue(undefined);
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -65,6 +85,7 @@ describe('CartMigrationService', () => {
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: ProductRepository, useValue: products },
         { provide: DiscountService, useValue: discounts },
+        { provide: TransactionRunner, useValue: transactions },
       ],
     }).compile();
     service = moduleRef.get(CartMigrationService);
@@ -79,18 +100,32 @@ describe('CartMigrationService', () => {
     ]);
     expect(products.findPublishedByIds).toHaveBeenCalledWith([1001, 404, 1002]);
     expect(cart.mergeLine.mock.calls).toEqual([
-      [customer, CART, sneakers, 12, 10, now],
-      [customer, CART, books, 3, 100, now],
+      [customer, CART, sneakers, 12, 10, now, session(1)],
+      [customer, CART, books, 3, 100, now, session(3)],
     ]);
   });
 
-  it('deletes every guest line, dropping those of products no longer sold', async () => {
+  it('takes each guest line in the transaction that merges it, dropping those of products no longer sold', async () => {
     await service.migrate(guest, customer, now);
 
-    expect(cart.deleteLine.mock.calls).toEqual([
-      [guest, CART, sneakers.id, now],
-      [guest, CART, gone.id, now],
-      [guest, CART, books.id, now],
+    expect(transactions.run).toHaveBeenCalledTimes(3);
+    expect(cart.takeLine.mock.calls).toEqual([
+      [guest, CART, sneakers.id, session(1)],
+      [guest, CART, gone.id, session(2)],
+      [guest, CART, books.id, session(3)],
+    ]);
+  });
+
+  it('merges only the lines it took, never one a concurrent sign-in took first', async () => {
+    cart.takeLine.mockImplementation(
+      (_owner: CartOwner, _type: ShoppingCartType, id: string) =>
+        Promise.resolve(id === books.id ? { ...books, quantity: 5 } : null),
+    );
+
+    await expect(service.migrate(guest, customer, now)).resolves.toBe(1);
+    // The quantity it took, which may have changed since it was read.
+    expect(cart.mergeLine.mock.calls).toEqual([
+      [customer, CART, { ...books, quantity: 5 }, 5, 100, now, session(3)],
     ]);
   });
 
@@ -101,25 +136,25 @@ describe('CartMigrationService', () => {
 
     await expect(service.migrate(guest, customer, now)).resolves.toBe(2);
     expect(cart.mergeLine.mock.calls).toEqual([
-      [customer, CART, sneakers, 12, 10, now],
-      [customer, WISHLIST, books, 3, 100, now],
+      [customer, CART, sneakers, 12, 10, now, session(1)],
+      [customer, WISHLIST, books, 3, 100, now, session(2)],
     ]);
-    expect(cart.deleteLine.mock.calls).toEqual([
-      [guest, CART, sneakers.id, now],
-      [guest, WISHLIST, books.id, now],
-      [guest, WISHLIST, gone.id, now],
+    expect(cart.takeLine.mock.calls).toEqual([
+      [guest, CART, sneakers.id, session(1)],
+      [guest, WISHLIST, books.id, session(2)],
+      [guest, WISHLIST, gone.id, session(3)],
     ]);
   });
 
-  it('keeps the lines not yet merged when merging fails part-way', async () => {
+  it('stops at a failure, leaving the lines not yet moved for the next sign-in', async () => {
     const failure = new Error('connection lost');
     cart.mergeLine.mockResolvedValueOnce(10).mockRejectedValueOnce(failure);
 
     await expect(service.migrate(guest, customer, now)).rejects.toBe(failure);
-    expect(cart.deleteLine.mock.calls).toEqual([
-      [guest, CART, sneakers.id, now],
-      [guest, CART, gone.id, now],
-    ]);
+    // The failed transaction is rolled back, giving its line back to the guest.
+    expect(cart.takeLine).toHaveBeenCalledTimes(3);
+    expect(transactions.run).toHaveBeenCalledTimes(3);
+    expect(discounts.mergeCoupons).not.toHaveBeenCalled();
   });
 
   it('does nothing for an empty guest cart and wishlist', async () => {
@@ -128,7 +163,7 @@ describe('CartMigrationService', () => {
     await expect(service.migrate(guest, customer, now)).resolves.toBe(0);
     expect(cart.findByOwner).toHaveBeenCalledTimes(2);
     expect(products.findPublishedByIds).not.toHaveBeenCalled();
-    expect(cart.mergeLine).not.toHaveBeenCalled();
+    expect(transactions.run).not.toHaveBeenCalled();
   });
 
   it("moves the guest's coupon codes too", async () => {

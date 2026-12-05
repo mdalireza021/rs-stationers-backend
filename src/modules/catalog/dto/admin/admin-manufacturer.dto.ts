@@ -37,7 +37,7 @@ export class ManufacturerFormDto {
     maxLength: MAX_NAME_LENGTH,
     example: 'matador',
     description:
-      'URL slug, unique among brands. Made from the name when null or left out.',
+      'URL slug, unique across products, categories and brands, deleted ones included. Made from the name when null or left out, with `-2`, `-3`, ... added when another item uses it; one given that another item uses is a 409.',
   })
   @IsOptional()
   @IsString()

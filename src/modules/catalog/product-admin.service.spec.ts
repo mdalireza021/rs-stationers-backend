@@ -13,6 +13,7 @@ import { CategoryRepository } from './category.repository.js';
 import type { ProductFormDto } from './dto/admin/admin-product.dto.js';
 import { ManufacturerRepository } from './manufacturer.repository.js';
 import { ProductAdminService } from './product-admin.service.js';
+import { SeNameService } from './se-name.service.js';
 import { ProductRepository } from './product.repository.js';
 
 const pencil: ProductFormDto = {
@@ -45,9 +46,14 @@ describe('ProductAdminService', () => {
   };
 
   const discounts = { removeTarget: vi.fn() };
+  /** Keeps every seName, as when no other item uses it. */
+  const seNames = { choose: vi.fn() };
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    seNames.choose.mockImplementation((seName: string) =>
+      Promise.resolve(seName),
+    );
     categoryRepository.findAll.mockResolvedValue(categories());
     manufacturers.findAll.mockResolvedValue([bata, matador]);
     products.create.mockImplementation((input: object) =>
@@ -61,6 +67,7 @@ describe('ProductAdminService', () => {
         { provide: CategoryRepository, useValue: categoryRepository },
         { provide: ManufacturerRepository, useValue: manufacturers },
         { provide: DiscountRepository, useValue: discounts },
+        { provide: SeNameService, useValue: seNames },
       ],
     }).compile();
     service = moduleRef.get(ProductAdminService);

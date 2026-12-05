@@ -7,6 +7,7 @@ import {
 } from '../../database/id-sequence.service.js';
 import { DuplicateSeNameError, isDuplicateKeyOn } from './catalog.errors.js';
 import { Manufacturer } from './schemas/manufacturer.schema.js';
+import { seNameFamily } from './se-name.js';
 
 /** What an administrator sets on a brand. */
 export type ManufacturerInput = Omit<
@@ -64,6 +65,24 @@ export class ManufacturerRepository {
     return this.toObjects(
       await this.manufacturers.find(NOT_DELETED).sort(DISPLAY_ORDER).exec(),
     );
+  }
+
+  /**
+   * The ids and seNames of the brands, deleted ones included (they keep
+   * their seName), whose seName is `base` or `base-<n>`.
+   */
+  async findSeNameFamily(
+    base: string,
+  ): Promise<{ id: number; seName: string }[]> {
+    const found = await this.manufacturers
+      .find({ seName: seNameFamily(base) })
+      .select({ manufacturerId: 1, seName: 1 })
+      .lean<Pick<Manufacturer, 'manufacturerId' | 'seName'>[]>()
+      .exec();
+    return found.map((item) => ({
+      id: item.manufacturerId,
+      seName: item.seName,
+    }));
   }
 
   async findById(manufacturerId: number): Promise<Manufacturer | null> {

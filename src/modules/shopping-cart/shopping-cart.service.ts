@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { ClientSession } from 'mongoose';
 import { STORE_FEATURES } from '../../shared/constants/store.constants.js';
 import { PRODUCT_NOT_FOUND_MESSAGE } from '../catalog/catalog.constants.js';
 import { toAttributeSelections } from '../catalog/dto/selected-attribute.dto.js';
@@ -25,10 +26,15 @@ import { toEstimateShippingDto } from '../shipping/shipping.mapper.js';
 import { ShippingService } from '../shipping/shipping.service.js';
 import type { CartOwner, Shopper } from './cart-owner.js';
 import {
+  alreadyInNote,
   buyButtonDisabledWarning,
+  type CartQuantities,
   cartLineWarnings,
+  heldOf,
+  otherLines,
   quantityProblems,
   selectionProblems,
+  stockedLine,
 } from './cart-warnings.js';
 import {
   CART_DISABLED_WARNING,
@@ -134,7 +140,8 @@ export class ShoppingCartService {
 
   /**
    * Sets the quantity of a line in the owner's cart and returns the cart.
-   * The line must still be buyable in that quantity.
+   * The line must still be buyable in that quantity, counted with the cart's
+   * other lines of the product for its limits and its stock.
    * @throws NotFoundException when the owner's cart has no such line.
    * @throws BadRequestException when the cart is off, the product is no
    *   longer sold or its options changed, or the quantity breaks the
@@ -159,7 +166,16 @@ export class ShoppingCartService {
     const resolution = product
       ? this.variants.resolve(product, line.attributes)
       : null;
-    const problems = cartLineWarnings(product, resolution, Quantity);
+    const besides =
+      product && resolution?.ok
+        ? await this.heldInCart(
+            owner,
+            product,
+            resolution.variant.stockKey,
+            itemId,
+          )
+        : undefined;
+    const problems = cartLineWarnings(product, resolution, Quantity, besides);
     if (problems.length > 0) throw this.cannotUpdate(...problems);
 
     // Removed by a concurrent request since it was read.
@@ -234,7 +250,10 @@ export class ShoppingCartService {
   /**
    * Adds `quantity` of a published product with these values to the owner's
    * cart, with every check of adding to the cart, and returns the line's new
-   * quantity. Also the way in from elsewhere, such as the wishlist.
+   * quantity. The product's limits and stock count what the cart already
+   * holds of it, in every line. Also the way in from elsewhere, such as the
+   * wishlist; with `session` its reads and writes are part of that
+   * transaction.
    * @throws BadRequestException when the cart or the product's buy button is
    *   off, the selection is invalid or incomplete, the variant is not sold,
    *   or the quantity breaks the product's limits or its stock.
@@ -245,6 +264,7 @@ export class ShoppingCartService {
     quantity: number,
     selections: readonly AttributeSelection[],
     now: Date = new Date(),
+    session?: ClientSession,
   ): Promise<AddToCartResultDto> {
     this.assertCartEnabled();
     if (product.disableBuyButton) {
@@ -262,14 +282,21 @@ export class ShoppingCartService {
       attributes: variant.selections,
       attributesKey: variant.selectionKey,
     };
-    const inCart = await this.cart.findLineQuantity(owner, CART, line);
-    // The line after adding must respect the limits and the stock; the first
+    const inCart = await this.heldInCart(
+      owner,
+      product,
+      variant.stockKey,
+      undefined,
+      session,
+    );
+    // The cart after adding must respect the limits and the stock; the first
     // problem is the one to fix.
     const [problem] = quantityProblems(
       product,
       variant,
-      inCart + quantity,
+      quantity,
       inCart,
+      alreadyInNote,
     );
     if (problem) throw cannotAddToCart(problem);
 
@@ -282,6 +309,7 @@ export class ShoppingCartService {
         quantity,
         product.orderMaximumQuantity,
         now,
+        session,
       );
     } catch (error) {
       if (error instanceof CartLineLimitError) {
@@ -295,7 +323,11 @@ export class ShoppingCartService {
     return {
       ProductId: product.productId,
       Quantity: lineQuantity,
-      TotalShoppingCartProducts: await this.cart.countProducts(owner, CART),
+      TotalShoppingCartProducts: await this.cart.countProducts(
+        owner,
+        CART,
+        session,
+      ),
     };
   }
 
@@ -328,22 +360,61 @@ export class ShoppingCartService {
       lines.map((line) => line.productId),
     );
     const byId = new Map(products.map((p) => [p.productId, p]));
+    const resolved = lines.map((line) => {
+      const product = byId.get(line.productId) ?? null;
+      const resolution = product
+        ? this.variants.resolve(product, line.attributes)
+        : null;
+      return { line, product, resolution };
+    });
+    const besides = otherLines(
+      resolved.map(({ line, product, resolution }) =>
+        stockedLine(line.quantity, product, resolution),
+      ),
+    );
 
     return {
-      lines: lines.map((line) => {
-        const product = byId.get(line.productId) ?? null;
-        const resolution = product
-          ? this.variants.resolve(product, line.attributes)
-          : null;
-        return {
-          item: toCartItemDto(line, product, resolution, {
-            discounts: calculator,
-          }),
-          product,
-        };
-      }),
+      lines: resolved.map(({ line, product, resolution }, index) => ({
+        item: toCartItemDto(line, product, resolution, {
+          discounts: calculator,
+          otherLines: besides[index],
+        }),
+        product,
+      })),
       discounts: { calculator, coupons, products },
     };
+  }
+
+  /**
+   * What the owner's cart holds of the product, in every line, and of the
+   * stock `stockKey` names; without the line `exceptLineId`.
+   */
+  private async heldInCart(
+    owner: CartOwner,
+    product: Product,
+    stockKey: string | null,
+    exceptLineId?: string,
+    session?: ClientSession,
+  ): Promise<CartQuantities> {
+    const lines = await this.cart.findProductLines(
+      owner,
+      CART,
+      product.productId,
+      session,
+    );
+    return heldOf(
+      lines
+        .filter((line) => line.id !== exceptLineId)
+        .map((line) =>
+          stockedLine(
+            line.quantity,
+            product,
+            this.variants.resolve(product, line.attributes),
+          ),
+        ),
+      product.productId,
+      stockKey,
+    );
   }
 
   /**

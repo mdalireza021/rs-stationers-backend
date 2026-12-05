@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { ClientSession } from 'mongoose';
 import { notebook, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
@@ -62,11 +63,29 @@ const notebookLine: StoredCartLine = {
   quantity: 3,
 };
 
+/** Another line of the cart, as `findProductLines` returns it. */
+const otherLine = (
+  productId: number,
+  pairs: [number, number[]][],
+  quantity: number,
+): StoredCartLine => ({
+  id: '6750a1b2c3d4e5f6012345ff',
+  productId,
+  attributes: pairs.map(([attributeId, valueIds]) => ({
+    attributeId,
+    valueIds,
+  })),
+  attributesKey: pairs
+    .map(([id, values]) => `${id}:${values.join(',')}`)
+    .join('|'),
+  quantity,
+});
+
 describe('ShoppingCartService', () => {
   let service: ShoppingCartService;
   const products = { findPublished: vi.fn(), findPublishedByIds: vi.fn() };
   const cart = {
-    findLineQuantity: vi.fn(),
+    findProductLines: vi.fn(),
     addQuantity: vi.fn(),
     countProducts: vi.fn(),
     findByOwner: vi.fn(),
@@ -113,7 +132,7 @@ describe('ShoppingCartService', () => {
   beforeEach(async () => {
     vi.resetAllMocks();
     products.findPublished.mockResolvedValue(sneaker());
-    cart.findLineQuantity.mockResolvedValue(0);
+    cart.findProductLines.mockResolvedValue([]);
     cart.addQuantity.mockImplementation(
       (_owner: CartOwner, _type: unknown, _line: unknown, quantity: number) =>
         Promise.resolve(quantity),
@@ -157,7 +176,13 @@ describe('ShoppingCartService', () => {
       ],
       attributesKey: '1:11|2:21',
     };
-    expect(cart.findLineQuantity).toHaveBeenCalledWith(guest, CART, line);
+    // No session: outside a transaction.
+    expect(cart.findProductLines).toHaveBeenCalledWith(
+      guest,
+      CART,
+      1001,
+      undefined,
+    );
     expect(cart.addQuantity).toHaveBeenCalledWith(
       guest,
       CART,
@@ -165,8 +190,9 @@ describe('ShoppingCartService', () => {
       2,
       10,
       now,
+      undefined,
     );
-    expect(cart.countProducts).toHaveBeenCalledWith(guest, CART);
+    expect(cart.countProducts).toHaveBeenCalledWith(guest, CART, undefined);
   });
 
   it('adds a product without combinations, with null attributes meaning none selected', async () => {
@@ -183,6 +209,7 @@ describe('ShoppingCartService', () => {
       2,
       100,
       now,
+      undefined,
     );
   });
 
@@ -247,7 +274,7 @@ describe('ShoppingCartService', () => {
     );
   });
 
-  it('applies the minimum quantity to the line, counting what is in the cart', async () => {
+  it('applies the minimum quantity to the product, counting every line of it in the cart', async () => {
     products.findPublished.mockResolvedValue(notebook());
     const pages = [{ AttributeId: 1, ValueIds: [11] }];
 
@@ -256,25 +283,76 @@ describe('ShoppingCartService', () => {
       ['The minimum quantity for this product is 2'],
     );
 
-    cart.findLineQuantity.mockResolvedValue(1);
+    // One of 200 pages in the cart: one of 100 pages makes two.
+    cart.findProductLines.mockResolvedValue([otherLine(1002, [[1, [12]]], 1)]);
     await add({ ProductId: 1002, Quantity: 1, Attributes: pages });
     expect(cart.addQuantity).toHaveBeenCalledOnce();
   });
 
-  it('applies the maximum quantity to the line, counting what is in the cart', async () => {
-    cart.findLineQuantity.mockResolvedValue(9);
+  it('applies the maximum quantity to the product, counting every line of it in the cart', async () => {
+    // Nine large red: two medium red make eleven.
+    cart.findProductLines.mockResolvedValue([
+      otherLine(
+        1001,
+        [
+          [1, [12]],
+          [2, [21]],
+        ],
+        9,
+      ),
+    ]);
 
     await expectCannotAdd(add(), [
       'You can buy at most 10 of this product (9 already in your cart)',
     ]);
   });
 
-  it('refuses more than the variant has in stock, counting what is in the cart', async () => {
-    cart.findLineQuantity.mockResolvedValue(4);
+  it('refuses more than the variant has in stock, counting every line that takes from it', async () => {
+    // Four gift-wrapped medium red take from the same 5.
+    cart.findProductLines.mockResolvedValue([
+      otherLine(
+        1001,
+        [
+          [1, [11]],
+          [2, [21]],
+          [3, [31]],
+        ],
+        4,
+      ),
+    ]);
 
     await expectCannotAdd(add(), [
       'Only 5 left in stock (4 already in your cart)',
     ]);
+  });
+
+  it("reads and writes in the caller's transaction, when given one", async () => {
+    const session = { id: 'session-1' } as unknown as ClientSession;
+
+    await service.addProduct(
+      guest,
+      sneaker(),
+      1,
+      sneakerLine.attributes,
+      now,
+      session,
+    );
+    expect(cart.findProductLines).toHaveBeenCalledWith(
+      guest,
+      CART,
+      1001,
+      session,
+    );
+    expect(cart.addQuantity).toHaveBeenCalledWith(
+      guest,
+      CART,
+      expect.objectContaining({ productId: 1001 }),
+      1,
+      10,
+      now,
+      session,
+    );
+    expect(cart.countProducts).toHaveBeenCalledWith(guest, CART, session);
   });
 
   it('turns a concurrent add that went over the maximum into a 400', async () => {
@@ -431,6 +509,33 @@ describe('ShoppingCartService', () => {
         'You can buy at most 10 of this product',
         'Only 5 left in stock',
       ]);
+    });
+
+    it("counts the product's other lines, but not the line itself", async () => {
+      cart.findProductLines.mockResolvedValue([
+        sneakerLine,
+        otherLine(
+          1001,
+          [
+            [1, [11]],
+            [2, [21]],
+            [3, [31]],
+          ],
+          3,
+        ),
+      ]);
+
+      await expectCannotUpdate(update(3), [
+        'Only 5 left in stock (3 more in your cart with other options)',
+      ]);
+      expect(cart.findProductLines).toHaveBeenCalledWith(
+        guest,
+        CART,
+        1001,
+        undefined,
+      );
+      await update(2);
+      expect(cart.setQuantity).toHaveBeenCalledOnce();
     });
 
     it('refuses a quantity below the minimum', async () => {

@@ -41,6 +41,7 @@ import { SettingsService } from '../settings/settings.service.js';
 import type { StoreSettings } from '../settings/store-settings.js';
 import { ShippingService } from '../shipping/shipping.service.js';
 import { cartOwner, type CartOwner } from '../shopping-cart/cart-owner.js';
+import { otherLines, stockedLine } from '../shopping-cart/cart-warnings.js';
 import {
   CART_DISABLED_WARNING,
   toCartItemDto,
@@ -331,12 +332,23 @@ export class CheckoutService {
       : [CART_DISABLED_WARNING];
     const lines: (PlannedLine & { product: Product })[] = [];
     const applied: AppliedDiscount[] = [];
-    for (const line of cartLines) {
+    const resolved = cartLines.map((line) => {
       const product = products.get(line.productId) ?? null;
       const resolution = product
         ? this.variants.resolve(product, line.attributes)
         : null;
-      const priced = toCartItemDto(line, product, resolution);
+      return { line, product, resolution };
+    });
+    // A product's limits and stock count all its lines together.
+    const besides = otherLines(
+      resolved.map(({ line, product, resolution }) =>
+        stockedLine(line.quantity, product, resolution),
+      ),
+    );
+    for (const [index, { line, product, resolution }] of resolved.entries()) {
+      const priced = toCartItemDto(line, product, resolution, {
+        otherLines: besides[index],
+      });
       if (
         !product ||
         !resolution?.ok ||

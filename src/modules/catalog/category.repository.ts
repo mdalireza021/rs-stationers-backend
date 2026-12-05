@@ -7,6 +7,7 @@ import {
 } from '../../database/id-sequence.service.js';
 import { DuplicateSeNameError, isDuplicateKeyOn } from './catalog.errors.js';
 import { Category } from './schemas/category.schema.js';
+import { seNameFamily } from './se-name.js';
 
 /** What an administrator sets on a category. */
 export type CategoryInput = Omit<
@@ -37,6 +38,21 @@ export class CategoryRepository {
       .sort({ displayOrder: 1, name: 1, categoryId: 1 })
       .exec();
     return categories.map((category) => category.toObject<Category>());
+  }
+
+  /**
+   * The ids and seNames of the categories, deleted ones included (they keep
+   * their seName), whose seName is `base` or `base-<n>`.
+   */
+  async findSeNameFamily(
+    base: string,
+  ): Promise<{ id: number; seName: string }[]> {
+    const found = await this.categories
+      .find({ seName: seNameFamily(base) })
+      .select({ categoryId: 1, seName: 1 })
+      .lean<Pick<Category, 'categoryId' | 'seName'>[]>()
+      .exec();
+    return found.map((item) => ({ id: item.categoryId, seName: item.seName }));
   }
 
   async findById(categoryId: number): Promise<Category | null> {

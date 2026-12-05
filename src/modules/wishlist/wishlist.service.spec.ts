@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { ClientSession } from 'mongoose';
+import { TransactionRunner } from '../../database/transaction-runner.js';
 import {
   eraser,
   notebook,
@@ -66,8 +68,15 @@ describe('WishlistService', () => {
     findByOwner: vi.fn(),
     findLine: vi.fn(),
     deleteLine: vi.fn(),
+    takeLine: vi.fn(),
   };
   const shoppingCart = { addProduct: vi.fn() };
+  const session = { id: 'session-1' } as unknown as ClientSession;
+  const transactions = {
+    run: vi.fn((work: (session: ClientSession) => Promise<unknown>) =>
+      work(session),
+    ),
+  };
   const discounts = { forShopper: vi.fn() };
 
   const add = (form: Partial<AddToCartFormDto>) =>
@@ -112,6 +121,7 @@ describe('WishlistService', () => {
         { provide: ShoppingCartRepository, useValue: lists },
         { provide: ShoppingCartService, useValue: shoppingCart },
         { provide: DiscountService, useValue: discounts },
+        { provide: TransactionRunner, useValue: transactions },
       ],
     }).compile();
     service = moduleRef.get(WishlistService);
@@ -285,27 +295,50 @@ describe('WishlistService', () => {
   });
 
   describe('moveToCart', () => {
-    it('adds the line to the cart with the cart checks, then removes it', async () => {
+    it('adds the line to the cart with the cart checks, then takes it from the wishlist, in one transaction', async () => {
       lists.findLine.mockResolvedValue(xlGreen);
+      lists.takeLine.mockResolvedValue(xlGreen);
       shoppingCart.addProduct.mockResolvedValue({});
 
       const result = await service.moveToCart(shopper, xlGreen.id, now);
 
-      expect(lists.findLine).toHaveBeenCalledWith(guest, WISHLIST, xlGreen.id);
+      expect(transactions.run).toHaveBeenCalledOnce();
+      expect(lists.findLine).toHaveBeenCalledWith(
+        guest,
+        WISHLIST,
+        xlGreen.id,
+        session,
+      );
       expect(shoppingCart.addProduct).toHaveBeenCalledWith(
         guest,
         expect.objectContaining({ productId: 1001 }),
         1,
         xlGreen.attributes,
         now,
+        session,
       );
-      expect(lists.deleteLine).toHaveBeenCalledWith(
+      expect(lists.takeLine).toHaveBeenCalledWith(
         guest,
         WISHLIST,
         xlGreen.id,
-        now,
+        session,
       );
       expect(result.Message).toBe(WISHLIST_ITEM_MOVED_MESSAGE);
+    });
+
+    it('answers 404, undoing the add, when a concurrent request took the line first', async () => {
+      lists.findLine.mockResolvedValue(xlGreen);
+      lists.takeLine.mockResolvedValue(null);
+      shoppingCart.addProduct.mockResolvedValue({});
+
+      await expect(
+        service.moveToCart(shopper, xlGreen.id),
+      ).rejects.toMatchObject({
+        status: 404,
+        response: {
+          errors: [`There is no item ${xlGreen.id} in your wishlist`],
+        },
+      });
     });
 
     it('keeps the line when the cart refuses it', async () => {
@@ -319,7 +352,7 @@ describe('WishlistService', () => {
       await expect(service.moveToCart(shopper, xlGreen.id)).rejects.toBe(
         refusal,
       );
-      expect(lists.deleteLine).not.toHaveBeenCalled();
+      expect(lists.takeLine).not.toHaveBeenCalled();
     });
 
     it('refuses a line whose product is no longer sold', async () => {
@@ -336,7 +369,7 @@ describe('WishlistService', () => {
         },
       });
       expect(shoppingCart.addProduct).not.toHaveBeenCalled();
-      expect(lists.deleteLine).not.toHaveBeenCalled();
+      expect(lists.takeLine).not.toHaveBeenCalled();
     });
 
     it('returns 404 for a line not in the wishlist', async () => {

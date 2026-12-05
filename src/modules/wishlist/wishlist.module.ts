@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { ShoppingCartModule } from '../shopping-cart/shopping-cart.module.js';
@@ -14,6 +15,6 @@ import { WishlistService } from './wishlist.service.js';
   // The shopper's discounts, in the prices.
   imports: [CatalogModule, ShoppingCartModule, DiscountDataModule],
   controllers: [WishlistController],
-  providers: [WishlistService],
+  providers: [WishlistService, TransactionRunner],
 })
 export class WishlistModule {}

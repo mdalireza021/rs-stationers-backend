@@ -75,7 +75,8 @@ export class ShoppingCartRepository {
    * and returns the line's new quantity. Safe under concurrent requests: the
    * filter only matches while the result stays within `maxLineQuantity`;
    * otherwise the upsert collides with the unique line index. A guest's whole
-   * list then expires GUEST_CART_TTL_MS after this change.
+   * list then expires GUEST_CART_TTL_MS after this change. With `session` it
+   * is part of that transaction.
    * @throws CartLineLimitError when the line would exceed `maxLineQuantity`.
    */
   async addQuantity(
@@ -85,6 +86,7 @@ export class ShoppingCartRepository {
     quantity: number,
     maxLineQuantity: number,
     now: Date = new Date(),
+    session?: ClientSession,
   ): Promise<number> {
     if (quantity > maxLineQuantity) {
       throw new CartLineLimitError(maxLineQuantity);
@@ -98,16 +100,20 @@ export class ShoppingCartRepository {
       quantity,
       maxLineQuantity,
       expiresAt,
+      session,
     );
-    await this.renewGuestList(owner, type, expiresAt);
+    await this.renewGuestList(owner, type, expiresAt, session);
     return lineQuantity;
   }
 
   /**
-   * Moves a line into the owner's list, as when a guest signs in: adds
-   * `quantity` to the owner's line for the same product and values, or
-   * creates it. Never exceeds `maxLineQuantity`: a line that would go over is
-   * filled up to it instead. Returns the line's new quantity.
+   * Moves `quantity` into the owner's line for the same product and values,
+   * or creates it, as when a guest signs in. A line that would go over
+   * `maxLineQuantity` is filled up to it instead, and one already above it
+   * (after the product's maximum was lowered) is not lowered. Returns the
+   * line's new quantity. Run it in a transaction (`session`): it reads the
+   * line before writing it, and a concurrent change to the line then
+   * conflicts and is retried, never lost.
    */
   async mergeLine(
     owner: CartOwner,
@@ -115,38 +121,73 @@ export class ShoppingCartRepository {
     line: CartLineInput,
     quantity: number,
     maxLineQuantity: number,
-    now: Date = new Date(),
+    now: Date,
+    session: ClientSession,
   ): Promise<number> {
-    try {
-      return await this.addQuantity(
-        owner,
-        type,
-        line,
-        Math.min(quantity, maxLineQuantity),
-        maxLineQuantity,
-        now,
-      );
-    } catch (error) {
-      if (!(error instanceof CartLineLimitError)) throw error;
-    }
-
-    // `$max` fills the line up to the maximum, and never lowers a line that
-    // is already above it (after the product's maximum was lowered).
+    const filter = this.lineFilter(owner, type, line);
+    const existing = await this.items
+      .findOne(filter, null, { session })
+      .select({ quantity: 1 })
+      .lean<Pick<ShoppingCartItem, 'quantity'>>()
+      .exec();
+    const current = existing?.quantity ?? 0;
+    const merged = Math.max(
+      current,
+      Math.min(current + quantity, maxLineQuantity),
+    );
     const expiresAt = this.expiryOf(owner, now);
-    const item = await this.items
-      .findOneAndUpdate(
-        this.lineFilter(owner, type, line),
+    await this.items
+      .updateOne(
+        filter,
         {
-          $max: { quantity: maxLineQuantity },
-          $set: { expiresAt },
+          $set: { quantity: merged, expiresAt },
           $setOnInsert: this.newLineFields(owner, line),
         },
-        { upsert: true, returnDocument: 'after' },
+        { upsert: true, session },
       )
-      .lean<ShoppingCartItem>()
       .exec();
-    await this.renewGuestList(owner, type, expiresAt);
-    return item.quantity;
+    await this.renewGuestList(owner, type, expiresAt, session);
+    return merged;
+  }
+
+  /**
+   * Removes the line from the owner's list and returns it, so the caller can
+   * move it elsewhere in the same transaction. Null when the list does not
+   * have it (any more): another request took it first.
+   */
+  async takeLine(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    lineId: string,
+    session?: ClientSession,
+  ): Promise<StoredCartLine | null> {
+    const item = await this.items
+      .findOneAndDelete(
+        { _id: lineId, ...this.listFilter(owner, type) },
+        { session },
+      )
+      .lean<CartItemRecord>()
+      .exec();
+    return item ? toStoredLine(item) : null;
+  }
+
+  /** The owner's lines of one product, with any values, oldest first. */
+  async findProductLines(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    productId: number,
+    session?: ClientSession,
+  ): Promise<StoredCartLine[]> {
+    const items = await this.items
+      .find(
+        { ...this.listFilter(owner, type), productId },
+        null,
+        session ? { session } : undefined,
+      )
+      .sort({ createdAt: 1, _id: 1 })
+      .lean<CartItemRecord[]>()
+      .exec();
+    return items.map(toStoredLine);
   }
 
   /** The lines of the owner's list, oldest first. */
@@ -167,9 +208,14 @@ export class ShoppingCartRepository {
     owner: CartOwner,
     type: ShoppingCartType,
     lineId: string,
+    session?: ClientSession,
   ): Promise<StoredCartLine | null> {
-    const item = await this.items
-      .findOne({ _id: lineId, ...this.listFilter(owner, type) })
+    const filter = { _id: lineId, ...this.listFilter(owner, type) };
+    const item = await (
+      session
+        ? this.items.findOne(filter, null, { session })
+        : this.items.findOne(filter)
+    )
       .lean<CartItemRecord>()
       .exec();
     return item ? toStoredLine(item) : null;
@@ -277,11 +323,16 @@ export class ShoppingCartRepository {
     owner: CartOwner,
     type: ShoppingCartType,
     expiresAt: Date | null,
+    session?: ClientSession,
   ): Promise<void> {
     if (!expiresAt) return;
-    await this.items
-      .updateMany(this.listFilter(owner, type), { $set: { expiresAt } })
-      .exec();
+    const filter = this.listFilter(owner, type);
+    const update = { $set: { expiresAt } };
+    await (
+      session
+        ? this.items.updateMany(filter, update, { session })
+        : this.items.updateMany(filter, update)
+    ).exec();
   }
 
   /** Every line of the owner's list. */
@@ -318,9 +369,12 @@ export class ShoppingCartRepository {
     quantity: number,
     maxLineQuantity: number,
     expiresAt: Date | null,
+    session?: ClientSession,
   ): Promise<number> {
     // A first attempt can also collide with a concurrent request creating the
-    // same line; the retry then finds that line and adds to it.
+    // same line; the retry then finds that line and adds to it. A transaction
+    // cannot go on after an error: a concurrent change to the line is a
+    // write conflict there, which MongoDB retries as a whole.
     for (let attempt = 1; ; attempt++) {
       try {
         const item = await this.items
@@ -334,14 +388,18 @@ export class ShoppingCartRepository {
               $set: { expiresAt },
               $setOnInsert: this.newLineFields(owner, line),
             },
-            { upsert: true, returnDocument: 'after' },
+            session
+              ? { upsert: true, returnDocument: 'after', session }
+              : { upsert: true, returnDocument: 'after' },
           )
           .lean<ShoppingCartItem>()
           .exec();
         return item.quantity;
       } catch (error) {
         if (!this.isDuplicateKey(error)) throw error;
-        if (attempt >= 2) throw new CartLineLimitError(maxLineQuantity);
+        if (session || attempt >= 2) {
+          throw new CartLineLimitError(maxLineQuantity);
+        }
       }
     }
   }
@@ -350,13 +408,17 @@ export class ShoppingCartRepository {
   async countProducts(
     owner: CartOwner,
     type: ShoppingCartType,
+    session?: ClientSession,
   ): Promise<number> {
-    const [result] = await this.items
-      .aggregate<{ total: number }>([
-        { $match: this.listFilter(owner, type) },
-        { $group: { _id: null, total: { $sum: '$quantity' } } },
-      ])
-      .exec();
+    const pipeline = [
+      { $match: this.listFilter(owner, type) },
+      { $group: { _id: null, total: { $sum: '$quantity' } } },
+    ];
+    const [result] = await (
+      session
+        ? this.items.aggregate<{ total: number }>(pipeline, { session })
+        : this.items.aggregate<{ total: number }>(pipeline)
+    ).exec();
     return result?.total ?? 0;
   }
 

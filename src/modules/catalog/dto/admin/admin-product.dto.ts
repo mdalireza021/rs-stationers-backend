@@ -322,7 +322,7 @@ export class ProductFormDto {
     nullable: true,
     example: 'classic-canvas-sneaker',
     description:
-      'URL slug, unique among products. When null or left out, a new product gets one made from the name and an edited one keeps its own.',
+      'URL slug, unique across products, categories and brands, deleted ones included. When null or left out, a new product gets one made from the name (with `-2`, `-3`, ... added when another item uses it) and an edited one keeps its own. One given that another item uses is a 409.',
   })
   @IsOptional()
   @IsString()

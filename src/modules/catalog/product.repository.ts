@@ -32,6 +32,7 @@ import {
   withStoredValues,
 } from './product-replacement.js';
 import { Product } from './schemas/product.schema.js';
+import { seNameFamily } from './se-name.js';
 
 /** What an administrator sets on a product. */
 export type ProductInput = Omit<
@@ -179,6 +180,21 @@ export class ProductRepository {
   }
 
   /** The product with this id, published or not; null when there is none. */
+  /**
+   * The ids and seNames of the products, deleted ones included (they keep
+   * their seName), whose seName is `base` or `base-<n>`.
+   */
+  async findSeNameFamily(
+    base: string,
+  ): Promise<{ id: number; seName: string }[]> {
+    const found = await this.products
+      .find({ seName: seNameFamily(base) })
+      .select({ productId: 1, seName: 1 })
+      .lean<Pick<Product, 'productId' | 'seName'>[]>()
+      .exec();
+    return found.map((item) => ({ id: item.productId, seName: item.seName }));
+  }
+
   async findById(productId: number): Promise<Product | null> {
     const product = await this.products
       .findOne({ productId, ...NOT_DELETED })

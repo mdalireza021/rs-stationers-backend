@@ -12,6 +12,7 @@ import { CategoryRepository } from './category.repository.js';
 import { ManufacturerAdminService } from './manufacturer-admin.service.js';
 import { ManufacturerRepository } from './manufacturer.repository.js';
 import { ProductAdminService } from './product-admin.service.js';
+import { SeNameService } from './se-name.service.js';
 import { ProductVariantResolver } from './product-variant.resolver.js';
 import { ProductRepository } from './product.repository.js';
 import {
@@ -47,6 +48,7 @@ import { Product, ProductSchema } from './schemas/product.schema.js';
     CategoryAdminService,
     ManufacturerAdminService,
     ProductAdminService,
+    SeNameService,
   ],
   controllers: [
     CatalogController,

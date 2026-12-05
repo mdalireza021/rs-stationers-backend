@@ -130,7 +130,7 @@ export class ShoppingCartController {
   @SkipResponseWrap()
   @ApiOperation({
     summary: 'Change the quantity of a cart line',
-    description: `${CART_OWNER_NOTE} Sets the line to the new quantity, which must respect the product's minimum and maximum and the variant's stock. Returns the whole cart.`,
+    description: `${CART_OWNER_NOTE} Sets the line to the new quantity. With the cart's other lines of the product, it must respect the product's minimum and maximum, and with the lines that share its stock, the stock. Returns the whole cart.`,
   })
   @ITEM_ID_PARAM
   @ApiBody({
@@ -269,7 +269,7 @@ export class ShoppingCartController {
   @ApiOperation({
     summary: 'Add a product to the cart',
     description:
-      "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Send the product, the quantity and the selected value of every required attribute. Adding the same product with the same values again raises that line's quantity. The line may not exceed the product's minimum and maximum quantity or the stock of the selected variant. Returns the line's new quantity and the number of items in the cart.",
+      "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Send the product, the quantity and the selected value of every required attribute. Adding the same product with the same values again raises that line's quantity. With what the cart already holds of the product, in any line, the quantity must respect the product's minimum and maximum, and with the lines that share its stock, the stock of the selected variant. Returns the line's new quantity and the number of items in the cart.",
   })
   @ApiBody({
     type: AddToCartRequestDto,

@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { TransactionRunner } from '../../database/transaction-runner.js';
 import { STORE_FEATURES } from '../../shared/constants/store.constants.js';
 import { PRODUCT_NOT_FOUND_MESSAGE } from '../catalog/catalog.constants.js';
 import { toAttributeSelections } from '../catalog/dto/selected-attribute.dto.js';
@@ -68,6 +69,7 @@ export class WishlistService {
     private readonly lists: ShoppingCartRepository,
     private readonly shoppingCart: ShoppingCartService,
     private readonly discounts: DiscountService,
+    private readonly transactions: TransactionRunner,
   ) {}
 
   /**
@@ -176,8 +178,11 @@ export class WishlistService {
 
   /**
    * Adds a wishlist line to the owner's cart, with its quantity and values,
-   * then removes it from the wishlist. Returns the wishlist.
-   * @throws NotFoundException when the owner's wishlist has no such line.
+   * and removes it from the wishlist, in one transaction: requests that race
+   * to move the same line add it once, and the others get 404. Returns the
+   * wishlist.
+   * @throws NotFoundException when the owner's wishlist has no such line (or
+   *   no longer: a concurrent request moved or removed it).
    * @throws BadRequestException when the cart refuses the line (as adding to
    *   the cart does: not sold, options changed, limits, stock); the line then
    *   stays in the wishlist.
@@ -188,20 +193,26 @@ export class WishlistService {
     now: Date = new Date(),
   ): Promise<WishlistResponseDto> {
     const { owner } = shopper;
-    const line = await this.lists.findLine(owner, WISHLIST, itemId);
-    if (!line) throw wishlistItemNotFound(itemId);
+    await this.transactions.run(async (session) => {
+      const line = await this.lists.findLine(owner, WISHLIST, itemId, session);
+      if (!line) throw wishlistItemNotFound(itemId);
 
-    const product = await this.products.findPublished(line.productId);
-    if (!product) throw cannotAddToCart(PRODUCT_UNAVAILABLE_WARNING);
-    await this.shoppingCart.addProduct(
-      owner,
-      product,
-      line.quantity,
-      line.attributes,
-      now,
-    );
-    // Already gone when a concurrent request removed or moved it.
-    await this.lists.deleteLine(owner, WISHLIST, line.id, now);
+      const product = await this.products.findPublished(line.productId);
+      if (!product) throw cannotAddToCart(PRODUCT_UNAVAILABLE_WARNING);
+      await this.shoppingCart.addProduct(
+        owner,
+        product,
+        line.quantity,
+        line.attributes,
+        now,
+        session,
+      );
+      // Taken by a concurrent request since it was read: throwing rolls the
+      // cart back, so the line is added once.
+      if (!(await this.lists.takeLine(owner, WISHLIST, line.id, session))) {
+        throw wishlistItemNotFound(itemId);
+      }
+    });
 
     return this.respond(
       await this.buildWishlist(shopper),

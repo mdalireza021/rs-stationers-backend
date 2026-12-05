@@ -19,7 +19,7 @@ import {
 import type { AppliedCoupon } from '../discount/discount.service.js';
 import { orderSubTotal } from '../pricing/order-totals.js';
 import { toPictureModel } from '../product/product.mapper.js';
-import { cartLineWarnings } from './cart-warnings.js';
+import { type CartQuantities, cartLineWarnings } from './cart-warnings.js';
 import type { AppliedCouponDto, CartDto, CartItemDto } from './dto/cart.dto.js';
 import type { StoredCartLine } from './shopping-cart.repository.js';
 
@@ -47,6 +47,11 @@ export const NO_CART_DISCOUNTS: CartDiscounts = {
 export interface CartItemOptions {
   /** Default: the cart's warnings. */
   warnings?: string[];
+  /**
+   * What the cart's other lines hold of the line's product and stock, which
+   * the cart's warnings count with the line. Default: nothing.
+   */
+  otherLines?: CartQuantities;
   /** Default: none. */
   discounts?: DiscountCalculator;
 }
@@ -89,7 +94,8 @@ export function toCartItemDto(
   options: CartItemOptions = {},
 ): CartItemDto {
   const warnings =
-    options.warnings ?? cartLineWarnings(product, resolution, line.quantity);
+    options.warnings ??
+    cartLineWarnings(product, resolution, line.quantity, options.otherLines);
   const variant = resolution?.ok ? resolution.variant : null;
   const priced =
     variant && product

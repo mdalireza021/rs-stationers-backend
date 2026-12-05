@@ -5,9 +5,8 @@ import {
   invalid,
   notFound,
   SENAME_EMPTY_ERROR,
-  seNameInUse,
+  seNameConflictOr,
 } from './catalog-admin.errors.js';
-import { DuplicateSeNameError } from './catalog.errors.js';
 import { wouldCreateCycle } from './category-tree.js';
 import {
   type CategoryInput,
@@ -18,6 +17,8 @@ import type {
   CategoryFormDto,
 } from './dto/admin/admin-category.dto.js';
 import { ProductRepository } from './product.repository.js';
+import { SeNameService } from './se-name.service.js';
+import type { Category } from './schemas/category.schema.js';
 import { DiscountRepository } from '../discount/discount.repository.js';
 
 /** Category management for administrators. */
@@ -27,6 +28,7 @@ export class CategoryAdminService {
     private readonly categories: CategoryRepository,
     private readonly products: ProductRepository,
     private readonly discounts: DiscountRepository,
+    private readonly seNames: SeNameService,
   ) {}
 
   /** Every category that is not deleted, in display order. */
@@ -42,12 +44,14 @@ export class CategoryAdminService {
   }
 
   /**
+   * A seName derived from the name gets `-2`, `-3`, ... when another
+   * product, category or brand uses it.
    * @throws BadRequestException when the parent does not exist or the seName is empty.
-   * @throws ConflictException when another category uses the seName.
+   * @throws ConflictException when another item uses the seName given.
    */
   async create(form: CategoryFormDto): Promise<AdminCategoryDto> {
-    const input = await this.validInput(form, null);
     try {
+      const input = await this.validInput(form, null);
       return toAdminCategoryDto(await this.categories.create(input));
     } catch (error) {
       throw this.conflictOr(error);
@@ -65,12 +69,11 @@ export class CategoryAdminService {
     categoryId: number,
     form: CategoryFormDto,
   ): Promise<AdminCategoryDto> {
-    if (!(await this.categories.findById(categoryId))) {
-      throw notFound('category', categoryId);
-    }
-    const input = await this.validInput(form, categoryId);
+    const stored = await this.categories.findById(categoryId);
+    if (!stored) throw notFound('category', categoryId);
     let updated;
     try {
+      const input = await this.validInput(form, stored);
       updated = await this.categories.update(categoryId, input);
     } catch (error) {
       throw this.conflictOr(error);
@@ -92,10 +95,12 @@ export class CategoryAdminService {
     await this.discounts.removeTarget('categoryIds', categoryId);
   }
 
+  /** `stored` is the category being replaced; null for a new one. */
   private async validInput(
     form: CategoryFormDto,
-    categoryId: number | null,
+    stored: Category | null,
   ): Promise<CategoryInput> {
+    const categoryId = stored?.categoryId ?? null;
     const errors: string[] = [];
     const seName = slugify(form.seName ?? form.name);
     if (!seName) errors.push(SENAME_EMPTY_ERROR);
@@ -116,12 +121,17 @@ export class CategoryAdminService {
     }
 
     if (errors.length > 0) throw invalid('category', errors);
-    return toCategoryInput(form, seName);
+    return toCategoryInput(
+      form,
+      await this.seNames.choose(
+        seName,
+        { kind: 'category', id: categoryId },
+        { derived: form.seName == null, current: stored?.seName },
+      ),
+    );
   }
 
   private conflictOr(error: unknown): unknown {
-    return error instanceof DuplicateSeNameError
-      ? seNameInUse('category', error.seName)
-      : error;
+    return seNameConflictOr('category', error);
   }
 }

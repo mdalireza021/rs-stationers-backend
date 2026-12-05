@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { CartMigrationService } from './cart-migration.service.js';
@@ -24,7 +25,7 @@ import { ShoppingCartRepository } from './shopping-cart.repository.js';
     // Coupon codes move with the cart.
     DiscountDataModule,
   ],
-  providers: [ShoppingCartRepository, CartMigrationService],
+  providers: [ShoppingCartRepository, CartMigrationService, TransactionRunner],
   exports: [ShoppingCartRepository, CartMigrationService],
 })
 export class ShoppingCartDataModule {}

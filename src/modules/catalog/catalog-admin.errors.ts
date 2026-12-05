@@ -4,6 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
+import { DuplicateSeNameError } from './catalog.errors.js';
+import type { CatalogKind } from './se-name.js';
+import { SeNameTakenError } from './se-name.service.js';
+
 /** Errors of the catalog admin routes, in the standard error envelope. */
 
 export const SENAME_IN_USE_MESSAGE = 'SeName is already in use';
@@ -24,14 +28,29 @@ export const invalid = (
 ): BadRequestException =>
   new BadRequestException({ message: `The ${kind} is not valid`, errors });
 
+/** `usedBy` is the kind of item that has the seName; by default, `kind`. */
 export const seNameInUse = (
-  kind: 'category' | 'manufacturer' | 'product',
+  kind: CatalogKind,
   seName: string,
+  usedBy: CatalogKind = kind,
 ): ConflictException =>
   new ConflictException({
     message: SENAME_IN_USE_MESSAGE,
-    errors: [`Another ${kind} uses the seName ${seName}`],
+    errors: [
+      `${usedBy === kind ? 'Another' : 'A'} ${usedBy} uses the seName ${seName}`,
+    ],
   });
+
+/** A seName conflict as the 409 for saving a `kind`, or the error as it is. */
+export function seNameConflictOr(kind: CatalogKind, error: unknown): unknown {
+  if (error instanceof SeNameTakenError) {
+    return seNameInUse(kind, error.seName, error.usedBy);
+  }
+  if (error instanceof DuplicateSeNameError) {
+    return seNameInUse(kind, error.seName);
+  }
+  return error;
+}
 
 export const PRODUCT_CHANGED_MESSAGE =
   'The product changed while it was being saved';

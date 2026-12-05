@@ -1,6 +1,6 @@
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
-import { mongo, Types } from 'mongoose';
+import { type ClientSession, mongo, Types } from 'mongoose';
 import type { CartOwner } from './cart-owner.js';
 import { ShoppingCartItem } from './schemas/shopping-cart-item.schema.js';
 import {
@@ -54,6 +54,7 @@ describe('ShoppingCartRepository', () => {
   let repository: ShoppingCartRepository;
   const items = {
     findOneAndUpdate: vi.fn(),
+    findOneAndDelete: vi.fn(),
     updateMany: vi.fn(),
     findOne: vi.fn(),
     find: vi.fn(),
@@ -136,6 +137,30 @@ describe('ShoppingCartRepository', () => {
       expect(items.updateMany).not.toHaveBeenCalled();
     });
 
+    it('joins a transaction, where a collision is not retried', async () => {
+      const session = { id: 'session-1' } as unknown as ClientSession;
+      items.findOneAndUpdate.mockReturnValue(exec({ quantity: 2 }));
+
+      await repository.addQuantity(guest, CART, line, 2, 10, now, session);
+      expect(items.findOneAndUpdate).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        { upsert: true, returnDocument: 'after', session },
+      );
+      expect(items.updateMany).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        { session },
+      );
+
+      items.findOneAndUpdate.mockClear();
+      items.findOneAndUpdate.mockReturnValue(execFailing(duplicateKey()));
+      await expect(
+        repository.addQuantity(guest, CART, line, 2, 10, now, session),
+      ).rejects.toBeInstanceOf(CartLineLimitError);
+      expect(items.findOneAndUpdate).toHaveBeenCalledOnce();
+    });
+
     it('retries once when a concurrent request created the line first', async () => {
       items.findOneAndUpdate
         .mockReturnValueOnce(execFailing(duplicateKey()))
@@ -210,75 +235,123 @@ describe('ShoppingCartRepository', () => {
   });
 
   describe('mergeLine', () => {
-    it('adds the quantity to the line like adding to the cart', async () => {
-      items.findOneAndUpdate.mockReturnValue(exec({ quantity: 3 }));
+    const session = { id: 'session-1' } as unknown as ClientSession;
+    const filter = {
+      owner: 'customer:7',
+      shoppingCartType: CART,
+      productId: 1001,
+      attributesKey: '1:11',
+    };
+    const inCustomerCart = (quantity: number | null) =>
+      items.findOne.mockReturnValue({
+        select: () => exec(quantity === null ? null : { quantity }),
+      });
+    const savedQuantity = () =>
+      (
+        items.updateOne.mock.lastCall as [
+          unknown,
+          { $set: { quantity: number } },
+        ]
+      )[1].$set.quantity;
 
-      await expect(
-        repository.mergeLine(customer, CART, line, 3, 10, now),
-      ).resolves.toBe(3);
-      expect(items.findOneAndUpdate).toHaveBeenCalledOnce();
-      expect(items.findOneAndUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ quantity: { $lte: 7 } }),
-        expect.objectContaining({ $inc: { quantity: 3 } }),
-        expect.anything(),
-      );
+    beforeEach(() => {
+      items.updateOne.mockReturnValue(result({ matchedCount: 1 }));
     });
 
-    it('caps a line above the maximum at the maximum', async () => {
-      items.findOneAndUpdate.mockReturnValue(exec({ quantity: 10 }));
+    it('adds the quantity to the line, in the transaction', async () => {
+      inCustomerCart(4);
 
       await expect(
-        repository.mergeLine(customer, CART, line, 15, 10, now),
-      ).resolves.toBe(10);
-      expect(items.findOneAndUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ quantity: { $lte: 0 } }),
-        expect.objectContaining({ $inc: { quantity: 10 } }),
-        expect.anything(),
-      );
-    });
-
-    it('fills a line that would go over the maximum up to it', async () => {
-      items.findOneAndUpdate
-        .mockReturnValueOnce(execFailing(duplicateKey()))
-        .mockReturnValueOnce(execFailing(duplicateKey()))
-        .mockReturnValueOnce(exec({ quantity: 10 }));
-
-      await expect(
-        repository.mergeLine(guest, CART, line, 4, 10, now),
-      ).resolves.toBe(10);
-      expect(items.findOneAndUpdate).toHaveBeenLastCalledWith(
+        repository.mergeLine(customer, CART, line, 3, 10, now, session),
+      ).resolves.toBe(7);
+      expect(items.findOne).toHaveBeenCalledWith(filter, null, { session });
+      expect(items.updateOne).toHaveBeenCalledWith(
+        filter,
         {
-          owner: 'guest:device-1',
-          shoppingCartType: CART,
-          productId: 1001,
-          attributesKey: '1:11',
-        },
-        {
-          $max: { quantity: 10 },
-          $set: { expiresAt: guestExpiry },
+          $set: { quantity: 7, expiresAt: null },
           $setOnInsert: {
-            customerId: null,
+            customerId: 7,
             deviceId: 'device-1',
             attributes: line.attributes,
           },
         },
-        { upsert: true, returnDocument: 'after' },
+        { upsert: true, session },
       );
+      // A customer's list never expires.
+      expect(items.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('creates the line, within the maximum', async () => {
+      inCustomerCart(null);
+
+      await expect(
+        repository.mergeLine(customer, CART, line, 15, 10, now, session),
+      ).resolves.toBe(10);
+      expect(savedQuantity()).toBe(10);
+    });
+
+    it('fills a line up to the maximum, and never lowers one above it', async () => {
+      inCustomerCart(8);
+      await expect(
+        repository.mergeLine(customer, CART, line, 4, 10, now, session),
+      ).resolves.toBe(10);
+
+      inCustomerCart(12);
+      await expect(
+        repository.mergeLine(customer, CART, line, 4, 10, now, session),
+      ).resolves.toBe(12);
+      expect(savedQuantity()).toBe(12);
+    });
+
+    it("renews a guest's list in the transaction", async () => {
+      inCustomerCart(null);
+
+      await repository.mergeLine(guest, CART, line, 2, 10, now, session);
       expect(items.updateMany).toHaveBeenCalledWith(
         { owner: 'guest:device-1', shoppingCartType: CART },
         { $set: { expiresAt: guestExpiry } },
+        { session },
       );
     });
+  });
 
-    it('passes other errors on', async () => {
-      const failure = new Error('connection lost');
-      items.findOneAndUpdate.mockReturnValue(execFailing(failure));
+  it("takes a line out of the owner's list, or finds it gone", async () => {
+    const session = { id: 'session-1' } as unknown as ClientSession;
+    items.findOneAndDelete.mockReturnValueOnce(exec(record(lineId, 2)));
 
-      await expect(
-        repository.mergeLine(customer, CART, line, 2, 10, now),
-      ).rejects.toBe(failure);
-      expect(items.findOneAndUpdate).toHaveBeenCalledOnce();
+    await expect(
+      repository.takeLine(guest, CART, lineId, session),
+    ).resolves.toEqual({
+      id: lineId,
+      productId: 1001,
+      attributes: [{ attributeId: 1, valueIds: [11] }],
+      attributesKey: '1:11',
+      quantity: 2,
     });
+    expect(items.findOneAndDelete).toHaveBeenCalledWith(
+      { _id: lineId, owner: 'guest:device-1', shoppingCartType: CART },
+      { session },
+    );
+
+    items.findOneAndDelete.mockReturnValueOnce(exec(null));
+    await expect(
+      repository.takeLine(guest, CART, lineId, session),
+    ).resolves.toBeNull();
+  });
+
+  it("lists the owner's lines of one product, oldest first", async () => {
+    const sort = vi.fn().mockReturnValue(exec([record(lineId, 2)]));
+    items.find.mockReturnValue({ sort });
+
+    await expect(
+      repository.findProductLines(guest, CART, 1001),
+    ).resolves.toMatchObject([{ id: lineId, productId: 1001, quantity: 2 }]);
+    expect(items.find).toHaveBeenCalledWith(
+      { owner: 'guest:device-1', shoppingCartType: CART, productId: 1001 },
+      null,
+      undefined,
+    );
+    expect(sort).toHaveBeenCalledWith({ createdAt: 1, _id: 1 });
   });
 
   it("lists the owner's lines oldest first, with their ids as hex", async () => {

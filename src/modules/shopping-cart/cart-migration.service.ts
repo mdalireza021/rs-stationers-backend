@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { TransactionRunner } from '../../database/transaction-runner.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import { DiscountService } from '../discount/discount.service.js';
 import type { CartOwner } from './cart-owner.js';
@@ -15,6 +16,7 @@ export class CartMigrationService {
     private readonly cart: ShoppingCartRepository,
     private readonly products: ProductRepository,
     private readonly discounts: DiscountService,
+    private readonly transactions: TransactionRunner,
   ) {}
 
   /**
@@ -22,9 +24,11 @@ export class CartMigrationService {
    * `customer`: the same product and values add up into one line, never
    * above the product's maximum quantity. Stock is not capped here: the cart
    * warns about it. Lines of products no longer sold are dropped. Each guest
-   * line is deleted once merged, so a failure part-way loses nothing and the
-   * rest is merged at the next sign-in. The guest's coupon codes join the
-   * customer's, up to the limit. Returns how many guest lines were moved.
+   * line is taken from the guest's list and merged in one transaction, so a
+   * line is moved exactly once even when the customer signs in twice at
+   * once, and a failure part-way loses nothing: the rest is merged at the
+   * next sign-in. The guest's coupon codes join the customer's, up to the
+   * limit. Returns how many guest lines this call moved.
    */
   async migrate(
     guest: CartOwner,
@@ -60,18 +64,22 @@ export class CartMigrationService {
     let moved = 0;
     for (const line of lines) {
       const product = products.get(line.productId);
-      if (product) {
+      const merged = await this.transactions.run(async (session) => {
+        // Null when a concurrent sign-in took the line first.
+        const taken = await this.cart.takeLine(guest, type, line.id, session);
+        if (!taken || !product) return false;
         await this.cart.mergeLine(
           customer,
           type,
-          line,
-          line.quantity,
+          taken,
+          taken.quantity,
           product.orderMaximumQuantity,
           now,
+          session,
         );
-        moved++;
-      }
-      await this.cart.deleteLine(guest, type, line.id, now);
+        return true;
+      });
+      if (merged) moved++;
     }
     return moved;
   }

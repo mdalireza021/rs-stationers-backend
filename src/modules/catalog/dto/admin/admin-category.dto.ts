@@ -36,7 +36,7 @@ export class CategoryFormDto {
     maxLength: MAX_NAME_LENGTH,
     example: 'notebooks',
     description:
-      'URL slug, unique among categories. Made from the name when null or left out; otherwise lowercased, with anything but letters and digits turned into hyphens.',
+      'URL slug, unique across products, categories and brands, deleted ones included. Made from the name when null or left out, with `-2`, `-3`, ... added when another item uses it; otherwise lowercased, with anything but letters and digits turned into hyphens, and a 409 when another item uses it.',
   })
   @IsOptional()
   @IsString()

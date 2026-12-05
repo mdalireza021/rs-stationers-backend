@@ -80,6 +80,7 @@ import {
 import { Category } from '../src/modules/catalog/schemas/category.schema.js';
 import { Manufacturer } from '../src/modules/catalog/schemas/manufacturer.schema.js';
 import { Product } from '../src/modules/catalog/schemas/product.schema.js';
+import { seNameFamily } from '../src/modules/catalog/se-name.js';
 import type { CartOwner } from '../src/modules/shopping-cart/cart-owner.js';
 import { ShoppingCartItem } from '../src/modules/shopping-cart/schemas/shopping-cart-item.schema.js';
 import {
@@ -657,6 +658,15 @@ class InMemoryProductRepository implements PublicApi<ProductRepository> {
     if (product) this.products.set(productId, { ...product, ...change });
   }
 
+  /** Deleted products included, as they keep their seName. */
+  findSeNameFamily(base: string): Promise<{ id: number; seName: string }[]> {
+    return Promise.resolve(
+      [...this.products.values()]
+        .filter((p) => seNameFamily(base).test(p.seName))
+        .map((p) => ({ id: p.productId, seName: p.seName })),
+    );
+  }
+
   private visible(): Product[] {
     return [...this.products.values()].filter(
       (product) => product.published && !product.deleted,
@@ -943,6 +953,15 @@ class InMemoryManufacturerRepository implements PublicApi<ManufacturerRepository
     }
   }
 
+  /** Deleted brands included, as they keep their seName. */
+  findSeNameFamily(base: string): Promise<{ id: number; seName: string }[]> {
+    return Promise.resolve(
+      [...this.manufacturers.values()]
+        .filter((m) => seNameFamily(base).test(m.seName))
+        .map((m) => ({ id: m.manufacturerId, seName: m.seName })),
+    );
+  }
+
   private stored(): Manufacturer[] {
     return [...this.manufacturers.values()]
       .filter((manufacturer) => !manufacturer.deleted)
@@ -1037,6 +1056,15 @@ class InMemoryCategoryRepository implements PublicApi<CategoryRepository> {
     for (const category of categories()) {
       this.categories.set(category.categoryId, category);
     }
+  }
+
+  /** Deleted categories included, as they keep their seName. */
+  findSeNameFamily(base: string): Promise<{ id: number; seName: string }[]> {
+    return Promise.resolve(
+      [...this.categories.values()]
+        .filter((c) => seNameFamily(base).test(c.seName))
+        .map((c) => ({ id: c.categoryId, seName: c.seName })),
+    );
   }
 
   private stored(): Category[] {
@@ -1192,15 +1220,28 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
     maxLineQuantity: number,
   ): Promise<number> {
     const current = this.find(owner, type, line)?.quantity ?? 0;
-    const next = current + Math.min(quantity, maxLineQuantity);
     return Promise.resolve(
       this.save(
         owner,
         type,
         line,
-        next > maxLineQuantity ? Math.max(current, maxLineQuantity) : next,
+        Math.max(current, Math.min(current + quantity, maxLineQuantity)),
       ),
     );
+  }
+
+  takeLine(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    lineId: string,
+  ): Promise<StoredCartLine | null> {
+    const list = this.listOf(owner, type);
+    const taken = this.lines.find(
+      (line) => line.list === list && line.id === lineId,
+    );
+    if (!taken) return Promise.resolve(null);
+    this.lines = this.lines.filter((line) => line !== taken);
+    return Promise.resolve(this.toStored(taken));
   }
 
   countProducts(owner: CartOwner, type: ShoppingCartType): Promise<number> {
@@ -1219,6 +1260,18 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
   ): Promise<boolean> {
     return Promise.resolve(
       this.inList(owner, type).some((line) => line.productId === productId),
+    );
+  }
+
+  findProductLines(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    productId: number,
+  ): Promise<StoredCartLine[]> {
+    return Promise.resolve(
+      this.inList(owner, type)
+        .filter((line) => line.productId === productId)
+        .map((line) => this.toStored(line)),
     );
   }
 
@@ -4363,6 +4416,61 @@ describe('Rs Stationers API (e2e)', () => {
       expect(res.body).toMatchObject({ Data: { Items: [{ Quantity: 2 }] } });
     });
 
+    it('counts every line of a product against its stock and its maximum', async () => {
+      // Plain and gift-wrapped medium red take from the same 5.
+      const giftWrapped = {
+        ...mediumRed,
+        Quantity: 3,
+        Attributes: [
+          ...sizeAndColor(11, 21),
+          { AttributeId: 3, ValueIds: [31] },
+        ],
+      };
+      await addToCart(mediumRed).expect(200);
+      await addToCart(giftWrapped).expect(200);
+      let res = await addToCart({ ...giftWrapped, Quantity: 1 }).expect(400);
+      expectAppError(res.body, 'The product could not be added to the cart', [
+        'Only 5 left in stock (5 already in your cart)',
+      ]);
+      const [plainId] = await lineIds();
+      res = await updateItem(plainId, 3).expect(400);
+      expectAppError(res.body, 'The cart item could not be updated', [
+        'Only 5 left in stock (3 more in your cart with other options)',
+      ]);
+      // Other sizes have stock of their own but count towards the 10.
+      res = await addToCart({
+        ...mediumRed,
+        Quantity: 6,
+        Attributes: sizeAndColor(13, 21),
+      }).expect(400);
+      expectAppError(res.body, 'The product could not be added to the cart', [
+        'You can buy at most 10 of this product (5 already in your cart)',
+      ]);
+
+      // Stock sold since: both lines say so, and checkout waits.
+      await productRepository.setStock(1001, '1:11|2:21', 4);
+      res = await getCart().expect(200);
+      expect(res.body).toMatchObject({
+        Data: {
+          Items: [
+            {
+              Quantity: 2,
+              Warnings: [
+                'Only 4 left in stock (3 more in your cart with other options)',
+              ],
+            },
+            {
+              Quantity: 3,
+              Warnings: [
+                'Only 4 left in stock (2 more in your cart with other options)',
+              ],
+            },
+          ],
+          IsCheckoutAllowed: false,
+        },
+      });
+    });
+
     it('removes one line, then empties the cart', async () => {
       await addToCart(mediumRed).expect(200);
       await addToCart(notebooks).expect(200);
@@ -5681,6 +5789,27 @@ describe('Rs Stationers API (e2e)', () => {
       await addToCart(notebooks, { token }).expect(200);
       return token;
     };
+
+    it('refuses lines of one product that together need more than its stock', async () => {
+      const token = await janeWithCart();
+      await addToCart(
+        {
+          ...sneakers,
+          Attributes: [
+            ...sizeAndColor(11, 21),
+            { AttributeId: 3, ValueIds: [31] },
+          ],
+        },
+        { token },
+      ).expect(200);
+      await productRepository.setStock(1001, '1:11|2:21', 3);
+
+      const res = await checkout('summary', form(), { token }).expect(400);
+      expectAppError(res.body, 'Your cart cannot be checked out', [
+        'Classic Canvas Sneaker: Only 3 left in stock (2 more in your cart with other options)',
+        'Classic Canvas Sneaker: Only 3 left in stock (2 more in your cart with other options)',
+      ]);
+    });
 
     it('summarises the order, then places it once however often it is confirmed', async () => {
       await settingsRepository.saveStoreSettings({
@@ -7578,12 +7707,30 @@ describe('Rs Stationers API (e2e)', () => {
       it('refuses a seName in use, a missing parent and a cycle', async () => {
         const token = await adminToken();
 
-        const taken = await call('post', '/categories', token, {
+        // A seName made from the name is numbered; one given must be free,
+        // across categories, brands and products.
+        const numbered = await call('post', '/categories', token, {
           name: 'Notebooks',
+        }).expect(201);
+        expect(numbered.body).toMatchObject({
+          data: { name: 'Notebooks', seName: 'notebooks-2' },
+        });
+        const taken = await call('post', '/categories', token, {
+          name: 'Exercise books',
+          seName: 'notebooks',
         }).expect(409);
         expect(taken.body).toMatchObject(
           failure(409, 'SeName is already in use', [
             'Another category uses the seName notebooks',
+          ]),
+        );
+        const brands = await call('post', '/categories', token, {
+          name: 'Bata shoes',
+          seName: 'bata',
+        }).expect(409);
+        expect(brands.body).toMatchObject(
+          failure(409, 'SeName is already in use', [
+            'A manufacturer uses the seName bata',
           ]),
         );
 
@@ -7717,6 +7864,11 @@ describe('Rs Stationers API (e2e)', () => {
           200,
         );
         expect(deleted.body).toStrictEqual(ok('Manufacturer deleted', null));
+        // A deleted brand keeps its seName.
+        const again = await call('post', '/manufacturers', token, {
+          name: 'Matador',
+        }).expect(201);
+        expect(again.body).toMatchObject({ data: { seName: 'matador-2' } });
         const eraserRes = await call('get', '/products/1003', token).expect(
           200,
         );
@@ -7879,7 +8031,8 @@ describe('Rs Stationers API (e2e)', () => {
         );
 
         const taken = await call('post', '/products', token, {
-          name: 'A5 Spiral Notebook',
+          name: 'A5 Spiral Notebook (pack of 3)',
+          seName: 'a5-spiral-notebook',
           price: 1,
         }).expect(409);
         expect(taken.body).toMatchObject(
@@ -7887,6 +8040,14 @@ describe('Rs Stationers API (e2e)', () => {
             'Another product uses the seName a5-spiral-notebook',
           ]),
         );
+        // Named like a category: its seName is numbered, so both keep a URL.
+        const numbered = await call('post', '/products', token, {
+          name: 'Notebooks',
+          price: 1,
+        }).expect(201);
+        expect(numbered.body).toMatchObject({
+          data: { seName: 'notebooks-2' },
+        });
 
         const malformed = await call('post', '/products', token, {
           price: -1,
