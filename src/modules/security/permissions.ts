@@ -22,6 +22,7 @@ export enum Permission {
   ManageCurrentCarts = 'ManageCurrentCarts',
   ManageMaintenance = 'ManageMaintenance',
   ViewReports = 'ViewReports',
+  ManageContent = 'ManageContent',
 }
 
 /**

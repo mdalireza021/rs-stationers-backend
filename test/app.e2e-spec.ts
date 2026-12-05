@@ -164,6 +164,10 @@ import {
 import { discountOf, welcomeCoupon } from './fixtures/discount.fixtures.js';
 import { TestBackgroundWork } from './fixtures/background-work.fixtures.js';
 import { FakeReportRepository } from './fixtures/fakes/report.repository.fake.js';
+import { InMemoryTopicRepository } from './fixtures/fakes/topic.repository.fake.js';
+import { Topic } from '../src/modules/topic/schemas/topic.schema.js';
+import { TopicRepository } from '../src/modules/topic/topic.repository.js';
+import { TopicAdminService } from '../src/modules/topic/topic-admin.service.js';
 import { placedOrder } from './fixtures/order.fixtures.js';
 import { ReportRepository } from '../src/modules/report/report.repository.js';
 import { MongoThrottlerStorage } from '../src/modules/rate-limit/mongo-throttler.storage.js';
@@ -2687,6 +2691,7 @@ const idSequences = new InMemoryIdSequences();
 const activityLogRepository = new InMemoryActivityLogRepository();
 const pictureStorage = new FakePictureStorage();
 const reportRepository = new FakeReportRepository();
+const topicRepository = new InMemoryTopicRepository();
 
 /** `CustomerInfoDto` with no customer values: store settings only. */
 const blankCustomerInfo = {
@@ -2866,6 +2871,10 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue(pictureStorage)
       .overrideProvider(ReportRepository)
       .useValue(reportRepository)
+      .overrideProvider(getModelToken(Topic.name))
+      .useValue({})
+      .overrideProvider(TopicRepository)
+      .useValue(topicRepository)
       .overrideProvider(DatabaseInfoReader)
       .useValue({
         read: () =>
@@ -2916,6 +2925,7 @@ describe('Rs Stationers API (e2e)', () => {
     backgroundWork.clear();
     idSequences.clear();
     activityLogRepository.clear();
+    topicRepository.clear();
     pictureStorage.clear();
     vi.restoreAllMocks();
   });
@@ -6842,6 +6852,263 @@ describe('Rs Stationers API (e2e)', () => {
       ]) {
         expect(text).not.toContain(secret);
       }
+    });
+  });
+
+  describe('/api/v1/admin/topics and /api/v1/topics', () => {
+    const admin = (
+      method: 'get' | 'post' | 'put' | 'delete',
+      path: string,
+      token?: string,
+      body?: object,
+    ) => {
+      const req = request(http)
+        [method](`/api/v1/admin/topics${path}`)
+        .set('deviceId', DEVICE_ID);
+      if (token) req.set('Token', token);
+      return body === undefined ? req : req.send(body);
+    };
+    const topics = (path: string) =>
+      request(http).get(`/api/v1/topics${path}`).set('deviceId', DEVICE_ID);
+    const adminData = (res: { body: unknown }) =>
+      (res.body as { data: Record<string, unknown> }).data;
+    /** Registers Jane (customer 1) and makes her an administrator. */
+    const adminToken = async () => {
+      const token = await registerCustomer();
+      customerRepository.setRoles(1, ['Registered', 'Administrators']);
+      return token;
+    };
+    const seedDefaults = () =>
+      app.get(TopicAdminService).insertMissingDefaults();
+
+    it('is only for customers with the ManageContent permission', async () => {
+      await admin('get', '').expect(401);
+      const token = await registerCustomer();
+      await admin('get', '', token).expect(403);
+      await admin('post', '', token, {
+        systemName: 'Help',
+        title: 'Help',
+      }).expect(403);
+      await admin('put', '/1', token, {
+        systemName: 'Help',
+        title: 'Help',
+      }).expect(403);
+      await admin('delete', '/1', token).expect(403);
+    });
+
+    it('creates, edits, lists and deletes topics, sanitizing their bodies', async () => {
+      const token = await adminToken();
+
+      let res = await admin('post', '', token, {
+        systemName: 'Help',
+        title: 'Help & FAQ',
+        body: '<p onclick="steal()">Ask us<script>steal()</script></p>',
+        includeInFooter: true,
+        displayOrder: 2,
+      }).expect(201);
+      expect(res.body).toMatchObject({
+        success: true,
+        message: 'Topic created',
+        data: {
+          topicId: 1,
+          systemName: 'Help',
+          title: 'Help & FAQ',
+          seName: 'help-faq',
+          body: '<p>Ask us</p>',
+          published: true,
+          includeInFooter: true,
+          includeInTopMenu: false,
+          displayOrder: 2,
+          system: false,
+          metaTitle: null,
+        },
+      });
+
+      // The same title gets the next free seName.
+      res = await admin('post', '', token, {
+        systemName: 'Faq',
+        title: 'Help & FAQ',
+      }).expect(201);
+      expect(adminData(res)).toMatchObject({
+        topicId: 2,
+        seName: 'help-faq-2',
+      });
+
+      res = await admin('post', '', token, {
+        systemName: 'HELP',
+        title: 'Other',
+      }).expect(409);
+      expect(res.body).toMatchObject({
+        message: 'The topic cannot be saved',
+        errors: ['Another topic has the systemName HELP'],
+      });
+      res = await admin('post', '', token, {
+        systemName: 'Other',
+        title: 'Other',
+        seName: 'Help FAQ',
+      }).expect(409);
+      expect(res.body).toMatchObject({
+        errors: ['Another topic has the seName help-faq'],
+      });
+      res = await admin('post', '', token, {
+        systemName: '1st',
+        title: '***',
+      }).expect(400);
+      expect(res.body).toMatchObject({
+        errors: [
+          'systemName must start with a letter and hold only letters, digits, _, . or -',
+        ],
+      });
+      res = await admin('post', '', token, {
+        systemName: 'Stars',
+        title: '***',
+      }).expect(400);
+      expect(res.body).toMatchObject({
+        errors: ['seName must contain a letter or a digit'],
+      });
+
+      // Without a seName, an edited topic keeps its own.
+      res = await admin('put', '/1', token, {
+        systemName: 'Help',
+        title: 'Questions',
+        metaTitle: '  ',
+      }).expect(200);
+      expect(adminData(res)).toMatchObject({
+        title: 'Questions',
+        seName: 'help-faq',
+        body: '',
+        includeInFooter: false,
+        metaTitle: null,
+      });
+
+      res = await admin('get', '?q=faq', token).expect(200);
+      expect(adminData(res)).toMatchObject({
+        totalCount: 1,
+        items: [{ topicId: 2, systemName: 'Faq' }],
+      });
+      expect(adminData(res).items).toEqual([
+        expect.not.objectContaining({ body: expect.anything() as unknown }),
+      ]);
+
+      await admin('delete', '/2', token).expect(200);
+      await admin('get', '/2', token).expect(404);
+      await admin('delete', '/2', token).expect(404);
+      await admin('put', '/2', token, { systemName: 'Faq', title: 'x' }).expect(
+        404,
+      );
+    });
+
+    it('keeps the system topics, which seeding adds only once', async () => {
+      const token = await adminToken();
+      await admin('post', '', token, {
+        systemName: 'aboutus',
+        title: 'Our story',
+      }).expect(201);
+
+      // AboutUs exists already, ignoring case.
+      await expect(seedDefaults()).resolves.toEqual([
+        'ShippingInfo',
+        'ReturnPolicy',
+        'PrivacyInfo',
+        'ConditionsOfUse',
+      ]);
+      await expect(seedDefaults()).resolves.toEqual([]);
+
+      const res = await admin('get', '?pageSize=50', token).expect(200);
+      const shipping = (
+        adminData(res).items as { systemName: string; topicId: number }[]
+      ).find((topic) => topic.systemName === 'ShippingInfo')!;
+      expect(shipping).toMatchObject({
+        system: true,
+        seName: 'shipping-information',
+      });
+
+      let refused = await admin('delete', `/${shipping.topicId}`, token).expect(
+        409,
+      );
+      expect(refused.body).toMatchObject({
+        message: 'A system topic cannot change that',
+        errors: [
+          `Topic ${shipping.topicId} is a system topic; unpublish it instead`,
+        ],
+      });
+      refused = await admin('put', `/${shipping.topicId}`, token, {
+        systemName: 'Shipping',
+        title: 'Shipping',
+      }).expect(409);
+      expect(refused.body).toMatchObject({
+        errors: [
+          `Topic ${shipping.topicId} is a system topic; its systemName stays ShippingInfo`,
+        ],
+      });
+      await admin('put', `/${shipping.topicId}`, token, {
+        systemName: 'ShippingInfo',
+        title: 'Delivery',
+        published: false,
+      }).expect(200);
+    });
+
+    it('shows published topics to the site and the apps in the mobile envelope', async () => {
+      await topics('').unset('deviceId').expect(400);
+      await seedDefaults();
+
+      let res = await topics('').expect(200);
+      expect(res.body).toEqual({
+        Data: [
+          expect.objectContaining({
+            SystemName: 'AboutUs',
+            SeName: 'about-us',
+          }),
+          expect.objectContaining({ SystemName: 'ShippingInfo' }),
+          expect.objectContaining({ SystemName: 'ReturnPolicy' }),
+          expect.objectContaining({ SystemName: 'PrivacyInfo' }),
+          expect.objectContaining({ SystemName: 'ConditionsOfUse' }),
+        ],
+        Message: '',
+        ErrorList: [''],
+      });
+      expect((res.body as { Data: unknown[] }).Data[0]).toEqual({
+        Id: 1,
+        SystemName: 'AboutUs',
+        Title: 'About us',
+        SeName: 'about-us',
+        IncludeInFooter: true,
+        IncludeInTopMenu: false,
+        DisplayOrder: 1,
+      });
+
+      res = await topics('/aboutUS').expect(200);
+      expect(res.body).toEqual({
+        Data: {
+          Id: 1,
+          SystemName: 'AboutUs',
+          Title: 'About us',
+          Body: expect.stringContaining('About us') as unknown,
+          SeName: 'about-us',
+          MetaTitle: null,
+          MetaDescription: null,
+          MetaKeywords: null,
+        },
+        Message: '',
+        ErrorList: [''],
+      });
+      res = await topics('/sename/about-us').expect(200);
+      expect(res.body).toMatchObject({ Data: { SystemName: 'AboutUs' } });
+
+      // Unpublished topics are hidden.
+      const token = await adminToken();
+      await admin('put', '/1', token, {
+        systemName: 'AboutUs',
+        title: 'About us',
+        published: false,
+      }).expect(200);
+      res = await topics('/AboutUs').expect(404);
+      expectAppError(res.body, 'Topic not found', [
+        'There is no published topic with the system name AboutUs',
+      ]);
+      await topics('/sename/about-us').expect(404);
+      res = await topics('').expect(200);
+      expect((res.body as { Data: unknown[] }).Data).toHaveLength(4);
     });
   });
 

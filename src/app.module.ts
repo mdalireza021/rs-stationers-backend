@@ -28,6 +28,7 @@ import { PicturesModule } from './modules/pictures/pictures.module.js';
 import { ShoppingCartModule } from './modules/shopping-cart/shopping-cart.module.js';
 import { WishlistModule } from './modules/wishlist/wishlist.module.js';
 import { ReportModule } from './modules/report/report.module.js';
+import { TopicModule } from './modules/topic/topic.module.js';
 
 @Module({
   imports: [
@@ -62,6 +63,7 @@ import { ReportModule } from './modules/report/report.module.js';
     DirectoryAdminModule,
     MaintenanceModule,
     ReportModule,
+    TopicModule,
   ],
   providers: [
     // Requires the deviceId header on every route without @SkipDeviceId().

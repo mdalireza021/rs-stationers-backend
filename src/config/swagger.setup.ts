@@ -77,6 +77,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
   );
   builder.addTag(API_TAGS.DIRECTORY, 'Districts and cities for addresses');
   builder.addTag(
+    API_TAGS.TOPICS,
+    'Content pages such as About us and the privacy notice, for menus and the `/page/<seName>` pages',
+  );
+  builder.addTag(
     API_TAGS.ADMIN_CATEGORIES,
     'Categories. Requires the ManageCatalog permission.',
   );
@@ -135,6 +139,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
   builder.addTag(
     API_TAGS.ADMIN_REPORTS,
     'The dashboard and reports on sales, customers and stock. Days, weeks (from Saturday), months and years are Dhaka time. Requires the ViewReports permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_TOPICS,
+    'Content pages (topics) such as About us, with sanitized HTML bodies. Requires the ManageContent permission.',
   );
   builder.addTag(
     API_TAGS.JOBS,

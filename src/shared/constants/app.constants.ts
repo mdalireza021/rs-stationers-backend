@@ -30,6 +30,8 @@ export const API_TAGS = {
   ADMIN_CURRENT_CARTS: 'Admin - Current carts',
   ADMIN_MAINTENANCE: 'Admin - Maintenance',
   ADMIN_REPORTS: 'Admin - Reports',
+  ADMIN_TOPICS: 'Admin - Topics',
+  TOPICS: 'Topics',
   JOBS: 'Jobs',
 } as const;
 

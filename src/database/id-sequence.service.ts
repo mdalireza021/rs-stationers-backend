@@ -20,6 +20,7 @@ export const ID_SEQUENCES = {
   DISCOUNT: 'discountId',
   QUEUED_EMAIL: 'queuedEmailId',
   ACTIVITY_LOG: 'activityLogId',
+  TOPIC: 'topicId',
 } as const;
 
 export type IdSequenceName = (typeof ID_SEQUENCES)[keyof typeof ID_SEQUENCES];

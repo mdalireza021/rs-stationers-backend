@@ -11,7 +11,7 @@ business rules.
 > book, catalog browsing and search, the product details page, the shopping cart and its shipping
 > estimate, the wishlist, districts and cities, discounts and coupon codes, checkout with cash on
 > delivery, order history, order emails, rate limiting, admin roles and permissions, store settings,
-> the admin activity log, picture uploads, the dashboard and reports, CSV exports, and the catalog, customer,
+> the admin activity log, picture uploads, the dashboard and reports, CSV exports, content pages (topics), and the catalog, customer,
 > shipping, discount, order, directory, current carts, maintenance and email admin API are in place. Online payment gateways, tax, reviews and returns are out of scope
 > for now.
 
@@ -180,7 +180,8 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
   `shopping_cart_items` (cart and wishlist lines, told apart by `shoppingCartType`), `districts`,
   `cities`, `settings`, `shipping_methods`, `shipping_rates`, `orders`, `discounts`,
   `discount_usage_history`, `cart_states` (the coupon codes applied to each cart), `queued_emails`
-  (the email outbox), `rate_limits` (request counts) and `activity_log` (admin changes).
+  (the email outbox), `rate_limits` (request counts), `activity_log` (admin changes) and `topics`
+  (content pages).
 - Public numeric ids (`customerId`, `districtId`, ...) come from named sequences in `counters`
   through `IdSequenceService` ([`src/database/id-sequence.service.ts`](src/database/id-sequence.service.ts)).
 - Load sample data for development with `npm run build && npm run db:seed`: two brands, categories
@@ -198,6 +199,10 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
 - Load the 64 districts of Bangladesh and the main areas of Dhaka with
   `npm run build && npm run db:seed:directory`. It only inserts what is missing, never changes
   existing districts or cities, and is safe to run against production.
+- Add the system content pages (About us, shipping information, return policy, privacy notice,
+  conditions of use) with `npm run build && npm run db:seed:topics`. It only adds the ones missing,
+  matching system names without case, never changes a topic, and is safe to run against production.
+  Edit their placeholder text through `/api/v1/admin/topics`.
 - Make the first administrator: register the customer through the API, then run
   `npm run build && npm run admin:grant -- --email <email>` (role `Administrators` by default; pass
   `--role <role>` for another; the customer keeps `Registered` too). It applies to the customer's
@@ -403,6 +408,8 @@ Clients send these headers on every request:
 | `GET /api/v1/admin/reports/products/never-purchased` | `ViewReports` | Page of products on no order in the range; `createdFrom`, `createdTo` |
 | `GET /api/v1/admin/reports/sales-by-district` | `ViewReports` | Orders and their total per delivery district; the order filters |
 | `GET /api/v1/admin/reports/top-customers` | `ViewReports` | Page of customers by order total or number of orders (`orderBy=total\|count`); the order filters |
+| `GET\|POST /api/v1/admin/topics` | `ManageContent` | Page of topics without bodies (`q` on system name or title, `published`) / create one (see _Topics_) |
+| `GET\|PUT\|DELETE /api/v1/admin/topics/:topicId` | `ManageContent` | Get, replace or delete a topic; system topics cannot be deleted and keep their system name |
 
 Settings are read from the one `settings` document on every request that needs them (no in-memory
 cache), with defaults for any setting never saved. They come in three groups, as nopCommerce's
@@ -518,6 +525,33 @@ one aggregation from the `{ shoppingCartType, updatedAt }` index, so `db:indexes
   Dhaka, MongoDB's version, whether it is a replica set and its collection sizes, and which optional
   features are set up (`true`/`false`). It never shows an address, a secret or a credential; a unit
   test checks the answer for them.
+
+### Topics
+
+Content pages, as nopCommerce's topics: About us, the privacy notice, shipping information and so on.
+
+- A topic has a `systemName` (unique, ignoring case; how apps and code find it, e.g. `AboutUs`), a
+  `title`, an HTML `body`, a `seName`, `published`, `includeInFooter`, `includeInTopMenu`,
+  `displayOrder` and meta title, description and keywords.
+- The site shows a topic at `/page/<seName>`, its own prefix, so a topic's seName only has to be
+  unique among topics, not among products, categories and brands. Without one, a new topic gets one
+  from its title (`help-faq`, then `help-faq-2`, ...; two topics saved at once with the same title
+  still get their own); an edited topic keeps its own, so its URL stays.
+- Bodies are sanitized when saved with `sanitize-html`
+  ([`src/common/utils/html-sanitizer.ts`](src/common/utils/html-sanitizer.ts)): formatting, headings,
+  lists, tables, links (`http`, `https`, `mailto`, `tel`) and `https` pictures stay; scripts,
+  styles, event handlers, frames and forms go. Links that open a new tab get
+  `rel="noopener noreferrer"`. Clients can show the body as it is.
+- System topics, which `npm run db:seed:topics` adds, cannot be deleted (unpublish them instead) and
+  keep their system name.
+- The storefront routes are public (the `deviceId` header, no Token) and use the mobile envelope;
+  unpublished topics are 404:
+
+| Route | Purpose |
+| ----- | ------- |
+| `GET /api/v1/topics` | The published topics in the footer or the top menu, in display order, without bodies |
+| `GET /api/v1/topics/sename/:seName` | A topic's page, for the site's `/page/<seName>` |
+| `GET /api/v1/topics/:systemName` | A topic's page by system name, in any case (`AboutUs`, `PrivacyInfo`, `ConditionsOfUse`, `ShippingInfo`, `ReturnPolicy`) |
 
 ### Dashboard and reports
 
@@ -1036,6 +1070,7 @@ src/
 │   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{estimateshipping,applycoupon,coupon/:couponCode}, /api/v1/admin/shopping-carts, /api/v1/admin/customers/:id/{cart,wishlist}; shopping_cart_items collection (carts and wishlists)
 │   ├── maintenance/            # /api/v1/admin/maintenance/{delete-guest-carts,system-info}
 │   ├── report/                 # /api/v1/admin/reports/*: the dashboard and reports (aggregations over orders, customers and products)
+│   ├── topic/                  # /api/v1/topics/*, /api/v1/admin/topics: content pages; topics collection; default system topics
 │   └── wishlist/               # /api/v1/wishlist[/items[/:itemId[/movetocart]]]
 └── shared/
     └── constants/              # App-wide constants (messages, Swagger tags, the store currency)
@@ -1074,6 +1109,7 @@ test/
 | `npm run db:indexes`  | Create missing MongoDB indexes and apply index upgrades (after `build`) |
 | `npm run db:seed`     | Load sample brands, categories, products and shipping methods (after `build`) |
 | `npm run db:seed:directory` | Insert missing districts and cities (after `build`) |
+| `npm run db:seed:topics` | Add the missing system topics (after `build`) |
 | `npm run admin:grant` | Give a customer a role: `-- --email <email> [--role <role>]` (after `build`) |
 
 ## Deploying to Vercel
@@ -1126,7 +1162,9 @@ calling `app.listen(PORT)`. `vercel.json` only schedules the send-emails job.
      city name indexes; if two districts (or two cities of a district) already share a name, that
      collection fails and is named in the summary: rename one in the directory admin and run it
      again. It also builds the `{ shoppingCartType, updatedAt }` index of the current carts list.
-     Customers saved before it count as not deleted; nothing needs migrating.
+     Customers saved before it count as not deleted; nothing needs migrating. It also builds the
+     topic indexes (unique `topicId`, `seName` and, ignoring case, `systemName`); then run
+     `npm run db:seed:topics` to add the system topics.
    - A collection that fails does not stop the others: the run ends with a summary
      (`Indexes failed on 1 of 18 collections: …`) and exits 1, so a release step notices.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.
