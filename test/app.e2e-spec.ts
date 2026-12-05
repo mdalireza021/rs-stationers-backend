@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Body, Controller, Get, Global, Module, Post } from '@nestjs/common';
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
@@ -166,6 +166,7 @@ import {
   type OutgoingEmail,
 } from '../src/modules/email/email-sender.js';
 import {
+  type ClaimedEmail,
   type QueuedEmailInput,
   type QueuedEmailQuery,
   QueuedEmailRepository,
@@ -203,7 +204,7 @@ class CreateSampleDto {
   name: string;
 }
 
-@Controller('e2e-sample')
+@Controller('admin/e2e-sample')
 class SampleController {
   @Post()
   @Public()
@@ -2057,7 +2058,8 @@ class InMemoryQueuedEmailRepository implements PublicApi<QueuedEmailRepository> 
       this.emails.push({
         ...email,
         redacted: email.redacted ?? false,
-        sentTries: 0,
+        claimId: email.claimId ?? null,
+        sentTries: email.claimId ? 1 : 0,
         sentAt: null,
         lockedUntil: null,
         lastError: null,
@@ -2071,7 +2073,7 @@ class InMemoryQueuedEmailRepository implements PublicApi<QueuedEmailRepository> 
     now: Date,
     lockedUntil: Date,
     maxTries: number,
-  ): Promise<QueuedEmail | null> {
+  ): Promise<ClaimedEmail | null> {
     const due = this.emails
       .filter(
         (email) =>
@@ -2083,34 +2085,48 @@ class InMemoryQueuedEmailRepository implements PublicApi<QueuedEmailRepository> 
       )
       .sort((a, b) => a.nextAttemptAt.getTime() - b.nextAttemptAt.getTime());
     if (due.length === 0) return Promise.resolve(null);
-    due[0].lockedUntil = lockedUntil;
-    return Promise.resolve({ ...due[0] });
+    const claimId = randomUUID();
+    Object.assign(due[0], { lockedUntil, claimId });
+    due[0].sentTries += 1;
+    return Promise.resolve({ ...due[0], claimId });
   }
 
   markSent(queuedEmailId: number, sentAt: Date): Promise<void> {
-    const email = this.emails.find((e) => e.queuedEmailId === queuedEmailId);
+    const email = this.emails.find(
+      (e) => e.queuedEmailId === queuedEmailId && e.sentAt === null,
+    );
     if (email) {
-      Object.assign(email, { sentAt, lockedUntil: null, lastError: null });
-      email.sentTries += 1;
+      Object.assign(email, {
+        sentAt,
+        lockedUntil: null,
+        claimId: null,
+        lastError: null,
+      });
     }
     return Promise.resolve();
   }
 
   markFailed(
     queuedEmailId: number,
+    claimId: string,
     error: string,
     nextAttemptAt: Date,
-  ): Promise<void> {
-    const email = this.emails.find((e) => e.queuedEmailId === queuedEmailId);
+  ): Promise<boolean> {
+    const email = this.emails.find(
+      (e) =>
+        e.queuedEmailId === queuedEmailId &&
+        e.claimId === claimId &&
+        e.sentAt === null,
+    );
     if (email) {
       Object.assign(email, {
         lockedUntil: null,
+        claimId: null,
         lastError: error,
         nextAttemptAt,
       });
-      email.sentTries += 1;
     }
-    return Promise.resolve();
+    return Promise.resolve(email !== undefined);
   }
 
   findPage(
@@ -8211,7 +8227,7 @@ describe('Rs Stationers API (e2e)', () => {
   describe('client headers on a route that requires a customer', () => {
     it('returns 401 without a Token', async () => {
       const res = await request(http)
-        .get('/api/v1/e2e-sample/me')
+        .get('/api/v1/admin/e2e-sample/me')
         .set('deviceId', DEVICE_ID)
         .expect(401);
 
@@ -8220,7 +8236,7 @@ describe('Rs Stationers API (e2e)', () => {
 
     it('exposes the customer and client info to the handler', async () => {
       const res = await request(http)
-        .get('/api/v1/e2e-sample/me')
+        .get('/api/v1/admin/e2e-sample/me')
         .set('deviceId', DEVICE_ID)
         .set('User-Agent', 'rsstationers.flutter/v1')
         .set('Content-Type', 'application/json')
@@ -8255,13 +8271,15 @@ describe('Rs Stationers API (e2e)', () => {
   });
 
   describe('error handling', () => {
-    it('returns 404 in the error envelope for unknown routes', async () => {
-      const res = await request(http).get('/api/v1/unknown?q=1').expect(404);
+    it('returns 404 in the error envelope for unknown admin routes', async () => {
+      const res = await request(http)
+        .get('/api/v1/admin/unknown?q=1')
+        .expect(404);
 
       expect(res.body).toMatchObject({
         success: false,
         statusCode: 404,
-        path: '/api/v1/unknown',
+        path: '/api/v1/admin/unknown',
       });
     });
 
@@ -8271,7 +8289,7 @@ describe('Rs Stationers API (e2e)', () => {
 
     it('returns 400 with validation messages for invalid bodies', async () => {
       const res = await request(http)
-        .post('/api/v1/e2e-sample')
+        .post('/api/v1/admin/e2e-sample')
         .send({ name: '', role: 'admin' })
         .expect(400);
 
@@ -8290,7 +8308,7 @@ describe('Rs Stationers API (e2e)', () => {
 
     it('returns 400 for malformed JSON', async () => {
       const res = await request(http)
-        .post('/api/v1/e2e-sample')
+        .post('/api/v1/admin/e2e-sample')
         .set('Content-Type', 'application/json')
         .send('{"name":')
         .expect(400);
@@ -8298,9 +8316,44 @@ describe('Rs Stationers API (e2e)', () => {
       expect(res.body).toMatchObject({ success: false, statusCode: 400 });
     });
 
+    it('answers what never reaches a storefront controller in the mobile envelope', async () => {
+      const mobileError = {
+        Data: null,
+        Message: expect.any(String) as string,
+        ErrorList: [expect.any(String) as string],
+      };
+
+      const malformed = await request(http)
+        .post('/api/v1/customer/login')
+        .set('Content-Type', 'application/json')
+        .send('{"Email":')
+        .expect(400);
+      expect(malformed.body).toEqual(mobileError);
+
+      const tooLarge = await request(http)
+        .post('/api/v1/shoppingcart/applycoupon')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ CouponCode: 'x'.repeat(200 * 1024) }))
+        .expect(413);
+      expect(tooLarge.body).toEqual(mobileError);
+
+      const unknown = await request(http)
+        .get('/api/v1/no-such-route')
+        .expect(404);
+      expect(unknown.body).toEqual(mobileError);
+
+      // Admin routes keep the standard envelope.
+      const admin = await request(http)
+        .post('/api/v1/admin/products')
+        .set('Content-Type', 'application/json')
+        .send('{"name":')
+        .expect(400);
+      expect(admin.body).toMatchObject({ success: false, statusCode: 400 });
+    });
+
     it('returns 500 for unexpected errors', async () => {
       const res = await request(http)
-        .get('/api/v1/e2e-sample/boom')
+        .get('/api/v1/admin/e2e-sample/boom')
         .expect(500);
 
       expect(res.body).toMatchObject({ success: false, statusCode: 500 });

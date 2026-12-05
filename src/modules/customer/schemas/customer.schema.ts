@@ -2,13 +2,35 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
 import { CustomerRole } from '../../security/permissions.js';
 import type { CustomerProfile } from '../interfaces/customer-profile.interface.js';
+import { escapeRegex } from '../../../common/utils/regex.util.js';
 import {
   type CustomerAddress,
   CustomerAddressSchema,
 } from './customer-address.schema.js';
 
-/** Only non-empty values must be unique: many customers may have no email. */
-const NON_EMPTY_STRING = { $type: 'string', $gt: '' };
+/**
+ * The filter of the email and phone indexes: only non-empty values must be
+ * unique, since many customers may have no email.
+ */
+const NON_EMPTY_STRING = { $type: 'string', $gt: '' } as const;
+
+/**
+ * Matches an email or phone equal to `value` in a way MongoDB can answer
+ * from that field's partial unique index: it uses a partial index only
+ * when the query repeats the index's filter. Matches nothing for ''.
+ */
+export const indexedContact = (value: string) =>
+  ({ $eq: value, ...NON_EMPTY_STRING }) as const;
+
+/**
+ * Matches emails that start with `prefix`, from the email index. Emails
+ * are stored lowercased, so the prefix is too.
+ */
+export const indexedEmailPrefix = (prefix: string) =>
+  ({
+    $regex: `^${escapeRegex(prefix.toLowerCase())}`,
+    ...NON_EMPTY_STRING,
+  }) as const;
 
 @Schema({ collection: 'customers', timestamps: true })
 export class Customer implements CustomerProfile {

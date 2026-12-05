@@ -3,6 +3,7 @@ import type { MobileErrorResponse } from '../interfaces/api-response.interface.j
 import {
   AllExceptionsFilter,
   type ErrorDetails,
+  mobileErrorBody,
 } from './all-exceptions.filter.js';
 
 /**
@@ -17,10 +18,6 @@ import {
 @Catch()
 export class MobileEnvelopeExceptionFilter extends AllExceptionsFilter {
   protected override buildBody(details: ErrorDetails): MobileErrorResponse {
-    return {
-      Data: details.data ?? null,
-      Message: details.message,
-      ErrorList: details.errors?.length ? details.errors : [details.message],
-    };
+    return mobileErrorBody(details);
   }
 }

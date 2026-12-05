@@ -21,8 +21,10 @@ import {
   DiscountType,
 } from '../modules/discount/discount-type.js';
 import { Discount } from '../modules/discount/schemas/discount.schema.js';
+import { Order } from '../modules/order/schemas/order.schema.js';
 import { ShippingMethod } from '../modules/shipping/schemas/shipping-method.schema.js';
 import { ShippingRate } from '../modules/shipping/schemas/shipping-rate.schema.js';
+import { seedRefusal } from './seed-guard.js';
 
 type SeedManufacturer = Pick<
   Manufacturer,
@@ -462,10 +464,13 @@ async function clearSeededPlaces(model: Model<unknown>): Promise<void> {
  * notebook without combinations, an eraser without attributes, standard and
  * express delivery with Dhaka rates, and the discounts in `DISCOUNTS`. Safe
  * to re-run: documents are matched by id and replaced field by field, and
- * the id sequences are moved past the seeded ids. Refuses a production
- * database (NODE_ENV) unless run with `--force`, since it would overwrite
- * products 1001-1003, categories 1-4, shipping methods 1-2 and their rates,
- * and discounts 1-3. Run with `npm run build && npm run db:seed`.
+ * the id sequences are moved past the seeded ids. It would overwrite
+ * products 1001-1003, categories 1-4, brands 1-2, shipping methods 1-2 and
+ * their rates, and discounts 1-3, so it refuses (see `seedRefusal`) a
+ * database with orders, always; a production one (NODE_ENV or VERCEL_ENV)
+ * unless run with `--force`; and a MongoDB on another machine unless run
+ * with `--allow-remote`. Run with `npm run build && npm run db:seed`, adding
+ * flags after `--`.
  */
 async function seedProducts(): Promise<void> {
   const logger = new Logger('SeedProducts');
@@ -475,19 +480,27 @@ async function seedProducts(): Promise<void> {
 
   try {
     const config = app.get<ConfigService<AppConfig, true>>(ConfigService);
-    if (
-      config.get('app.isProduction', { infer: true }) &&
-      !process.argv.includes('--force')
-    ) {
-      logger.error(
-        'Refusing to seed a production database: it would overwrite products 1001-1003, shipping methods 1-2 and discounts 1-3. Run with --force to do it anyway.',
-      );
+    const model = (name: string) =>
+      app.get<Model<unknown>>(getModelToken(name), { strict: false });
+
+    const { isProduction, vercelEnv } = config.get('app', { infer: true });
+    const refusal = seedRefusal(
+      {
+        isProduction,
+        vercelEnv,
+        mongoUri: config.get('database.uri', { infer: true }),
+        hasOrders: (await model(Order.name).exists({})) !== null,
+      },
+      {
+        force: process.argv.includes('--force'),
+        allowRemote: process.argv.includes('--allow-remote'),
+      },
+    );
+    if (refusal) {
+      logger.error(refusal);
       process.exitCode = 1;
       return;
     }
-
-    const model = (name: string) =>
-      app.get<Model<unknown>>(getModelToken(name), { strict: false });
 
     await upsertAll(model(Category.name), 'categoryId', CATEGORIES);
     await upsertAll(model(Manufacturer.name), 'manufacturerId', MANUFACTURERS);

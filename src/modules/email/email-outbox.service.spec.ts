@@ -145,6 +145,7 @@ describe('EmailOutbox', () => {
           queuedEmailId: 8,
           nextAttemptAt: now,
           redacted: true,
+          claimId: expect.any(String) as string,
         },
       ],
       undefined,
@@ -152,7 +153,11 @@ describe('EmailOutbox', () => {
     expect(JSON.stringify(emails.insertMany.mock.calls)).not.toContain(
       'Zq9fX2',
     );
-    expect(dispatcher.sendRedacted).toHaveBeenCalledWith(8, {
+    // The send holds the record it was saved with.
+    const [[[saved]]] = emails.insertMany.mock.calls as [
+      [{ claimId: string }],
+    ][];
+    expect(dispatcher.sendRedacted).toHaveBeenCalledWith(8, saved.claimId, {
       to: 'jane@example.com',
       toName: null,
       subject: 'Reset your password',

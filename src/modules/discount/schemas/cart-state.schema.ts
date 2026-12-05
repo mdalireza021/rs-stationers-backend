@@ -5,8 +5,12 @@ import type { HydratedDocument } from 'mongoose';
  * What a cart owner chose for checkout besides the lines: for now the coupon
  * codes they applied. A guest's expires with their cart; a customer's
  * follows the account.
+ *
+ * `autoIndex` is on even in production: the unique owner index is what
+ * keeps one state per cart, so it must exist even when a deploy skips
+ * `db:indexes`.
  */
-@Schema({ collection: 'cart_states', timestamps: true })
+@Schema({ collection: 'cart_states', timestamps: true, autoIndex: true })
 export class CartState {
   /** `customer:<customerId>` or `guest:<deviceId>`, as the cart's owner. */
   @Prop({ type: String, required: true, unique: true })

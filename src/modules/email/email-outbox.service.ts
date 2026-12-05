@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientSession } from 'mongoose';
@@ -120,9 +121,11 @@ export class EmailOutbox {
         ],
         now,
       );
-      await this.save([{ ...record, redacted: true }]);
+      // Saved held by this send, with its one attempt counted.
+      const claimId = randomUUID();
+      await this.save([{ ...record, redacted: true, claimId }]);
       const { to, toName, subject, html, text } = message;
-      await this.dispatcher.sendRedacted(record.queuedEmailId, {
+      await this.dispatcher.sendRedacted(record.queuedEmailId, claimId, {
         to,
         toName,
         subject,

@@ -29,6 +29,13 @@ const input: CustomerAddressInput = {
 const now = new Date('2026-12-04T12:00:00Z');
 const NOT_FULL = { customerId: 7, 'addresses.9': { $exists: false } };
 
+/** An email or phone match as the repository writes it, for the partial index. */
+const indexed = (value: string) => ({
+  $eq: value,
+  $type: 'string',
+  $gt: '',
+});
+
 describe('CustomerRepository', () => {
   const model = {
     find: vi.fn(),
@@ -151,7 +158,7 @@ describe('CustomerRepository', () => {
       const locks = { $gte: [failed, MAX_FAILED_LOGIN_ATTEMPTS - 1] };
       expect(model.findOneAndUpdate).toHaveBeenCalledWith(
         {
-          email: 'jane@example.com',
+          email: indexed('jane@example.com'),
           $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
         },
         [
@@ -204,6 +211,10 @@ describe('CustomerRepository', () => {
       await expect(
         repository.reserveLoginAttempt({ email: 'nobody@example.com' }, now),
       ).resolves.toEqual({ status: 'unknown' });
+      expect(model.findOne).toHaveBeenCalledWith(
+        { email: indexed('nobody@example.com') },
+        { lockedUntil: 1 },
+      );
     });
   });
 
@@ -336,7 +347,7 @@ describe('CustomerRepository', () => {
       repository.addRole('jane@example.com', 'Administrators'),
     ).resolves.toBe(true);
     expect(model.updateOne).toHaveBeenCalledWith(
-      { email: 'jane@example.com' },
+      { email: indexed('jane@example.com') },
       { $addToSet: { roles: { $each: ['Registered', 'Administrators'] } } },
     );
 
@@ -370,7 +381,7 @@ describe('CustomerRepository', () => {
       ).resolves.toBe(customer);
       expect(model.findOneAndUpdate).toHaveBeenCalledWith(
         {
-          email: 'jane@example.com',
+          email: indexed('jane@example.com'),
           active: { $ne: false },
           $or: [
             { passwordRecoveryRequestedAt: null },
@@ -467,6 +478,25 @@ describe('CustomerRepository', () => {
       expect(sort).toHaveBeenCalledWith({ customerId: -1 });
       expect(skip).toHaveBeenCalledWith(10);
       expect(limit).toHaveBeenCalledWith(10);
+    });
+
+    it('matches the start of the email, from its index, for a search with an @', async () => {
+      arrange();
+
+      await repository.findAdminPage({ text: 'Jane.Doe+1@Ex' }, page);
+      const filter = {
+        email: { $regex: '^jane\\.doe\\+1@ex', $type: 'string', $gt: '' },
+      };
+      expect(model.find).toHaveBeenCalledWith(filter);
+      expect(model.countDocuments).toHaveBeenCalledWith(filter);
+
+      // A leading @ is part of an email, not its start.
+      await repository.findAdminPage({ text: '@example.com' }, page);
+      expect(model.find).toHaveBeenLastCalledWith({
+        $or: expect.arrayContaining([
+          { email: { $regex: '@example\\.com', $options: 'i' } },
+        ]) as unknown[],
+      });
     });
 
     it('escapes the search text, and finds deactivated customers', async () => {

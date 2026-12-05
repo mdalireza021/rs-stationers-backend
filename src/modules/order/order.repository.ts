@@ -177,7 +177,11 @@ export class OrderRepository {
         .limit(page.pageSize)
         .lean<Order[]>()
         .exec(),
-      this.orders.countDocuments(filter).exec(),
+      // Counting every order would read them all; the collection's own
+      // count is enough for the unfiltered admin list.
+      Object.keys(filter).length === 0
+        ? this.orders.estimatedDocumentCount().exec()
+        : this.orders.countDocuments(filter).exec(),
     ]);
     return { items, totalCount };
   }

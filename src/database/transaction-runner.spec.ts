@@ -1,7 +1,11 @@
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { type ClientSession, type Connection, mongo } from 'mongoose';
+import { RetryLaterException } from '../common/exceptions/retry-later.exception.js';
 import {
   isTransactionsUnsupported,
+  MAX_TRANSACTION_ATTEMPTS,
+  STORE_BUSY_MESSAGE,
+  TRANSACTION_RETRY_BUDGET_MS,
   TransactionRunner,
 } from './transaction-runner.js';
 
@@ -22,6 +26,37 @@ const standaloneError = () => {
   });
 };
 
+/** A write conflict, which MongoDB retries the transaction for. */
+const writeConflict = () => {
+  const error = new mongo.MongoServerError({
+    code: 112,
+    message: 'WriteConflict',
+    errmsg: 'WriteConflict',
+  });
+  error.addErrorLabel('TransientTransactionError');
+  return error;
+};
+
+/** Runs `fn` again while it fails with a transient error, as the driver does. */
+const retryingTransaction = (
+  session: ClientSession,
+): Connection['transaction'] =>
+  (async (fn: (s: ClientSession) => Promise<unknown>) => {
+    for (;;) {
+      try {
+        return await fn(session);
+      } catch (error) {
+        if (
+          error instanceof mongo.MongoError &&
+          error.hasErrorLabel('TransientTransactionError')
+        ) {
+          continue;
+        }
+        throw error;
+      }
+    }
+  }) as unknown as Connection['transaction'];
+
 describe('TransactionRunner', () => {
   const session = {} as ClientSession;
   const runnerWith = (transaction: Connection['transaction']) =>
@@ -37,6 +72,51 @@ describe('TransactionRunner', () => {
       runnerWith(transaction as unknown as Connection['transaction']).run(work),
     ).resolves.toBe(42);
     expect(work).toHaveBeenCalledWith(session);
+  });
+
+  it('lets MongoDB retry a conflict, up to the attempts allowed', async () => {
+    const work = vi
+      .fn()
+      .mockRejectedValueOnce(writeConflict())
+      .mockResolvedValueOnce('placed');
+
+    await expect(
+      runnerWith(retryingTransaction(session)).run(work),
+    ).resolves.toBe('placed');
+    expect(work).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up with a 503 and Retry-After when the conflicts go on', async () => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const work = vi.fn().mockRejectedValue(writeConflict());
+
+    const run = runnerWith(retryingTransaction(session)).run(work);
+    await expect(run).rejects.toBeInstanceOf(RetryLaterException);
+    await expect(run).rejects.toMatchObject({
+      message: STORE_BUSY_MESSAGE,
+      retryAfterSeconds: 1,
+    });
+    await run.catch((error: RetryLaterException) => {
+      expect(error.getStatus()).toBe(503);
+    });
+    expect(work).toHaveBeenCalledTimes(MAX_TRANSACTION_ATTEMPTS);
+  });
+
+  it('starts no retry once its time is up', async () => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    let ms = 0;
+    // Each run takes 6 seconds, then conflicts.
+    const work = vi.fn(() => {
+      ms += 6000;
+      return Promise.reject(writeConflict());
+    });
+
+    await expect(
+      runnerWith(retryingTransaction(session)).run(work, () => ms),
+    ).rejects.toBeInstanceOf(RetryLaterException);
+    expect(work).toHaveBeenCalledTimes(
+      Math.ceil(TRANSACTION_RETRY_BUDGET_MS / 6000),
+    );
   });
 
   it('answers 503 when MongoDB is not a replica set', async () => {

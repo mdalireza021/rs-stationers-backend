@@ -6,10 +6,19 @@ import { AppModule } from '../app.module.js';
 import { attributeValueKey } from '../modules/catalog/attribute-key.js';
 import { Product } from '../modules/catalog/schemas/product.schema.js';
 import {
+  Order,
+  REPLACED_ORDER_INDEXES,
+} from '../modules/order/schemas/order.schema.js';
+import {
   LEGACY_CART_LINE_INDEX,
   ShoppingCartItem,
 } from '../modules/shopping-cart/schemas/shopping-cart-item.schema.js';
 import { ShoppingCartType } from '../modules/shopping-cart/shopping-cart-type.js';
+import {
+  type IndexSyncTarget,
+  indexSyncSummary,
+  syncIndexesOf,
+} from './index-sync.js';
 import { INDEXED_MODELS } from './indexed-models.js';
 
 /**
@@ -72,28 +81,15 @@ async function keyLegacyCombinations(
 }
 
 /**
- * Drops the cart line index from before wishlists, once its replacement
- * exists: it would stop a product being in a cart and a wishlist at once.
- */
-async function dropLegacyCartLineIndex(
-  model: Model<ShoppingCartItem>,
-  logger: Logger,
-): Promise<void> {
-  const indexes = (await model.listIndexes()) as { name?: string }[];
-  if (indexes.some((index) => index.name === LEGACY_CART_LINE_INDEX)) {
-    await model.collection.dropIndex(LEGACY_CART_LINE_INDEX);
-    logger.log(`shopping_cart_items: dropped ${LEGACY_CART_LINE_INDEX}`);
-  }
-}
-
-/**
  * Creates the indexes declared in the schemas. Mongoose builds them
  * automatically only outside production (`autoIndex`), so run this as a
  * release step against production: `npm run build && npm run db:indexes`.
  * It creates missing indexes and drops only indexes a newer one replaced
  * (the cart line index from before wishlists, after marking the lines saved
- * before them as cart lines), and keys attribute combinations saved without a
- * key. It is safe to re-run.
+ * before them as cart lines, and the order list indexes without `orderId`),
+ * and keys attribute combinations saved without a key. A collection that
+ * fails does not stop the others; the run ends with a summary and exits 1
+ * if any failed. It is safe to re-run.
  */
 async function syncIndexes(): Promise<void> {
   const logger = new Logger('SyncIndexes');
@@ -102,28 +98,37 @@ async function syncIndexes(): Promise<void> {
   });
 
   try {
-    const cartLines = app.get<Model<ShoppingCartItem>>(
-      getModelToken(ShoppingCartItem.name),
-      { strict: false },
-    );
-    await markLegacyCartLines(cartLines, logger);
-    await keyLegacyCombinations(
-      app.get<Model<Product>>(getModelToken(Product.name), { strict: false }),
+    const modelOf = <T>(name: string) =>
+      app.get<Model<T>>(getModelToken(name), { strict: false });
+    const extra: Record<string, Omit<IndexSyncTarget, 'model'>> = {
+      [ShoppingCartItem.name]: {
+        prepare: () =>
+          markLegacyCartLines(
+            modelOf<ShoppingCartItem>(ShoppingCartItem.name),
+            logger,
+          ),
+        replaced: [LEGACY_CART_LINE_INDEX],
+      },
+      [Product.name]: {
+        prepare: () =>
+          keyLegacyCombinations(modelOf<Product>(Product.name), logger),
+      },
+      [Order.name]: { replaced: REPLACED_ORDER_INDEXES },
+    };
+
+    const results = await syncIndexesOf(
+      INDEXED_MODELS.map((name) => ({
+        model: modelOf<unknown>(name),
+        ...extra[name],
+      })),
       logger,
     );
-
-    for (const name of INDEXED_MODELS) {
-      const model = app.get<Model<unknown>>(getModelToken(name), {
-        strict: false,
-      });
-      await model.createIndexes();
-      if (name === ShoppingCartItem.name) {
-        await dropLegacyCartLineIndex(cartLines, logger);
-      }
-      const indexes = (await model.listIndexes()) as { name?: string }[];
-      logger.log(
-        `${model.collection.collectionName}: ${indexes.map((index) => index.name).join(', ')}`,
-      );
+    const summary = indexSyncSummary(results);
+    if (results.some((result) => 'error' in result)) {
+      logger.error(summary);
+      process.exitCode = 1;
+    } else {
+      logger.log(summary);
     }
   } finally {
     await app.close();

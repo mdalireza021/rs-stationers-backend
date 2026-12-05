@@ -127,20 +127,65 @@ describe('Email queue against MongoDB', () => {
     });
   });
 
+  it('lets only the attempt that holds an email record its failure', async () => {
+    const emails = store.app.get(QueuedEmailRepository);
+    await emails.insertMany([shipped(1)]);
+    const now = new Date();
+
+    // The first run's claim runs out at once, so a second run takes it.
+    const first = await emails.claimNext(now, now, 3);
+    const second = await emails.claimNext(
+      now,
+      new Date(now.getTime() + 60_000),
+      3,
+    );
+    expect(first).toMatchObject({ queuedEmailId: 1, sentTries: 1 });
+    expect(second).toMatchObject({ queuedEmailId: 1, sentTries: 2 });
+    expect(second?.claimId).not.toBe(first?.claimId);
+
+    // The first run's late failure changes nothing.
+    await expect(
+      emails.markFailed(1, first?.claimId ?? '', 'timed out', now),
+    ).resolves.toBe(false);
+    await emails.markSent(1, now);
+    // Once sent, no failure is recorded, and the send is not recorded twice.
+    await expect(
+      emails.markFailed(1, second?.claimId ?? '', 'refused', now),
+    ).resolves.toBe(false);
+    await emails.markSent(1, new Date(now.getTime() + 1000));
+
+    const stored = await store
+      .model<QueuedEmail>(QueuedEmail.name)
+      .findOne({ queuedEmailId: 1 })
+      .lean<QueuedEmail>();
+    expect(stored).toMatchObject({
+      sentAt: now,
+      sentTries: 2,
+      lastError: null,
+      claimId: null,
+      lockedUntil: null,
+    });
+  });
+
   it('lists emails by status, counting a redacted email failed after one attempt', async () => {
     const emails = store.app.get(QueuedEmailRepository);
     await emails.insertMany([
       shipped(1),
       shipped(2),
       shipped(3),
-      shipped(4, { redacted: true }),
+      // Sent straight away: saved held by that send.
+      shipped(4, { redacted: true, claimId: 'claim-4' }),
+      // Saved before redacted emails were held by their send.
       shipped(5, { redacted: true }),
     ]);
     const later = new Date(Date.now() + 60_000);
     await emails.markSent(1, new Date());
-    for (let i = 0; i < 3; i++) await emails.markFailed(2, 'refused', later);
-    await emails.markFailed(3, 'refused', later);
-    await emails.markFailed(4, 'refused', later);
+    const model = store.model<QueuedEmail>(QueuedEmail.name);
+    await model.updateOne({ queuedEmailId: 2 }, { sentTries: 3 });
+    await model.updateOne({ queuedEmailId: 3 }, { sentTries: 1 });
+    await expect(
+      emails.markFailed(4, 'claim-4', 'refused', later),
+    ).resolves.toBe(true);
 
     const ids = async (status: QueuedEmailStatus, q?: string) =>
       (

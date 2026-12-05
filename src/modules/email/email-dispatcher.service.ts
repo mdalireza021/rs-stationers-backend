@@ -27,7 +27,9 @@ export interface SendEmailsResult {
 /**
  * Sends the emails that are due, oldest first, one at a time: each is
  * claimed, so overlapping runs never send the same email. A failure is
- * retried later, at most `MAX_SEND_TRIES` attempts in all. Runs right after
+ * retried later, at most `MAX_SEND_TRIES` attempts in all, counting attempts
+ * a crash cut short. A run whose claim ran out records a send, but not a
+ * failure: by then another run holds the email. Runs right after
  * a request queues emails (`EmailOutbox.sendQueuedSoon`) and from the
  * send-emails job, which picks up what those runs left.
  */
@@ -66,15 +68,19 @@ export class EmailDispatcher {
       } catch (error) {
         const reason = failureReason(error);
         const failedAt = clock();
-        await this.emails.markFailed(
+        // `sentTries` already counts this attempt.
+        const recorded = await this.emails.markFailed(
           email.queuedEmailId,
+          email.claimId,
           reason,
-          new Date(failedAt.getTime() + RETRY_DELAY_MS * 2 ** email.sentTries),
+          new Date(
+            failedAt.getTime() + RETRY_DELAY_MS * 2 ** (email.sentTries - 1),
+          ),
         );
         result.failed++;
-        const last = email.sentTries + 1 >= MAX_SEND_TRIES;
+        const last = email.sentTries >= MAX_SEND_TRIES;
         this.logger.warn(
-          `Email ${email.queuedEmailId} (${email.template}) failed${last ? ' for the last time' : ''}: ${reason}`,
+          `Email ${email.queuedEmailId} (${email.template}) failed${last ? ' for the last time' : ''}${recorded ? '' : ' after its claim ran out, so another run holds it'}: ${reason}`,
         );
       }
     }
@@ -84,12 +90,14 @@ export class EmailDispatcher {
 
   /**
    * Sends an email whose outbox record is redacted (its body was never
-   * stored), once, and records how it went. A failure is final: there is no
-   * body to try again with, so the customer asks again.
+   * stored), once, and records how it went. The record was saved holding
+   * this attempt (`claimId`). A failure is final: there is no body to try
+   * again with, so the customer asks again.
    * @returns whether it was sent.
    */
   async sendRedacted(
     queuedEmailId: number,
+    claimId: string,
     email: OutgoingEmail,
     clock: () => Date = () => new Date(),
   ): Promise<boolean> {
@@ -97,7 +105,7 @@ export class EmailDispatcher {
       await this.sender.send(email);
     } catch (error) {
       const reason = failureReason(error);
-      await this.emails.markFailed(queuedEmailId, reason, clock());
+      await this.emails.markFailed(queuedEmailId, claimId, reason, clock());
       this.logger.warn(`Email ${queuedEmailId} failed: ${reason}`);
       return false;
     }

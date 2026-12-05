@@ -24,7 +24,7 @@ describe('MobileEnvelopeExceptionFilter', () => {
   } as unknown as ArgumentsHost;
   const filter = (isProduction = false) =>
     new MobileEnvelopeExceptionFilter(adapterHost, {
-      get: () => isProduction,
+      get: () => ({ isProduction, apiPrefix: 'api/v1' }),
     } as unknown as ConfigService<AppConfig, true>);
 
   beforeEach(() => {

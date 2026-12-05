@@ -19,7 +19,11 @@ import type {
   CustomerAddress,
   CustomerAddressInput,
 } from './schemas/customer-address.schema.js';
-import { Customer } from './schemas/customer.schema.js';
+import {
+  Customer,
+  indexedContact,
+  indexedEmailPrefix,
+} from './schemas/customer.schema.js';
 
 const DUPLICATE_KEY_ERROR = 11000;
 
@@ -50,6 +54,12 @@ export type CustomerWithPassword = Customer & { passwordHash: string | null };
 
 /** How a sign-in attempt finds a customer. */
 export type CustomerKey = { email: string } | { customerId: number };
+
+/** The filter for a customer key; an email goes through its index. */
+const keyFilter = (key: CustomerKey): QueryFilter<Customer> =>
+  'email' in key
+    ? { email: indexedContact(key.email) }
+    : { customerId: key.customerId };
 
 /** What reserving a sign-in attempt found. */
 export type LoginAttempt =
@@ -92,9 +102,18 @@ const validRecoveryToken = (
   active: { $ne: false },
 });
 
+/**
+ * A search for the start of an email, like `jane@` or `jane.doe@ex`: one
+ * with an @ after its first character.
+ */
+const looksLikeEmail = (text: string): boolean => text.indexOf('@') > 0;
+
 /** Filters of the admin customer list. */
 export interface AdminCustomerQuery {
-  /** Part of the email, first or last name or phone; or the customer id. */
+  /**
+   * Part of the email, first or last name or phone; or the customer id. One
+   * with an @ after its first character matches the start of the email.
+   */
   text?: string;
   role?: string;
   active?: boolean;
@@ -156,7 +175,7 @@ export class CustomerRepository {
     const locks = { $gte: [failed, MAX_FAILED_LOGIN_ATTEMPTS - 1] };
     const customer = await this.customers
       .findOneAndUpdate(
-        { ...key, ...notLockedAt(now) },
+        { ...keyFilter(key), ...notLockedAt(now) },
         [
           {
             $set: {
@@ -179,7 +198,7 @@ export class CustomerRepository {
     if (customer) return { status: 'reserved', customer };
 
     const locked = await this.customers
-      .findOne(key, { lockedUntil: 1 })
+      .findOne(keyFilter(key), { lockedUntil: 1 })
       .lean<Pick<Customer, 'lockedUntil'>>()
       .exec();
     if (!locked) return { status: 'unknown' };
@@ -254,7 +273,7 @@ export class CustomerRepository {
       if (!value) continue;
 
       const taken = await this.customers.exists({
-        [field]: value,
+        [field]: indexedContact(value),
         ...(exceptCustomerId === undefined
           ? {}
           : { customerId: { $ne: exceptCustomerId } }),
@@ -311,7 +330,7 @@ export class CustomerRepository {
     return this.customers
       .findOneAndUpdate(
         {
-          email: email.trim().toLowerCase(),
+          email: indexedContact(email.trim().toLowerCase()),
           active: { $ne: false },
           $or: [
             { passwordRecoveryRequestedAt: null },
@@ -462,7 +481,9 @@ export class CustomerRepository {
     page: PageRequest,
   ): Promise<Page<Customer>> {
     const filter: QueryFilter<Customer> = {};
-    if (query.text) {
+    if (query.text && looksLikeEmail(query.text)) {
+      filter.email = indexedEmailPrefix(query.text);
+    } else if (query.text) {
       const contains = { $regex: escapeRegex(query.text), $options: 'i' };
       filter.$or = [
         { email: contains },
@@ -558,7 +579,7 @@ export class CustomerRepository {
   async addRole(email: string, role: string): Promise<boolean> {
     const result = await this.customers
       .updateOne(
-        { email },
+        { email: indexedContact(email) },
         { $addToSet: { roles: { $each: ['Registered', role] } } },
       )
       .exec();

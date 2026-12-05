@@ -5,7 +5,10 @@ import helmet from 'helmet';
 import { requestLogger } from './common/middleware/request-logger.middleware.js';
 import type { AppConfig } from './config/configuration.js';
 import { setupSwagger } from './config/swagger.setup.js';
-import { jwtSecretWarning } from './config/validation.schema.js';
+import {
+  corsOriginsWarning,
+  jwtSecretWarning,
+} from './config/validation.schema.js';
 
 const PRODUCTION_LOG_LEVELS: LogLevel[] = ['log', 'warn', 'error', 'fatal'];
 const DEVELOPMENT_LOG_LEVELS: LogLevel[] = [
@@ -34,13 +37,16 @@ export function configureApp(app: NestExpressApplication): AppConfig['app'] {
     }),
   );
 
-  const secretWarning = jwtSecretWarning(
-    config.get('auth', { infer: true }).jwtSecret,
-  );
-  if (secretWarning) Logger.warn(secretWarning, 'Configuration');
+  const warnings = [
+    jwtSecretWarning(config.get('auth', { infer: true }).jwtSecret),
+    corsOriginsWarning(appConfig.isProduction, appConfig.corsOrigins),
+  ];
+  for (const warning of warnings) {
+    if (warning) Logger.warn(warning, 'Configuration');
+  }
 
-  // Vercel (and most hosts) sit behind one proxy hop; needed for a correct req.ip.
-  app.set('trust proxy', 1);
+  // Hops of X-Forwarded-For to trust, for a correct req.ip (TRUST_PROXY_HOPS).
+  app.set('trust proxy', appConfig.trustProxyHops);
   app.use(helmet());
   app.enableCors({
     origin: appConfig.corsOrigins,

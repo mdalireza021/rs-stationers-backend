@@ -39,7 +39,10 @@ export class QueuedEmail {
   @Prop({ type: Number, default: null })
   customerId: number | null;
 
-  /** Attempts so far, failed or not. */
+  /**
+   * Attempts so far, counted when each starts, so one cut short by a crash
+   * counts too.
+   */
   @Prop({ type: Number, default: 0 })
   sentTries: number;
 
@@ -54,6 +57,14 @@ export class QueuedEmail {
   /** Claimed by a send-emails run until then, so runs never send it twice. */
   @Prop({ type: Date, default: null })
   lockedUntil: Date | null;
+
+  /**
+   * Names the attempt that holds the email: only it may record a failure, so
+   * a run whose claim ran out cannot undo what a later one recorded. Null
+   * when no attempt holds it.
+   */
+  @Prop({ type: String, default: null })
+  claimId?: string | null;
 
   /** Why the last attempt failed. */
   @Prop({ type: String, default: null })

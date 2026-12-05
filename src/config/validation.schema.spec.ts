@@ -1,8 +1,10 @@
 import { parseCloudinaryUrl } from './configuration.js';
 import {
+  corsOriginsWarning,
   Environment,
   JWT_SECRET_PLACEHOLDER,
   jwtSecretWarning,
+  swaggerEnabled,
   validateEnvironment,
 } from './validation.schema.js';
 
@@ -20,14 +22,16 @@ describe('validateEnvironment', () => {
       API_PREFIX: 'api/v1',
       API_VERSION: 1,
       APP_NAME: 'Rs Stationers',
-      SWAGGER_ENABLED: true,
       SWAGGER_PATH: 'api/docs',
       CORS_ORIGINS: '',
+      TRUST_PROXY_HOPS: 1,
       RATE_LIMIT_ENABLED: true,
       SMTP_PORT: 587,
       SMTP_SECURE: false,
       CLOUDINARY_FOLDER: 'rs-stationers',
     });
+    expect(env.SWAGGER_ENABLED).toBeUndefined();
+    expect(env.VERCEL_ENV).toBeUndefined();
     expect(env.SMTP_HOST).toBeUndefined();
     expect(env.CRON_SECRET).toBeUndefined();
     expect(env.CLOUDINARY_URL).toBeUndefined();
@@ -42,6 +46,57 @@ describe('validateEnvironment', () => {
 
     expect(env.PORT).toBe(8080);
     expect(env.SWAGGER_ENABLED).toBe(false);
+  });
+
+  it('serves Swagger unless told not to, but only when told to in production', () => {
+    const swagger = (env: Record<string, string>) =>
+      swaggerEnabled(validateEnvironment({ ...required, ...env }));
+
+    expect(swagger({})).toBe(true);
+    expect(swagger({ SWAGGER_ENABLED: 'false' })).toBe(false);
+    expect(swagger({ NODE_ENV: 'production' })).toBe(false);
+    expect(swagger({ NODE_ENV: 'production', SWAGGER_ENABLED: ' ' })).toBe(
+      false,
+    );
+    expect(swagger({ NODE_ENV: 'production', SWAGGER_ENABLED: 'true' })).toBe(
+      true,
+    );
+  });
+
+  it('needs NODE_ENV=production in a Vercel production deployment', () => {
+    expect(() =>
+      validateEnvironment({ ...required, VERCEL_ENV: 'production' }),
+    ).toThrow(
+      /NODE_ENV: NODE_ENV must be production in a Vercel production deployment \(VERCEL_ENV=production\), not development/,
+    );
+    expect(
+      validateEnvironment({
+        ...required,
+        VERCEL_ENV: 'production',
+        NODE_ENV: 'production',
+      }).VERCEL_ENV,
+    ).toBe('production');
+    // Preview deployments may run anything.
+    expect(
+      validateEnvironment({ ...required, VERCEL_ENV: 'preview' }).NODE_ENV,
+    ).toBe(Environment.Development);
+  });
+
+  it('takes the number of proxies to trust', () => {
+    expect(
+      validateEnvironment({ ...required, TRUST_PROXY_HOPS: '0' })
+        .TRUST_PROXY_HOPS,
+    ).toBe(0);
+    expect(
+      validateEnvironment({ ...required, TRUST_PROXY_HOPS: '2' })
+        .TRUST_PROXY_HOPS,
+    ).toBe(2);
+    expect(() =>
+      validateEnvironment({ ...required, TRUST_PROXY_HOPS: 'all' }),
+    ).toThrow(/TRUST_PROXY_HOPS must be a whole number/);
+    expect(() =>
+      validateEnvironment({ ...required, TRUST_PROXY_HOPS: '-1' }),
+    ).toThrow(/TRUST_PROXY_HOPS/);
   });
 
   it('accepts MongoDB Atlas SRV connection strings', () => {
@@ -152,6 +207,14 @@ describe('jwtSecretWarning', () => {
     expect(jwtSecretWarning('ঢাকা-ঢাকা-ঢাকা')).toBeNull();
     expect(jwtSecretWarning('x'.repeat(32))).toBeNull();
     expect(jwtSecretWarning('x'.repeat(31))).toMatch(/31 bytes/);
+  });
+});
+
+describe('corsOriginsWarning', () => {
+  it('warns about an empty origin list in production only', () => {
+    expect(corsOriginsWarning(true, [])).toMatch(/^CORS_ORIGINS is empty/);
+    expect(corsOriginsWarning(true, ['https://rs.example'])).toBeNull();
+    expect(corsOriginsWarning(false, [])).toBeNull();
   });
 });
 

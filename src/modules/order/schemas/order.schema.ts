@@ -282,8 +282,16 @@ export const OrderSchema = SchemaFactory.createForClass(Order);
 
 // A retried checkout finds the order its first attempt placed.
 OrderSchema.index({ ownerKey: 1, idempotencyKey: 1 }, { unique: true });
-// A customer's order history, newest first.
-OrderSchema.index({ customerId: 1, createdAt: -1 });
-// The admin order list, newest first, by status.
-OrderSchema.index({ createdAt: -1 });
-OrderSchema.index({ orderStatus: 1, createdAt: -1 });
+// Order lists sort newest first, then by id (`NEWEST_FIRST`): these give
+// that order without sorting in memory. A customer's order history:
+OrderSchema.index({ customerId: 1, createdAt: -1, orderId: -1 });
+// The admin order list, all orders or by status:
+OrderSchema.index({ createdAt: -1, orderId: -1 });
+OrderSchema.index({ orderStatus: 1, createdAt: -1, orderId: -1 });
+
+/** Indexes the ones above replaced; `db:indexes` drops them. */
+export const REPLACED_ORDER_INDEXES: readonly string[] = [
+  'customerId_1_createdAt_-1',
+  'createdAt_-1',
+  'orderStatus_1_createdAt_-1',
+];

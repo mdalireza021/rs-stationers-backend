@@ -212,7 +212,7 @@ export class AdminCustomerListQueryDto {
   @ApiPropertyOptional({
     example: 'jane',
     description:
-      'Part of the email, first or last name or phone, ignoring case; or a customer id.',
+      'Part of the email, first or last name or phone, ignoring case; or a customer id. With an @ after its first character (`jane@`, `jane.doe@ex`), the start of the email.',
   })
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>

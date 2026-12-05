@@ -162,7 +162,8 @@ export class CheckoutController {
     type: MobileErrorResponseDto,
   })
   @ApiServiceUnavailableResponse({
-    description: 'The database cannot take orders right now.',
+    description:
+      'The database cannot take orders right now, or the order kept conflicting with others placed at the same moment ("The store is busy right now", with Retry-After): send it again with the same Idempotency-Key.',
     type: MobileErrorResponseDto,
   })
   confirm(

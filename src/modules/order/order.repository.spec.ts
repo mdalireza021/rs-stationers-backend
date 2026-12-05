@@ -16,6 +16,7 @@ describe('OrderRepository', () => {
     create: vi.fn(),
     find: vi.fn(),
     countDocuments: vi.fn(),
+    estimatedDocumentCount: vi.fn(),
     findOneAndUpdate: vi.fn(),
   };
   const ids = { next: vi.fn() };
@@ -158,5 +159,24 @@ describe('OrderRepository', () => {
     expect(chain.sort).toHaveBeenCalledWith({ createdAt: -1, orderId: -1 });
     expect(chain.skip).toHaveBeenCalledWith(10);
     expect(chain.limit).toHaveBeenCalledWith(10);
+    expect(model.estimatedDocumentCount).not.toHaveBeenCalled();
+  });
+
+  it('counts every order from the collection when nothing filters the list', async () => {
+    const chain = {
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockReturnThis(),
+      exec: vi.fn().mockResolvedValue([]),
+    };
+    model.find.mockReturnValue(chain);
+    model.estimatedDocumentCount.mockReturnValue(exec(1234));
+
+    await expect(
+      repository.findAdminPage({}, { pageNumber: 1, pageSize: 10 }),
+    ).resolves.toEqual({ items: [], totalCount: 1234 });
+    expect(model.find).toHaveBeenCalledWith({});
+    expect(model.countDocuments).not.toHaveBeenCalled();
   });
 });

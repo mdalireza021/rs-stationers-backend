@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
   EmailDispatcher,
@@ -9,13 +10,16 @@ import {
 } from './email-dispatcher.service.js';
 import { EmailTemplate } from './email-message.js';
 import { EmailSender } from './email-sender.js';
-import { QueuedEmailRepository } from './queued-email.repository.js';
-import type { QueuedEmail } from './schemas/queued-email.schema.js';
+import {
+  type ClaimedEmail,
+  QueuedEmailRepository,
+} from './queued-email.repository.js';
 
 const now = new Date('2026-12-05T12:00:00Z');
 const clock = () => now;
 
-const queued = (change: Partial<QueuedEmail> = {}): QueuedEmail => ({
+/** An email as `claimNext` returns it: its attempt counted and named. */
+const queued = (change: Partial<ClaimedEmail> = {}): ClaimedEmail => ({
   queuedEmailId: 12,
   template: EmailTemplate.OrderShipped,
   to: 'jane@example.com',
@@ -25,7 +29,8 @@ const queued = (change: Partial<QueuedEmail> = {}): QueuedEmail => ({
   text: 'Shipped',
   orderId: 7,
   customerId: 5,
-  sentTries: 0,
+  sentTries: 1,
+  claimId: 'claim-12',
   sentAt: null,
   nextAttemptAt: now,
   lockedUntil: null,
@@ -77,9 +82,12 @@ describe('EmailDispatcher', () => {
     sender.send.mockRejectedValue(
       new Error('connect ECONNREFUSED smtp://user:secret@smtp.rs.example'),
     );
+    emails.markFailed.mockResolvedValue(true);
     emails.claimNext
       .mockResolvedValueOnce(queued())
-      .mockResolvedValueOnce(queued({ queuedEmailId: 13, sentTries: 1 }))
+      .mockResolvedValueOnce(
+        queued({ queuedEmailId: 13, sentTries: 2, claimId: 'claim-13' }),
+      )
       .mockResolvedValueOnce(null);
 
     await expect(dispatcher.sendDue(clock)).resolves.toEqual({
@@ -90,16 +98,36 @@ describe('EmailDispatcher', () => {
     expect(emails.markFailed.mock.calls).toEqual([
       [
         12,
+        'claim-12',
         expect.not.stringContaining('secret'),
         new Date(now.getTime() + RETRY_DELAY_MS),
       ],
       [
         13,
+        'claim-13',
         expect.stringContaining('ECONNREFUSED'),
         new Date(now.getTime() + 2 * RETRY_DELAY_MS),
       ],
     ]);
     expect(emails.markSent).not.toHaveBeenCalled();
+  });
+
+  it('says so when a failure comes after its claim ran out', async () => {
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    sender.send.mockRejectedValue(new Error('timed out'));
+    emails.markFailed.mockResolvedValue(false);
+    emails.claimNext
+      .mockResolvedValueOnce(queued({ sentTries: MAX_SEND_TRIES }))
+      .mockResolvedValueOnce(null);
+
+    await expect(dispatcher.sendDue(clock)).resolves.toMatchObject({
+      failed: 1,
+    });
+    expect(warn).toHaveBeenCalledWith(
+      'Email 12 (ShipmentSent.CustomerNotification) failed for the last time after its claim ran out, so another run holds it: timed out',
+    );
   });
 
   it('stops at its limit, saying more may be due', async () => {
@@ -138,9 +166,9 @@ describe('EmailDispatcher', () => {
     };
 
     it('is sent with the body it was given and recorded as sent', async () => {
-      await expect(dispatcher.sendRedacted(14, email, clock)).resolves.toBe(
-        true,
-      );
+      await expect(
+        dispatcher.sendRedacted(14, 'claim-14', email, clock),
+      ).resolves.toBe(true);
       expect(sender.send).toHaveBeenCalledWith(email);
       expect(emails.markSent).toHaveBeenCalledWith(14, now);
       expect(emails.claimNext).not.toHaveBeenCalled();
@@ -151,11 +179,12 @@ describe('EmailDispatcher', () => {
         new Error('connect ECONNREFUSED smtp://user:secret@smtp.rs.example'),
       );
 
-      await expect(dispatcher.sendRedacted(14, email, clock)).resolves.toBe(
-        false,
-      );
+      await expect(
+        dispatcher.sendRedacted(14, 'claim-14', email, clock),
+      ).resolves.toBe(false);
       expect(emails.markFailed).toHaveBeenCalledWith(
         14,
+        'claim-14',
         expect.not.stringContaining('secret'),
         now,
       );

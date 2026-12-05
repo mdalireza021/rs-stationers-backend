@@ -67,14 +67,16 @@ An invalid value stops the app with a message listing every problem.
 | ----------------- | -------- | --------------- | --------------------------------------------------------------- |
 | `MONGODB_URI`     | **yes**  | –               | `mongodb://` or `mongodb+srv://` connection string              |
 | `JWT_SECRET`      | **yes**  | –               | HS256 secret customer `Token` headers are signed with (as-is). At least 32 bytes: a shorter one logs a warning at startup, and production refuses the `.env.example` placeholder |
-| `NODE_ENV`        | no       | `development`   | `development`, `production` or `test`                           |
+| `NODE_ENV`        | no       | `development`   | `development`, `production` or `test`. Must be `production` when `VERCEL_ENV=production` |
 | `PORT`            | no       | `3000`          | HTTP port (Vercel sets this itself)                             |
 | `API_PREFIX`      | no       | `api/v1`        | Global route prefix                                             |
 | `API_VERSION`     | no       | `1`             | Current API version number                                      |
 | `APP_NAME`        | no       | `Rs Stationers` | Used in health output, logs and the MongoDB `appName`           |
-| `SWAGGER_ENABLED` | no       | `true`          | `true`/`false`. When `false` the docs routes are not registered |
+| `SWAGGER_ENABLED` | no       | `true`, or `false` in production | `true`/`false`. When `false` the docs routes are not registered. Unset, it is on except with `NODE_ENV=production` |
 | `SWAGGER_PATH`    | no       | `api/docs`      | Swagger UI path (JSON at `<path>-json`)                         |
-| `CORS_ORIGINS`    | no       | _(none)_        | Comma-separated allowed browser origins                         |
+| `CORS_ORIGINS`    | no       | _(none)_        | Comma-separated allowed browser origins. Empty in production logs a warning at startup: browsers then cannot call the API |
+| `TRUST_PROXY_HOPS` | no      | `1`             | Proxies in front of the app that add to `X-Forwarded-For` (0-10), so the client's address (rate limits, activity log) is right. Vercel has one; `0` when clients connect directly |
+| `VERCEL_ENV`      | no       | _(set by Vercel)_ | `production`, `preview` or `development`. With `production`, `NODE_ENV` must be `production`, and the seed refuses to run |
 | `WEBSITE_URL`     | no       | _(none)_        | Public website URL: product `ShareUrl` and password recovery links. Without it `ShareUrl` is null and password recovery is off |
 | `RATE_LIMIT_ENABLED` | no    | `true`          | `false` turns every rate limit off (e.g. for load tests)        |
 | `SMTP_HOST`       | no       | _(none)_        | SMTP server. Unset: email is off, nothing is queued, password recovery answers 503 |
@@ -186,8 +188,13 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
   1-2 (Standard: 60 in Dhaka, 120 elsewhere; Express: 150, Dhaka only), and discounts 1-3 (10% off
   notebooks; coupon codes `WELCOME100` and `FREESHIP`), see
   [`src/scripts/seed-products.ts`](src/scripts/seed-products.ts). It is safe to re-run, moves the id
-  sequences past the sample ids so admin-created items never collide with them, and refuses a
-  production database unless run with `-- --force`.
+  sequences past the sample ids so admin-created items never collide with them. It refuses:
+  - a database that has orders, always (it is a live store);
+  - a production database (`NODE_ENV` or `VERCEL_ENV` is `production`) unless run with
+    `npm run db:seed -- --force`;
+  - a MongoDB on another machine (anything but `localhost`, `127.x.x.x`, `::1`, `*.localhost` or a
+    Unix socket; every `mongodb+srv://` cluster) unless run with `-- --allow-remote`. A production
+    cluster needs both flags.
 - Load the 64 districts of Bangladesh and the main areas of Dhaka with
   `npm run build && npm run db:seed:directory`. It only inserts what is missing, never changes
   existing districts or cities, and is safe to run against production.
@@ -216,7 +223,7 @@ All routes are served under the global prefix: `/api/v1/...`.
   or webhooks that expect a specific body. `StreamableFile` results are never wrapped.
 - HTTP status codes are kept as set by the handler (`@HttpCode`, 201 for POST, and so on).
 
-**Error** (from `AllExceptionsFilter`):
+**Error** (from `AllExceptionsFilter`), on admin, job and health routes:
 
 ```json
 {
@@ -224,11 +231,14 @@ All routes are served under the global prefix: `/api/v1/...`.
   "message": "Validation failed",
   "statusCode": 400,
   "timestamp": "2026-12-04T09:00:00.000Z",
-  "path": "/api/v1/products",
+  "path": "/api/v1/admin/products",
   "errors": ["name should not be empty"]
 }
 ```
 
+- Storefront routes (everything under `/api/v1` except `admin`, `internal` and `health`) answer
+  errors in the mobile `{ Data, Message, ErrorList }` envelope instead, including errors that never
+  reach a controller: malformed JSON, a body over the size limit (413) and an unknown route (404).
 - `errors` appears only when there are details, such as validation messages.
 - Unknown errors become `500`. Their message is shown outside production only, and the stack is logged
   server-side.
@@ -287,10 +297,10 @@ curl -i http://localhost:3000/api/v1/health
 
 ### Swagger
 
-Served at `/api/docs` when `SWAGGER_ENABLED=true`. Two API-key security schemes are registered for
-the client headers: `deviceId` and `token`. Use **Authorize** to set them once for every request.
-Document an endpoint's headers with `@ApiClientHeaders('optional' | 'required')`. Consider setting
-`SWAGGER_ENABLED=false` in production if the API should not be publicly documented.
+Served at `/api/docs` when Swagger is on: by default outside production, and in production only with
+`SWAGGER_ENABLED=true`. Two API-key security schemes are registered for the client headers:
+`deviceId` and `token`. Use **Authorize** to set them once for every request. Document an endpoint's
+headers with `@ApiClientHeaders('optional' | 'required')`.
 
 ### Request headers
 
@@ -339,7 +349,7 @@ Clients send these headers on every request:
 | `GET\|PUT\|DELETE /api/v1/admin/products/:productId` | `ManageCatalog` | Get, replace or delete a product |
 | `PUT /api/v1/admin/products/:productId/published` | `ManageCatalog` | Publish or hide a product (`{ "published": false }`) |
 | `PUT /api/v1/admin/products/:productId/stock` | `ManageCatalog` | Set the stock of a product, or of one combination (`attributes`) |
-| `GET /api/v1/admin/customers` | `ManageCustomers` | Page of customers, newest first; `q` (email, name, phone or customer id), `role`, `active` |
+| `GET /api/v1/admin/customers` | `ManageCustomers` | Page of customers, newest first; `q` (part of the email, name or phone, or a customer id; with an `@` after its first character, the start of the email, e.g. `jane@`, which the email index answers), `role`, `active` |
 | `GET /api/v1/admin/customers/:customerId` | `ManageCustomers` | Profile, roles, sign-in state and address book (never the password) |
 | `PUT /api/v1/admin/customers/:customerId/roles` | `ManageCustomers` | Replace the roles (`{ "roles": ["Registered", "Administrators"] }`); `Registered` must stay |
 | `PUT /api/v1/admin/customers/:customerId/active` | `ManageCustomers` | Deactivate (`{ "active": false }`) or reactivate a customer |
@@ -735,7 +745,13 @@ and nothing is queued.
 - The `send-emails` job sends the emails that are due: at most 25 a run, for about 20 seconds
   (`more: true` means call again). A failed email is tried again after 5, then 10 minutes; after 3
   failed attempts it is `Failed` and stays in the admin list until requeued. A run claims each email
-  for 2 minutes, so overlapping runs never send one twice. Sent emails are removed after 30 days.
+  for 2 minutes, so overlapping runs never send one twice. The claim counts the attempt, so one a
+  crash cut short counts too, and names it (`claimId`): a run whose claim ran out still records a
+  send, but not a failure, which would undo what the run now holding the email records. Sent emails
+  are removed after 30 days.
+- A password recovery email is sent once, straight away, and never by the job: its outbox record is
+  saved holding that one attempt, so it reads `Failed` until the send is recorded (a moment), and
+  stays `Failed` if the function stopped before then.
 - `GET` or `POST /api/v1/internal/jobs/send-emails` with `Authorization: Bearer <CRON_SECRET>` runs
   the job (no `deviceId` or `Token`). It retries failures and sends what a stopped function left.
   See _Deploying to Vercel_ for scheduling it.
@@ -766,7 +782,8 @@ limit; records expire by themselves.
 
 Past the limit, the route answers 429 with a `Retry-After` header (seconds) until the window ends.
 Each route counts separately. Behind Vercel's proxy the client's address comes from
-`X-Forwarded-For` (`trust proxy` is 1). `RATE_LIMIT_ENABLED=false` turns the limits off.
+`X-Forwarded-For`, trusting `TRUST_PROXY_HOPS` proxies (1 by default). `RATE_LIMIT_ENABLED=false`
+turns the limits off.
 
 ### Activity log
 
@@ -890,9 +907,10 @@ calling `app.listen(PORT)`. `vercel.json` only schedules the send-emails job.
    - `MONGODB_URI` (Atlas SRV string)
    - `JWT_SECRET` (random, at least 32 bytes: `openssl rand -base64 32`; production refuses the
      `.env.example` placeholder)
-   - `NODE_ENV=production`
-   - `CORS_ORIGINS` (your Next.js domains)
-   - `SWAGGER_ENABLED` (`true` or `false`)
+   - `NODE_ENV=production` (with `VERCEL_ENV=production`, which Vercel sets, the app refuses to start
+     otherwise)
+   - `CORS_ORIGINS` (your Next.js domains; empty logs a warning)
+   - `SWAGGER_ENABLED=true` only if the API docs should be public (off in production by default)
    - `WEBSITE_URL` (the Next.js site, for share and password recovery links)
    - For email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`, and
      optionally `STORE_OWNER_EMAIL`; and `CRON_SECRET` (random, e.g. `openssl rand -hex 32`)
@@ -920,6 +938,11 @@ calling `app.listen(PORT)`. `vercel.json` only schedules the send-emails job.
    - **Upgrading to the production hardening release:** run it right after deploying. It builds the
      expiry of rate-limit counts (until then they are never removed), the email outbox and activity
      log indexes (and their expiry), and the unique index of password recovery tokens.
+   - **Upgrading to the operations release:** run it after deploying. The order list indexes gain
+     `orderId`, so lists sort from the index; it builds the new ones (orders and cart states also
+     build theirs at startup) and drops the three they replaced.
+   - A collection that fails does not stop the others: the run ends with a summary
+     (`Indexes failed on 1 of 18 collections: …`) and exits 1, so a release step notices.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.
 7. Schedule the send-emails job (next section).
 
@@ -960,7 +983,11 @@ How it behaves on serverless:
 - Function limits apply, such as bundle size, maximum duration and the 4.5 MB request body (hence
   the 4 MB picture limit).
 - **Transactions:** orders are placed in MongoDB transactions, so the database must be a replica set
-  (every Atlas cluster is).
+  (every Atlas cluster is). A transaction that conflicts with another (two checkouts of the last
+  items) runs again after a short random wait, at most 20 runs and none starting after 10 seconds,
+  so a request ends within the function's time. Past that it answers 503 "The store is busy right
+  now" with `Retry-After: 1`. (Ten checkouts of one product at once take up to about seven runs,
+  within a second.)
 
 Local Vercel emulation: `vercel dev` (CLI 48.4+).
 
@@ -976,7 +1003,8 @@ npm run build
 
 The e2e suite boots the real `AppModule` with the same HTTP setup as production. Only the MongoDB
 connection is replaced by a stub, so it runs anywhere. It covers the health check (200 and 503),
-404, validation and malformed-JSON errors, 500 handling, Helmet headers, CORS, and Swagger.
+404, validation and malformed-JSON errors (in the storefront envelope on storefront paths), 500
+handling, Helmet headers, CORS, and Swagger.
 Repositories are in-memory fakes with the same behaviour. Email is on in the suite, with an
 in-memory outbox and a sender that records instead of using SMTP; Cloudinary and the rate-limit
 storage are replaced by in-memory fakes too.
@@ -984,7 +1012,9 @@ storage are replaced by in-memory fakes too.
 The integration suite (`test/integration/`) runs the real `AppModule` against a real MongoDB, for
 what fakes cannot show: transactions, unique and TTL indexes, and requests that race (checkouts
 for the last items, a repeated `Idempotency-Key` with the same or another body, a limited coupon, a guest cart merged by two sign-ins, a wishlist line moved twice, overlapping email runs, wrong
-passwords sent at once, two administrators demoting each other). Only the SMTP sender is replaced,
+passwords sent at once, two administrators demoting each other, an email run whose claim ran out).
+It also checks with MongoDB's profiler and `explain()` that customer email and phone lookups use
+their partial indexes and that order lists sort from an index. Only the SMTP sender is replaced,
 and work after the response runs at once and is awaited by the test.
 
 - It starts a single-node replica set in a temporary folder on a free port, once per run, and

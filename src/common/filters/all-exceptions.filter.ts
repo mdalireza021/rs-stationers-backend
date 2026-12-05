@@ -15,7 +15,10 @@ import {
   VALIDATION_ERROR_MESSAGE,
 } from '../../shared/constants/app.constants.js';
 import { RetryLaterException } from '../exceptions/retry-later.exception.js';
-import type { ApiErrorResponse } from '../interfaces/api-response.interface.js';
+import type {
+  ApiErrorResponse,
+  MobileErrorResponse,
+} from '../interfaces/api-response.interface.js';
 
 export interface ErrorDetails {
   statusCode: number;
@@ -28,6 +31,30 @@ export interface ErrorDetails {
   data?: object;
 }
 
+/** Path roots, under the API prefix, that answer in the standard envelope. */
+const STANDARD_ENVELOPE_ROOTS = new Set(['admin', 'internal', 'health']);
+
+/**
+ * Whether `path` is a storefront route, whose clients (the website and the
+ * app) read the mobile `Data` / `Message` / `ErrorList` envelope: anything
+ * under the API prefix except the admin, job and health routes.
+ */
+export function isStorefrontPath(path: string, apiPrefix: string): boolean {
+  const prefix = `/${apiPrefix}/`.toLowerCase();
+  if (!path.toLowerCase().startsWith(prefix)) return false;
+  const root = path.slice(prefix.length).split('/', 1)[0].toLowerCase();
+  return root !== '' && !STANDARD_ENVELOPE_ROOTS.has(root);
+}
+
+/** An error in the mobile `Data` / `Message` / `ErrorList` envelope. */
+export const mobileErrorBody = (
+  details: ErrorDetails,
+): MobileErrorResponse => ({
+  Data: details.data ?? null,
+  Message: details.message,
+  ErrorList: details.errors?.length ? details.errors : [details.message],
+});
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
@@ -35,7 +62,11 @@ const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string');
 
 /**
- * Formats every uncaught error as the standard error envelope.
+ * Formats every uncaught error: in the mobile envelope on storefront paths
+ * (`isStorefrontPath`), in the standard one elsewhere. Storefront
+ * controllers bind `MobileEnvelopeExceptionFilter` themselves; this covers
+ * what never reaches a controller, such as malformed JSON, a body too large
+ * or an unknown route.
  * - HttpExceptions keep their status code and message; a
  *   `RetryLaterException` also sends `Retry-After`.
  * - Errors raised by Express middleware (e.g. malformed JSON bodies) keep
@@ -47,12 +78,15 @@ const isStringArray = (value: unknown): value is string[] =>
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
   private readonly isProduction: boolean;
+  private readonly apiPrefix: string;
 
   constructor(
     private readonly httpAdapterHost: HttpAdapterHost,
     config: ConfigService<AppConfig, true>,
   ) {
-    this.isProduction = config.get('app.isProduction', { infer: true });
+    const app = config.get('app', { infer: true });
+    this.isProduction = app.isProduction;
+    this.apiPrefix = app.apiPrefix;
   }
 
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -88,6 +122,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
   /** The response body for an error. Subclasses change the envelope. */
   protected buildBody(details: ErrorDetails, path: string): object {
+    if (isStorefrontPath(path, this.apiPrefix)) return mobileErrorBody(details);
     const body: ApiErrorResponse = {
       success: false,
       message: details.message,

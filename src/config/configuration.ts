@@ -1,4 +1,8 @@
-import { Environment, validateEnvironment } from './validation.schema.js';
+import {
+  Environment,
+  swaggerEnabled,
+  validateEnvironment,
+} from './validation.schema.js';
 
 export interface AppConfig {
   app: {
@@ -9,6 +13,10 @@ export interface AppConfig {
     apiPrefix: string;
     apiVersion: number;
     corsOrigins: string[];
+    /** Proxies trusted for the client address (`trust proxy`). */
+    trustProxyHops: number;
+    /** Vercel's VERCEL_ENV; null when not on Vercel. */
+    vercelEnv: string | null;
   };
   database: {
     uri: string;
@@ -99,6 +107,8 @@ export default function configuration(): AppConfig {
       apiPrefix: trimSlashes(env.API_PREFIX),
       apiVersion: env.API_VERSION,
       corsOrigins: parseList(env.CORS_ORIGINS),
+      trustProxyHops: env.TRUST_PROXY_HOPS,
+      vercelEnv: env.VERCEL_ENV ?? null,
     },
     database: {
       uri: env.MONGODB_URI,
@@ -107,7 +117,7 @@ export default function configuration(): AppConfig {
       jwtSecret: env.JWT_SECRET,
     },
     swagger: {
-      enabled: env.SWAGGER_ENABLED,
+      enabled: swaggerEnabled(env),
       path: trimSlashes(env.SWAGGER_PATH),
     },
     store: {

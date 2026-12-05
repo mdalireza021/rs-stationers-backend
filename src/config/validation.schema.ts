@@ -33,6 +33,13 @@ const toBoolean = ({ value }: { value: unknown }): unknown => {
   return value;
 };
 
+/** A boolean, or undefined for a blank value so its default applies. */
+const toOptionalBoolean = ({ value }: { value: unknown }): unknown =>
+  toBoolean({ value: emptyToUndefined({ value }) });
+
+/** What Vercel sets `VERCEL_ENV` to in a production deployment. */
+export const VERCEL_PRODUCTION = 'production';
+
 /**
  * Schema for the process environment. Defaults apply when a variable is unset;
  * MONGODB_URI and JWT_SECRET are required.
@@ -79,9 +86,14 @@ export class EnvironmentVariables {
   @IsNotEmpty({ message: 'JWT_SECRET is required' })
   JWT_SECRET: string;
 
-  @Transform(toBoolean)
+  /**
+   * Serves the Swagger UI and document. Unset, it is on, except in
+   * production (see `swaggerEnabled`).
+   */
+  @Transform(toOptionalBoolean)
+  @IsOptional()
   @IsBoolean({ message: 'SWAGGER_ENABLED must be "true" or "false"' })
-  SWAGGER_ENABLED: boolean = true;
+  SWAGGER_ENABLED?: boolean;
 
   @IsString()
   @Matches(/^\/?[A-Za-z0-9\-_/]+$/, {
@@ -92,6 +104,26 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   CORS_ORIGINS: string = '';
+
+  /**
+   * Proxies in front of the app that add to `X-Forwarded-For`, so `req.ip`
+   * (rate limits, the activity log) is the client's address. Vercel and most
+   * hosts have one; 0 when clients reach the app directly.
+   */
+  @Type(() => Number)
+  @IsInt({ message: 'TRUST_PROXY_HOPS must be a whole number' })
+  @Min(0)
+  @Max(10)
+  TRUST_PROXY_HOPS: number = 1;
+
+  /**
+   * Set by Vercel: `production`, `preview` or `development`. With
+   * `production`, NODE_ENV must be `production` too.
+   */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  VERCEL_ENV?: string;
 
   /**
    * Public website address, e.g. https://rsstationers.com. Product share links
@@ -207,6 +239,24 @@ export function jwtSecretWarning(secret: string): string | null {
     : null;
 }
 
+/** Whether Swagger is served: SWAGGER_ENABLED, or off in production when unset. */
+export function swaggerEnabled(env: EnvironmentVariables): boolean {
+  return env.SWAGGER_ENABLED ?? env.NODE_ENV !== Environment.Production;
+}
+
+/**
+ * A warning when production allows no browser origin, or null. Not an
+ * error: an API that only apps call needs none.
+ */
+export function corsOriginsWarning(
+  isProduction: boolean,
+  corsOrigins: readonly string[],
+): string | null {
+  return isProduction && corsOrigins.length === 0
+    ? 'CORS_ORIGINS is empty: browsers will not let the website or the admin call the API. List their origins, e.g. https://rsstationers.com.'
+    : null;
+}
+
 /**
  * Validates and converts raw environment variables. Throws a single error that
  * lists every invalid or missing variable, so misconfiguration fails at startup.
@@ -229,6 +279,15 @@ export function validateEnvironment(
   ) {
     details.push(
       '  - JWT_SECRET: JWT_SECRET is the .env.example placeholder; set a random secret in production',
+    );
+  }
+
+  if (
+    validated.VERCEL_ENV === VERCEL_PRODUCTION &&
+    validated.NODE_ENV !== Environment.Production
+  ) {
+    details.push(
+      `  - NODE_ENV: NODE_ENV must be production in a Vercel production deployment (VERCEL_ENV=production), not ${String(validated.NODE_ENV)}`,
     );
   }
 
