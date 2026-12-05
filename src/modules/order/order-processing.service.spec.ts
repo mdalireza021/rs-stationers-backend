@@ -522,6 +522,27 @@ describe('OrderProcessingService', () => {
       expect(discounts.giveBackUses).toHaveBeenCalledWith(7, session);
     });
 
+    it('puts back the stock of the items as saved, not as read', async () => {
+      // An administrator edited the order after it was read.
+      orders.transition.mockResolvedValue(
+        placedOrder({
+          orderStatus: OrderStatus.Cancelled,
+          items: [notebookItem({ quantity: 5, subTotal: 600 })],
+        }),
+      );
+
+      await service.apply(
+        placedOrder(),
+        OrderAction.Cancel,
+        { byCustomer: false },
+        now,
+      );
+
+      expect(products.releaseStock.mock.calls).toEqual([
+        [1002, null, 5, session],
+      ]);
+    });
+
     it('refuses what the order state does not allow, changing nothing', async () => {
       const shipped = placedOrder({ shippingStatus: ShippingStatus.Shipped });
 

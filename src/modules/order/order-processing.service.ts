@@ -226,7 +226,8 @@ export class OrderProcessingService {
               session,
             );
             if (saved && change.releasesStock) {
-              for (const item of order.items) {
+              // The items as saved: an edit since `order` was read changed them.
+              for (const item of saved.items) {
                 await this.products.releaseStock(
                   item.productId,
                   item.stockKey,
