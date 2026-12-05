@@ -145,6 +145,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
     'Content pages (topics) such as About us, with sanitized HTML bodies. Requires the ManageContent permission.',
   );
   builder.addTag(
+    API_TAGS.ADMIN_HOME_SLIDERS,
+    'The slides of the home page slider and where they lead. Whether the slider shows, and how fast, are app landing settings. Requires the ManageContent permission.',
+  );
+  builder.addTag(
     API_TAGS.JOBS,
     'Scheduled jobs, called by Vercel Cron with the CRON_SECRET.',
   );

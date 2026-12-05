@@ -89,6 +89,15 @@ export class TopicRepository {
       .exec();
   }
 
+  /** The published topics among `topicIds`, without bodies. */
+  findPublishedByIds(topicIds: readonly number[]): Promise<TopicSummary[]> {
+    if (topicIds.length === 0) return Promise.resolve([]);
+    return this.topics
+      .find({ topicId: { $in: [...topicIds] }, published: true }, WITHOUT_BODY)
+      .lean<TopicSummary[]>()
+      .exec();
+  }
+
   /** Published topics in the footer or the top menu, in display order. */
   findMenu(): Promise<TopicSummary[]> {
     return this.topics

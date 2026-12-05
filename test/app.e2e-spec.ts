@@ -165,6 +165,9 @@ import { discountOf, welcomeCoupon } from './fixtures/discount.fixtures.js';
 import { TestBackgroundWork } from './fixtures/background-work.fixtures.js';
 import { FakeReportRepository } from './fixtures/fakes/report.repository.fake.js';
 import { InMemoryTopicRepository } from './fixtures/fakes/topic.repository.fake.js';
+import { InMemoryHomeSliderRepository } from './fixtures/fakes/home-slider.repository.fake.js';
+import { HomeSlider } from '../src/modules/home/schemas/home-slider.schema.js';
+import { HomeSliderRepository } from '../src/modules/home/home-slider.repository.js';
 import { Topic } from '../src/modules/topic/schemas/topic.schema.js';
 import { TopicRepository } from '../src/modules/topic/topic.repository.js';
 import { TopicAdminService } from '../src/modules/topic/topic-admin.service.js';
@@ -2692,6 +2695,7 @@ const activityLogRepository = new InMemoryActivityLogRepository();
 const pictureStorage = new FakePictureStorage();
 const reportRepository = new FakeReportRepository();
 const topicRepository = new InMemoryTopicRepository();
+const homeSliderRepository = new InMemoryHomeSliderRepository();
 
 /** `CustomerInfoDto` with no customer values: store settings only. */
 const blankCustomerInfo = {
@@ -2875,6 +2879,10 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue({})
       .overrideProvider(TopicRepository)
       .useValue(topicRepository)
+      .overrideProvider(getModelToken(HomeSlider.name))
+      .useValue({})
+      .overrideProvider(HomeSliderRepository)
+      .useValue(homeSliderRepository)
       .overrideProvider(DatabaseInfoReader)
       .useValue({
         read: () =>
@@ -2926,6 +2934,7 @@ describe('Rs Stationers API (e2e)', () => {
     idSequences.clear();
     activityLogRepository.clear();
     topicRepository.clear();
+    homeSliderRepository.clear();
     pictureStorage.clear();
     vi.restoreAllMocks();
   });
@@ -7109,6 +7118,217 @@ describe('Rs Stationers API (e2e)', () => {
       await topics('/sename/about-us').expect(404);
       res = await topics('').expect(200);
       expect((res.body as { Data: unknown[] }).Data).toHaveLength(4);
+    });
+  });
+
+  describe('/api/v1/admin/home-sliders and /api/v1/home/sliders', () => {
+    const admin = (
+      method: 'get' | 'post' | 'put' | 'delete',
+      path: string,
+      token?: string,
+      body?: object,
+    ) => {
+      const req = request(http)
+        [method](`/api/v1/admin/home-sliders${path}`)
+        .set('deviceId', DEVICE_ID);
+      if (token) req.set('Token', token);
+      return body === undefined ? req : req.send(body);
+    };
+    const showing = () =>
+      request(http).get('/api/v1/home/sliders').set('deviceId', DEVICE_ID);
+    const adminToken = async () => {
+      const token = await registerCustomer();
+      customerRepository.setRoles(1, ['Registered', 'Administrators']);
+      return token;
+    };
+    const PICTURE = 'https://cdn.test/slides/back-to-school.jpg';
+    const slide = (change: object = {}) => ({ pictureUrl: PICTURE, ...change });
+    const DAY = 24 * 60 * 60 * 1000;
+
+    it('is only for customers with the ManageContent permission', async () => {
+      await admin('get', '').expect(401);
+      const token = await registerCustomer();
+      await admin('get', '', token).expect(403);
+      await admin('post', '', token, slide()).expect(403);
+      await admin('delete', '/1', token).expect(403);
+    });
+
+    it('saves slides whose link fits their type and leads to an item that exists', async () => {
+      const token = await adminToken();
+      const refused = async (body: object, errors: string[]) => {
+        const res = await admin('post', '', token, body).expect(400);
+        expect(res.body).toMatchObject({ errors });
+      };
+
+      await refused({ pictureUrl: 'http://cdn.test/a.jpg' }, [
+        'pictureUrl must be an https URL',
+      ]);
+      await refused(slide({ linkType: 'Product' }), [
+        'entityId is required for a Product link',
+      ]);
+      await refused(slide({ linkType: 'Url', entityId: 4 }), [
+        'entityId is only for Product, Category, Manufacturer and Topic links',
+        'url is required for a Url link',
+      ]);
+      await refused(slide({ url: 'https://example.com' }), [
+        'url is only for a Url link',
+      ]);
+      await refused(
+        slide({
+          startDate: '2026-12-10T00:00:00Z',
+          endDate: '2026-12-01T00:00:00Z',
+        }),
+        ['endDate must be after startDate'],
+      );
+      await refused(slide({ linkType: 'Product', entityId: 9999 }), [
+        'entityId: there is no product 9999',
+      ]);
+      await refused(slide({ linkType: 'Topic', entityId: 1 }), [
+        'entityId: there is no topic 1',
+      ]);
+
+      let res = await admin(
+        'post',
+        '',
+        token,
+        slide({
+          title: '  Back to school ',
+          linkType: 'Category',
+          entityId: 4,
+          displayOrder: 2,
+        }),
+      ).expect(201);
+      expect(res.body).toMatchObject({
+        success: true,
+        message: 'Slide created',
+        data: {
+          sliderId: 1,
+          pictureUrl: PICTURE,
+          mobilePictureUrl: null,
+          title: 'Back to school',
+          linkType: 'Category',
+          entityId: 4,
+          url: null,
+          displayOrder: 2,
+          published: true,
+          startDate: null,
+          endDate: null,
+        },
+      });
+      await admin('post', '', token, slide({ displayOrder: 1 })).expect(201);
+
+      res = await admin('get', '', token).expect(200);
+      expect(
+        (res.body as { data: { sliderId: number }[] }).data.map(
+          (s) => s.sliderId,
+        ),
+      ).toEqual([2, 1]);
+
+      res = await admin(
+        'put',
+        '/1',
+        token,
+        slide({
+          linkType: 'Url',
+          url: 'https://example.com/offers',
+        }),
+      ).expect(200);
+      expect(res.body).toMatchObject({
+        message: 'Slide saved',
+        data: {
+          linkType: 'Url',
+          entityId: null,
+          url: 'https://example.com/offers',
+          displayOrder: 0,
+        },
+      });
+      await admin('put', '/9', token, slide()).expect(404);
+
+      await admin('delete', '/1', token).expect(200);
+      await admin('get', '/1', token).expect(404);
+      await admin('delete', '/1', token).expect(404);
+    });
+
+    it('shows the published slides of now, leaving out those that lead to hidden items', async () => {
+      const token = await adminToken();
+      const now = Date.now();
+      const post = (body: object) =>
+        admin('post', '', token, slide(body)).expect(201);
+      await post({ title: 'Sneakers', linkType: 'Product', entityId: 1001 });
+      await post({
+        title: 'Notebooks',
+        linkType: 'Category',
+        entityId: 4,
+        mobilePictureUrl: 'https://cdn.test/m.jpg',
+      });
+      await post({ title: 'Bata', linkType: 'Manufacturer', entityId: 5 });
+      await post({
+        title: 'Offers',
+        linkType: 'Url',
+        url: 'https://example.com/offers',
+      });
+      // Left out: hidden category, unpublished, not started, ended.
+      await post({ title: 'Old stock', linkType: 'Category', entityId: 7 });
+      await post({ title: 'Draft', published: false });
+      await post({
+        title: 'Soon',
+        startDate: new Date(now + DAY).toISOString(),
+      });
+      await post({
+        title: 'Over',
+        startDate: new Date(now - 2 * DAY).toISOString(),
+        endDate: new Date(now - DAY).toISOString(),
+      });
+
+      let res = await showing().expect(200);
+      expect(res.body).toEqual({
+        Data: {
+          IsEnabled: true,
+          AutoPlay: true,
+          AutoPlayTimeout: 5,
+          Sliders: [
+            {
+              Id: 1,
+              PictureUrl: PICTURE,
+              MobilePictureUrl: PICTURE,
+              Title: 'Sneakers',
+              LinkType: 'Product',
+              EntityId: 1001,
+              SeName: 'classic-canvas-sneaker',
+              Url: null,
+            },
+            expect.objectContaining({
+              Title: 'Notebooks',
+              MobilePictureUrl: 'https://cdn.test/m.jpg',
+              SeName: 'notebooks',
+            }),
+            expect.objectContaining({ Title: 'Bata', SeName: 'bata' }),
+            expect.objectContaining({
+              Title: 'Offers',
+              LinkType: 'Url',
+              EntityId: null,
+              SeName: null,
+              Url: 'https://example.com/offers',
+            }),
+          ],
+        },
+        Message: '',
+        ErrorList: [''],
+      });
+
+      // Unpublishing the product hides its slide.
+      await request(http)
+        .put('/api/v1/admin/products/1001/published')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', token)
+        .send({ published: false })
+        .expect(200);
+      res = await showing().expect(200);
+      expect(
+        (
+          res.body as { Data: { Sliders: { Title: string }[] } }
+        ).Data.Sliders.map((s) => s.Title),
+      ).toEqual(['Notebooks', 'Bata', 'Offers']);
     });
   });
 

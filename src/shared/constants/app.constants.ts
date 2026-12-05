@@ -31,6 +31,7 @@ export const API_TAGS = {
   ADMIN_MAINTENANCE: 'Admin - Maintenance',
   ADMIN_REPORTS: 'Admin - Reports',
   ADMIN_TOPICS: 'Admin - Topics',
+  ADMIN_HOME_SLIDERS: 'Admin - Home page sliders',
   TOPICS: 'Topics',
   JOBS: 'Jobs',
 } as const;

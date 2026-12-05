@@ -11,7 +11,7 @@ business rules.
 > book, catalog browsing and search, the product details page, the shopping cart and its shipping
 > estimate, the wishlist, districts and cities, discounts and coupon codes, checkout with cash on
 > delivery, order history, order emails, rate limiting, admin roles and permissions, store settings,
-> the admin activity log, picture uploads, the dashboard and reports, CSV exports, content pages (topics), and the catalog, customer,
+> the admin activity log, picture uploads, the dashboard and reports, CSV exports, content pages (topics), the home page slider, and the catalog, customer,
 > shipping, discount, order, directory, current carts, maintenance and email admin API are in place. Online payment gateways, tax, reviews and returns are out of scope
 > for now.
 
@@ -180,8 +180,8 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
   `shopping_cart_items` (cart and wishlist lines, told apart by `shoppingCartType`), `districts`,
   `cities`, `settings`, `shipping_methods`, `shipping_rates`, `orders`, `discounts`,
   `discount_usage_history`, `cart_states` (the coupon codes applied to each cart), `queued_emails`
-  (the email outbox), `rate_limits` (request counts), `activity_log` (admin changes) and `topics`
-  (content pages).
+  (the email outbox), `rate_limits` (request counts), `activity_log` (admin changes), `topics`
+  (content pages) and `home_sliders` (the home page slides).
 - Public numeric ids (`customerId`, `districtId`, ...) come from named sequences in `counters`
   through `IdSequenceService` ([`src/database/id-sequence.service.ts`](src/database/id-sequence.service.ts)).
 - Load sample data for development with `npm run build && npm run db:seed`: two brands, categories
@@ -410,6 +410,8 @@ Clients send these headers on every request:
 | `GET /api/v1/admin/reports/top-customers` | `ViewReports` | Page of customers by order total or number of orders (`orderBy=total\|count`); the order filters |
 | `GET\|POST /api/v1/admin/topics` | `ManageContent` | Page of topics without bodies (`q` on system name or title, `published`) / create one (see _Topics_) |
 | `GET\|PUT\|DELETE /api/v1/admin/topics/:topicId` | `ManageContent` | Get, replace or delete a topic; system topics cannot be deleted and keep their system name |
+| `GET\|POST /api/v1/admin/home-sliders` | `ManageContent` | Every slide of the home page slider, in display order / create one (see _Home page slider_) |
+| `GET\|PUT\|DELETE /api/v1/admin/home-sliders/:sliderId` | `ManageContent` | Get, replace or delete a slide |
 
 Settings are read from the one `settings` document on every request that needs them (no in-memory
 cache), with defaults for any setting never saved. They come in three groups, as nopCommerce's
@@ -553,6 +555,25 @@ Content pages, as nopCommerce's topics: About us, the privacy notice, shipping i
 | `GET /api/v1/topics/sename/:seName` | A topic's page, for the site's `/page/<seName>` |
 | `GET /api/v1/topics/:systemName` | A topic's page by system name, in any case (`AboutUs`, `PrivacyInfo`, `ConditionsOfUse`, `ShippingInfo`, `ReturnPolicy`) |
 
+### Home page slider
+
+The slides of the home page slider, as nopCommerce's slider widget. Whether the slider shows, whether
+it plays by itself and its seconds per slide are app landing settings (`showHomepageSlider`,
+`sliderAutoPlay`, `sliderAutoPlayTimeout`).
+
+- A slide has an https `pictureUrl` (e.g. from `POST /admin/pictures`), an optional
+  `mobilePictureUrl` and `title`, a link, `displayOrder`, `published`, and optional `startDate` and
+  `endDate` (date-times; shown from the start until the end).
+- `linkType` is `None`, `Product`, `Category`, `Manufacturer`, `Topic` (with `entityId`) or `Url`
+  (with an http or https `url`). Saving checks the item exists, published or not (400 otherwise).
+- `GET /api/v1/home/sliders` (the mobile envelope, guests too) answers `{ IsEnabled, AutoPlay,
+  AutoPlayTimeout, Sliders }`: at most 20 published slides showing now, in display order, none while
+  the slider is off. A slide whose product, category (or a parent), brand or topic customers cannot
+  see is left out until it is visible again. Each slide has the item's `SeName` for the site; a
+  topic's page is `/page/<SeName>`.
+- The response shape is this API's own (nopCommerce has no slider API); check it against the Flutter
+  app before the app relies on it.
+
 ### Dashboard and reports
 
 `/api/v1/admin/reports` (`ViewReports`) holds nopCommerce's dashboard and reports: order totals,
@@ -641,6 +662,7 @@ and products appear.
 | `GET /api/v1/catalog/manufacturer/:manufacturerId/products` | Brand page with its products                                        |
 | `GET /api/v1/catalog/search?q=`                        | Products matching the words in `q` (2-200 characters), best match first  |
 | `GET /api/v1/home/featuredproducts`                    | Products marked to show on the home page (at most 20)                    |
+| `GET /api/v1/home/sliders`                             | The home page slider: on or off, autoplay, and the slides showing now (see _Home page slider_) |
 
 - Product lists take `PageNumber` (from 1), `PageSize` (1-100, default 20) and `OrderBy`, with
   nopCommerce's values: `0` position (relevance for a search), `5`/`6` name A-Z/Z-A, `10`/`11` price
@@ -1057,7 +1079,7 @@ src/
 │   ├── discount/               # /api/v1/admin/discounts; discounts, discount_usage_history and cart_states collections; discount engine (best discount per level) and coupon codes
 │   ├── email/                  # Email outbox (queued_emails), SMTP sender, the send-emails job, /api/v1/admin/emails
 │   ├── health/                 # GET /api/v1/health
-│   ├── home/                   # GET /api/v1/home/{applandingsettings,featuredproducts} (mobile app, legacy envelope)
+│   ├── home/                   # GET /api/v1/home/{applandingsettings,featuredproducts,sliders} (mobile app, legacy envelope); /api/v1/admin/home-sliders
 │   ├── order/                  # /api/v1/checkout/{summary,confirm}, /api/v1/order/*, /api/v1/admin/orders; orders collection; order state machine
 │   ├── payment/                # PaymentMethod interface and cash on delivery
 │   ├── pictures/               # POST /api/v1/admin/pictures; Cloudinary uploads
@@ -1164,7 +1186,8 @@ calling `app.listen(PORT)`. `vercel.json` only schedules the send-emails job.
      again. It also builds the `{ shoppingCartType, updatedAt }` index of the current carts list.
      Customers saved before it count as not deleted; nothing needs migrating. It also builds the
      topic indexes (unique `topicId`, `seName` and, ignoring case, `systemName`); then run
-     `npm run db:seed:topics` to add the system topics.
+     `npm run db:seed:topics` to add the system topics. The `home_sliders` index (published slides
+     in display order) is built too.
    - A collection that fails does not stop the others: the run ends with a summary
      (`Indexes failed on 1 of 18 collections: …`) and exits 1, so a release step notices.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.

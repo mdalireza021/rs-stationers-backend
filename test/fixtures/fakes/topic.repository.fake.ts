@@ -77,6 +77,14 @@ export class InMemoryTopicRepository implements PublicApi<TopicRepository> {
     return Promise.resolve(topic ? structuredClone(topic) : null);
   }
 
+  findPublishedByIds(topicIds: readonly number[]): Promise<TopicSummary[]> {
+    return Promise.resolve(
+      this.topics
+        .filter((t) => t.published && topicIds.includes(t.topicId))
+        .map(withoutBody),
+    );
+  }
+
   findMenu(): Promise<TopicSummary[]> {
     return Promise.resolve(
       this.topics

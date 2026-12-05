@@ -9,6 +9,8 @@ import { MobileEnvelopeExceptionFilter } from '../../common/filters/mobile-envel
 import { API_TAGS } from '../../shared/constants/app.constants.js';
 import { ProductOverviewListResponseDto } from '../catalog/dto/product-overview.dto.js';
 import { AppLandingSettingsResponseDto } from './dto/app-landing-settings.dto.js';
+import { HomeSlidersResponseDto } from './dto/home-slider.dto.js';
+import { HomeSliderService } from './home-slider.service.js';
 import { HomeService } from './home.service.js';
 
 @ApiTags(API_TAGS.HOME)
@@ -20,7 +22,10 @@ import { HomeService } from './home.service.js';
 @UseFilters(MobileEnvelopeExceptionFilter)
 @Controller('home')
 export class HomeController {
-  constructor(private readonly homeService: HomeService) {}
+  constructor(
+    private readonly homeService: HomeService,
+    private readonly sliders: HomeSliderService,
+  ) {}
 
   @Get('applandingsettings')
   // The mobile app expects its own Data/Message/ErrorList envelope.
@@ -51,5 +56,20 @@ export class HomeController {
   })
   getFeaturedProducts(): Promise<ProductOverviewListResponseDto> {
     return this.homeService.getFeaturedProducts();
+  }
+
+  @Get('sliders')
+  @SkipResponseWrap()
+  @ApiOperation({
+    summary: 'Get the home page slider',
+    description:
+      'Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Returns whether the slider shows and how fast (app landing settings), and at most 20 published slides showing now, in display order, each with where it leads. A slide leading to a hidden product, category, brand or topic is left out.',
+  })
+  @ApiOkResponse({
+    description: 'The slider and its slides.',
+    type: HomeSlidersResponseDto,
+  })
+  getSliders(): Promise<HomeSlidersResponseDto> {
+    return this.sliders.showing();
   }
 }

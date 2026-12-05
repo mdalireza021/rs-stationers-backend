@@ -16,7 +16,8 @@ import { TopicService } from './topic.service.js';
   ],
   controllers: [TopicController, AdminTopicController],
   providers: [TopicRepository, TopicService, TopicAdminService],
-  // The seed script adds the default topics through it.
-  exports: [TopicAdminService],
+  // The seed script adds the default topics through the service; home page
+  // slides link to topics.
+  exports: [TopicAdminService, TopicRepository],
 })
 export class TopicModule {}

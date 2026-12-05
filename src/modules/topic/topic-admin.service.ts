@@ -7,6 +7,7 @@ import {
 import { totalPages } from '../../common/paging.js';
 import { sanitizeContentHtml } from '../../common/utils/html-sanitizer.js';
 import { slugify } from '../../common/utils/slug.util.js';
+import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
 import { firstFreeSeName } from '../catalog/se-name.js';
 import { DEFAULT_TOPICS } from './default-topics.js';
 import type {
@@ -249,7 +250,7 @@ function checkedSeName(text: string): string {
   const seName = slugify(text);
   if (!seName) {
     throw new BadRequestException({
-      message: 'Validation failed',
+      message: VALIDATION_ERROR_MESSAGE,
       errors: [SENAME_EMPTY_ERROR],
     });
   }
