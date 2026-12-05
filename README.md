@@ -372,6 +372,10 @@ Clients send these headers on every request:
 | `POST /api/v1/admin/emails/:queuedEmailId/requeue` | `ManageMessageQueue` | Send it again: queues a copy, due now; the original keeps its history |
 | `GET /api/v1/admin/activity-log` | `ManageActivityLog` | Page of admin changes, newest first; `customerId`, `permission`, `createdFrom`, `createdTo` (see _Dates_), `q` (summary or route) |
 | `POST /api/v1/admin/pictures` | `ManageCatalog` | Upload a picture (multipart `file`) to Cloudinary; returns its URLs |
+| `GET\|POST /api/v1/admin/directory/districts` | `ManageDirectory` | Page of districts, published or not, with their number of cities; `q`, `published` / create one |
+| `GET\|PUT\|DELETE /api/v1/admin/directory/districts/:districtId` | `ManageDirectory` | Get (with every city), replace or delete a district |
+| `GET\|POST /api/v1/admin/directory/districts/:districtId/cities` | `ManageDirectory` | Every city of a district, published or not / create one |
+| `GET\|PUT\|DELETE /api/v1/admin/directory/cities/:cityId` | `ManageDirectory` | Get, replace or delete a city (it stays in its district) |
 
 Settings are read from the one `settings` document on every request that needs them (no in-memory
 cache), with defaults for any setting never saved. They come in three groups, as nopCommerce's
@@ -430,6 +434,21 @@ Catalog admin rules:
 published districts and cities (`{ Id, Name }`) in the `Data` / `Message` / `ErrorList` envelope.
 They need the `deviceId` header and no `Token`. The customer profile's `AvailableDistrict` lists every
 published district, and `AvailableCitys` the cities of the customer's district.
+
+Administrators manage them under `/api/v1/admin/directory` (`ManageDirectory`), as nopCommerce's
+countries and states:
+
+- Names are unique among districts, and among the cities of a district, ignoring case (a unique
+  index with a case-insensitive collation). A taken name is a 409.
+- Unpublishing hides a place from customers and from new addresses and shipping rates; saved
+  addresses keep its id.
+- Only an unpublished place can be deleted, and only while no shipping rate, customer profile or
+  address book address uses it, and a district only once it has no cities. Otherwise the 409 says
+  what uses it. Requiring unpublished first means nothing new can choose the place while it is
+  being deleted, and the delete itself only matches an unpublished place. Orders keep the names
+  they were placed with.
+- `npm run db:seed:directory` skips starter places whose name an administrator already gave another
+  place, and says how many.
 
 ### Customer account and address book
 
@@ -955,6 +974,10 @@ calling `app.listen(PORT)`. `vercel.json` only schedules the send-emails job.
    - **Upgrading to the operations release:** run it after deploying. The order list indexes gain
      `orderId`, so lists sort from the index; it builds the new ones (orders and cart states also
      build theirs at startup) and drops the three they replaced.
+   - **Upgrading to the admin release:** run it after deploying. It builds the unique district and
+     city name indexes; if two districts (or two cities of a district) already share a name, that
+     collection fails and is named in the summary: rename one in the directory admin and run it
+     again.
    - A collection that fails does not stop the others: the run ends with a summary
      (`Indexes failed on 1 of 18 collections: …`) and exits 1, so a release step notices.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.

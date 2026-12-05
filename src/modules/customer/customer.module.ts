@@ -51,7 +51,8 @@ import { Customer, CustomerSchema } from './schemas/customer.schema.js';
     CustomerSessionService,
     TransactionRunner,
   ],
-  // Lets the shopping cart check that a Token still belongs to an account.
-  exports: [CustomerSessionService],
+  // Lets the shopping cart check that a Token still belongs to an account;
+  // other admin areas read customers.
+  exports: [CustomerSessionService, CustomerRepository],
 })
 export class CustomerModule {}

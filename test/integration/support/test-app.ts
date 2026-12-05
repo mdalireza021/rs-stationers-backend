@@ -30,8 +30,8 @@ import { assertThrowawayDatabase } from './test-database.js';
 export const DEVICE_ID = 'integration-device-0001';
 export const PASSWORD = 'secret123';
 
-const DHAKA = SEED_DISTRICTS.find((d) => d.name === 'Dhaka')!.districtId;
-const MIRPUR = SEED_CITIES.find(
+export const DHAKA = SEED_DISTRICTS.find((d) => d.name === 'Dhaka')!.districtId;
+export const MIRPUR = SEED_CITIES.find(
   (c) => c.districtId === DHAKA && c.name === 'Mirpur',
 )!.cityId;
 

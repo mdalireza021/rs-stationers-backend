@@ -41,7 +41,12 @@ import type {
 } from '../src/modules/customer/schemas/customer-address.schema.js';
 import { Counter } from '../src/database/schemas/counter.schema.js';
 import { Customer } from '../src/modules/customer/schemas/customer.schema.js';
-import { DirectoryRepository } from '../src/modules/directory/directory.repository.js';
+import {
+  DirectoryRepository,
+  type DistrictQuery,
+  DuplicatePlaceNameError,
+  type PlaceInput,
+} from '../src/modules/directory/directory.repository.js';
 import { City } from '../src/modules/directory/schemas/city.schema.js';
 import { District } from '../src/modules/directory/schemas/district.schema.js';
 import {
@@ -271,6 +276,7 @@ class InMemoryCustomerRepository implements Pick<
   | 'startPasswordRecovery'
   | 'findByPasswordRecoveryToken'
   | 'completePasswordRecovery'
+  | 'countUsingPlace'
 > {
   private customers = new Map<number, CustomerWithPassword>();
   private lastId = 0;
@@ -278,6 +284,22 @@ class InMemoryCustomerRepository implements Pick<
   clear(): void {
     this.customers.clear();
     this.lastId = 0;
+  }
+
+  countUsingPlace(
+    place: { districtId: number } | { cityId: number },
+  ): Promise<number> {
+    const [[field, id]] = Object.entries(place) as [
+      'districtId' | 'cityId',
+      number,
+    ][];
+    return Promise.resolve(
+      [...this.customers.values()].filter(
+        (c) =>
+          c[field] === id ||
+          (c.addresses ?? []).some((address) => address[field] === id),
+      ).length,
+    );
   }
 
   /** Test helper: pretends the account was created at another time. */
@@ -1344,41 +1366,51 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
 }
 
 /** Stands in for the `districts` and `cities` collections. */
-class InMemoryDirectoryRepository implements Pick<
-  DirectoryRepository,
-  | 'findPublishedDistricts'
-  | 'findPublishedDistrict'
-  | 'findPublishedCities'
-  | 'findPublishedCitiesByIds'
-> {
-  private readonly districts: District[] = [
-    { districtId: 14, name: 'Dhaka', published: true, displayOrder: 0 },
-    { districtId: 99, name: 'Closed', published: false, displayOrder: 0 },
-    { districtId: 10, name: 'Chattogram', published: true, displayOrder: 0 },
-  ];
-  private readonly cities: City[] = [
-    {
-      cityId: 6,
-      districtId: 14,
-      name: 'Mirpur',
-      published: true,
-      displayOrder: 0,
-    },
-    {
-      cityId: 11,
-      districtId: 14,
-      name: 'Closed',
-      published: false,
-      displayOrder: 0,
-    },
-    {
-      cityId: 4,
-      districtId: 14,
-      name: 'Gulshan',
-      published: true,
-      displayOrder: 0,
-    },
-  ];
+const SEED_DISTRICTS: readonly District[] = [
+  { districtId: 14, name: 'Dhaka', published: true, displayOrder: 0 },
+  { districtId: 99, name: 'Closed', published: false, displayOrder: 0 },
+  { districtId: 10, name: 'Chattogram', published: true, displayOrder: 0 },
+];
+const SEED_CITIES: readonly City[] = [
+  {
+    cityId: 6,
+    districtId: 14,
+    name: 'Mirpur',
+    published: true,
+    displayOrder: 0,
+  },
+  {
+    cityId: 11,
+    districtId: 14,
+    name: 'Closed',
+    published: false,
+    displayOrder: 0,
+  },
+  {
+    cityId: 4,
+    districtId: 14,
+    name: 'Gulshan',
+    published: true,
+    displayOrder: 0,
+  },
+];
+
+/** Stands in for the `districts` and `cities` collections. */
+class InMemoryDirectoryRepository implements PublicApi<DirectoryRepository> {
+  private districts: District[] = [];
+  private cities: City[] = [];
+  private lastId = 0;
+
+  constructor() {
+    this.clear();
+  }
+
+  /** Back to the seeded districts and cities. */
+  clear(): void {
+    this.districts = structuredClone([...SEED_DISTRICTS]);
+    this.cities = structuredClone([...SEED_CITIES]);
+    this.lastId = 100;
+  }
 
   private static ordered<T extends { displayOrder: number; name: string }>(
     items: T[],
@@ -1386,6 +1418,10 @@ class InMemoryDirectoryRepository implements Pick<
     return [...items].sort(
       (a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name),
     );
+  }
+
+  private static sameName(a: string, b: string): boolean {
+    return a.localeCompare(b, 'en', { sensitivity: 'accent' }) === 0;
   }
 
   findPublishedDistricts(): Promise<District[]> {
@@ -1415,6 +1451,136 @@ class InMemoryDirectoryRepository implements Pick<
     return Promise.resolve(
       this.cities.filter((c) => c.published && cityIds.includes(c.cityId)),
     );
+  }
+
+  findDistrictPage(
+    query: DistrictQuery,
+    page: PageRequest,
+  ): Promise<Page<District>> {
+    const matching = InMemoryDirectoryRepository.ordered(
+      this.districts.filter(
+        (d) =>
+          (query.text === undefined ||
+            d.name.toLowerCase().includes(query.text.toLowerCase())) &&
+          (query.published === undefined || d.published === query.published),
+      ),
+    );
+    return Promise.resolve({
+      items: structuredClone(
+        matching.slice(skipOf(page), skipOf(page) + page.pageSize),
+      ),
+      totalCount: matching.length,
+    });
+  }
+
+  findDistrict(districtId: number): Promise<District | null> {
+    const district = this.districts.find((d) => d.districtId === districtId);
+    return Promise.resolve(district ? structuredClone(district) : null);
+  }
+
+  countCitiesByDistrict(
+    districtIds: readonly number[],
+  ): Promise<Map<number, number>> {
+    const counts = new Map<number, number>();
+    for (const city of this.cities) {
+      if (districtIds.includes(city.districtId)) {
+        counts.set(city.districtId, (counts.get(city.districtId) ?? 0) + 1);
+      }
+    }
+    return Promise.resolve(counts);
+  }
+
+  findCities(districtId: number): Promise<City[]> {
+    return Promise.resolve(
+      structuredClone(
+        InMemoryDirectoryRepository.ordered(
+          this.cities.filter((c) => c.districtId === districtId),
+        ),
+      ),
+    );
+  }
+
+  findCity(cityId: number): Promise<City | null> {
+    const city = this.cities.find((c) => c.cityId === cityId);
+    return Promise.resolve(city ? structuredClone(city) : null);
+  }
+
+  createDistrict(input: PlaceInput): Promise<District> {
+    if (
+      this.districts.some((d) =>
+        InMemoryDirectoryRepository.sameName(d.name, input.name),
+      )
+    ) {
+      return Promise.reject(new DuplicatePlaceNameError(input.name));
+    }
+    const district = { districtId: ++this.lastId, ...input };
+    this.districts.push(district);
+    return Promise.resolve(structuredClone(district));
+  }
+
+  updateDistrict(
+    districtId: number,
+    input: PlaceInput,
+  ): Promise<District | null> {
+    const district = this.districts.find((d) => d.districtId === districtId);
+    if (!district) return Promise.resolve(null);
+    if (
+      this.districts.some(
+        (d) =>
+          d.districtId !== districtId &&
+          InMemoryDirectoryRepository.sameName(d.name, input.name),
+      )
+    ) {
+      return Promise.reject(new DuplicatePlaceNameError(input.name));
+    }
+    Object.assign(district, input);
+    return Promise.resolve(structuredClone(district));
+  }
+
+  deleteUnpublishedDistrict(districtId: number): Promise<boolean> {
+    const before = this.districts.length;
+    this.districts = this.districts.filter(
+      (d) => d.districtId !== districtId || d.published,
+    );
+    return Promise.resolve(this.districts.length < before);
+  }
+
+  createCity(districtId: number, input: PlaceInput): Promise<City> {
+    if (
+      this.cities.some(
+        (c) =>
+          c.districtId === districtId &&
+          InMemoryDirectoryRepository.sameName(c.name, input.name),
+      )
+    ) {
+      return Promise.reject(new DuplicatePlaceNameError(input.name));
+    }
+    const city = { cityId: ++this.lastId, districtId, ...input };
+    this.cities.push(city);
+    return Promise.resolve(structuredClone(city));
+  }
+
+  updateCity(cityId: number, input: PlaceInput): Promise<City | null> {
+    const city = this.cities.find((c) => c.cityId === cityId);
+    if (!city) return Promise.resolve(null);
+    if (
+      this.cities.some(
+        (c) =>
+          c.cityId !== cityId &&
+          c.districtId === city.districtId &&
+          InMemoryDirectoryRepository.sameName(c.name, input.name),
+      )
+    ) {
+      return Promise.reject(new DuplicatePlaceNameError(input.name));
+    }
+    Object.assign(city, input);
+    return Promise.resolve(structuredClone(city));
+  }
+
+  deleteUnpublishedCity(cityId: number): Promise<boolean> {
+    const before = this.cities.length;
+    this.cities = this.cities.filter((c) => c.cityId !== cityId || c.published);
+    return Promise.resolve(this.cities.length < before);
   }
 }
 
@@ -1507,6 +1673,18 @@ class InMemoryShippingRateRepository implements PublicApi<ShippingRateRepository
   clear(): void {
     this.rates = [];
     this.lastId = 0;
+  }
+
+  countForPlace(
+    place: { districtId: number } | { cityId: number },
+  ): Promise<number> {
+    return Promise.resolve(
+      this.rates.filter((r) =>
+        'districtId' in place
+          ? r.districtId === place.districtId
+          : r.cityId === place.cityId,
+      ).length,
+    );
   }
 
   findForAddress(
@@ -2282,6 +2460,7 @@ const manufacturerRepository = new InMemoryManufacturerRepository();
 const categoryRepository = new InMemoryCategoryRepository();
 const shoppingCartRepository = new InMemoryShoppingCartRepository();
 const settingsRepository = new InMemorySettingsRepository();
+const directoryRepository = new InMemoryDirectoryRepository();
 const shippingMethodRepository = new InMemoryShippingMethodRepository();
 const shippingRateRepository = new InMemoryShippingRateRepository();
 const orderRepository = new InMemoryOrderRepository();
@@ -2424,7 +2603,7 @@ describe('Rs Stationers API (e2e)', () => {
       .overrideProvider(getModelToken(City.name))
       .useValue({})
       .overrideProvider(DirectoryRepository)
-      .useValue(new InMemoryDirectoryRepository())
+      .useValue(directoryRepository)
       .overrideProvider(getModelToken(StoreSettingsRecord.name))
       .useValue({})
       .overrideProvider(SettingsRepository)
@@ -2501,6 +2680,7 @@ describe('Rs Stationers API (e2e)', () => {
     categoryRepository.reset();
     shoppingCartRepository.clear();
     settingsRepository.clear();
+    directoryRepository.clear();
     shippingMethodRepository.clear();
     shippingRateRepository.clear();
     orderRepository.clear();
@@ -5448,6 +5628,224 @@ describe('Rs Stationers API (e2e)', () => {
           Data: null,
           Message: 'The store is closed',
         });
+      });
+    });
+  });
+
+  describe('/api/v1/admin/directory', () => {
+    const call = (
+      method: 'get' | 'post' | 'put' | 'delete',
+      path: string,
+      token?: string,
+    ) => {
+      const req = request(http)
+        [method](`/api/v1/admin/directory${path}`)
+        .set('deviceId', DEVICE_ID);
+      return token ? req.set('Token', token) : req;
+    };
+    const adminToken = async () => {
+      const token = await registerCustomer();
+      customerRepository.setRoles(1, ['Registered', 'Administrators']);
+      return token;
+    };
+    const data = <T>(res: { body: unknown }) => (res.body as { data: T }).data;
+
+    it('requires a Token with ManageDirectory', async () => {
+      await call('get', '/districts').expect(401);
+      const token = await registerCustomer();
+      const res = await call('get', '/districts', token).expect(403);
+      expect(res.body).toMatchObject({
+        success: false,
+        statusCode: 403,
+        path: '/api/v1/admin/directory/districts',
+      });
+    });
+
+    it('lists every district, published or not, with its number of cities', async () => {
+      const token = await adminToken();
+      const res = await call('get', '/districts', token).expect(200);
+
+      expect(res.body).toMatchObject({ success: true, message: 'Districts' });
+      expect(
+        data<{ items: { districtId: number; cityCount: number }[] }>(res),
+      ).toMatchObject({
+        items: [
+          { districtId: 10, name: 'Chattogram', cityCount: 0 },
+          { districtId: 99, name: 'Closed', published: false, cityCount: 0 },
+          { districtId: 14, name: 'Dhaka', cityCount: 3 },
+        ],
+        pageNumber: 1,
+        pageSize: 20,
+        totalCount: 3,
+        totalPages: 1,
+      });
+
+      const unpublished = await call(
+        'get',
+        '/districts?published=false&q=clo',
+        token,
+      ).expect(200);
+      expect(data<{ totalCount: number }>(unpublished).totalCount).toBe(1);
+    });
+
+    it('returns a district with every city, published or not', async () => {
+      const token = await adminToken();
+      const res = await call('get', '/districts/14', token).expect(200);
+      expect(
+        data<{ cities: { name: string }[] }>(res).cities.map((c) => c.name),
+      ).toEqual(['Closed', 'Gulshan', 'Mirpur']);
+
+      await call('get', '/districts/70', token).expect(404);
+    });
+
+    it('creates districts and cities that customers can then choose', async () => {
+      const token = await adminToken();
+
+      const created = await call('post', '/districts', token)
+        .send({ name: '  Gazipur ', displayOrder: 5 })
+        .expect(201);
+      expect(created.body).toMatchObject({
+        message: 'District created',
+        data: {
+          name: 'Gazipur',
+          published: true,
+          displayOrder: 5,
+          cityCount: 0,
+          cities: [],
+        },
+      });
+      const { districtId } = data<{ districtId: number }>(created);
+      const city = await call('post', `/districts/${districtId}/cities`, token)
+        .send({ name: 'Tongi' })
+        .expect(201);
+      expect(data(city)).toMatchObject({ districtId, name: 'Tongi' });
+
+      const cities = await request(http)
+        .get(`/api/v1/directory/districts/${districtId}/cities`)
+        .set('deviceId', DEVICE_ID)
+        .expect(200);
+      expect(cities.body).toMatchObject({ Data: [{ Name: 'Tongi' }] });
+    });
+
+    it('answers 409 for a name taken in any case', async () => {
+      const token = await adminToken();
+
+      const res = await call('post', '/districts', token)
+        .send({ name: 'DHAKA' })
+        .expect(409);
+      expect(res.body).toMatchObject({
+        success: false,
+        message: 'Name is already in use',
+      });
+      await call('post', '/districts/14/cities', token)
+        .send({ name: 'mirpur' })
+        .expect(409);
+      // Another district may have a city of that name.
+      await call('post', '/districts/10/cities', token)
+        .send({ name: 'Mirpur' })
+        .expect(201);
+      await call('put', '/cities/4', token)
+        .send({ name: 'Mirpur' })
+        .expect(409);
+    });
+
+    it('validates the body', async () => {
+      const res = await call('post', '/districts', await adminToken())
+        .send({ name: '  ', published: 'yes', districtId: 3 })
+        .expect(400);
+      expect((res.body as { errors: string[] }).errors).toEqual(
+        expect.arrayContaining([
+          'property districtId should not exist',
+          'name should not be empty',
+          'published must be a boolean value',
+        ]),
+      );
+    });
+
+    it('hides an unpublished district from customers', async () => {
+      const token = await adminToken();
+      await call('put', '/districts/10', token)
+        .send({ name: 'Chattogram', published: false })
+        .expect(200);
+
+      const res = await request(http)
+        .get('/api/v1/directory/districts')
+        .set('deviceId', DEVICE_ID)
+        .expect(200);
+      expect(
+        (res.body as { Data: { Name: string }[] }).Data.map((d) => d.Name),
+      ).toEqual(['Dhaka']);
+    });
+
+    it('deletes a place only once it is unpublished and unused', async () => {
+      const token = await adminToken();
+      const { shippingMethodId } = await shippingMethodRepository.create({
+        name: 'Standard delivery',
+        description: null,
+        displayOrder: 0,
+        active: true,
+      });
+      const rate = await shippingRateRepository.create({
+        shippingMethodId,
+        districtId: 14,
+        cityId: 4,
+        rate: 60,
+      });
+
+      const published = await call('delete', '/cities/4', token).expect(409);
+      expect(published.body).toMatchObject({
+        message: 'The place cannot be deleted',
+      });
+      await call('put', '/cities/4', token)
+        .send({ name: 'Gulshan', published: false })
+        .expect(200);
+      const used = await call('delete', '/cities/4', token).expect(409);
+      expect((used.body as { errors: string[] }).errors).toEqual([
+        '1 shipping rate use city 4; keep it unpublished instead',
+      ]);
+
+      await shippingRateRepository.delete(rate.shippingRateId);
+      const deleted = await call('delete', '/cities/4', token).expect(200);
+      expect(deleted.body).toMatchObject({
+        message: 'City deleted',
+        data: null,
+      });
+      await call('get', '/cities/4', token).expect(404);
+
+      // Dhaka still has cities.
+      await call('put', '/districts/14', token)
+        .send({ name: 'Dhaka', published: false })
+        .expect(200);
+      const withCities = await call('delete', '/districts/14', token).expect(
+        409,
+      );
+      expect((withCities.body as { errors: string[] }).errors).toEqual([
+        'District 14 has 2 cities; delete them first',
+      ]);
+      await call('delete', '/districts/99', token).expect(200);
+    });
+
+    it('records changes in the activity log', async () => {
+      const token = await adminToken();
+      await call('post', '/districts', token)
+        .send({ name: 'Gazipur' })
+        .expect(201);
+
+      const log = await request(http)
+        .get('/api/v1/admin/activity-log')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', token)
+        .expect(200);
+      expect(log.body).toMatchObject({
+        data: {
+          items: [
+            {
+              permission: 'ManageDirectory',
+              summary: 'Create a district',
+              route: '/api/v1/admin/directory/districts',
+            },
+          ],
+        },
       });
     });
   });

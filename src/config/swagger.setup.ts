@@ -121,6 +121,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
     'Picture uploads for products and categories. Requires the ManageCatalog permission.',
   );
   builder.addTag(
+    API_TAGS.ADMIN_DIRECTORY,
+    'Districts and cities customers and shipping rates choose from. Requires the ManageDirectory permission.',
+  );
+  builder.addTag(
     API_TAGS.JOBS,
     'Scheduled jobs, called by Vercel Cron with the CRON_SECRET.',
   );

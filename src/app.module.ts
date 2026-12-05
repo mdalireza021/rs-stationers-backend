@@ -11,6 +11,7 @@ import { ActivityLogModule } from './modules/activity-log/activity-log.module.js
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CustomerModule } from './modules/customer/customer.module.js';
+import { DirectoryAdminModule } from './modules/directory/directory-admin.module.js';
 import { DirectoryModule } from './modules/directory/directory.module.js';
 import { DiscountModule } from './modules/discount/discount.module.js';
 import { EmailModule } from './modules/email/email.module.js';
@@ -56,6 +57,7 @@ import { WishlistModule } from './modules/wishlist/wishlist.module.js';
     DiscountModule,
     EmailModule,
     PicturesModule,
+    DirectoryAdminModule,
   ],
   providers: [
     // Requires the deviceId header on every route without @SkipDeviceId().

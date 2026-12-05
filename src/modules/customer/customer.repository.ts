@@ -475,6 +475,22 @@ export class CustomerRepository {
     return result.modifiedCount > 0;
   }
 
+  /**
+   * How many customers have the district or the city in their profile or
+   * their address book. Scans the collection: for rare admin deletes only.
+   */
+  countUsingPlace(
+    place: { districtId: number } | { cityId: number },
+  ): Promise<number> {
+    const field = 'districtId' in place ? 'districtId' : 'cityId';
+    const id = 'districtId' in place ? place.districtId : place.cityId;
+    return this.customers
+      .countDocuments({
+        $or: [{ [field]: id }, { [`addresses.${field}`]: id }],
+      })
+      .exec();
+  }
+
   /** A page of customers for the admin list, newest first. */
   async findAdminPage(
     query: AdminCustomerQuery,

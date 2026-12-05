@@ -23,3 +23,12 @@ export class District {
 
 export type DistrictDocument = HydratedDocument<District>;
 export const DistrictSchema = SchemaFactory.createForClass(District);
+
+/** Names compare without case, as administrators type them. */
+export const NAME_COLLATION = { locale: 'en', strength: 2 } as const;
+
+// No two districts share a name.
+DistrictSchema.index(
+  { name: 1 },
+  { unique: true, collation: NAME_COLLATION, name: 'name_unique' },
+);

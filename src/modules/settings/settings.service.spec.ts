@@ -141,7 +141,10 @@ describe('store settings', () => {
       };
 
       await expect(
-        service.updateAppLandingSettings({ ...values, storeClosed: true }),
+        service.updateAppLandingSettings({
+          ...values,
+          storeClosed: true,
+        } as typeof values),
       ).resolves.toStrictEqual(values);
       expect(repository.saveSettings).toHaveBeenCalledWith(values);
     });

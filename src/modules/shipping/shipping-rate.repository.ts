@@ -129,6 +129,13 @@ export class ShippingRateRepository {
     return result.deletedCount > 0;
   }
 
+  /** How many rates, of any method, are for the district or the city. */
+  countForPlace(
+    place: { districtId: number } | { cityId: number },
+  ): Promise<number> {
+    return this.rates.countDocuments(place).exec();
+  }
+
   /** Deletes every rate of a method; returns how many. */
   async deleteByMethod(shippingMethodId: number): Promise<number> {
     const result = await this.rates.deleteMany({ shippingMethodId }).exec();

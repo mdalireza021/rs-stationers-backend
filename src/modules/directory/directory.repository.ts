@@ -1,10 +1,38 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
+import type { Model, QueryFilter } from 'mongoose';
+import { escapeRegex } from '../../common/utils/regex.util.js';
+import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
+import { isDuplicateKeyOn } from '../../database/duplicate-key.js';
+import {
+  ID_SEQUENCES,
+  IdSequenceService,
+} from '../../database/id-sequence.service.js';
 import { City } from './schemas/city.schema.js';
 import { District } from './schemas/district.schema.js';
 
 const DISPLAY_ORDER = { displayOrder: 1, name: 1 } as const;
+
+/** What an administrator saves of a district or a city. */
+export interface PlaceInput {
+  name: string;
+  published: boolean;
+  displayOrder: number;
+}
+
+/** Filters of the admin district list. */
+export interface DistrictQuery {
+  /** Part of the name, any case. */
+  text?: string;
+  published?: boolean;
+}
+
+/** Another district, or another city of the district, has the name. */
+export class DuplicatePlaceNameError extends Error {
+  constructor(readonly name: string) {
+    super(`The name ${name} is taken`);
+  }
+}
 
 /** MongoDB access for districts and cities. Returns plain objects. */
 @Injectable()
@@ -12,6 +40,7 @@ export class DirectoryRepository {
   constructor(
     @InjectModel(District.name) private readonly districts: Model<District>,
     @InjectModel(City.name) private readonly cities: Model<City>,
+    private readonly ids: IdSequenceService,
   ) {}
 
   /** Every published district, in display order, then by name. */
@@ -47,4 +76,154 @@ export class DirectoryRepository {
       .lean<City[]>()
       .exec();
   }
+
+  /** A page of districts, published or not, in display order. */
+  async findDistrictPage(
+    query: DistrictQuery,
+    page: PageRequest,
+  ): Promise<Page<District>> {
+    const filter: QueryFilter<District> = {};
+    if (query.text) {
+      filter.name = { $regex: escapeRegex(query.text), $options: 'i' };
+    }
+    if (query.published !== undefined) filter.published = query.published;
+    const [items, totalCount] = await Promise.all([
+      this.districts
+        .find(filter)
+        .sort({ ...DISPLAY_ORDER, districtId: 1 })
+        .skip(skipOf(page))
+        .limit(page.pageSize)
+        .lean<District[]>()
+        .exec(),
+      this.districts.countDocuments(filter).exec(),
+    ]);
+    return { items, totalCount };
+  }
+
+  /** A district, published or not. */
+  findDistrict(districtId: number): Promise<District | null> {
+    return this.districts.findOne({ districtId }).lean<District>().exec();
+  }
+
+  /** How many cities each district has, published or not. */
+  async countCitiesByDistrict(
+    districtIds: readonly number[],
+  ): Promise<Map<number, number>> {
+    if (districtIds.length === 0) return new Map();
+    const counts = await this.cities
+      .aggregate<{ _id: number; count: number }>([
+        { $match: { districtId: { $in: [...districtIds] } } },
+        { $group: { _id: '$districtId', count: { $sum: 1 } } },
+      ])
+      .exec();
+    return new Map(counts.map(({ _id, count }) => [_id, count]));
+  }
+
+  /** Every city of a district, published or not, in display order. */
+  findCities(districtId: number): Promise<City[]> {
+    return this.cities
+      .find({ districtId })
+      .sort({ ...DISPLAY_ORDER, cityId: 1 })
+      .lean<City[]>()
+      .exec();
+  }
+
+  /** A city, published or not. */
+  findCity(cityId: number): Promise<City | null> {
+    return this.cities.findOne({ cityId }).lean<City>().exec();
+  }
+
+  /** @throws DuplicatePlaceNameError when another district has the name. */
+  async createDistrict(input: PlaceInput): Promise<District> {
+    const districtId = await this.ids.next(ID_SEQUENCES.DISTRICT);
+    try {
+      const created = await this.districts.create({ districtId, ...input });
+      return created.toObject<District>();
+    } catch (error) {
+      throw duplicateNameOr(error, input.name);
+    }
+  }
+
+  /**
+   * Replaces the district's name, publishing and display order. Returns
+   * null when there is no such district.
+   * @throws DuplicatePlaceNameError when another district has the name.
+   */
+  async updateDistrict(
+    districtId: number,
+    input: PlaceInput,
+  ): Promise<District | null> {
+    try {
+      return await this.districts
+        .findOneAndUpdate(
+          { districtId },
+          { $set: input },
+          { returnDocument: 'after', runValidators: true },
+        )
+        .lean<District>()
+        .exec();
+    } catch (error) {
+      throw duplicateNameOr(error, input.name);
+    }
+  }
+
+  /**
+   * Deletes the district only while it is unpublished, so a district
+   * published again meanwhile stays. Returns whether one was deleted.
+   */
+  async deleteUnpublishedDistrict(districtId: number): Promise<boolean> {
+    const result = await this.districts
+      .deleteOne({ districtId, published: false })
+      .exec();
+    return result.deletedCount > 0;
+  }
+
+  /** @throws DuplicatePlaceNameError when another city of the district has the name. */
+  async createCity(districtId: number, input: PlaceInput): Promise<City> {
+    const cityId = await this.ids.next(ID_SEQUENCES.CITY);
+    try {
+      const created = await this.cities.create({
+        cityId,
+        districtId,
+        ...input,
+      });
+      return created.toObject<City>();
+    } catch (error) {
+      throw duplicateNameOr(error, input.name);
+    }
+  }
+
+  /**
+   * Replaces the city's name, publishing and display order; it stays in its
+   * district. Returns null when there is no such city.
+   * @throws DuplicatePlaceNameError when another city of the district has the name.
+   */
+  async updateCity(cityId: number, input: PlaceInput): Promise<City | null> {
+    try {
+      return await this.cities
+        .findOneAndUpdate(
+          { cityId },
+          { $set: input },
+          { returnDocument: 'after', runValidators: true },
+        )
+        .lean<City>()
+        .exec();
+    } catch (error) {
+      throw duplicateNameOr(error, input.name);
+    }
+  }
+
+  /** As `deleteUnpublishedDistrict`, for a city. */
+  async deleteUnpublishedCity(cityId: number): Promise<boolean> {
+    const result = await this.cities
+      .deleteOne({ cityId, published: false })
+      .exec();
+    return result.deletedCount > 0;
+  }
+}
+
+function duplicateNameOr(error: unknown, name: string): unknown {
+  return isDuplicateKeyOn(error, 'name')
+    ? new DuplicatePlaceNameError(name)
+    : error;
 }
