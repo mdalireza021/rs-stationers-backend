@@ -1,5 +1,10 @@
 import { parseCloudinaryUrl } from './configuration.js';
-import { Environment, validateEnvironment } from './validation.schema.js';
+import {
+  Environment,
+  JWT_SECRET_PLACEHOLDER,
+  jwtSecretWarning,
+  validateEnvironment,
+} from './validation.schema.js';
 
 describe('validateEnvironment', () => {
   const MONGODB_URI = 'mongodb://localhost:27017/rs_stationers';
@@ -88,6 +93,20 @@ describe('validateEnvironment', () => {
     expect(validateEnvironment(required).JWT_SECRET).toBe(JWT_SECRET);
   });
 
+  it('refuses the .env.example JWT_SECRET in production only', () => {
+    const placeholder = { MONGODB_URI, JWT_SECRET: JWT_SECRET_PLACEHOLDER };
+
+    expect(() =>
+      validateEnvironment({ ...placeholder, NODE_ENV: 'production' }),
+    ).toThrow(/JWT_SECRET: JWT_SECRET is the \.env\.example placeholder/);
+    expect(validateEnvironment(placeholder).JWT_SECRET).toBe(
+      JWT_SECRET_PLACEHOLDER,
+    );
+    expect(
+      validateEnvironment({ ...required, NODE_ENV: 'production' }).JWT_SECRET,
+    ).toBe(JWT_SECRET);
+  });
+
   it('needs a sender address once SMTP is set', () => {
     expect(() =>
       validateEnvironment({ ...required, SMTP_HOST: 'smtp.example.com' }),
@@ -121,6 +140,18 @@ describe('validateEnvironment', () => {
     ).toThrow(
       /STORE_OWNER_EMAIL must be an email address[\s\S]*CRON_SECRET must be at least 16 characters[\s\S]*CLOUDINARY_URL must look like/,
     );
+  });
+});
+
+describe('jwtSecretWarning', () => {
+  it('warns about a secret under 32 bytes, counting bytes, not characters', () => {
+    expect(jwtSecretWarning('unit-test-secret')).toMatch(
+      /^JWT_SECRET is 16 bytes; .*at least 32 random bytes/,
+    );
+    // 14 characters, 38 bytes in UTF-8.
+    expect(jwtSecretWarning('ঢাকা-ঢাকা-ঢাকা')).toBeNull();
+    expect(jwtSecretWarning('x'.repeat(32))).toBeNull();
+    expect(jwtSecretWarning('x'.repeat(31))).toMatch(/31 bytes/);
   });
 });
 

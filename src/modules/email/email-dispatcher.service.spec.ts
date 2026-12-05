@@ -127,4 +127,39 @@ describe('EmailDispatcher', () => {
       more: true,
     });
   });
+
+  describe('a redacted email', () => {
+    const email = {
+      to: 'jane@example.com',
+      toName: 'Jane Doe',
+      subject: 'Reset your password',
+      html: '<a href="https://rs.example/reset?token=secret">Reset</a>',
+      text: 'https://rs.example/reset?token=secret',
+    };
+
+    it('is sent with the body it was given and recorded as sent', async () => {
+      await expect(dispatcher.sendRedacted(14, email, clock)).resolves.toBe(
+        true,
+      );
+      expect(sender.send).toHaveBeenCalledWith(email);
+      expect(emails.markSent).toHaveBeenCalledWith(14, now);
+      expect(emails.claimNext).not.toHaveBeenCalled();
+    });
+
+    it('fails for good on the first error: there is no body to retry', async () => {
+      sender.send.mockRejectedValue(
+        new Error('connect ECONNREFUSED smtp://user:secret@smtp.rs.example'),
+      );
+
+      await expect(dispatcher.sendRedacted(14, email, clock)).resolves.toBe(
+        false,
+      );
+      expect(emails.markFailed).toHaveBeenCalledWith(
+        14,
+        expect.not.stringContaining('secret'),
+        now,
+      );
+      expect(emails.markSent).not.toHaveBeenCalled();
+    });
+  });
 });

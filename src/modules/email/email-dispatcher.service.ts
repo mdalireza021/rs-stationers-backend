@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { redactCredentials } from '../../common/utils/redact.util.js';
-import { EmailSender } from './email-sender.js';
+import { EmailSender, type OutgoingEmail } from './email-sender.js';
 import { QueuedEmailRepository } from './queued-email.repository.js';
 
 /** Attempts per email before it counts as failed, as nopCommerce. */
@@ -27,7 +27,9 @@ export interface SendEmailsResult {
 /**
  * Sends the emails that are due, oldest first, one at a time: each is
  * claimed, so overlapping runs never send the same email. A failure is
- * retried later, at most `MAX_SEND_TRIES` attempts in all.
+ * retried later, at most `MAX_SEND_TRIES` attempts in all. Runs right after
+ * a request queues emails (`EmailOutbox.sendQueuedSoon`) and from the
+ * send-emails job, which picks up what those runs left.
  */
 @Injectable()
 export class EmailDispatcher {
@@ -62,9 +64,7 @@ export class EmailDispatcher {
         await this.emails.markSent(email.queuedEmailId, clock());
         result.sent++;
       } catch (error) {
-        const reason = redactCredentials(
-          error instanceof Error ? error.message : String(error),
-        ).slice(0, MAX_ERROR_LENGTH);
+        const reason = failureReason(error);
         const failedAt = clock();
         await this.emails.markFailed(
           email.queuedEmailId,
@@ -81,4 +81,33 @@ export class EmailDispatcher {
     result.more = true;
     return result;
   }
+
+  /**
+   * Sends an email whose outbox record is redacted (its body was never
+   * stored), once, and records how it went. A failure is final: there is no
+   * body to try again with, so the customer asks again.
+   * @returns whether it was sent.
+   */
+  async sendRedacted(
+    queuedEmailId: number,
+    email: OutgoingEmail,
+    clock: () => Date = () => new Date(),
+  ): Promise<boolean> {
+    try {
+      await this.sender.send(email);
+    } catch (error) {
+      const reason = failureReason(error);
+      await this.emails.markFailed(queuedEmailId, reason, clock());
+      this.logger.warn(`Email ${queuedEmailId} failed: ${reason}`);
+      return false;
+    }
+    await this.emails.markSent(queuedEmailId, clock());
+    return true;
+  }
 }
+
+/** Why sending failed, without credentials, short enough to store. */
+const failureReason = (error: unknown): string =>
+  redactCredentials(
+    error instanceof Error ? error.message : String(error),
+  ).slice(0, MAX_ERROR_LENGTH);

@@ -1,6 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsObject, ValidateNested } from 'class-validator';
+import {
+  IsObject,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 import { CustomerInfoDto } from './customer-info.dto.js';
 
 /**
@@ -24,11 +30,29 @@ export class CustomerInfoResponseDto {
   ErrorList: (string | null)[] | null;
 }
 
+/** The edited profile, with the current password to change the email. */
+export class CustomerInfoUpdateDto extends CustomerInfoDto {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    required: false,
+    format: 'password',
+    maxLength: 128,
+    example: null,
+    description:
+      'The current password. Required when `Email` changes, and only then checked; a wrong one counts as a failed sign-in. Never returned.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  Password?: string | null;
+}
+
 /** Body of `POST /customer/info`: the edited profile under `Data`. */
 export class CustomerInfoRequestDto {
-  @ApiProperty({ type: () => CustomerInfoDto })
+  @ApiProperty({ type: () => CustomerInfoUpdateDto })
   @IsObject()
   @ValidateNested()
-  @Type(() => CustomerInfoDto)
-  Data: CustomerInfoDto;
+  @Type(() => CustomerInfoUpdateDto)
+  Data: CustomerInfoUpdateDto;
 }

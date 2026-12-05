@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { totalPages } from '../../common/paging.js';
+import { TransactionRunner } from '../../database/transaction-runner.js';
 import {
   CustomerRole,
   hasPermission,
@@ -17,6 +19,7 @@ import {
   type CustomerAccountChange,
   CustomerRepository,
 } from './customer.repository.js';
+import type { Customer } from './schemas/customer.schema.js';
 import type {
   AdminCustomerDto,
   AdminCustomerListQueryDto,
@@ -24,6 +27,7 @@ import type {
 } from './dto/admin/admin-customer.dto.js';
 
 export const CUSTOMER_CHANGE_REFUSED_MESSAGE = 'The change is not allowed';
+export const LAST_ADMIN_ERROR = `Another active customer must keep the ${Permission.ManageCustomers} permission`;
 
 /**
  * Customers for the admin API, as nopCommerce's admin customer list: find
@@ -32,7 +36,10 @@ export const CUSTOMER_CHANGE_REFUSED_MESSAGE = 'The change is not allowed';
  */
 @Injectable()
 export class CustomerAdminService {
-  constructor(private readonly customers: CustomerRepository) {}
+  constructor(
+    private readonly customers: CustomerRepository,
+    private readonly transactions: TransactionRunner,
+  ) {}
 
   async list(
     query: AdminCustomerListQueryDto,
@@ -71,9 +78,11 @@ export class CustomerAdminService {
   /**
    * Replaces the customer's roles; applies on their next request. Every
    * customer keeps `Registered`, and administrators cannot take away their
-   * own permission to manage customers, so the store is never left without
-   * one by mistake.
+   * own permission to manage customers. Nor can two of them take it from each
+   * other at once: the store always keeps one active customer who may manage
+   * customers.
    * @throws BadRequestException when the roles break a rule.
+   * @throws ConflictException when it would leave no one to manage customers.
    * @throws NotFoundException when there is no such customer.
    */
   async setRoles(
@@ -105,8 +114,9 @@ export class CustomerAdminService {
   /**
    * Activates or deactivates an account. A deactivated customer cannot sign
    * in, and their tokens are rejected at once. Administrators cannot
-   * deactivate themselves.
+   * deactivate themselves, nor the last other one who may manage customers.
    * @throws BadRequestException when deactivating one's own account.
+   * @throws ConflictException when it would leave no one to manage customers.
    * @throws NotFoundException when there is no such customer.
    */
   async setActive(
@@ -139,11 +149,45 @@ export class CustomerAdminService {
     customerId: number,
     change: CustomerAccountChange,
   ): Promise<AdminCustomerDto> {
-    const customer = await this.customers.updateAccount(customerId, change);
+    const customer = removesAdmin(change)
+      ? await this.updateKeepingAnAdmin(customerId, change)
+      : await this.customers.updateAccount(customerId, change);
     if (!customer) throw customerNotFound(customerId);
     return toAdminCustomerDto(customer, new Date());
   }
+
+  /**
+   * Makes a change that may leave the customer unable to manage customers,
+   * only while another active customer can. The roster write comes first,
+   * so of two such changes at once, MongoDB runs the second again after the
+   * first commits, and it counts what the first left.
+   */
+  private updateKeepingAnAdmin(
+    customerId: number,
+    change: CustomerAccountChange,
+  ): Promise<Customer | null> {
+    return this.transactions.run(async (session) => {
+      await this.customers.lockAdminRoster(session);
+      const others = await this.customers.countOtherActiveAdmins(
+        customerId,
+        session,
+      );
+      if (others === 0) {
+        throw new ConflictException({
+          message: CUSTOMER_CHANGE_REFUSED_MESSAGE,
+          errors: [LAST_ADMIN_ERROR],
+        });
+      }
+      return this.customers.updateAccount(customerId, change, session);
+    });
+  }
 }
+
+/** Whether the change can take away the customer's right to manage customers. */
+const removesAdmin = (change: CustomerAccountChange): boolean =>
+  change.active === false ||
+  (change.roles !== undefined &&
+    !hasPermission(change.roles, Permission.ManageCustomers));
 
 const customerNotFound = (customerId: number): NotFoundException =>
   new NotFoundException({

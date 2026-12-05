@@ -7,6 +7,8 @@ export interface AuthenticatedCustomer {
    * the account existed. Absent when the token has no `iat`.
    */
   issuedAt?: number;
+  /** The token's `pv`, the customer's token version; absent counts as 0. */
+  tokenVersion?: number;
 }
 
 /** Claims of the customer JWT sent in the `Token` header. */
@@ -16,6 +18,11 @@ export interface CustomerTokenClaims {
   exp: number;
   /** Issue time in seconds since the epoch. Tokens this API signs have it. */
   iat?: number;
+  /**
+   * The customer's token version when it was signed (`Customer.tokenVersion`).
+   * Tokens signed before versions existed have none, which counts as 0.
+   */
+  pv?: number;
 }
 
 declare module '@nestjs/authentication' {

@@ -82,15 +82,15 @@ export class PasswordRecoveryService {
     );
     if (customer?.email) {
       const link = `${websiteUrl}/passwordrecovery/confirm?token=${token}`;
-      await this.outbox.queue(
-        [
-          passwordRecoveryEmail(
-            { ...customer, email: customer.email },
-            link,
-            this.outbox.store,
-            PASSWORD_RECOVERY_TOKEN_TTL_MS,
-          ),
-        ],
+      // Sent once, after the response, and never stored: the link is the
+      // only copy of the token.
+      this.outbox.sendPrivately(
+        passwordRecoveryEmail(
+          { ...customer, email: customer.email },
+          link,
+          this.outbox.store,
+          PASSWORD_RECOVERY_TOKEN_TTL_MS,
+        ),
         now,
       );
     }

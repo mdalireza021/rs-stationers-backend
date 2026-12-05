@@ -1,10 +1,11 @@
-import { ConsoleLogger, type LogLevel } from '@nestjs/common';
+import { ConsoleLogger, Logger, type LogLevel } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { requestLogger } from './common/middleware/request-logger.middleware.js';
 import type { AppConfig } from './config/configuration.js';
 import { setupSwagger } from './config/swagger.setup.js';
+import { jwtSecretWarning } from './config/validation.schema.js';
 
 const PRODUCTION_LOG_LEVELS: LogLevel[] = ['log', 'warn', 'error', 'fatal'];
 const DEVELOPMENT_LOG_LEVELS: LogLevel[] = [
@@ -32,6 +33,11 @@ export function configureApp(app: NestExpressApplication): AppConfig['app'] {
         : DEVELOPMENT_LOG_LEVELS,
     }),
   );
+
+  const secretWarning = jwtSecretWarning(
+    config.get('auth', { infer: true }).jwtSecret,
+  );
+  if (secretWarning) Logger.warn(secretWarning, 'Configuration');
 
   // Vercel (and most hosts) sit behind one proxy hop; needed for a correct req.ip.
   app.set('trust proxy', 1);

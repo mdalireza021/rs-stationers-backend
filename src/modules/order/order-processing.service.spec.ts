@@ -107,6 +107,7 @@ describe('OrderProcessingService', () => {
     storeOwnerEmail: null as string | null,
     prepare: vi.fn(prepareAll),
     save: vi.fn(),
+    sendQueuedSoon: vi.fn(),
   };
   /** Email off: nothing is queued. */
   const emailOff = () => outbox.prepare.mockResolvedValue([]);
@@ -202,13 +203,26 @@ describe('OrderProcessingService', () => {
         ],
         session,
       );
+      // Sent right after the response, once the transaction committed.
+      expect(outbox.sendQueuedSoon).toHaveBeenCalledTimes(1);
+      expect(outbox.sendQueuedSoon.mock.invocationCallOrder[0]).toBeGreaterThan(
+        orders.create.mock.invocationCallOrder[0],
+      );
     });
 
-    it('queues no email when an order is not placed', async () => {
+    it('queues and sends no email when an order is not placed', async () => {
       products.reserveStock.mockResolvedValueOnce(false);
 
       await conflictOf(service.placeOrder(plan(), 'checkout-0001', now));
       expect(outbox.save).not.toHaveBeenCalled();
+      expect(outbox.sendQueuedSoon).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing soon while email is off', async () => {
+      emailOff();
+
+      await service.placeOrder(plan(), 'checkout-0001', now);
+      expect(outbox.sendQueuedSoon).not.toHaveBeenCalled();
     });
 
     it("records the order's discount uses in the transaction", async () => {
@@ -395,6 +409,7 @@ describe('OrderProcessingService', () => {
         [expect.objectContaining({ queuedEmailId: 40 })],
         session,
       );
+      expect(outbox.sendQueuedSoon).toHaveBeenCalledTimes(1);
       expect(products.releaseStock).not.toHaveBeenCalled();
     });
 
@@ -410,6 +425,7 @@ describe('OrderProcessingService', () => {
         ),
       );
       expect(outbox.save).not.toHaveBeenCalled();
+      expect(outbox.sendQueuedSoon).not.toHaveBeenCalled();
       expect(products.releaseStock).not.toHaveBeenCalled();
     });
 
@@ -424,6 +440,7 @@ describe('OrderProcessingService', () => {
       );
       expect(outbox.prepare).toHaveBeenCalledWith([], now);
       expect(transactions.run).not.toHaveBeenCalled();
+      expect(outbox.sendQueuedSoon).not.toHaveBeenCalled();
     });
 
     it('collects cash on delivery when delivering', async () => {

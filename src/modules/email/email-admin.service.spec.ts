@@ -1,4 +1,8 @@
-import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  ConflictException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { EmailAdminService, statusOf } from './email-admin.service.js';
 import { EmailTemplate } from './email-message.js';
@@ -42,12 +46,29 @@ describe('statusOf', () => {
       QueuedEmailStatus.Queued,
     );
   });
+
+  it('fails a redacted email after its single attempt', () => {
+    expect(statusOf({ sentAt: null, sentTries: 0, redacted: true })).toBe(
+      QueuedEmailStatus.Queued,
+    );
+    expect(statusOf({ sentAt: null, sentTries: 1, redacted: true })).toBe(
+      QueuedEmailStatus.Failed,
+    );
+    expect(statusOf({ sentAt: now, sentTries: 1, redacted: true })).toBe(
+      QueuedEmailStatus.Sent,
+    );
+  });
 });
 
 describe('EmailAdminService', () => {
   let service: EmailAdminService;
   const emails = { findPage: vi.fn(), findById: vi.fn() };
-  const outbox = { enabled: true, prepare: vi.fn(), save: vi.fn() };
+  const outbox = {
+    enabled: true,
+    prepare: vi.fn(),
+    save: vi.fn(),
+    sendQueuedSoon: vi.fn(),
+  };
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -93,6 +114,7 @@ describe('EmailAdminService', () => {
           sentAt: null,
           nextAttemptAt: now,
           lastError: 'Connection refused',
+          redacted: false,
           createdAt: now,
         },
       ],
@@ -115,7 +137,7 @@ describe('EmailAdminService', () => {
     await expect(service.get(99)).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('queues a copy to send now, leaving the original as it is', async () => {
+  it('queues a copy and sends it soon, leaving the original as it is', async () => {
     emails.findById
       .mockResolvedValueOnce(failed())
       .mockResolvedValueOnce(
@@ -149,6 +171,19 @@ describe('EmailAdminService', () => {
     expect(outbox.save).toHaveBeenCalledWith([
       expect.objectContaining({ queuedEmailId: 13 }),
     ]);
+    expect(outbox.sendQueuedSoon).toHaveBeenCalledTimes(1);
+  });
+
+  it('never sends a redacted email again: its body was not stored', async () => {
+    emails.findById.mockResolvedValue(
+      failed({ template: EmailTemplate.PasswordRecovery, redacted: true }),
+    );
+
+    await expect(service.requeue(12, now)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(outbox.prepare).not.toHaveBeenCalled();
+    expect(outbox.save).not.toHaveBeenCalled();
   });
 
   it('cannot send again while email is off, or a missing email', async () => {

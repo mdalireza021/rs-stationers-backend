@@ -52,29 +52,33 @@ export class CustomerTokenProvider extends AuthenticationProvider<
       throw this.invalidToken();
     }
 
-    const { CustomerId, exp, iat } = claims;
+    const { CustomerId, exp, iat, pv } = claims;
     if (
       typeof CustomerId !== 'number' ||
       !Number.isSafeInteger(CustomerId) ||
       CustomerId <= 0 ||
-      typeof exp !== 'number'
+      typeof exp !== 'number' ||
+      (pv !== undefined && !(Number.isSafeInteger(pv) && pv >= 0))
     ) {
       throw this.invalidToken();
     }
 
     if (await this.tokens.isRevoked(token)) throw this.invalidToken();
 
-    // Whether the customer still exists is checked by the routes that load
-    // the customer (CustomerService), not on every request.
+    // Whether the customer still exists, and the token version, are checked
+    // by the routes that load the customer (CustomerSessionService), not on
+    // every request.
     return {
       user: {
         customerId: CustomerId,
         ...(typeof iat === 'number' ? { issuedAt: iat } : {}),
+        ...(pv !== undefined ? { tokenVersion: pv } : {}),
       },
       session: {
         CustomerId,
         exp,
         ...(typeof iat === 'number' ? { iat } : {}),
+        ...(pv !== undefined ? { pv } : {}),
       },
     };
   }

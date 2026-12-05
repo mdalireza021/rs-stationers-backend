@@ -15,8 +15,9 @@ const hashToken = (token: string): string =>
 /**
  * Issues and revokes customer tokens in the format `CustomerTokenProvider`
  * accepts: an HS256 JWT signed with JWT_SECRET that carries `CustomerId`,
- * `iat` and `exp`, plus a random `jti`. Revocations live in MongoDB (not
- * process memory), so they hold across serverless instances.
+ * the customer's token version `pv`, `iat` and `exp`, plus a random `jti`.
+ * Revocations live in MongoDB (not process memory), so they hold across
+ * serverless instances.
  */
 @Injectable()
 export class CustomerTokenService {
@@ -31,10 +32,12 @@ export class CustomerTokenService {
    * without it, two sign-ins in the same second would get the same token, and
    * signing out one device (or changing the password on it) would sign out
    * the other too, or revoke the token just issued.
+   * @param tokenVersion the customer's `tokenVersion`: raising it later
+   *   signs this token out.
    */
-  sign(customerId: number): Promise<string> {
+  sign(customerId: number, tokenVersion: number): Promise<string> {
     return this.jwt.signAsync(
-      { CustomerId: customerId },
+      { CustomerId: customerId, pv: tokenVersion },
       {
         algorithm: 'HS256',
         expiresIn: CUSTOMER_TOKEN_TTL_SECONDS,

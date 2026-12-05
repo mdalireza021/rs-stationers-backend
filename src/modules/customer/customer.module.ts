@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
+import { TransactionRunner } from '../../database/transaction-runner.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { DirectoryModule } from '../directory/directory.module.js';
 import { EmailModule } from '../email/email.module.js';
@@ -23,6 +24,7 @@ import { Customer, CustomerSchema } from './schemas/customer.schema.js';
     MongooseModule.forFeature([
       { name: Customer.name, schema: CustomerSchema },
     ]),
+    // Public ids, and the counter document that guards the last administrator.
     IdSequenceModule,
     // Profiles offer and check districts and cities from the directory.
     DirectoryModule,
@@ -47,6 +49,7 @@ import { Customer, CustomerSchema } from './schemas/customer.schema.js';
     CustomerRepository,
     PasswordHasher,
     CustomerSessionService,
+    TransactionRunner,
   ],
   // Lets the shopping cart check that a Token still belongs to an account.
   exports: [CustomerSessionService],

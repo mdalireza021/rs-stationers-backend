@@ -93,6 +93,14 @@ export class AdminEmailSummaryDto {
   })
   lastError: string | null;
 
+  @ApiProperty({
+    type: Boolean,
+    example: false,
+    description:
+      'True when the body was never stored because it held a password recovery link: the body shown is a placeholder. Such an email is sent once, at once, and cannot be sent again; failed after one attempt.',
+  })
+  redacted: boolean;
+
   @ApiProperty({ type: Date, nullable: true })
   createdAt: Date | null;
 }

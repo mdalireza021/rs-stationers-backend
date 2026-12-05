@@ -1,12 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { type Model, mongo, type QueryFilter } from 'mongoose';
+import {
+  type ClientSession,
+  type Model,
+  mongo,
+  type QueryFilter,
+} from 'mongoose';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
 import { escapeRegex } from '../../common/utils/regex.util.js';
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../../database/id-sequence.service.js';
+import { Counter } from '../../database/schemas/counter.schema.js';
+import { Permission, rolesWithPermission } from '../security/permissions.js';
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
 import type {
   CustomerAddress,
@@ -15,6 +22,13 @@ import type {
 import { Customer } from './schemas/customer.schema.js';
 
 const DUPLICATE_KEY_ERROR = 11000;
+
+/**
+ * The `counters` document that every change able to remove an administrator
+ * writes first, in its transaction: two such changes at once conflict, and
+ * MongoDB runs the second again after the first commits.
+ */
+export const ADMIN_ROSTER_COUNTER = 'admin-roster';
 
 /** The contact details that must be unique across customers. */
 export type CustomerContactField = 'email' | 'phone';
@@ -33,6 +47,21 @@ export const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
 
 /** A customer with the password hash loaded, for checking a sign-in. */
 export type CustomerWithPassword = Customer & { passwordHash: string | null };
+
+/** How a sign-in attempt finds a customer. */
+export type CustomerKey = { email: string } | { customerId: number };
+
+/** What reserving a sign-in attempt found. */
+export type LoginAttempt =
+  | { status: 'reserved'; customer: CustomerWithPassword }
+  /** Sign-in is locked after too many wrong passwords. */
+  | { status: 'locked'; lockedUntil: Date }
+  | { status: 'unknown' };
+
+/** Sign-in is not locked now: never locked, or the lockout has ended. */
+const notLockedAt = (now: Date): QueryFilter<Customer> => ({
+  $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
+});
 
 /** What a password recovery email needs to know about the customer. */
 export type PasswordRecoveryCustomer = Pick<
@@ -78,12 +107,13 @@ export type CustomerAccountChange = Partial<
 
 /**
  * MongoDB access for customers. Returns plain objects, not documents, and
- * never the password hash except from `findForLogin`.
+ * never the password hash except from `reserveLoginAttempt`.
  */
 @Injectable()
 export class CustomerRepository {
   constructor(
     @InjectModel(Customer.name) private readonly customers: Model<Customer>,
+    @InjectModel(Counter.name) private readonly counters: Model<Counter>,
     private readonly ids: IdSequenceService,
   ) {}
 
@@ -108,42 +138,57 @@ export class CustomerRepository {
     }
   }
 
-  /** The customer with this (normalized) email, including the password hash. */
-  findForLogin(email: string): Promise<CustomerWithPassword | null> {
-    return this.customers
-      .findOne({ email })
+  /**
+   * Takes one sign-in attempt before the password is checked, in one write:
+   * counts it, unless sign-in is locked. The MAX_FAILED_LOGIN_ATTEMPTS-th
+   * attempt in a row locks sign-in for LOGIN_LOCKOUT_MS at once and starts
+   * counting again, so requests sent together can never check more
+   * passwords than that. A correct password then lifts the count and the
+   * lockout (`resetFailedLogins`, or the write that follows it).
+   * @returns the customer with the password hash when the attempt was
+   *   taken, when sign-in stays locked, or that there is no such customer.
+   */
+  async reserveLoginAttempt(
+    key: CustomerKey,
+    now: Date,
+  ): Promise<LoginAttempt> {
+    const failed = { $ifNull: ['$failedLoginAttempts', 0] };
+    const locks = { $gte: [failed, MAX_FAILED_LOGIN_ATTEMPTS - 1] };
+    const customer = await this.customers
+      .findOneAndUpdate(
+        { ...key, ...notLockedAt(now) },
+        [
+          {
+            $set: {
+              failedLoginAttempts: { $cond: [locks, 0, { $add: [failed, 1] }] },
+              lockedUntil: {
+                $cond: [
+                  locks,
+                  new Date(now.getTime() + LOGIN_LOCKOUT_MS),
+                  null,
+                ],
+              },
+            },
+          },
+        ],
+        { returnDocument: 'after', updatePipeline: true },
+      )
       .select('+passwordHash')
       .lean<CustomerWithPassword>()
       .exec();
-  }
+    if (customer) return { status: 'reserved', customer };
 
-  /**
-   * Counts a wrong password. On the MAX_FAILED_LOGIN_ATTEMPTS-th, locks
-   * sign-in for LOGIN_LOCKOUT_MS and starts counting again.
-   */
-  async recordFailedLogin(customerId: number, now: Date): Promise<void> {
-    const updated = await this.customers
-      .findOneAndUpdate(
-        { customerId },
-        { $inc: { failedLoginAttempts: 1 } },
-        { returnDocument: 'after', projection: { failedLoginAttempts: 1 } },
-      )
-      .lean<Pick<Customer, 'failedLoginAttempts'>>()
+    const locked = await this.customers
+      .findOne(key, { lockedUntil: 1 })
+      .lean<Pick<Customer, 'lockedUntil'>>()
       .exec();
-
-    if (updated && updated.failedLoginAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
-      await this.customers
-        .updateOne(
-          { customerId },
-          {
-            $set: {
-              failedLoginAttempts: 0,
-              lockedUntil: new Date(now.getTime() + LOGIN_LOCKOUT_MS),
-            },
-          },
-        )
-        .exec();
-    }
+    if (!locked) return { status: 'unknown' };
+    // The lockout may have ended in between: try again in a second.
+    const lockedUntil =
+      locked.lockedUntil && locked.lockedUntil > now
+        ? locked.lockedUntil
+        : new Date(now.getTime() + 1000);
+    return { status: 'locked', lockedUntil };
   }
 
   /** Clears the wrong-password count and any lockout after a sign-in. */
@@ -161,30 +206,31 @@ export class CustomerRepository {
   }
 
   /**
-   * Replaces the customer's profile and returns the stored customer, or null
-   * when there is no such customer.
+   * Replaces the customer's profile, in one write, and returns the stored
+   * customer, or null when there is no such customer. With `emailChanged`
+   * (the caller checked the password for it), the same write drops a pending
+   * recovery link, which went to the old address, and lifts the sign-in
+   * count the password check took.
    * @throws DuplicateCustomerContactError when the email or phone is taken.
    */
   async updateProfile(
     customerId: number,
     profile: CustomerProfile,
+    { emailChanged }: { emailChanged: boolean },
   ): Promise<Customer | null> {
-    // A recovery link went to the old address: it must not outlive a change.
-    await this.customers
-      .updateOne(
-        {
-          customerId,
-          email: { $ne: profile.email },
-          passwordRecoveryExpiresAt: { $ne: null },
-        },
-        { $set: NO_PASSWORD_RECOVERY },
-      )
-      .exec();
+    const set = emailChanged
+      ? {
+          ...profile,
+          ...NO_PASSWORD_RECOVERY,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        }
+      : profile;
     try {
       return await this.customers
         .findOneAndUpdate(
           { customerId },
-          { $set: profile },
+          { $set: set },
           { returnDocument: 'after', runValidators: true },
         )
         .lean<Customer>()
@@ -218,27 +264,19 @@ export class CustomerRepository {
     return null;
   }
 
-  /** The customer with the password hash, to check the current password. */
-  findWithPassword(customerId: number): Promise<CustomerWithPassword | null> {
-    return this.customers
-      .findOne({ customerId })
-      .select('+passwordHash')
-      .lean<CustomerWithPassword>()
-      .exec();
-  }
-
   /**
-   * Replaces the password, records when (tokens issued before then are
-   * rejected) and clears any sign-in lockout. Returns false when there is no
-   * such customer.
+   * Replaces the password, records when, raises the token version (every
+   * token signed before is rejected) and clears any sign-in lockout.
+   * @returns the new token version, for the token of the device that made
+   *   the change; null when there is no such customer.
    */
   async setPassword(
     customerId: number,
     passwordHash: string,
     changedAt: Date,
-  ): Promise<boolean> {
-    const result = await this.customers
-      .updateOne(
+  ): Promise<number | null> {
+    const customer = await this.customers
+      .findOneAndUpdate(
         { customerId },
         {
           $set: {
@@ -248,10 +286,13 @@ export class CustomerRepository {
             lockedUntil: null,
             ...NO_PASSWORD_RECOVERY,
           },
+          $inc: { tokenVersion: 1 },
         },
+        { returnDocument: 'after', projection: { tokenVersion: 1 } },
       )
+      .lean<Pick<Customer, 'tokenVersion'>>()
       .exec();
-    return result.matchedCount > 0;
+    return customer ? (customer.tokenVersion ?? 0) : null;
   }
 
   /**
@@ -307,9 +348,10 @@ export class CustomerRepository {
 
   /**
    * Sets the new password with the recovery token, which is used up in the
-   * same write, so it works once. As `setPassword`, it signs out every
-   * earlier token and clears any lockout. Returns the customer id, or null
-   * when the token is unknown, expired or already used.
+   * same write, so it works once. As `setPassword`, it raises the token
+   * version, signing out every earlier token, and clears any lockout.
+   * Returns the customer id, or null when the token is unknown, expired or
+   * already used.
    */
   async completePasswordRecovery(
     tokenHash: string,
@@ -327,6 +369,7 @@ export class CustomerRepository {
             lockedUntil: null,
             ...NO_PASSWORD_RECOVERY,
           },
+          $inc: { tokenVersion: 1 },
         },
         { projection: { customerId: 1 } },
       )
@@ -452,29 +495,72 @@ export class CustomerRepository {
 
   /**
    * Changes account fields an administrator manages and returns the stored
-   * customer, or null when there is no such customer.
+   * customer, or null when there is no such customer. Deactivating also
+   * raises the token version, so every token stays rejected after the
+   * account is activated again.
    */
   updateAccount(
     customerId: number,
     change: CustomerAccountChange,
+    session?: ClientSession,
   ): Promise<Customer | null> {
     return this.customers
       .findOneAndUpdate(
         { customerId },
-        { $set: change },
-        { returnDocument: 'after', runValidators: true },
+        {
+          $set: change,
+          ...(change.active === false ? { $inc: { tokenVersion: 1 } } : {}),
+        },
+        { returnDocument: 'after', runValidators: true, session },
       )
       .lean<Customer>()
       .exec();
   }
 
   /**
+   * Writes the admin roster counter in the transaction of `session`, before
+   * it reads the administrators (see `ADMIN_ROSTER_COUNTER`).
+   */
+  async lockAdminRoster(session: ClientSession): Promise<void> {
+    await this.counters
+      .updateOne(
+        { _id: ADMIN_ROSTER_COUNTER },
+        { $inc: { seq: 1 } },
+        { upsert: true, session },
+      )
+      .exec();
+  }
+
+  /**
+   * Active customers other than `customerId` whose roles let them manage
+   * customers, so they could give the role back.
+   */
+  countOtherActiveAdmins(
+    customerId: number,
+    session?: ClientSession,
+  ): Promise<number> {
+    return this.customers
+      .countDocuments({
+        customerId: { $ne: customerId },
+        roles: { $in: rolesWithPermission(Permission.ManageCustomers) },
+        // Customers saved before `active` existed are active.
+        active: { $ne: false },
+      })
+      .session(session ?? null)
+      .exec();
+  }
+
+  /**
    * Gives the customer with this (normalized) email a role, keeping the ones
-   * they have. Returns false when there is no such customer.
+   * they have, and `Registered`, which customers saved before roles existed
+   * had without storing it. Returns false when there is no such customer.
    */
   async addRole(email: string, role: string): Promise<boolean> {
     const result = await this.customers
-      .updateOne({ email }, { $addToSet: { roles: role } })
+      .updateOne(
+        { email },
+        { $addToSet: { roles: { $each: ['Registered', role] } } },
+      )
       .exec();
     return result.matchedCount > 0;
   }

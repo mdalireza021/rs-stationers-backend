@@ -19,15 +19,17 @@ export class CustomerSessionService {
 
   /**
    * The customer the token belongs to. Rejects tokens of deleted or
-   * deactivated customers; tokens issued before the account was created
+   * deactivated customers; tokens signed with an older token version
+   * (`pv`), so a password change, a recovery or a deactivation signs out
+   * every token at once; tokens issued before the account was created
    * (those were issued for an earlier account with the same `CustomerId`,
    * e.g. after the id counter was reset or a backup restored, so they must
-   * not reach this one); and tokens issued before the password was last
-   * changed, so changing it signs out every other device.
+   * not reach this one); and tokens without `pv` issued before the password
+   * was last changed.
    * @throws UnauthorizedException for such tokens.
    */
   load(session: CustomerTokenClaims): Promise<Customer> {
-    return this.loadIssued(session.CustomerId, session.iat);
+    return this.loadIssued(session.CustomerId, session.iat, session.pv);
   }
 
   /**
@@ -36,17 +38,19 @@ export class CustomerSessionService {
    * @throws UnauthorizedException for such tokens.
    */
   loadUser(user: AuthenticatedCustomer): Promise<Customer> {
-    return this.loadIssued(user.customerId, user.issuedAt);
+    return this.loadIssued(user.customerId, user.issuedAt, user.tokenVersion);
   }
 
   private async loadIssued(
     customerId: number,
     issuedAt: number | undefined,
+    tokenVersion: number | undefined,
   ): Promise<Customer> {
     const customer = await this.customers.findByCustomerId(customerId);
     if (
       !customer ||
       customer.active === false ||
+      (tokenVersion ?? 0) !== (customer.tokenVersion ?? 0) ||
       typeof issuedAt !== 'number' ||
       issuedAt < validFromSeconds(customer)
     ) {
@@ -59,8 +63,8 @@ export class CustomerSessionService {
 /**
  * The earliest `iat` still accepted: when the account was created or its
  * password last changed. `iat` has whole seconds, so this has too: a token
- * issued in the same second as a password change still passes, which is why
- * changing the password also revokes the token it was changed with.
+ * issued in the same second as a password change would still pass, which is
+ * why the token version is checked as well.
  */
 function validFromSeconds(customer: Customer): number {
   const times = [customer.createdAt, customer.passwordChangedAt].flatMap(

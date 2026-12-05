@@ -84,6 +84,16 @@ export class Customer implements CustomerProfile {
   passwordChangedAt?: Date | null;
 
   /**
+   * Signed into every token as `pv`; a token with another version is
+   * rejected. Raised when the password changes or is recovered and when an
+   * administrator deactivates the account, which signs out every token at
+   * once. Customers saved before this field existed, and tokens without
+   * `pv`, count as 0.
+   */
+  @Prop({ type: Number, default: 0 })
+  tokenVersion?: number;
+
+  /**
    * SHA-256 of the pending password recovery token, sent by email; the token
    * itself is never stored. Cleared when it is used or the password changes.
    */

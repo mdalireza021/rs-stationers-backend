@@ -1,5 +1,6 @@
 import type { AddressChoices } from '../directory/interfaces/address-choices.interface.js';
 import { validateCustomerProfile } from './customer-profile.validator.js';
+import { CUSTOMER_FORM_SETTINGS } from './customer.constants.js';
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
 
 /** Every district, and the cities of the profile's district (Dhaka). */
@@ -14,8 +15,8 @@ const choices: AddressChoices = {
 const valid: CustomerProfile = {
   email: 'jane@example.com',
   gender: null,
-  firstName: null,
-  lastName: null,
+  firstName: 'Jane',
+  lastName: 'Rahman',
   dateOfBirth: '1995-04-12T00:00:00+06:00',
   streetAddress: null,
   zipPostalCode: null,
@@ -28,21 +29,55 @@ const valid: CustomerProfile = {
 const now = new Date('2026-12-04T12:00:00Z');
 
 describe('validateCustomerProfile', () => {
-  it('accepts a valid profile, and one with only an email', () => {
+  it('accepts a valid profile, and one with only the required fields', () => {
     expect(validateCustomerProfile(valid, choices, now)).toEqual([]);
     expect(
       validateCustomerProfile(
         {
           ...valid,
           dateOfBirth: null,
+          streetAddress: null,
+          zipPostalCode: null,
+          area: null,
           districtId: null,
           cityId: null,
-          phone: null,
         },
         choices,
         now,
       ),
     ).toEqual([]);
+  });
+
+  it('requires the first name, the last name and the phone', () => {
+    expect(
+      validateCustomerProfile(
+        { ...valid, firstName: null, lastName: null, phone: null },
+        choices,
+        now,
+      ),
+    ).toEqual([
+      'Data.FirstName is required',
+      'Data.LastName is required',
+      'Data.Phone is required',
+    ]);
+  });
+
+  it('requires what the settings show and require, and nothing hidden', () => {
+    const settings = {
+      ...CUSTOMER_FORM_SETTINGS,
+      DateOfBirthRequired: true,
+      AreaRequired: true,
+      PhoneEnabled: false,
+    };
+
+    expect(
+      validateCustomerProfile(
+        { ...valid, dateOfBirth: null, area: null, phone: null },
+        choices,
+        now,
+        settings,
+      ),
+    ).toEqual(['Data.DateOfBirth is required', 'Data.Area is required']);
   });
 
   it.each<[string, Partial<CustomerProfile>, string]>([

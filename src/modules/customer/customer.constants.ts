@@ -42,8 +42,10 @@ export type CustomerFormSettings = Pick<
 >;
 
 /**
- * Customer form settings shown with every customer profile. The district and
- * city lists come from the directory (`DirectoryService.addressChoices`).
+ * Customer form settings shown with every customer profile, and enforced by
+ * `validateCustomerProfile`: a shown field marked required must be filled in.
+ * The district and city lists come from the directory
+ * (`DirectoryService.addressChoices`).
  */
 export const CUSTOMER_FORM_SETTINGS: Readonly<CustomerFormSettings> =
   Object.freeze({
@@ -55,11 +57,11 @@ export const CUSTOMER_FORM_SETTINGS: Readonly<CustomerFormSettings> =
     DateOfBirthEnabled: true,
     DateOfBirthRequired: false,
     StreetAddressEnabled: true,
-    StreetAddressRequired: true,
+    StreetAddressRequired: false,
     ZipPostalCodeEnabled: true,
-    ZipPostalCodeRequired: true,
+    ZipPostalCodeRequired: false,
     AreaEnabled: true,
-    AreaRequired: true,
+    AreaRequired: false,
     DistrictEnabled: false,
     DistrictRequired: false,
     CityEnabled: false,

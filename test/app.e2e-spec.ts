@@ -29,7 +29,9 @@ import type {
   AdminCustomerQuery,
   CustomerAccountChange,
   CustomerContactField,
+  CustomerKey,
   CustomerWithPassword,
+  LoginAttempt,
   PasswordRecoveryCustomer,
 } from '../src/modules/customer/customer.repository.js';
 import type { CustomerProfile } from '../src/modules/customer/interfaces/customer-profile.interface.js';
@@ -142,6 +144,7 @@ import {
   sneaker,
 } from './fixtures/catalog.fixtures.js';
 import { discountOf, welcomeCoupon } from './fixtures/discount.fixtures.js';
+import { TestBackgroundWork } from './fixtures/background-work.fixtures.js';
 import { MongoThrottlerStorage } from '../src/modules/rate-limit/mongo-throttler.storage.js';
 import {
   nextRateLimitWindow,
@@ -154,6 +157,8 @@ import {
   type IdSequenceName,
   IdSequenceService,
 } from '../src/database/id-sequence.service.js';
+import { BackgroundWork } from '../src/modules/email/background-work.js';
+import { statusOf } from '../src/modules/email/email-admin.service.js';
 import {
   EmailSender,
   type OutgoingEmail,
@@ -162,7 +167,6 @@ import {
   type QueuedEmailInput,
   type QueuedEmailQuery,
   QueuedEmailRepository,
-  QueuedEmailStatus,
   type QueuedEmailSummary,
 } from '../src/modules/email/queued-email.repository.js';
 import { QueuedEmail } from '../src/modules/email/schemas/queued-email.schema.js';
@@ -248,19 +252,19 @@ const recoveryCustomer = ({
 class InMemoryCustomerRepository implements Pick<
   CustomerRepository,
   | 'create'
-  | 'findForLogin'
-  | 'recordFailedLogin'
+  | 'reserveLoginAttempt'
   | 'resetFailedLogins'
   | 'findByCustomerId'
   | 'updateProfile'
   | 'findTakenContactField'
-  | 'findWithPassword'
   | 'setPassword'
   | 'addAddress'
   | 'updateAddress'
   | 'deleteAddress'
   | 'findAdminPage'
   | 'updateAccount'
+  | 'lockAdminRoster'
+  | 'countOtherActiveAdmins'
   | 'startPasswordRecovery'
   | 'findByPasswordRecoveryToken'
   | 'completePasswordRecovery'
@@ -295,29 +299,35 @@ class InMemoryCustomerRepository implements Pick<
       failedLoginAttempts: 0,
       lockedUntil: null,
       roles: ['Registered'],
+      tokenVersion: 0,
       createdAt: now,
       updatedAt: now,
     });
     return this.findByCustomerId(customerId) as Promise<Customer>;
   }
 
-  findForLogin(email: string): Promise<CustomerWithPassword | null> {
-    const customer = [...this.customers.values()].find(
-      (c) => c.email === email,
+  reserveLoginAttempt(key: CustomerKey, now: Date): Promise<LoginAttempt> {
+    const customer = [...this.customers.values()].find((c) =>
+      'email' in key ? c.email === key.email : c.customerId === key.customerId,
     );
-    return Promise.resolve(customer ? structuredClone(customer) : null);
-  }
-
-  recordFailedLogin(customerId: number, now: Date): Promise<void> {
-    const customer = this.customers.get(customerId);
-    if (
-      customer &&
-      ++customer.failedLoginAttempts >= MAX_FAILED_LOGIN_ATTEMPTS
-    ) {
+    if (!customer) return Promise.resolve({ status: 'unknown' });
+    if (customer.lockedUntil && customer.lockedUntil > now) {
+      return Promise.resolve({
+        status: 'locked',
+        lockedUntil: customer.lockedUntil,
+      });
+    }
+    if (customer.failedLoginAttempts >= MAX_FAILED_LOGIN_ATTEMPTS - 1) {
       customer.failedLoginAttempts = 0;
       customer.lockedUntil = new Date(now.getTime() + LOGIN_LOCKOUT_MS);
+    } else {
+      customer.failedLoginAttempts += 1;
+      customer.lockedUntil = null;
     }
-    return Promise.resolve();
+    return Promise.resolve({
+      status: 'reserved',
+      customer: structuredClone(customer),
+    });
   }
 
   resetFailedLogins(customerId: number): Promise<void> {
@@ -340,12 +350,15 @@ class InMemoryCustomerRepository implements Pick<
   updateProfile(
     customerId: number,
     profile: CustomerProfile,
+    { emailChanged }: { emailChanged: boolean },
   ): Promise<Customer | null> {
     const customer = this.customers.get(customerId);
     if (!customer) return Promise.resolve(null);
     this.customers.set(customerId, {
       ...customer,
-      ...(customer.email === profile.email ? {} : NO_RECOVERY),
+      ...(emailChanged
+        ? { ...NO_RECOVERY, failedLoginAttempts: 0, lockedUntil: null }
+        : {}),
       ...profile,
       updatedAt: new Date(),
     });
@@ -368,26 +381,22 @@ class InMemoryCustomerRepository implements Pick<
     return Promise.resolve(null);
   }
 
-  findWithPassword(customerId: number): Promise<CustomerWithPassword | null> {
-    const customer = this.customers.get(customerId);
-    return Promise.resolve(customer ? structuredClone(customer) : null);
-  }
-
   setPassword(
     customerId: number,
     passwordHash: string,
     changedAt: Date,
-  ): Promise<boolean> {
+  ): Promise<number | null> {
     const customer = this.customers.get(customerId);
-    if (!customer) return Promise.resolve(false);
+    if (!customer) return Promise.resolve(null);
     Object.assign(customer, {
       passwordHash,
       passwordChangedAt: changedAt,
       failedLoginAttempts: 0,
       lockedUntil: null,
+      tokenVersion: (customer.tokenVersion ?? 0) + 1,
       ...NO_RECOVERY,
     });
-    return Promise.resolve(true);
+    return Promise.resolve(customer.tokenVersion!);
   }
 
   startPasswordRecovery(
@@ -434,6 +443,7 @@ class InMemoryCustomerRepository implements Pick<
       passwordChangedAt: now,
       failedLoginAttempts: 0,
       lockedUntil: null,
+      tokenVersion: (customer.tokenVersion ?? 0) + 1,
       ...NO_RECOVERY,
     });
     return Promise.resolve(customer.customerId);
@@ -532,12 +542,33 @@ class InMemoryCustomerRepository implements Pick<
     ).then((items) => ({ items, totalCount: matches.length }));
   }
 
+  /** Nothing to lock: the fake runs one request at a time. */
+  lockAdminRoster(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  countOtherActiveAdmins(customerId: number): Promise<number> {
+    return Promise.resolve(
+      [...this.customers.values()].filter(
+        (c) =>
+          c.customerId !== customerId &&
+          c.active !== false &&
+          (c.roles ?? []).includes('Administrators'),
+      ).length,
+    );
+  }
+
   updateAccount(
     customerId: number,
     change: CustomerAccountChange,
   ): Promise<Customer | null> {
     const customer = this.customers.get(customerId);
-    if (customer) Object.assign(customer, change, { updatedAt: new Date() });
+    if (customer) {
+      Object.assign(customer, change, { updatedAt: new Date() });
+      if (change.active === false) {
+        customer.tokenVersion = (customer.tokenVersion ?? 0) + 1;
+      }
+    }
     return this.findByCustomerId(customerId);
   }
 }
@@ -1953,6 +1984,7 @@ class InMemoryQueuedEmailRepository implements PublicApi<QueuedEmailRepository> 
     for (const email of emails) {
       this.emails.push({
         ...email,
+        redacted: email.redacted ?? false,
         sentTries: 0,
         sentAt: null,
         lockedUntil: null,
@@ -1974,6 +2006,7 @@ class InMemoryQueuedEmailRepository implements PublicApi<QueuedEmailRepository> 
           email.sentAt === null &&
           email.sentTries < maxTries &&
           email.nextAttemptAt <= now &&
+          !email.redacted &&
           (email.lockedUntil === null || email.lockedUntil <= now),
       )
       .sort((a, b) => a.nextAttemptAt.getTime() - b.nextAttemptAt.getTime());
@@ -2011,25 +2044,11 @@ class InMemoryQueuedEmailRepository implements PublicApi<QueuedEmailRepository> 
   findPage(
     query: QueuedEmailQuery,
     page: PageRequest,
-    maxTries: number,
   ): Promise<Page<QueuedEmailSummary>> {
     const q = query.q?.toLowerCase();
     const matches = this.emails
       .filter((email) => {
-        const sent = email.sentAt !== null;
-        if (query.status === QueuedEmailStatus.Sent && !sent) return false;
-        if (
-          query.status === QueuedEmailStatus.Queued &&
-          (sent || email.sentTries >= maxTries)
-        ) {
-          return false;
-        }
-        if (
-          query.status === QueuedEmailStatus.Failed &&
-          (sent || email.sentTries < maxTries)
-        ) {
-          return false;
-        }
+        if (query.status && statusOf(email) !== query.status) return false;
         if (query.orderId !== undefined && email.orderId !== query.orderId) {
           return false;
         }
@@ -2187,6 +2206,8 @@ const cartStateRepository = new InMemoryCartStateRepository();
 const throttlerStorage = new InMemoryThrottlerStorage();
 const queuedEmailRepository = new InMemoryQueuedEmailRepository();
 const emailSender = new RecordingEmailSender();
+/** Work left for after the response; tests run it with `runAll`. */
+const backgroundWork = new TestBackgroundWork();
 const idSequences = new InMemoryIdSequences();
 const activityLogRepository = new InMemoryActivityLogRepository();
 const pictureStorage = new FakePictureStorage();
@@ -2206,13 +2227,13 @@ const blankCustomerInfo = {
   DateOfBirth: null,
   DateOfBirthRequired: false,
   StreetAddressEnabled: true,
-  StreetAddressRequired: true,
+  StreetAddressRequired: false,
   StreetAddress: null,
   ZipPostalCodeEnabled: true,
-  ZipPostalCodeRequired: true,
+  ZipPostalCodeRequired: false,
   ZipPostalCode: null,
   AreaEnabled: true,
-  AreaRequired: true,
+  AreaRequired: false,
   Area: null,
   DistrictEnabled: false,
   DistrictRequired: false,
@@ -2357,6 +2378,8 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue(queuedEmailRepository)
       .overrideProvider(EmailSender)
       .useValue(emailSender)
+      .overrideProvider(BackgroundWork)
+      .useValue(backgroundWork)
       .overrideProvider(IdSequenceService)
       .useValue(idSequences)
       .overrideProvider(getModelToken(ActivityLog.name))
@@ -2402,6 +2425,7 @@ describe('Rs Stationers API (e2e)', () => {
     throttlerStorage.clear();
     queuedEmailRepository.clear();
     emailSender.clear();
+    backgroundWork.clear();
     idSequences.clear();
     activityLogRepository.clear();
     pictureStorage.clear();
@@ -2626,6 +2650,33 @@ describe('Rs Stationers API (e2e)', () => {
         res.body,
         'Too many failed sign-in attempts. Try again later.',
       );
+      // Locked for 15 minutes from the fifth wrong password.
+      const retryAfter = Number(res.headers['retry-after']);
+      expect(retryAfter).toBeGreaterThan(895);
+      expect(retryAfter).toBeLessThanOrEqual(900);
+    });
+
+    it('POST signs tokens with the token version, and rejects older ones', async () => {
+      await registerCustomer();
+
+      const res = await login(loginForm).expect(200);
+      const token = (res.body as { Data: { Token: string } }).Data.Token;
+      expect(jwt.verify<{ pv: number }>(token)).toMatchObject({ pv: 0 });
+      // Tokens without a version count as version 0.
+      await getInfo(signToken(1)).expect(200);
+
+      const older = jwt.sign(
+        {
+          CustomerId: 1,
+          pv: 1,
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        },
+        { algorithm: 'HS256' },
+      );
+      expectAppError(
+        (await getInfo(older).expect(401)).body,
+        'Invalid or expired token',
+      );
     });
 
     it('POST rejects phone sign-in', async () => {
@@ -2756,28 +2807,40 @@ describe('Rs Stationers API (e2e)', () => {
       expect(jwt.verify<{ CustomerId: number }>(token).CustomerId).toBe(2);
     });
 
-    it('POST needs only an email and a password', async () => {
+    it('POST needs only the email, the names, the phone and a password', async () => {
       const allNull = Object.fromEntries(
         Object.keys(blankCustomerInfo).map((key) => [key, null]),
       );
+      const required = {
+        Email: 'min@example.com',
+        FirstName: 'Min',
+        LastName: 'Akter',
+        Phone: '+8801900000000',
+      };
 
       const res = await register({
         ...allNull,
-        Email: 'min@example.com',
+        ...required,
         Password: JANE_PASSWORD,
       }).expect(200);
       expect(
         (res.body as { Data: { CustomerInfo: unknown } }).Data.CustomerInfo,
-      ).toEqual({ ...blankCustomerInfo, Email: 'min@example.com' });
+      ).toEqual({ ...blankCustomerInfo, ...required });
     });
 
-    it('POST rejects a blank form', async () => {
+    it('POST rejects a blank form, naming every required field', async () => {
       const res = await register({
         ...blankCustomerInfo,
         Email: '  ',
+        FirstName: ' ',
         Password: JANE_PASSWORD,
       }).expect(400);
-      expectAppError(res.body, 'Validation failed', ['Data.Email is required']);
+      expectAppError(res.body, 'Validation failed', [
+        'Data.Email is required',
+        'Data.FirstName is required',
+        'Data.LastName is required',
+        'Data.Phone is required',
+      ]);
     });
 
     it('POST reports every invalid value at once', async () => {
@@ -2915,13 +2978,17 @@ describe('Rs Stationers API (e2e)', () => {
         ...janeInfo,
         Email: 'sam@example.com',
         FirstName: 'Sam',
-        Phone: null,
+        Phone: '+8801800000000',
         Password: JANE_PASSWORD,
       });
 
       const res = await getInfo(samToken).expect(200);
       expect(res.body).toMatchObject({
-        Data: { Email: 'sam@example.com', FirstName: 'Sam', Phone: null },
+        Data: {
+          Email: 'sam@example.com',
+          FirstName: 'Sam',
+          Phone: '+8801800000000',
+        },
       });
     });
 
@@ -2948,6 +3015,28 @@ describe('Rs Stationers API (e2e)', () => {
       expect((after.body as { Data: unknown }).Data).toEqual(updated);
     });
 
+    it('POST refuses to clear the names or the phone, and keeps the profile', async () => {
+      const token = await registerCustomer();
+
+      const res = await postInfo(token, {
+        ...janeStored,
+        FirstName: '',
+        LastName: null,
+        Phone: ' ',
+        StreetAddress: null,
+        ZipPostalCode: null,
+        Area: null,
+      }).expect(400);
+      expectAppError(res.body, 'Validation failed', [
+        'Data.FirstName is required',
+        'Data.LastName is required',
+        'Data.Phone is required',
+      ]);
+
+      const info = await getInfo(token).expect(200);
+      expect((info.body as { Data: unknown }).Data).toEqual(janeStored);
+    });
+
     it('POST keeps the store settings, whatever the client sends', async () => {
       const token = await registerCustomer();
 
@@ -2971,6 +3060,7 @@ describe('Rs Stationers API (e2e)', () => {
       const res = await postInfo(samToken, {
         ...janeInfo,
         Phone: '+8801800000000',
+        Password: JANE_PASSWORD,
       }).expect(409);
       expectAppError(res.body, 'Email is already registered', [
         'Email is already registered to another customer',
@@ -2981,6 +3071,72 @@ describe('Rs Stationers API (e2e)', () => {
         Phone: '+8801800000000',
         FirstName: 'Sam',
       }).expect(200);
+    });
+
+    it('POST changes the email only with the current password, and tells the old address', async () => {
+      const token = await registerCustomer();
+      const moved = { ...janeInfo, Email: 'jane.doe@example.com' };
+
+      let res = await postInfo(token, moved).expect(400);
+      expectAppError(res.body, 'Validation failed', [
+        'Data.Password is required to change the email',
+      ]);
+      res = await postInfo(token, { ...moved, Password: 'not-it' }).expect(400);
+      expectAppError(res.body, 'The password is incorrect', [
+        'Data.Password does not match your current password',
+      ]);
+      // A password sent without an email change is not checked.
+      await postInfo(token, { ...janeInfo, Password: 'not-it' }).expect(200);
+      expect(queuedEmailRepository.emails).toHaveLength(0);
+
+      res = await postInfo(token, { ...moved, Password: JANE_PASSWORD }).expect(
+        200,
+      );
+      expect(res.body).toMatchObject({
+        Data: { Email: 'jane.doe@example.com' },
+        Message: 'Customer Info updated successfully',
+      });
+      // The device that made the change stays signed in.
+      await getInfo(token).expect(200);
+      expect(queuedEmailRepository.emails).toStrictEqual([
+        expect.objectContaining({
+          template: 'Customer.EmailChangedNotification',
+          to: 'jane@example.com',
+          subject: 'Your Rs Stationers sign-in email was changed',
+          customerId: 1,
+        }),
+      ]);
+      expect(queuedEmailRepository.emails[0].text).not.toContain(
+        'jane.doe@example.com',
+      );
+      await backgroundWork.runAll();
+      expect(emailSender.sent.map(({ to }) => to)).toEqual([
+        'jane@example.com',
+      ]);
+
+      await signIn(JANE_PASSWORD).expect(401);
+      await signIn(JANE_PASSWORD, 'jane.doe@example.com').expect(200);
+    });
+
+    it('POST counts a wrong password for an email change as a failed sign-in', async () => {
+      const token = await registerCustomer();
+      const moved = {
+        ...janeInfo,
+        Email: 'jane.doe@example.com',
+        Password: 'not-it',
+      };
+
+      for (let i = 0; i < 5; i++) await postInfo(token, moved).expect(400);
+      const res = await postInfo(token, {
+        ...moved,
+        Password: JANE_PASSWORD,
+      }).expect(429);
+      expect(res.headers['retry-after']).toBe('900');
+      expectAppError(
+        res.body,
+        'Too many failed sign-in attempts. Try again later.',
+      );
+      await signIn(JANE_PASSWORD).expect(429);
     });
 
     it('POST rejects removing the email', async () => {
@@ -3054,8 +3210,8 @@ describe('Rs Stationers API (e2e)', () => {
       ],
       [
         'with an unknown property',
-        { Data: { ...janeInfo, Password: 'x' } },
-        'Data.property Password should not exist',
+        { Data: { ...janeInfo, Token: 'x' } },
+        'Data.property Token should not exist',
       ],
     ])('POST returns 400 %s', async (_case, body, error) => {
       const token = await registerCustomer();
@@ -3131,7 +3287,7 @@ describe('Rs Stationers API (e2e)', () => {
       ...janeInfo,
       Email: 'sam@example.com',
       FirstName: 'Sam',
-      Phone: null,
+      Phone: '+8801800000000',
       Password: JANE_PASSWORD,
     });
   const addressBook = (
@@ -3450,9 +3606,9 @@ describe('Rs Stationers API (e2e)', () => {
         .post(`/api/v1/customer/passwordrecovery${path}`)
         .set('deviceId', DEVICE_ID)
         .send({ Data: data });
-    /** The token in the link of the latest recovery email. */
+    /** The token in the link of the latest recovery email sent. */
     const linkToken = () => {
-      const email = queuedEmailRepository.emails.at(-1)!;
+      const email = emailSender.sent.at(-1)!;
       return /passwordrecovery\/confirm\?token=([A-Za-z0-9_-]{43})/.exec(
         email.text,
       )![1];
@@ -3473,21 +3629,37 @@ describe('Rs Stationers API (e2e)', () => {
 
       let res = await recovery('', { Email: ' JANE@example.com ' }).expect(200);
       expect(res.body).toStrictEqual({ Message: SENT, ErrorList: [''] });
+      // Sent right after the response, not before it.
+      expect(queuedEmailRepository.emails).toHaveLength(0);
+      expect(backgroundWork.names).toEqual(['Sending a private email']);
+      await backgroundWork.runAll();
 
-      expect(queuedEmailRepository.emails).toHaveLength(1);
-      expect(queuedEmailRepository.emails[0]).toMatchObject({
-        template: 'Customer.PasswordRecovery',
+      expect(emailSender.sent).toHaveLength(1);
+      expect(emailSender.sent[0]).toMatchObject({
         to: 'jane@example.com',
         toName: 'Jane Doe',
         subject: 'Reset your Rs Stationers password',
-        customerId: 1,
-        orderId: null,
       });
       const token = linkToken();
-      expect(queuedEmailRepository.emails[0].text).toContain(
+      expect(emailSender.sent[0].text).toContain(
         `Reset password: https://rsstationers.test/passwordrecovery/confirm?token=${token}`,
       );
-      // Only the token's hash is stored.
+      // The outbox records it was sent, without the link; the customer
+      // record keeps only the token's hash.
+      expect(queuedEmailRepository.emails).toStrictEqual([
+        expect.objectContaining({
+          template: 'Customer.PasswordRecovery',
+          to: 'jane@example.com',
+          toName: 'Jane Doe',
+          subject: 'Reset your Rs Stationers password',
+          customerId: 1,
+          orderId: null,
+          redacted: true,
+          sentTries: 1,
+          sentAt: expect.any(Date) as unknown,
+        }),
+      ]);
+      expect(JSON.stringify(queuedEmailRepository.emails)).not.toContain(token);
       expect(customerRepository.recoveryOf(1).tokenHash).toBe(
         createHash('sha256').update(token).digest('hex'),
       );
@@ -3553,12 +3725,14 @@ describe('Rs Stationers API (e2e)', () => {
 
       let res = await recovery('', { Email: 'nobody@example.com' }).expect(200);
       expect(res.body).toStrictEqual({ Message: SENT, ErrorList: [''] });
-      expect(queuedEmailRepository.emails).toHaveLength(0);
+      expect(backgroundWork.names).toEqual([]);
 
       await recovery('', { Email: 'jane@example.com' }).expect(200);
       res = await recovery('', { Email: 'jane@example.com' }).expect(200);
       expect(res.body).toStrictEqual({ Message: SENT, ErrorList: [''] });
+      await backgroundWork.runAll();
       expect(queuedEmailRepository.emails).toHaveLength(1);
+      expect(emailSender.sent).toHaveLength(1);
 
       res = await recovery('', { Email: 'not an email' }).expect(400);
       expect(res.body).toMatchObject({
@@ -3573,16 +3747,78 @@ describe('Rs Stationers API (e2e)', () => {
       expectAppError(res.body, 'Too many requests; try again later');
     });
 
+    it('keeps only a redacted record, which an admin sees but cannot send again', async () => {
+      const token = await registerCustomer();
+      customerRepository.setRoles(1, ['Registered', 'Administrators']);
+      const adminEmails = (method: 'get' | 'post', path: string) =>
+        request(http)
+          [method](`/api/v1/admin/emails${path}`)
+          .set('deviceId', DEVICE_ID)
+          .set('Token', token);
+
+      // The SMTP server refuses it.
+      emailSender.failNext = 1;
+      await recovery('', { Email: 'jane@example.com' }).expect(200);
+      await backgroundWork.runAll();
+      expect(emailSender.sent).toHaveLength(0);
+
+      // The job never tries it again: there is no body to send.
+      let res = await request(http)
+        .get('/api/v1/internal/jobs/send-emails')
+        .set('Authorization', 'Bearer e2e-cron-secret-of-32-characters')
+        .expect(200);
+      expect(res.body).toMatchObject({ data: { sent: 0, failed: 0 } });
+
+      res = await adminEmails('get', '?status=Failed').expect(200);
+      expect(res.body).toMatchObject({
+        data: {
+          totalCount: 1,
+          items: [
+            {
+              queuedEmailId: 1,
+              template: 'Customer.PasswordRecovery',
+              status: 'Failed',
+              sentTries: 1,
+              redacted: true,
+              lastError: 'connect ECONNREFUSED 127.0.0.1:587',
+            },
+          ],
+        },
+      });
+      res = await adminEmails('get', '/1').expect(200);
+      expect(res.body).toMatchObject({
+        data: {
+          redacted: true,
+          text: expect.stringContaining('Not stored') as unknown,
+        },
+      });
+      expect(JSON.stringify(res.body)).not.toContain('token=');
+
+      res = await adminEmails('post', '/1/requeue').expect(409);
+      expect(res.body).toMatchObject({
+        success: false,
+        message: 'This email cannot be sent again',
+      });
+      expect(queuedEmailRepository.emails).toHaveLength(1);
+    });
+
     it('drops a pending link when the email changes', async () => {
       const token = await registerCustomer();
       await recovery('', { Email: 'jane@example.com' }).expect(200);
+      await backgroundWork.runAll();
       const link = linkToken();
 
       await request(http)
         .post('/api/v1/customer/info')
         .set('deviceId', DEVICE_ID)
         .set('Token', token)
-        .send({ Data: { ...janeInfo, Email: 'jane.doe@example.com' } })
+        .send({
+          Data: {
+            ...janeInfo,
+            Email: 'jane.doe@example.com',
+            Password: JANE_PASSWORD,
+          },
+        })
         .expect(200);
 
       const res = await recovery('/check', { Token: link }).expect(400);
@@ -4936,7 +5172,7 @@ describe('Rs Stationers API (e2e)', () => {
       email: customerId === 1 ? 'jane@example.com' : 'sam@example.com',
       firstName: customerId === 1 ? 'Jane' : 'Sam',
       lastName: janeInfo.LastName,
-      phone: customerId === 1 ? janeInfo.Phone : null,
+      phone: customerId === 1 ? janeInfo.Phone : '+8801800000000',
       roles:
         customerId === 1 ? ['Registered', 'Administrators'] : ['Registered'],
       active: true,
@@ -5074,6 +5310,12 @@ describe('Rs Stationers API (e2e)', () => {
       }
       await admin('put', '/2/roles', token, { roles: ['Boss'] }).expect(400);
       await admin('put', '/2/roles', token, { roles: [] }).expect(400);
+
+      // Sam, an administrator now, may take the role from Jane.
+      await admin('put', '/1/roles', samToken, {
+        roles: ['Registered'],
+      }).expect(200);
+      await admin('get', '', token).expect(403);
     });
 
     it('deactivates a customer: their tokens stop working and they cannot sign in', async () => {
@@ -5103,6 +5345,8 @@ describe('Rs Stationers API (e2e)', () => {
 
       await admin('put', '/2/active', token, { active: true }).expect(200);
       await signIn(JANE_PASSWORD, 'sam@example.com').expect(200);
+      // Tokens from before stay signed out after reactivation.
+      await getInfo(samToken).expect(401);
 
       res = await admin('put', '/1/active', token, { active: false }).expect(
         400,
@@ -6398,8 +6642,9 @@ describe('Rs Stationers API (e2e)', () => {
           token,
           key: KEY,
         }).expect(200);
-        // A repeated confirmation queues nothing more.
+        // A repeated confirmation queues and sends nothing more.
         await checkout('confirm', form(), { token, key: KEY }).expect(200);
+        expect(backgroundWork.names).toEqual(['Sending queued emails']);
 
         expect(
           queuedEmailRepository.emails.map(({ to, subject, orderId }) => ({
@@ -6457,6 +6702,22 @@ describe('Rs Stationers API (e2e)', () => {
         ]);
         // Nothing is sent twice.
         res = await job(CRON, 'post').expect(200);
+        expect(res.body).toMatchObject({
+          data: { sent: 0, failed: 0, more: false },
+        });
+      });
+
+      it('sends them right after the response, leaving the job nothing', async () => {
+        const token = await janeWithCart();
+        await checkout('confirm', form(), { token, key: KEY }).expect(200);
+        expect(emailSender.sent).toHaveLength(0);
+
+        await backgroundWork.runAll();
+        expect(emailSender.sent.map(({ to }) => to)).toStrictEqual([
+          'jane@example.com',
+          'owner@rsstationers.test',
+        ]);
+        const res = await job(CRON).expect(200);
         expect(res.body).toMatchObject({
           data: { sent: 0, failed: 0, more: false },
         });

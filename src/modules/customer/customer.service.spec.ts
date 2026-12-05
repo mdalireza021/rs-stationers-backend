@@ -2,15 +2,18 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  HttpException,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { RetryLaterException } from '../../common/exceptions/retry-later.exception.js';
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import { CustomerTokenService } from '../auth/customer-token.service.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
 import { DirectoryService } from '../directory/directory.service.js';
 import type { AddressChoices } from '../directory/interfaces/address-choices.interface.js';
+import { EmailTemplate } from '../email/email-message.js';
+import { EmailOutbox } from '../email/email-outbox.service.js';
 import { CartMigrationService } from '../shopping-cart/cart-migration.service.js';
 import { CustomerSessionService } from './customer-session.service.js';
 import {
@@ -25,7 +28,9 @@ import {
 } from './customer.repository.js';
 import {
   CustomerService,
+  PASSWORD_REQUIRED_FOR_EMAIL_ERROR,
   WRONG_OLD_PASSWORD_MESSAGE,
+  WRONG_PASSWORD_MESSAGE,
 } from './customer.service.js';
 import type { CustomerLoginFormDto } from './dto/customer-login-form.dto.js';
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
@@ -67,6 +72,13 @@ const session: CustomerTokenClaims = {
   iat: createdAtSeconds,
 };
 const now = new Date('2026-12-04T12:00:00Z');
+/** Sign-in stays locked for another 61 seconds. */
+const lockedUntil = new Date(now.getTime() + 61_000);
+/** An attempt `reserveLoginAttempt` took, for Jane with her password hash. */
+const reserved = (change: object = {}) => ({
+  status: 'reserved',
+  customer: { ...jane, passwordHash: 'stored-hash', ...change },
+});
 const client: ClientInfo = {
   deviceId: 'device-1',
   userAgent: null,
@@ -100,16 +112,18 @@ describe('CustomerService', () => {
   let service: CustomerService;
   const repository = {
     create: vi.fn(),
-    findForLogin: vi.fn(),
-    recordFailedLogin: vi.fn(),
+    reserveLoginAttempt: vi.fn(),
     resetFailedLogins: vi.fn(),
     findByCustomerId: vi.fn(),
     updateProfile: vi.fn(),
     findTakenContactField: vi.fn(),
-    findWithPassword: vi.fn(),
     setPassword: vi.fn(),
   };
   const tokens = { sign: vi.fn(), revoke: vi.fn() };
+  const outbox = {
+    store: { name: 'Rs Stationers', websiteUrl: 'https://rs.example' },
+    queue: vi.fn(),
+  };
   const directory = { addressChoices: vi.fn() };
   const cartMigration = { migrate: vi.fn() };
   const passwords = {
@@ -138,6 +152,7 @@ describe('CustomerService', () => {
         { provide: PasswordHasher, useValue: passwords },
         { provide: DirectoryService, useValue: directory },
         { provide: CartMigrationService, useValue: cartMigration },
+        { provide: EmailOutbox, useValue: outbox },
         CustomerSessionService,
       ],
     }).compile();
@@ -165,28 +180,37 @@ describe('CustomerService', () => {
 
   describe('login', () => {
     beforeEach(() => {
-      repository.findForLogin.mockResolvedValue({
-        ...jane,
-        passwordHash: 'stored-hash',
-      });
+      repository.reserveLoginAttempt.mockResolvedValue(reserved());
     });
 
-    it('signs the customer in with the right password', async () => {
+    it('signs the customer in with the right password, clearing the count', async () => {
       const result = await service.login(
         loginForm({ Email: ' JANE@example.com ' }),
         undefined,
         now,
       );
 
-      expect(repository.findForLogin).toHaveBeenCalledWith('jane@example.com');
+      expect(repository.reserveLoginAttempt).toHaveBeenCalledWith(
+        { email: 'jane@example.com' },
+        now,
+      );
       expect(passwords.verify).toHaveBeenCalledWith('secret1', 'stored-hash');
-      expect(tokens.sign).toHaveBeenCalledWith(7);
-      expect(repository.resetFailedLogins).not.toHaveBeenCalled();
+      expect(repository.resetFailedLogins).toHaveBeenCalledWith(7);
+      expect(tokens.sign).toHaveBeenCalledWith(7, 0);
       expect(result).toEqual({
         Data: { CustomerInfo: janeInfo, Token: 'signed-token' },
         Message: '',
         ErrorList: [''],
       });
+    });
+
+    it("signs the token with the customer's token version", async () => {
+      repository.reserveLoginAttempt.mockResolvedValue(
+        reserved({ tokenVersion: 4 }),
+      );
+
+      await service.login(loginForm(), undefined, now);
+      expect(tokens.sign).toHaveBeenCalledWith(7, 4);
     });
 
     it("moves the device's guest cart into the customer's cart", async () => {
@@ -216,18 +240,7 @@ describe('CustomerService', () => {
       expect(cartMigration.migrate).not.toHaveBeenCalled();
     });
 
-    it('clears earlier failed attempts on success', async () => {
-      repository.findForLogin.mockResolvedValue({
-        ...jane,
-        passwordHash: 'stored-hash',
-        failedLoginAttempts: 3,
-      });
-
-      await service.login(loginForm(), undefined, now);
-      expect(repository.resetFailedLogins).toHaveBeenCalledWith(7);
-    });
-
-    it('rejects a wrong password and counts the failure', async () => {
+    it('rejects a wrong password, which the attempt taken already counted', async () => {
       passwords.verify.mockResolvedValue(false);
 
       const result = service.login(loginForm(), undefined, now);
@@ -235,12 +248,13 @@ describe('CustomerService', () => {
       await expect(result).rejects.toMatchObject({
         message: 'Invalid email or password',
       });
-      expect(repository.recordFailedLogin).toHaveBeenCalledWith(7, now);
+      expect(repository.reserveLoginAttempt).toHaveBeenCalledTimes(1);
+      expect(repository.resetFailedLogins).not.toHaveBeenCalled();
       expect(tokens.sign).not.toHaveBeenCalled();
     });
 
     it('answers an unknown email like a wrong password, after a dummy check', async () => {
-      repository.findForLogin.mockResolvedValue(null);
+      repository.reserveLoginAttempt.mockResolvedValue({ status: 'unknown' });
 
       const result = service.login(loginForm(), undefined, now);
       await expect(result).rejects.toBeInstanceOf(UnauthorizedException);
@@ -248,43 +262,29 @@ describe('CustomerService', () => {
         message: 'Invalid email or password',
       });
       expect(passwords.verifyDummy).toHaveBeenCalledWith('secret1');
-      expect(repository.recordFailedLogin).not.toHaveBeenCalled();
-    });
-
-    it('refuses while sign-in is locked, without checking the password', async () => {
-      repository.findForLogin.mockResolvedValue({
-        ...jane,
-        passwordHash: 'stored-hash',
-        lockedUntil: new Date(now.getTime() + 60_000),
-      });
-
-      const result = service.login(loginForm(), undefined, now);
-      await expect(result).rejects.toBeInstanceOf(HttpException);
-      await expect(result).rejects.toMatchObject({ status: 429 });
       expect(passwords.verify).not.toHaveBeenCalled();
     });
 
-    it('allows sign-in once the lock has expired', async () => {
-      repository.findForLogin.mockResolvedValue({
-        ...jane,
-        passwordHash: 'stored-hash',
-        lockedUntil: new Date(now.getTime() - 1),
+    it('refuses while sign-in is locked, saying when to retry, after a dummy check', async () => {
+      repository.reserveLoginAttempt.mockResolvedValue({
+        status: 'locked',
+        lockedUntil,
       });
 
-      await expect(
-        service.login(loginForm(), undefined, now),
-      ).resolves.toMatchObject({
-        Data: { Token: 'signed-token' },
+      const result = service.login(loginForm(), undefined, now);
+      await expect(result).rejects.toBeInstanceOf(RetryLaterException);
+      await expect(result).rejects.toMatchObject({
+        status: 429,
+        retryAfterSeconds: 61,
       });
-      expect(repository.resetFailedLogins).toHaveBeenCalledWith(7);
+      expect(passwords.verifyDummy).toHaveBeenCalledWith('secret1');
+      expect(passwords.verify).not.toHaveBeenCalled();
     });
 
     it('refuses a deactivated account, but only with the right password', async () => {
-      repository.findForLogin.mockResolvedValue({
-        ...jane,
-        passwordHash: 'stored-hash',
-        active: false,
-      });
+      repository.reserveLoginAttempt.mockResolvedValue(
+        reserved({ active: false }),
+      );
 
       const result = service.login(loginForm(), client, now);
       await expect(result).rejects.toBeInstanceOf(ForbiddenException);
@@ -311,7 +311,7 @@ describe('CustomerService', () => {
       await expect(result).rejects.toMatchObject({
         message: 'Phone sign-in is not available',
       });
-      expect(repository.findForLogin).not.toHaveBeenCalled();
+      expect(repository.reserveLoginAttempt).not.toHaveBeenCalled();
     });
 
     it('requires an email and a password', async () => {
@@ -327,7 +327,7 @@ describe('CustomerService', () => {
           errors: ['Data.Email is required', 'Data.Password is required'],
         },
       });
-      expect(repository.findForLogin).not.toHaveBeenCalled();
+      expect(repository.reserveLoginAttempt).not.toHaveBeenCalled();
     });
   });
 
@@ -358,7 +358,7 @@ describe('CustomerService', () => {
 
       expect(passwords.hash).toHaveBeenCalledWith('secret1');
       expect(repository.create).toHaveBeenCalledWith(janeProfile, 'hashed');
-      expect(tokens.sign).toHaveBeenCalledWith(7);
+      expect(tokens.sign).toHaveBeenCalledWith(7, 0);
       expect(result).toEqual({
         Data: { CustomerInfo: janeInfo, Token: 'signed-token' },
         Message: '',
@@ -379,14 +379,21 @@ describe('CustomerService', () => {
       );
     });
 
-    it('rejects a form without an email', async () => {
+    it('rejects an empty form, listing every required field', async () => {
       const result = service.register({
         Data: { ...toCustomerInfoDto(null, choices), Password: 'secret1' },
       });
 
       await expect(result).rejects.toBeInstanceOf(BadRequestException);
       await expect(result).rejects.toMatchObject({
-        response: { errors: ['Data.Email is required'] },
+        response: {
+          errors: [
+            'Data.Email is required',
+            'Data.FirstName is required',
+            'Data.LastName is required',
+            'Data.Phone is required',
+          ],
+        },
       });
       expect(repository.create).not.toHaveBeenCalled();
     });
@@ -469,6 +476,14 @@ describe('CustomerService', () => {
             passwordChangedAt: new Date((createdAtSeconds + 1) * 1000 + 300),
           }),
       ],
+      [
+        'the token was signed before the token version went up',
+        () =>
+          repository.findByCustomerId.mockResolvedValue({
+            ...jane,
+            tokenVersion: 1,
+          }),
+      ],
     ])('throws 401 when %s', async (_case, arrange) => {
       const original = session.iat;
       arrange();
@@ -480,6 +495,17 @@ describe('CustomerService', () => {
         session.iat = original;
       }
     });
+  });
+
+  it("accepts a token signed with the customer's token version", async () => {
+    repository.findByCustomerId.mockResolvedValue({ ...jane, tokenVersion: 2 });
+
+    await expect(service.getInfo({ ...session, pv: 2 })).resolves.toMatchObject(
+      { Data: janeInfo },
+    );
+    await expect(service.getInfo({ ...session, pv: 1 })).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
   });
 
   it('accepts a token issued in the second of the last password change or later', async () => {
@@ -504,7 +530,12 @@ describe('CustomerService', () => {
       });
 
       expect(repository.findTakenContactField).toHaveBeenCalledWith(updated, 7);
-      expect(repository.updateProfile).toHaveBeenCalledWith(7, updated);
+      expect(repository.updateProfile).toHaveBeenCalledWith(7, updated, {
+        emailChanged: false,
+      });
+      // Without an email change, no password is asked for or checked.
+      expect(repository.reserveLoginAttempt).not.toHaveBeenCalled();
+      expect(outbox.queue).not.toHaveBeenCalled();
       expect(result).toEqual({
         Data: toCustomerInfoDto(updated, choices),
         Message: CUSTOMER_INFO_UPDATED_MESSAGE,
@@ -540,12 +571,119 @@ describe('CustomerService', () => {
     });
 
     it("rejects another customer's email or phone", async () => {
-      repository.findTakenContactField.mockResolvedValue('email');
+      repository.findTakenContactField.mockResolvedValue('phone');
 
       await expect(
         service.updateInfo(session, { Data: janeInfo }),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(repository.updateProfile).not.toHaveBeenCalled();
+    });
+
+    describe('changing the email', () => {
+      const moved = { ...janeProfile, email: 'jane.doe@example.com' };
+      const form = (Password?: string | null) => ({
+        Data: { ...toCustomerInfoDto(moved, choices), Password },
+      });
+
+      beforeEach(() => {
+        repository.reserveLoginAttempt.mockResolvedValue(reserved());
+        repository.updateProfile.mockResolvedValue({ ...jane, ...moved });
+        outbox.queue.mockResolvedValue(undefined);
+      });
+
+      it('takes the current password, saves, and tells the old address', async () => {
+        const result = await service.updateInfo(session, form('secret1'), now);
+
+        expect(repository.reserveLoginAttempt).toHaveBeenCalledWith(
+          { customerId: 7 },
+          now,
+        );
+        expect(passwords.verify).toHaveBeenCalledWith('secret1', 'stored-hash');
+        expect(repository.updateProfile).toHaveBeenCalledWith(7, moved, {
+          emailChanged: true,
+        });
+        expect(outbox.queue).toHaveBeenCalledWith(
+          [
+            expect.objectContaining({
+              template: EmailTemplate.EmailChanged,
+              to: 'jane@example.com',
+              customerId: 7,
+            }),
+          ],
+          now,
+        );
+        expect(result).toEqual({
+          Data: toCustomerInfoDto(moved, choices),
+          Message: CUSTOMER_INFO_UPDATED_MESSAGE,
+          ErrorList: [''],
+        });
+      });
+
+      it('needs no password when only the case or spaces differ', async () => {
+        await service.updateInfo(
+          session,
+          { Data: { ...janeInfo, Email: ' JANE@Example.com ' } },
+          now,
+        );
+        expect(repository.reserveLoginAttempt).not.toHaveBeenCalled();
+        expect(repository.updateProfile).toHaveBeenCalledWith(7, janeProfile, {
+          emailChanged: false,
+        });
+      });
+
+      it.each([undefined, null, ''])(
+        'asks for the password when it is missing (%j)',
+        async (Password) => {
+          const result = service.updateInfo(session, form(Password), now);
+
+          await expect(result).rejects.toBeInstanceOf(BadRequestException);
+          await expect(result).rejects.toMatchObject({
+            response: { errors: [PASSWORD_REQUIRED_FOR_EMAIL_ERROR] },
+          });
+          expect(repository.reserveLoginAttempt).not.toHaveBeenCalled();
+          expect(repository.updateProfile).not.toHaveBeenCalled();
+        },
+      );
+
+      it('rejects a wrong password, counted as a failed sign-in, before telling whether the email is taken', async () => {
+        passwords.verify.mockResolvedValue(false);
+        repository.findTakenContactField.mockResolvedValue('email');
+
+        const result = service.updateInfo(session, form('wrong-one'), now);
+        await expect(result).rejects.toBeInstanceOf(BadRequestException);
+        await expect(result).rejects.toMatchObject({
+          message: WRONG_PASSWORD_MESSAGE,
+          response: {
+            errors: ['Data.Password does not match your current password'],
+          },
+        });
+        expect(repository.reserveLoginAttempt).toHaveBeenCalledTimes(1);
+        expect(repository.findTakenContactField).not.toHaveBeenCalled();
+        expect(repository.updateProfile).not.toHaveBeenCalled();
+        expect(outbox.queue).not.toHaveBeenCalled();
+      });
+
+      it('refuses while sign-in is locked, without checking the password', async () => {
+        repository.reserveLoginAttempt.mockResolvedValue({
+          status: 'locked',
+          lockedUntil,
+        });
+
+        await expect(
+          service.updateInfo(session, form('secret1'), now),
+        ).rejects.toBeInstanceOf(RetryLaterException);
+        expect(passwords.verify).not.toHaveBeenCalled();
+      });
+
+      it('keeps the change when the notice cannot be queued', async () => {
+        vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+        outbox.queue.mockRejectedValue(new Error('connection lost'));
+
+        await expect(
+          service.updateInfo(session, form('secret1'), now),
+        ).resolves.toMatchObject({ Message: CUSTOMER_INFO_UPDATED_MESSAGE });
+        expect(repository.updateProfile).toHaveBeenCalledTimes(1);
+      });
     });
   });
 
@@ -566,26 +704,23 @@ describe('CustomerService', () => {
     });
 
     beforeEach(() => {
-      repository.findWithPassword.mockResolvedValue({
-        ...jane,
-        passwordHash: 'stored-hash',
-      });
-      repository.setPassword.mockResolvedValue(true);
+      repository.reserveLoginAttempt.mockResolvedValue(reserved());
+      repository.setPassword.mockResolvedValue(1);
     });
 
-    it('saves the new password, signs out the token used and returns a new one', async () => {
-      const result = await service.changePassword(
-        session,
-        ' old-token ',
-        change(),
+    it('saves the new password and returns a token of the new token version', async () => {
+      const result = await service.changePassword(session, change(), now);
+
+      expect(repository.reserveLoginAttempt).toHaveBeenCalledWith(
+        { customerId: 7 },
         now,
       );
-
       expect(passwords.verify).toHaveBeenCalledWith('secret1', 'stored-hash');
       expect(passwords.hash).toHaveBeenCalledWith('n3w-secret');
       expect(repository.setPassword).toHaveBeenCalledWith(7, 'hashed', now);
-      expect(tokens.revoke).toHaveBeenCalledWith('old-token');
-      expect(tokens.sign).toHaveBeenCalledWith(7);
+      // The new version signs out every other token, the one sent included.
+      expect(tokens.sign).toHaveBeenCalledWith(7, 1);
+      expect(tokens.revoke).not.toHaveBeenCalled();
       expect(result).toEqual({
         Data: { Token: 'signed-token' },
         Message: PASSWORD_CHANGED_MESSAGE,
@@ -593,27 +728,26 @@ describe('CustomerService', () => {
       });
     });
 
-    it('rejects a wrong old password and counts it as a failed sign-in', async () => {
+    it('rejects a wrong old password, counted as a failed sign-in', async () => {
       passwords.verify.mockResolvedValue(false);
 
-      const result = service.changePassword(session, 'tok', change(), now);
+      const result = service.changePassword(session, change(), now);
       await expect(result).rejects.toBeInstanceOf(BadRequestException);
       await expect(result).rejects.toMatchObject({
         message: WRONG_OLD_PASSWORD_MESSAGE,
       });
-      expect(repository.recordFailedLogin).toHaveBeenCalledWith(7, now);
+      expect(repository.reserveLoginAttempt).toHaveBeenCalledTimes(1);
       expect(repository.setPassword).not.toHaveBeenCalled();
-      expect(tokens.revoke).not.toHaveBeenCalled();
     });
 
     it('refuses while sign-in is locked, without checking the password', async () => {
-      repository.findWithPassword.mockResolvedValue({
-        ...jane,
-        passwordHash: 'stored-hash',
-        lockedUntil: new Date(now.getTime() + 60_000),
+      repository.reserveLoginAttempt.mockResolvedValue({
+        status: 'locked',
+        lockedUntil,
       });
 
-      const result = service.changePassword(session, 'tok', change(), now);
+      const result = service.changePassword(session, change(), now);
+      await expect(result).rejects.toBeInstanceOf(RetryLaterException);
       await expect(result).rejects.toMatchObject({ status: 429 });
       expect(passwords.verify).not.toHaveBeenCalled();
     });
@@ -621,7 +755,6 @@ describe('CustomerService', () => {
     it('requires the new password to be confirmed and to differ from the old one', async () => {
       const result = service.changePassword(
         session,
-        'tok',
         change({ NewPassword: 'secret1', ConfirmNewPassword: 'other' }),
         now,
       );
@@ -634,19 +767,32 @@ describe('CustomerService', () => {
           ],
         },
       });
-      expect(repository.findWithPassword).not.toHaveBeenCalled();
+      expect(repository.reserveLoginAttempt).not.toHaveBeenCalled();
     });
 
     it('throws 401 for a stale token, before checking anything', async () => {
       await expect(
         service.changePassword(
           { ...session, iat: createdAtSeconds - 1 },
-          'tok',
           change(),
           now,
         ),
       ).rejects.toBeInstanceOf(UnauthorizedException);
       expect(passwords.verify).not.toHaveBeenCalled();
+    });
+
+    it('throws 401 when the account is gone by the time the password is checked', async () => {
+      repository.reserveLoginAttempt.mockResolvedValue({ status: 'unknown' });
+
+      await expect(
+        service.changePassword(session, change(), now),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+
+      repository.reserveLoginAttempt.mockResolvedValue(reserved());
+      repository.setPassword.mockResolvedValue(null);
+      await expect(
+        service.changePassword(session, change(), now),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
     });
   });
 

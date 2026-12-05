@@ -51,8 +51,8 @@ describe('CustomerTokenService', () => {
     jwt = moduleRef.get(JwtService);
   });
 
-  it('signs a token that CustomerTokenProvider accepts', async () => {
-    const token = await tokens.sign(42);
+  it('signs a token, with the token version, that CustomerTokenProvider accepts', async () => {
+    const token = await tokens.sign(42, 3);
     const context = {
       getType: () => 'http',
       switchToHttp: () => ({ getRequest: () => ({ headers: { token } }) }),
@@ -64,7 +64,9 @@ describe('CustomerTokenService', () => {
     expect(result?.user).toEqual({
       customerId: 42,
       issuedAt: expect.any(Number) as unknown,
+      tokenVersion: 3,
     });
+    expect(result?.session).toMatchObject({ CustomerId: 42, pv: 3 });
     expect(result?.session?.exp).toBeGreaterThanOrEqual(
       now + CUSTOMER_TOKEN_TTL_SECONDS - 5,
     );
@@ -74,8 +76,8 @@ describe('CustomerTokenService', () => {
   });
 
   it('issues a different token each time, even within the same second', async () => {
-    const first = await tokens.sign(42);
-    const second = await tokens.sign(42);
+    const first = await tokens.sign(42, 0);
+    const second = await tokens.sign(42, 0);
 
     expect(second).not.toBe(first);
     const claims = [first, second].map((token) =>
@@ -86,7 +88,7 @@ describe('CustomerTokenService', () => {
   });
 
   it('revokes a valid token until it expires, storing only its hash', async () => {
-    const token = await tokens.sign(42);
+    const token = await tokens.sign(42, 0);
     const { exp } = jwt.decode<{ exp: number }>(token);
 
     await expect(tokens.revoke(token)).resolves.toBe(true);
@@ -127,7 +129,7 @@ describe('CustomerTokenService', () => {
   });
 
   it('makes the provider reject a revoked token', async () => {
-    const token = await tokens.sign(42);
+    const token = await tokens.sign(42, 0);
     revokedTokens.exists.mockReturnValue(exec({ _id: 'x' }));
     const context = {
       getType: () => 'http',

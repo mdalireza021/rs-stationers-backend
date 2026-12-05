@@ -76,6 +76,7 @@ describe('QueuedEmailRepository', () => {
         sentAt: null,
         sentTries: { $lt: 3 },
         nextAttemptAt: { $lte: now },
+        redacted: { $ne: true },
         $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
       },
       { $set: { lockedUntil } },
@@ -104,10 +105,18 @@ describe('QueuedEmailRepository', () => {
     );
   });
 
+  const triedRedacted = { redacted: true, sentTries: { $gte: 1 } };
+
   it.each([
-    [QueuedEmailStatus.Queued, { sentAt: null, sentTries: { $lt: 3 } }],
+    [
+      QueuedEmailStatus.Queued,
+      { sentAt: null, sentTries: { $lt: 3 }, $nor: [triedRedacted] },
+    ],
     [QueuedEmailStatus.Sent, { sentAt: { $ne: null } }],
-    [QueuedEmailStatus.Failed, { sentAt: null, sentTries: { $gte: 3 } }],
+    [
+      QueuedEmailStatus.Failed,
+      { sentAt: null, $or: [{ sentTries: { $gte: 3 } }, triedRedacted] },
+    ],
   ])('lists %s emails without their bodies', async (status, filter) => {
     await repository.findPage({ status }, { pageNumber: 2, pageSize: 10 }, 3);
 
@@ -126,10 +135,15 @@ describe('QueuedEmailRepository', () => {
     );
     expect(model.find).toHaveBeenCalledWith(
       {
-        orderId: 7,
-        $or: [{ to: /jane\+1/i }, { subject: /jane\+1/i }],
+        $and: [
+          { orderId: 7 },
+          { $or: [{ to: /jane\+1/i }, { subject: /jane\+1/i }] },
+        ],
       },
       { html: 0, text: 0 },
     );
+
+    await repository.findPage({}, { pageNumber: 1, pageSize: 20 }, 3);
+    expect(model.find).toHaveBeenLastCalledWith({}, { html: 0, text: 0 });
   });
 });

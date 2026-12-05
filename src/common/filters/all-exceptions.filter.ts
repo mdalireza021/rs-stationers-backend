@@ -14,6 +14,7 @@ import {
   INTERNAL_ERROR_MESSAGE,
   VALIDATION_ERROR_MESSAGE,
 } from '../../shared/constants/app.constants.js';
+import { RetryLaterException } from '../exceptions/retry-later.exception.js';
 import type { ApiErrorResponse } from '../interfaces/api-response.interface.js';
 
 export interface ErrorDetails {
@@ -30,7 +31,8 @@ const isStringArray = (value: unknown): value is string[] =>
 
 /**
  * Formats every uncaught error as the standard error envelope.
- * - HttpExceptions keep their status code and message.
+ * - HttpExceptions keep their status code and message; a
+ *   `RetryLaterException` also sends `Retry-After`.
  * - Errors raised by Express middleware (e.g. malformed JSON bodies) keep
  *   their 4xx status when they are marked safe to expose.
  * - Anything else becomes a 500; its details are logged and only returned
@@ -64,8 +66,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
       );
     }
 
+    const response: unknown = ctx.getResponse();
+    if (exception instanceof RetryLaterException) {
+      httpAdapter.setHeader(
+        response,
+        'Retry-After',
+        String(exception.retryAfterSeconds),
+      );
+    }
     httpAdapter.reply(
-      ctx.getResponse(),
+      response,
       this.buildBody(details, path),
       details.statusCode,
     );

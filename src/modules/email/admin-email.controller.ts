@@ -8,6 +8,7 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -86,11 +87,16 @@ export class AdminEmailController {
   @ResponseMessage('Email queued again')
   @ApiOperation({
     summary: 'Send an email again',
-    description: `${ADMIN_NOTE} Queues a copy to send with the next run of the send-emails job, e.g. for an email that failed or that the customer did not get. Returns the copy.`,
+    description: `${ADMIN_NOTE} Queues a copy and sends it right after the response, e.g. for an email that failed or that the customer did not get; if that fails, the send-emails job tries again. Returns the copy. A redacted email (a password recovery link) cannot be sent again: the customer asks for a new link.`,
   })
   @ID_PARAM
   @ApiOkResponse({ type: AdminEmailResponseDto })
   @NOT_FOUND_DOCS
+  @ApiConflictResponse({
+    description:
+      'The email is redacted: its body, a password recovery link, was never stored.',
+    type: ApiErrorResponseDto,
+  })
   @ApiServiceUnavailableResponse({
     description: 'Email is not configured (no SMTP_HOST).',
     type: ApiErrorResponseDto,

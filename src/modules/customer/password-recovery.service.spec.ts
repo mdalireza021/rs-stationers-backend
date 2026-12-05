@@ -52,7 +52,7 @@ describe('PasswordRecoveryService', () => {
       name: 'Rs Stationers',
       websiteUrl: 'https://rs.example' as string | null,
     },
-    queue: vi.fn(),
+    sendPrivately: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -100,19 +100,20 @@ describe('PasswordRecoveryService', () => {
         new Date(now.getTime() + PASSWORD_RECOVERY_TOKEN_TTL_MS),
       );
 
-      const [[messages, queuedAt]] = outbox.queue.mock.calls as [
-        [{ template: string; to: string; text: string }[], Date],
+      // Sent privately: the body, with the token, is never stored.
+      expect(outbox.sendPrivately).toHaveBeenCalledTimes(1);
+      const [[message, sentAt]] = outbox.sendPrivately.mock.calls as [
+        [{ template: string; to: string; text: string }, Date],
       ];
-      expect(queuedAt).toBe(now);
-      expect(messages).toHaveLength(1);
-      expect(messages[0]).toMatchObject({
+      expect(sentAt).toBe(now);
+      expect(message).toMatchObject({
         template: EmailTemplate.PasswordRecovery,
         to: 'jane@example.com',
       });
       // The email holds the token whose hash was stored, and nothing else does.
-      const token = /token=([A-Za-z0-9_-]{43})/.exec(messages[0].text)![1];
+      const token = /token=([A-Za-z0-9_-]{43})/.exec(message.text)![1];
       expect(hashRecoveryToken(token)).toBe(tokenHash);
-      expect(messages[0].text).toContain(
+      expect(message.text).toContain(
         `https://rs.example/passwordrecovery/confirm?token=${token}`,
       );
     });
@@ -124,7 +125,7 @@ describe('PasswordRecoveryService', () => {
         Message: PASSWORD_RECOVERY_SENT_MESSAGE,
         ErrorList: [''],
       });
-      expect(outbox.queue).not.toHaveBeenCalled();
+      expect(outbox.sendPrivately).not.toHaveBeenCalled();
     });
 
     it.each([

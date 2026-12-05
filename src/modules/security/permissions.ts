@@ -36,6 +36,13 @@ export function rolesOf(customer: { roles?: string[] | null }): string[] {
   return customer.roles ?? [CustomerRole.Registered];
 }
 
+/** The roles that grant the permission. */
+export function rolesWithPermission(permission: Permission): CustomerRole[] {
+  return Object.values(CustomerRole).filter((role) =>
+    ROLE_PERMISSIONS[role].includes(permission),
+  );
+}
+
 /** Whether any of the roles grants the permission. Unknown roles grant nothing. */
 export function hasPermission(
   roles: readonly string[],

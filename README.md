@@ -66,7 +66,7 @@ An invalid value stops the app with a message listing every problem.
 | Variable          | Required | Default         | Description                                                     |
 | ----------------- | -------- | --------------- | --------------------------------------------------------------- |
 | `MONGODB_URI`     | **yes**  | –               | `mongodb://` or `mongodb+srv://` connection string              |
-| `JWT_SECRET`      | **yes**  | –               | HS256 secret customer `Token` headers are signed with (as-is)   |
+| `JWT_SECRET`      | **yes**  | –               | HS256 secret customer `Token` headers are signed with (as-is). At least 32 bytes: a shorter one logs a warning at startup, and production refuses the `.env.example` placeholder |
 | `NODE_ENV`        | no       | `development`   | `development`, `production` or `test`                           |
 | `PORT`            | no       | `3000`          | HTTP port (Vercel sets this itself)                             |
 | `API_PREFIX`      | no       | `api/v1`        | Global route prefix                                             |
@@ -193,7 +193,8 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
   existing districts or cities, and is safe to run against production.
 - Make the first administrator: register the customer through the API, then run
   `npm run build && npm run admin:grant -- --email <email>` (role `Administrators` by default; pass
-  `--role <role>` for another). It applies to the customer's next request, with the Token they have.
+  `--role <role>` for another; the customer keeps `Registered` too). It applies to the customer's
+  next request, with the Token they have.
 
 ## API conventions
 
@@ -289,7 +290,7 @@ Clients send these headers on every request:
 | `deviceId`     | **yes** (except `/health`) | Stable device id: 1-128 letters, digits, `.`, `_`, `:` or `-`. Missing or invalid is a 400. |
 | `Content-Type` | with a body                | `application/json`                                                                          |
 | `User-Agent`   | no                         | `rsstationers.flutter/v1` identifies the Flutter app (`isMobileApp`)                        |
-| `Token`        | when signed in             | Customer JWT (HS256 with `JWT_SECRET`; `CustomerId`, `iat`, `exp` and a random `jti` claims). Invalid is a 401. |
+| `Token`        | when signed in             | Customer JWT (HS256 with `JWT_SECRET`; `CustomerId`, `iat`, `exp`, a random `jti` and the account's token version `pv` claims; a Token without `pv` counts as version 0). Invalid is a 401. |
 
 - `ClientHeadersGuard` (global) checks `deviceId`. Opt a route out with `@SkipDeviceId()`, for
   infrastructure routes only. Read the values in a handler with `@Client()`.
@@ -357,8 +358,12 @@ Customer admin rules:
 - A deactivated customer cannot sign in (403, but only once the password is right, so it reveals
   nothing to others) and every Token they hold is rejected at once. To keep someone out for good,
   deactivate them; `unlock` only lifts the 15-minute lockout after 5 wrong passwords.
-- Administrators cannot take away their own `ManageCustomers` permission or deactivate themselves, so
-  the store cannot lose its last administrator by mistake.
+- Administrators cannot take away their own `ManageCustomers` permission or deactivate themselves.
+  Nor can two of them take it from each other at once: a change that may take `ManageCustomers`
+  away (new roles without it, or deactivating) runs in a transaction that first writes the shared
+  `admin-roster` document in `counters`, then needs another active customer with
+  `ManageCustomers`. Two such changes at once conflict on that document, so the second runs again
+  after the first and is refused with 409. These changes need a replica set, as orders do.
 
 Catalog admin rules:
 
@@ -392,15 +397,24 @@ and a signed-in customer's `Token`.
 
 | Route                                           | Purpose                                                                 |
 | ----------------------------------------------- | ----------------------------------------------------------------------- |
-| `GET\|POST /api/v1/customer/info`               | The customer's profile / save it                                        |
+| `GET\|POST /api/v1/customer/info`               | The customer's profile / save it (`Password` too when `Email` changes)  |
 | `POST /api/v1/customer/changepassword`          | `{ "Data": { "OldPassword", "NewPassword", "ConfirmNewPassword" } }`; returns a new `Token` |
 | `GET\|POST /api/v1/customer/addresses`          | The address book, oldest first / add an address (returns it with its `Id`) |
 | `GET\|PUT\|DELETE /api/v1/customer/addresses/:addressId` | Get, replace or delete an address                              |
 
-- Changing the password rejects every Token issued before it (`passwordChangedAt`), so other devices
-  are signed out; the Token used for the change is revoked too. Keep the new `Token` from the
-  response. A wrong old password counts as a failed sign-in, so it cannot be guessed with a stolen
-  Token: after 5, sign-in and password changes are locked for 15 minutes.
+- Registering and saving the profile need `Email`, `FirstName`, `LastName` and `Phone`, as the
+  form's `*Required` settings say; the street address, postcode and area are optional.
+- Changing `Email` needs the current `Password` in the same body (400 without it or when it is
+  wrong). A wrong one counts as a failed sign-in. The change cancels a pending password recovery
+  link and lifts a sign-in lockout, and the old address gets a `Customer.EmailChangedNotification`
+  (with no link, and without the new address). Tokens keep working: the customer is not signed out.
+- Changing the password raises the account's token version and rejects every Token issued before
+  it (`pv`, and `passwordChangedAt` for Tokens without `pv`), so other devices are signed out; the
+  Token used for the change is revoked too. Keep the new `Token` from the response.
+- A wrong password at sign-in, at a password change or at an email change is counted before it is
+  checked, in one write, so requests sent at once cannot get past the limit. The 5th wrong one locks
+  sign-in, password changes and email changes for 15 minutes: they answer 429 with a `Retry-After`
+  header (seconds). The right password clears the count.
 - Addresses are embedded in the customer, at most 10. `FirstName`, `LastName`, `Phone`, `DistrictId`
   and `StreetAddress` are required, and `CityId` too when the district has cities; the district and
   city must be published, and the city must belong to the district. `Email`, `Area` and
@@ -430,6 +444,9 @@ no `Token`, and answer in the `Data` / `Message` / `ErrorList` envelope.
   link replaces it, and changing the password or the account's email cancels it.
 - Setting the new password signs out every Token issued before it and lifts a sign-in lockout. The
   customer then signs in with the new password.
+- The link is sent straight away (right after the response), not queued for the send-emails job.
+  Its email is never stored: the outbox keeps a record with a placeholder body (`redacted: true`) that
+  shows it was sent or failed. Such a record cannot be requeued (409); the customer asks again.
 
 ### Catalog
 
@@ -662,17 +679,23 @@ and nothing is queued.
 | `ShipmentSent.CustomerNotification` | An admin ships the order (with the cash to have ready) | The customer |
 | `ShipmentDelivered.CustomerNotification` | An admin marks it delivered | The customer |
 | `OrderCancelled.CustomerNotification` | The customer or an admin cancels it | The customer |
-| `Customer.PasswordRecovery` | Password recovery is asked for | The customer |
+| `Customer.PasswordRecovery` | Password recovery is asked for | The customer (never stored, see _Password recovery_) |
+| `Customer.EmailChangedNotification` | The customer changes the account email | The old address |
 
 - Order emails are saved in the same transaction as the order change, so an email is never sent for
   an order that was not placed, and never lost for one that was. They go to the customer's account
   email, else the billing or shipping address email.
+- Right after the response, the request that queued emails sends the ones that are due (the same
+  run as the job's). On Vercel, `waitUntil` from `@vercel/functions` keeps the function running
+  until it finishes, within the function's time limit; a failure is only logged, and the job tries
+  again later. Requeueing an email in the admin sends it the same way.
 - The `send-emails` job sends the emails that are due: at most 25 a run, for about 20 seconds
   (`more: true` means call again). A failed email is tried again after 5, then 10 minutes; after 3
   failed attempts it is `Failed` and stays in the admin list until requeued. A run claims each email
   for 2 minutes, so overlapping runs never send one twice. Sent emails are removed after 30 days.
 - `GET` or `POST /api/v1/internal/jobs/send-emails` with `Authorization: Bearer <CRON_SECRET>` runs
-  the job (no `deviceId` or `Token`). See _Deploying to Vercel_ for scheduling it.
+  the job (no `deviceId` or `Token`). It retries failures and sends what a stopped function left.
+  See _Deploying to Vercel_ for scheduling it.
 - Emails have an HTML and a plain-text part; everything customers typed is escaped in the HTML.
 
 For local testing, run a fake SMTP server such as Mailpit (`brew install mailpit && mailpit`), set
@@ -690,7 +713,7 @@ limit; records expire by themselves.
 
 | Route | Limit |
 | ----- | ----- |
-| `POST /customer/login` | 20 a minute per IP address (and 5 wrong passwords lock the account for 15 minutes) |
+| `POST /customer/login` | 20 a minute per IP address (and 5 wrong passwords lock the account for 15 minutes, also a 429 with `Retry-After`) |
 | `POST /customer/register` | 10 in 10 minutes per IP address |
 | `POST /customer/passwordrecovery` | 5 in 15 minutes per IP address |
 | `POST /customer/passwordrecovery/{check,confirm}` | 10 in 15 minutes per IP address, each |
@@ -822,7 +845,8 @@ calling `app.listen(PORT)`. `vercel.json` only schedules the send-emails job.
    `vercel deploy` with Vercel CLI 48.4+.
 2. In _Project Settings → Environment Variables_, set at least:
    - `MONGODB_URI` (Atlas SRV string)
-   - `JWT_SECRET` (random, at least 32 bytes)
+   - `JWT_SECRET` (random, at least 32 bytes: `openssl rand -base64 32`; production refuses the
+     `.env.example` placeholder)
    - `NODE_ENV=production`
    - `CORS_ORIGINS` (your Next.js domains)
    - `SWAGGER_ENABLED` (`true` or `false`)
@@ -858,14 +882,18 @@ calling `app.listen(PORT)`. `vercel.json` only schedules the send-emails job.
 
 ### Sending emails on a schedule
 
-`vercel.json` runs the job once a day (02:00 UTC), which every Vercel plan allows; Vercel sends
-`Authorization: Bearer <CRON_SECRET>` itself. Once a day is only a safety net: order emails should
-go out within minutes.
+Emails normally go out right after the request that queues them. The job sends the rest: failed
+emails that are due again, and any a stopped function left.
 
-- **Pro plan:** change the schedule in `vercel.json` to `*/5 * * * *` (every 5 minutes).
-- **Hobby plan:** cron jobs may run at most once a day, and a more frequent schedule fails the
-  deployment. Call the job from an external scheduler every few minutes instead, e.g. a GitHub
-  Actions `schedule` workflow, cron-job.org or Upstash QStash, with the header
+- **GitHub Actions:** [`.github/workflows/send-emails.yml`](.github/workflows/send-emails.yml) calls
+  the job every 5 minutes. In the repository settings, set the secret `CRON_SECRET` (the server's
+  value) and the variable `API_BASE_URL` (e.g. `https://<your-app>.vercel.app`); until both are set
+  it skips. GitHub may start scheduled runs late, and pauses them in a public repository after 60
+  days without commits. Run it by hand from the Actions tab.
+- **Vercel Cron:** `vercel.json` also runs the job once a day (02:00 UTC), which every Vercel plan
+  allows; Vercel sends `Authorization: Bearer <CRON_SECRET>` itself. On the Pro plan you can change
+  its schedule to `*/5 * * * *` instead of using GitHub Actions.
+- **Elsewhere:** any scheduler, e.g. cron-job.org or Upstash QStash, with the header
   `Authorization: Bearer <CRON_SECRET>`:
 
   ```bash
@@ -881,8 +909,9 @@ How it behaves on serverless:
   cold start, then reused by every warm invocation. There is no per-request connection.
 - **No in-memory state:** instances are short-lived and can run in parallel. Anything that must
   persist (carts, sessions, rate-limit counts, queued emails) is in MongoDB, never in process memory.
-- **Nothing runs after the response:** the activity log entry is saved before the response goes out,
-  and emails wait in the outbox for the job, since a function may stop as soon as it has answered.
+- **Work after the response:** the activity log entry is saved before the response goes out. Only
+  sending emails runs after it, through `waitUntil` (`BackgroundWork` in `src/modules/email`), and
+  every email it sends is in the outbox first, so the job picks up what a stopped function left.
 - **Cold starts** include the MongoDB handshake. If Atlas is unreachable at cold start, that invocation
   fails after the retries and the next invocation tries again.
 - Function limits apply, such as bundle size, maximum duration and the 4.5 MB request body (hence
@@ -911,8 +940,9 @@ storage are replaced by in-memory fakes too.
 
 The integration suite (`test/integration/`) runs the real `AppModule` against a real MongoDB, for
 what fakes cannot show: transactions, unique and TTL indexes, and requests that race (checkouts
-for the last items, a repeated `Idempotency-Key`, a limited coupon, overlapping email runs). Only
-the SMTP sender is replaced.
+for the last items, a repeated `Idempotency-Key`, a limited coupon, overlapping email runs, wrong
+passwords sent at once, two administrators demoting each other). Only the SMTP sender is replaced,
+and work after the response runs at once and is awaited by the test.
 
 - It starts a single-node replica set in a temporary folder on a free port, once per run, and
   gives each test file a database of its own (`rs_int_…`), dropped afterwards. It never uses the

@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -18,12 +19,16 @@ import {
   type QueuedEmailSummary,
 } from './queued-email.repository.js';
 
-/** Where an email is in the outbox. */
+/**
+ * Where an email is in the outbox. A redacted email gets a single attempt,
+ * so once tried and not sent it failed.
+ */
 export const statusOf = (
-  email: Pick<QueuedEmailSummary, 'sentAt' | 'sentTries'>,
+  email: Pick<QueuedEmailSummary, 'sentAt' | 'sentTries' | 'redacted'>,
 ): QueuedEmailStatus => {
   if (email.sentAt) return QueuedEmailStatus.Sent;
-  return email.sentTries >= MAX_SEND_TRIES
+  const maxTries = email.redacted ? 1 : MAX_SEND_TRIES;
+  return email.sentTries >= maxTries
     ? QueuedEmailStatus.Failed
     : QueuedEmailStatus.Queued;
 };
@@ -41,10 +46,12 @@ const toSummaryDto = (email: QueuedEmailSummary): AdminEmailSummaryDto => ({
   sentAt: email.sentAt,
   nextAttemptAt: email.nextAttemptAt,
   lastError: email.lastError,
+  redacted: email.redacted ?? false,
   createdAt: email.createdAt ?? null,
 });
 
 export const EMAIL_OFF_MESSAGE = 'Email is not configured';
+export const REDACTED_EMAIL_MESSAGE = 'This email cannot be sent again';
 
 const notFound = (queuedEmailId: number): NotFoundException =>
   new NotFoundException({
@@ -83,10 +90,12 @@ export class EmailAdminService {
   }
 
   /**
-   * Queues a copy of the email to send now, as nopCommerce's "Requeue":
-   * for one that failed, or one the customer did not get. The original
-   * stays as it is.
+   * Queues a copy of the email and sends it right after the response, as
+   * nopCommerce's "Requeue": for one that failed, or one the customer did
+   * not get. The original stays as it is.
    * @throws NotFoundException when there is no such email.
+   * @throws ConflictException when the email is redacted: its body, a
+   *   password recovery link, was never stored.
    * @throws ServiceUnavailableException when email is off (no SMTP_HOST).
    */
   async requeue(
@@ -95,6 +104,14 @@ export class EmailAdminService {
   ): Promise<AdminEmailDto> {
     const email = await this.emails.findById(queuedEmailId);
     if (!email) throw notFound(queuedEmailId);
+    if (email.redacted) {
+      throw new ConflictException({
+        message: REDACTED_EMAIL_MESSAGE,
+        errors: [
+          'Its body held a password recovery link and was never stored: the customer can ask for a new link',
+        ],
+      });
+    }
     if (!this.outbox.enabled) {
       throw new ServiceUnavailableException({
         message: EMAIL_OFF_MESSAGE,
@@ -117,6 +134,7 @@ export class EmailAdminService {
       now,
     );
     await this.outbox.save([copy]);
+    this.outbox.sendQueuedSoon();
     return this.get(copy.queuedEmailId);
   }
 }

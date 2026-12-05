@@ -10,6 +10,8 @@ import { QueuedEmail } from './schemas/queued-email.schema.js';
 export interface QueuedEmailInput extends EmailMessage {
   queuedEmailId: number;
   nextAttemptAt: Date;
+  /** True for a record whose body was left out (see `QueuedEmail.redacted`). */
+  redacted?: boolean;
 }
 
 /** Where an email is in the outbox. */
@@ -31,6 +33,34 @@ export interface QueuedEmailQuery {
 
 /** The admin list leaves the bodies out. */
 export type QueuedEmailSummary = Omit<QueuedEmail, 'html' | 'text'>;
+
+/** A redacted email gets one attempt: once tried and not sent, it failed. */
+const TRIED_REDACTED: QueryFilter<QueuedEmail> = {
+  redacted: true,
+  sentTries: { $gte: 1 },
+};
+
+/** The emails with this status, as `statusOf` in EmailAdminService. */
+const statusFilter = (
+  status: QueuedEmailStatus,
+  maxTries: number,
+): QueryFilter<QueuedEmail> => {
+  switch (status) {
+    case QueuedEmailStatus.Sent:
+      return { sentAt: { $ne: null } };
+    case QueuedEmailStatus.Queued:
+      return {
+        sentAt: null,
+        sentTries: { $lt: maxTries },
+        $nor: [TRIED_REDACTED],
+      };
+    case QueuedEmailStatus.Failed:
+      return {
+        sentAt: null,
+        $or: [{ sentTries: { $gte: maxTries } }, TRIED_REDACTED],
+      };
+  }
+};
 
 /** MongoDB access for the email outbox. */
 @Injectable()
@@ -54,6 +84,7 @@ export class QueuedEmailRepository {
   /**
    * Claims the email that has waited longest among those due and not yet
    * tried `maxTries` times, until `lockedUntil`. Null when none is due.
+   * Redacted emails have no body to send and are never claimed.
    */
   claimNext(
     now: Date,
@@ -66,6 +97,7 @@ export class QueuedEmailRepository {
           sentAt: null,
           sentTries: { $lt: maxTries },
           nextAttemptAt: { $lte: now },
+          redacted: { $ne: true },
           $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
         },
         { $set: { lockedUntil } },
@@ -111,21 +143,15 @@ export class QueuedEmailRepository {
     page: PageRequest,
     maxTries: number,
   ): Promise<Page<QueuedEmailSummary>> {
-    const filter: QueryFilter<QueuedEmail> = {};
-    if (query.status === QueuedEmailStatus.Sent) {
-      filter.sentAt = { $ne: null };
-    } else if (query.status === QueuedEmailStatus.Queued) {
-      filter.sentAt = null;
-      filter.sentTries = { $lt: maxTries };
-    } else if (query.status === QueuedEmailStatus.Failed) {
-      filter.sentAt = null;
-      filter.sentTries = { $gte: maxTries };
-    }
-    if (query.orderId !== undefined) filter.orderId = query.orderId;
+    const parts: QueryFilter<QueuedEmail>[] = [];
+    if (query.status) parts.push(statusFilter(query.status, maxTries));
+    if (query.orderId !== undefined) parts.push({ orderId: query.orderId });
     if (query.q) {
       const text = new RegExp(escapeRegex(query.q), 'i');
-      filter.$or = [{ to: text }, { subject: text }];
+      parts.push({ $or: [{ to: text }, { subject: text }] });
     }
+    const filter: QueryFilter<QueuedEmail> =
+      parts.length > 1 ? { $and: parts } : (parts[0] ?? {});
     const [items, totalCount] = await Promise.all([
       this.emails
         .find(filter, { html: 0, text: 0 })

@@ -1,4 +1,5 @@
 import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
+import { Customer } from '../../src/modules/customer/schemas/customer.schema.js';
 import { eraser } from '../fixtures/catalog.fixtures.js';
 import {
   type Body,
@@ -13,8 +14,8 @@ const GUEST_DEVICE = 'integration-guest-0001';
 
 /**
  * Requests that race for the same customer, cart or wishlist line. Each test
- * here shows a finding of the Phase 1–9 review and fails until the batch named
- * fixes it; that batch turns `it.fails` into `it`.
+ * here shows a finding of the Phase 1–9 review; an `it.fails` one fails until
+ * the batch named fixes it, which turns it into `it`.
  */
 describe('Racing requests against MongoDB', () => {
   let store: TestApp;
@@ -33,23 +34,86 @@ describe('Racing requests against MongoDB', () => {
     await store.model<Product>(Product.name).create(eraser());
   });
 
-  // Finding B2, fixed in batch B: every attempt reads the counter before any
-  // of them records a failure, so all 20 get to try a password.
-  it.fails(
-    'locks sign-in after exactly 5 wrong passwords sent at once',
-    async () => {
-      await store.customer(1);
+  // Finding B2, fixed in batch B: each attempt is counted, in one write,
+  // before its password is checked.
+  it('locks sign-in after exactly 5 wrong passwords sent at once', async () => {
+    await store.customer(1);
 
-      const codes = await statuses(
-        Array.from({ length: 20 }, () =>
-          store.login('customer1@example.com', 'wrong-password'),
-        ),
+    const responses = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        store.login('customer1@example.com', 'wrong-password'),
+      ),
+    );
+
+    expect(responses.map((r) => r.status).sort()).toEqual([
+      ...Array<number>(5).fill(401),
+      ...Array<number>(15).fill(429),
+    ]);
+    for (const locked of responses.filter((r) => r.status === 429)) {
+      expect(Number(locked.headers['retry-after'])).toBeGreaterThan(890);
+    }
+    // The right password waits for the lockout too.
+    await store.login('customer1@example.com', PASSWORD).expect(429);
+  });
+
+  it('lets the right password through, clearing the count, while wrong ones race', async () => {
+    await store.customer(1);
+
+    const codes = await statuses([
+      ...Array.from({ length: 3 }, () =>
+        store.login('customer1@example.com', 'wrong-password'),
+      ),
+      store.login('customer1@example.com', PASSWORD),
+    ]);
+
+    expect(codes).toEqual([200, 401, 401, 401]);
+    // Fewer than 5 in a row: sign-in is never locked.
+    await store.login('customer1@example.com', PASSWORD).expect(ok);
+  });
+
+  // Finding B8, fixed in batch B: each change reads the administrators after
+  // writing the shared roster counter, so the second one sees the first.
+  it.each([
+    ['take the role from', '/roles', { roles: ['Registered'] }],
+    ['deactivate', '/active', { active: false }],
+  ])(
+    'never lets two administrators %s each other at once',
+    async (_change, route, body) => {
+      const tokens = [await store.admin(1), await store.admin(2)];
+      const customers = store.model<Customer>(Customer.name);
+      const ids = await Promise.all(
+        [1, 2].map(async (n) => {
+          const found = await customers
+            .findOne({ email: `customer${n}@example.com` })
+            .lean()
+            .exec();
+          return found!.customerId;
+        }),
       );
 
-      expect(codes).toEqual([
-        ...Array<number>(5).fill(401),
-        ...Array<number>(15).fill(429),
+      const codes = await statuses([
+        store
+          .call('put', `/admin/customers/${ids[1]}${route}`, {
+            token: tokens[0],
+          })
+          .send(body),
+        store
+          .call('put', `/admin/customers/${ids[0]}${route}`, {
+            token: tokens[1],
+          })
+          .send(body),
       ]);
+
+      // The second is refused: 409 if it got past the permission check
+      // before the first committed, 403 after.
+      expect(codes[0]).toBe(200);
+      expect([403, 409]).toContain(codes[1]);
+      expect(
+        await customers.countDocuments({
+          roles: 'Administrators',
+          active: { $ne: false },
+        }),
+      ).toBe(1);
     },
   );
 

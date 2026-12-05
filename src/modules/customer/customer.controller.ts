@@ -19,6 +19,7 @@ import {
   ApiOperation,
   ApiSecurity,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
@@ -114,7 +115,7 @@ export class CustomerController {
   @ApiOperation({
     summary: 'Customer login',
     description:
-      'Requires the `deviceId` header; no `Token` is needed. Signs in with `Email` and `Password` (phone sign-in is not available). Every property of `Data` must be sent and may be null. Returns the customer profile and a customer `Token` (valid 30 days). After 5 wrong passwords, sign-in is locked for 15 minutes.',
+      'Requires the `deviceId` header; no `Token` is needed. Signs in with `Email` and `Password` (phone sign-in is not available). Every property of `Data` must be sent and may be null. Returns the customer profile and a customer `Token` (valid 30 days). After 5 wrong passwords in a row, even sent at once, sign-in is locked for 15 minutes: 429 with `Retry-After`.',
   })
   @ApiBody({
     type: CustomerLoginRequestDto,
@@ -147,7 +148,7 @@ export class CustomerController {
   @RateLimit(RATE_LIMITS.signIn, {
     errorType: MobileErrorResponseDto,
     description:
-      'Sign-in is locked for 15 minutes after 5 wrong passwords, or too many requests.',
+      'Sign-in is locked for 15 minutes after 5 wrong passwords, or too many requests. `Retry-After` says for how many seconds.',
   })
   @ApiForbiddenResponse({
     description:
@@ -189,7 +190,7 @@ export class CustomerController {
   @ApiOperation({
     summary: 'Customer registration',
     description:
-      'Requires the `deviceId` header; no `Token` is needed. Send the registration form under `Data`: every property must be present and may be null, except `Email` (a valid email) and `Password` (at least 6 characters), which are required. Text is trimmed and blank text is saved as null; the `*Enabled` / `*Required` flags and lists are store settings and are ignored. Returns the saved profile and a customer `Token` (valid 30 days).',
+      'Requires the `deviceId` header; no `Token` is needed. Send the registration form under `Data`: every property must be present and may be null, except `Email` (a valid email), `FirstName`, `LastName`, `Phone` and `Password` (at least 6 characters), which are required. Text is trimmed and blank text is saved as null; the `*Enabled` / `*Required` flags and lists are store settings and are ignored. Returns the saved profile and a customer `Token` (valid 30 days).',
   })
   @ApiBody({
     type: CustomerRegisterRequestDto,
@@ -244,7 +245,7 @@ export class CustomerController {
   @ApiOperation({
     summary: 'Update customer info',
     description:
-      'Requires the `deviceId` header and a valid customer `Token`. Send the edited profile under `Data`: every property must be present and may be null, except `Email`, which must stay a valid email. Text is trimmed and blank text is saved as null; the `*Enabled` / `*Required` flags and lists are store settings and are ignored. Returns the saved profile with a success message.',
+      'Requires the `deviceId` header and a valid customer `Token`. Send the edited profile under `Data`: every property must be present and may be null, except `Email`, which must stay a valid email, and `FirstName`, `LastName` and `Phone`, which are required. Text is trimmed and blank text is saved as null; the `*Enabled` / `*Required` flags and lists are store settings and are ignored. To change `Email`, also send the current `Password`: a wrong one counts as a failed sign-in (after 5, 429 for 15 minutes). The change stops any pending password recovery link, and the old address gets a notice. Returns the saved profile with a success message.',
   })
   @ApiBody({
     type: CustomerInfoRequestDto,
@@ -263,6 +264,11 @@ export class CustomerController {
     description: 'The email or phone belongs to another customer.',
     type: MobileErrorResponseDto,
   })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Sign-in is locked after 5 wrong passwords; `Retry-After` says for how many seconds.',
+    type: MobileErrorResponseDto,
+  })
   updateInfo(
     @CurrentSession() session: CustomerTokenClaims,
     @Body() request: CustomerInfoRequestDto,
@@ -277,7 +283,7 @@ export class CustomerController {
   @ApiClientHeaders('required', MobileErrorResponseDto)
   @ApiOperation({
     summary: 'Change password',
-    description: `Requires the \`deviceId\` header and a valid customer \`Token\`. Send the current password and the new one twice; the new one needs at least 6 characters and must differ from the old one. Every token issued before the change is rejected from then on, the one sent included, so other devices are signed out: keep the new \`Token\` returned. A wrong old password counts as a failed sign-in: after 5, sign-in and password changes are locked for 15 minutes.`,
+    description: `Requires the \`deviceId\` header and a valid customer \`Token\`. Send the current password and the new one twice; the new one needs at least 6 characters and must differ from the old one. Every token issued before the change is rejected from then on, the one sent included, so other devices are signed out: keep the new \`Token\` returned. A wrong old password counts as a failed sign-in: after 5, sign-in and password changes are locked for 15 minutes (429 with \`Retry-After\`).`,
   })
   @ApiBody({
     type: CustomerChangePasswordRequestDto,
@@ -310,10 +316,9 @@ export class CustomerController {
   })
   changePassword(
     @CurrentSession() session: CustomerTokenClaims,
-    @Headers(CLIENT_HEADERS.TOKEN_KEY) token: string | undefined,
     @Body() request: CustomerChangePasswordRequestDto,
   ): Promise<CustomerChangePasswordResponseDto> {
-    return this.customerService.changePassword(session, token, request);
+    return this.customerService.changePassword(session, request);
   }
 
   @Get('logout')

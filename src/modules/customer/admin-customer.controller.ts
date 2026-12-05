@@ -12,6 +12,7 @@ import {
 import { CurrentUser } from '@nestjs/authentication';
 import {
   ApiBadRequestResponse,
+  ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -52,6 +53,12 @@ const CUSTOMER_ID_PARAM = ApiParam({
 
 const NOT_FOUND_DOCS = ApiNotFoundResponse({
   description: 'There is no such customer.',
+  type: ApiErrorResponseDto,
+});
+
+const LAST_ADMIN_DOCS = ApiConflictResponse({
+  description:
+    'The change would leave no other active customer with the `ManageCustomers` permission, e.g. two administrators taking it from each other at once.',
   type: ApiErrorResponseDto,
 });
 
@@ -99,11 +106,12 @@ export class AdminCustomerController {
   @ResponseMessage('Roles saved')
   @ApiOperation({
     summary: "Set a customer's roles",
-    description: `${ADMIN_NOTE} Replaces the roles; they apply on the customer's next request. \`Registered\` must stay, and you cannot take away your own \`ManageCustomers\` permission.`,
+    description: `${ADMIN_NOTE} Replaces the roles; they apply on the customer's next request. \`Registered\` must stay, and you cannot take away your own \`ManageCustomers\` permission. Taking it from someone else needs another active customer who keeps it.`,
   })
   @CUSTOMER_ID_PARAM
   @ApiOkResponse({ type: AdminCustomerResponseDto })
   @REFUSED_DOCS('the roles leave out Registered or remove your own access')
+  @LAST_ADMIN_DOCS
   @NOT_FOUND_DOCS
   setRoles(
     @Param(CUSTOMER_ID, ParsePositiveIntPipe) customerId: number,
@@ -117,11 +125,12 @@ export class AdminCustomerController {
   @ResponseMessage('Customer saved')
   @ApiOperation({
     summary: 'Activate or deactivate a customer',
-    description: `${ADMIN_NOTE} A deactivated customer cannot sign in, and their tokens are rejected at once; activating lets them sign in again. You cannot deactivate yourself.`,
+    description: `${ADMIN_NOTE} A deactivated customer cannot sign in, and their tokens are rejected at once, also after activating them again; activating lets them sign in again. You cannot deactivate yourself, nor the last other active customer with \`ManageCustomers\`.`,
   })
   @CUSTOMER_ID_PARAM
   @ApiOkResponse({ type: AdminCustomerResponseDto })
   @REFUSED_DOCS('you tried to deactivate yourself')
+  @LAST_ADMIN_DOCS
   @NOT_FOUND_DOCS
   setActive(
     @Param(CUSTOMER_ID, ParsePositiveIntPipe) customerId: number,

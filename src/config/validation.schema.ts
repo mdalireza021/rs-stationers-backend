@@ -72,6 +72,8 @@ export class EnvironmentVariables {
   /**
    * HS256 secret that customer `Token` headers are signed with. Kept exactly as
    * given, because tokens may be issued by another service with this secret.
+   * Production refuses the `.env.example` placeholder; a secret under 32 bytes
+   * only logs a warning (see `jwtSecretWarning`).
    */
   @IsString()
   @IsNotEmpty({ message: 'JWT_SECRET is required' })
@@ -186,6 +188,25 @@ export class EnvironmentVariables {
   CLOUDINARY_FOLDER: string = 'rs-stationers';
 }
 
+/** The `JWT_SECRET` in `.env.example`, which production refuses. */
+export const JWT_SECRET_PLACEHOLDER =
+  'change-me-to-a-random-secret-of-at-least-32-bytes';
+
+/** HS256 wants a key at least as long as its hash: 32 bytes. */
+export const MIN_JWT_SECRET_BYTES = 32;
+
+/**
+ * A warning when `secret` is shorter than HS256 wants, or null. Only a
+ * warning: the secret may be shared with another service that issues tokens,
+ * so the app cannot refuse it.
+ */
+export function jwtSecretWarning(secret: string): string | null {
+  const bytes = Buffer.byteLength(secret, 'utf8');
+  return bytes < MIN_JWT_SECRET_BYTES
+    ? `JWT_SECRET is ${bytes} bytes; tokens signed with it are easier to forge. Use at least ${MIN_JWT_SECRET_BYTES} random bytes (e.g. openssl rand -base64 32).`
+    : null;
+}
+
 /**
  * Validates and converts raw environment variables. Throws a single error that
  * lists every invalid or missing variable, so misconfiguration fails at startup.
@@ -194,16 +215,27 @@ export function validateEnvironment(
   config: Record<string, unknown>,
 ): EnvironmentVariables {
   const validated = plainToInstance(EnvironmentVariables, config);
-  const errors = validateSync(validated, { skipMissingProperties: false });
+  const details = validateSync(validated, { skipMissingProperties: false }).map(
+    (error) => {
+      const messages = Object.values(error.constraints ?? {}).join('; ');
+      return `  - ${error.property}: ${messages}`;
+    },
+  );
 
-  if (errors.length > 0) {
-    const details = errors
-      .map((error) => {
-        const messages = Object.values(error.constraints ?? {}).join('; ');
-        return `  - ${error.property}: ${messages}`;
-      })
-      .join('\n');
-    throw new Error(`Invalid environment configuration:\n${details}`);
+  if (
+    validated.NODE_ENV === Environment.Production &&
+    typeof validated.JWT_SECRET === 'string' &&
+    validated.JWT_SECRET.trim() === JWT_SECRET_PLACEHOLDER
+  ) {
+    details.push(
+      '  - JWT_SECRET: JWT_SECRET is the .env.example placeholder; set a random secret in production',
+    );
+  }
+
+  if (details.length > 0) {
+    throw new Error(
+      `Invalid environment configuration:\n${details.join('\n')}`,
+    );
   }
 
   return validated;

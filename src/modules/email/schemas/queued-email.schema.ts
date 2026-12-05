@@ -7,8 +7,8 @@ export const SENT_EMAIL_RETENTION_SECONDS = 30 * 24 * 60 * 60;
 
 /**
  * An email in the outbox, as nopCommerce's queued emails. Features write it
- * in the same transaction as the change it tells about; the send-emails job
- * sends it later, retrying failures.
+ * in the same transaction as the change it tells about; it is sent right
+ * after the response, and the send-emails job retries failures.
  */
 @Schema({ collection: 'queued_emails', timestamps: true })
 export class QueuedEmail {
@@ -58,6 +58,15 @@ export class QueuedEmail {
   /** Why the last attempt failed. */
   @Prop({ type: String, default: null })
   lastError: string | null;
+
+  /**
+   * True when the body was never stored because it held a secret (a password
+   * recovery link): `html` and `text` are placeholders. Such an email is sent
+   * once, straight away, never by the send-emails job, and cannot be
+   * requeued. Emails saved before this field existed are not redacted.
+   */
+  @Prop({ type: Boolean, default: false })
+  redacted?: boolean;
 
   /** Set by `timestamps`. */
   createdAt?: Date;

@@ -54,7 +54,7 @@ export class OrderProcessingService {
    * every line's stock, removes the lines from the cart, records the
    * discount uses (enforcing their limits), forgets the coupon codes, queues
    * the order emails and saves the order, so either all of it happens or
-   * none. A request with the
+   * none; the emails go out right after the response. A request with the
    * same idempotency key as one that placed an order, even one running at the
    * same time, gets that order.
    * @throws ConflictException when a product sold out, a discount can no
@@ -85,7 +85,7 @@ export class OrderProcessingService {
     );
 
     try {
-      return await this.transactions.run(async (session) => {
+      const placed = await this.transactions.run(async (session) => {
         for (const line of plan.lines) {
           const { productId, stockKey, quantity } = line.item;
           if (
@@ -125,6 +125,8 @@ export class OrderProcessingService {
         await this.outbox.save(emails, session);
         return this.orders.create(order, session);
       });
+      if (emails.length > 0) this.outbox.sendQueuedSoon();
+      return placed;
     } catch (error) {
       if (
         error instanceof DuplicateOrderError ||
@@ -241,6 +243,7 @@ export class OrderProcessingService {
         errors: ['Someone else changed the order; reload it and try again'],
       });
     }
+    if (emails.length > 0) this.outbox.sendQueuedSoon();
     return updated;
   }
 }

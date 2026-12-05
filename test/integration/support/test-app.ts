@@ -13,6 +13,7 @@ import {
 import { CustomerRepository } from '../../../src/modules/customer/customer.repository.js';
 import { City } from '../../../src/modules/directory/schemas/city.schema.js';
 import { District } from '../../../src/modules/directory/schemas/district.schema.js';
+import { BackgroundWork } from '../../../src/modules/email/background-work.js';
 import {
   EmailSender,
   type OutgoingEmail,
@@ -23,6 +24,7 @@ import {
   SEED_CITIES,
   SEED_DISTRICTS,
 } from '../../../src/scripts/data/bangladesh-directory.js';
+import { TestBackgroundWork } from '../../fixtures/background-work.fixtures.js';
 import { assertThrowawayDatabase } from './test-database.js';
 
 export const DEVICE_ID = 'integration-device-0001';
@@ -51,7 +53,9 @@ export interface Body {
 
 /**
  * The real application against this file's throwaway database. Only the SMTP
- * sender is replaced; everything else, transactions included, is real.
+ * sender is replaced, and the work requests leave for after their response
+ * starts at once, as in production, but can be waited for (`settle`);
+ * everything else, transactions included, is real.
  */
 export class TestApp {
   private constructor(
@@ -59,13 +63,17 @@ export class TestApp {
     readonly http: App,
     readonly connection: Connection,
     readonly emails: RecordingEmailSender,
+    readonly background: TestBackgroundWork,
   ) {}
 
   static async start(): Promise<TestApp> {
     const emails = new RecordingEmailSender();
+    const background = new TestBackgroundWork('immediate');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(EmailSender)
       .useValue(emails)
+      .overrideProvider(BackgroundWork)
+      .useValue(background)
       .compile();
     const app = moduleRef.createNestApplication<NestExpressApplication>({
       logger: false,
@@ -79,21 +87,42 @@ export class TestApp {
     await Promise.all(
       connection.modelNames().map((name) => connection.model(name).init()),
     );
-    return new TestApp(app, app.getHttpServer(), connection, emails);
+    return new TestApp(
+      app,
+      app.getHttpServer(),
+      connection,
+      emails,
+      background,
+    );
   }
 
   model<T>(name: string): Model<T> {
     return this.app.get<Model<T>>(getModelToken(name), { strict: false });
   }
 
+  /**
+   * Waits for the work requests left for after their response, such as
+   * sending emails. Throws if any of it failed.
+   */
+  async settle(): Promise<void> {
+    await this.background.settle();
+    const [failure] = this.background.failures;
+    if (failure) {
+      throw new Error(`${failure.name} failed`, { cause: failure.error });
+    }
+  }
+
   /** Empties every collection, keeping the indexes. */
   async clear(): Promise<void> {
+    await this.background.settle();
     const collections = await this.connection.db!.collections();
     await Promise.all(collections.map((c) => c.deleteMany({})));
     this.emails.sent.length = 0;
+    this.background.clear();
   }
 
   async close(): Promise<void> {
+    await this.background.settle();
     assertThrowawayDatabase(this.connection);
     await this.connection.dropDatabase();
     await this.app.close();

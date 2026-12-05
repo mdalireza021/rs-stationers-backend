@@ -74,6 +74,19 @@ describe('CustomerTokenProvider', () => {
     expect(tokens.isRevoked).toHaveBeenCalledWith(token);
   });
 
+  it("passes on the token's version, for the session check", async () => {
+    const exp = nowSeconds() + 3600;
+    const iat = nowSeconds() - 10;
+    const token = sign({ CustomerId: 7, exp, iat, pv: 2 });
+
+    await expect(
+      provider.authenticate(contextWith({ token })),
+    ).resolves.toEqual({
+      user: { customerId: 7, issuedAt: iat, tokenVersion: 2 },
+      session: { CustomerId: 7, exp, iat, pv: 2 },
+    });
+  });
+
   it('rejects a revoked token with a 401 error', async () => {
     tokens.isRevoked.mockResolvedValue(true);
     const token = sign({ CustomerId: 1, exp: nowSeconds() + 60 });
@@ -106,6 +119,14 @@ describe('CustomerTokenProvider', () => {
     [
       'with a fractional CustomerId',
       () => sign({ CustomerId: 1.5, exp: nowSeconds() + 60 }),
+    ],
+    [
+      'with a negative token version',
+      () => sign({ CustomerId: 1, exp: nowSeconds() + 60, pv: -1 }),
+    ],
+    [
+      'with a string token version',
+      () => sign({ CustomerId: 1, exp: nowSeconds() + 60, pv: '1' }),
     ],
     ['malformed', () => 'not-a-jwt'],
     [
