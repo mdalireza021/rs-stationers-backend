@@ -4,12 +4,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { TransactionRunner } from '../../database/transaction-runner.js';
-import { STORE_FEATURES } from '../../shared/constants/store.constants.js';
 import { PRODUCT_NOT_FOUND_MESSAGE } from '../catalog/catalog.constants.js';
 import { toAttributeSelections } from '../catalog/dto/selected-attribute.dto.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import { DiscountService } from '../discount/discount.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 import type { CartOwner, Shopper } from '../shopping-cart/cart-owner.js';
 import {
   alreadyInNote,
@@ -70,6 +70,7 @@ export class WishlistService {
     private readonly shoppingCart: ShoppingCartService,
     private readonly discounts: DiscountService,
     private readonly transactions: TransactionRunner,
+    private readonly settings: SettingsService,
   ) {}
 
   /**
@@ -95,7 +96,7 @@ export class WishlistService {
   ): Promise<AddToWishlistResponseDto> {
     const { ProductId, Quantity, Attributes } = request.Data;
 
-    if (!STORE_FEATURES.WishlistEnabled) {
+    if (!(await this.settings.getStorefrontSettings()).wishlistEnabled) {
       throw cannotAdd(WISHLIST_DISABLED_WARNING);
     }
     const product = await this.products.findPublished(ProductId);

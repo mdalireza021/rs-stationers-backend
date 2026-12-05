@@ -1,28 +1,80 @@
 import { Injectable } from '@nestjs/common';
+import {
+  APP_LANDING_SETTINGS,
+  type AppLandingSettings,
+  pickGroup,
+  readGroup,
+  type SettingGroup,
+  STOREFRONT_SETTINGS,
+  type StorefrontSettings,
+} from './setting-groups.js';
 import { SettingsRepository } from './settings.repository.js';
 import {
-  STORE_SETTING_KEYS,
+  type AllSettings,
+  STORE_SETTINGS,
   type StoreSettings,
-  withDefaults,
 } from './store-settings.js';
 
-/** Reads and saves the store settings. Never cached: see `StoreSettings`. */
+/** Reads and saves the settings groups. Never cached: see `StoreSettings`. */
 @Injectable()
 export class SettingsService {
   constructor(private readonly repository: SettingsRepository) {}
 
-  /** The current settings, with defaults for any never saved. */
-  async getStoreSettings(): Promise<StoreSettings> {
-    return withDefaults(await this.repository.findStoreSettings());
+  /** Every group, from one read, with defaults for any setting never saved. */
+  async getSettings(): Promise<AllSettings> {
+    const stored = await this.repository.findSettings();
+    return {
+      store: readGroup(STORE_SETTINGS, stored),
+      storefront: readGroup(STOREFRONT_SETTINGS, stored),
+      appLanding: readGroup(APP_LANDING_SETTINGS, stored),
+    };
+  }
+
+  /** The current store settings, with defaults for any never saved. */
+  getStoreSettings(): Promise<StoreSettings> {
+    return this.read(STORE_SETTINGS);
+  }
+
+  /** What the storefront offers, with defaults for any never saved. */
+  getStorefrontSettings(): Promise<StorefrontSettings> {
+    return this.read(STOREFRONT_SETTINGS);
+  }
+
+  /** The app's landing settings, with defaults for any never saved. */
+  getAppLandingSettings(): Promise<AppLandingSettings> {
+    return this.read(APP_LANDING_SETTINGS);
   }
 
   /** Replaces every store setting and returns what is now in effect. */
-  async updateStoreSettings(values: StoreSettings): Promise<StoreSettings> {
-    // Only the known settings, in a fixed order, whatever object was passed.
-    const settings = Object.fromEntries(
-      STORE_SETTING_KEYS.map((key) => [key, values[key]]),
-    ) as unknown as StoreSettings;
-    await this.repository.saveStoreSettings(settings);
+  updateStoreSettings(values: StoreSettings): Promise<StoreSettings> {
+    return this.save(STORE_SETTINGS, values);
+  }
+
+  /** Replaces every storefront setting and returns what is now in effect. */
+  updateStorefrontSettings(
+    values: StorefrontSettings,
+  ): Promise<StorefrontSettings> {
+    return this.save(STOREFRONT_SETTINGS, values);
+  }
+
+  /** Replaces every app landing setting and returns what is now in effect. */
+  updateAppLandingSettings(
+    values: AppLandingSettings,
+  ): Promise<AppLandingSettings> {
+    return this.save(APP_LANDING_SETTINGS, values);
+  }
+
+  private async read<T extends object>(group: SettingGroup<T>): Promise<T> {
+    return readGroup(group, await this.repository.findSettings());
+  }
+
+  /** Saves only the group's own settings, so other groups stay as they are. */
+  private async save<T extends object>(
+    group: SettingGroup<T>,
+    values: T,
+  ): Promise<T> {
+    const settings = pickGroup(group, values);
+    await this.repository.saveSettings(settings);
     return settings;
   }
 }

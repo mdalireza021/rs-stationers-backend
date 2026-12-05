@@ -5,6 +5,10 @@ import { notebook, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import { DEFAULT_STORE_SETTINGS } from '../settings/store-settings.js';
+import {
+  APP_LANDING_SETTINGS,
+  STOREFRONT_SETTINGS,
+} from '../settings/setting-groups.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { ShippingService } from '../shipping/shipping.service.js';
 import {
@@ -94,7 +98,11 @@ describe('ShoppingCartService', () => {
     deleteLine: vi.fn(),
     deleteByOwner: vi.fn(),
   };
-  const settings = { getStoreSettings: vi.fn() };
+  const settings = {
+    getStoreSettings: vi.fn(),
+    getStorefrontSettings: vi.fn(),
+    getSettings: vi.fn(),
+  };
   const shipping = { getOptions: vi.fn() };
   const discounts = {
     forShopper: vi.fn(),
@@ -141,6 +149,14 @@ describe('ShoppingCartService', () => {
     cart.findByOwner.mockResolvedValue([sneakerLine, notebookLine]);
     products.findPublishedByIds.mockResolvedValue([sneaker(), notebook()]);
     settings.getStoreSettings.mockResolvedValue({ ...DEFAULT_STORE_SETTINGS });
+    settings.getStorefrontSettings.mockResolvedValue({
+      ...STOREFRONT_SETTINGS.defaults,
+    });
+    settings.getSettings.mockImplementation(async () => ({
+      store: (await settings.getStoreSettings()) as unknown,
+      storefront: (await settings.getStorefrontSettings()) as unknown,
+      appLanding: APP_LANDING_SETTINGS.defaults,
+    }));
     discounts.forShopper.mockResolvedValue({
       calculator: DiscountCalculator.NONE,
       coupons: [],

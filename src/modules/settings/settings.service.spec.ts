@@ -1,6 +1,15 @@
 import type { SettingsRepository } from './settings.repository.js';
 import { SettingsService } from './settings.service.js';
-import { DEFAULT_STORE_SETTINGS, withDefaults } from './store-settings.js';
+import {
+  APP_LANDING_SETTINGS,
+  readGroup,
+  STOREFRONT_SETTINGS,
+} from './setting-groups.js';
+import {
+  DEFAULT_STORE_SETTINGS,
+  STORE_SETTINGS,
+  withDefaults,
+} from './store-settings.js';
 
 describe('store settings', () => {
   describe('withDefaults', () => {
@@ -34,20 +43,20 @@ describe('store settings', () => {
 
   describe('SettingsService', () => {
     const repository = {
-      findStoreSettings: vi.fn(),
-      saveStoreSettings: vi.fn(),
+      findSettings: vi.fn(),
+      saveSettings: vi.fn(),
     };
     const service = new SettingsService(
       repository as unknown as SettingsRepository,
     );
 
     beforeEach(() => {
-      repository.findStoreSettings.mockReset();
-      repository.saveStoreSettings.mockReset().mockResolvedValue(undefined);
+      repository.findSettings.mockReset();
+      repository.saveSettings.mockReset().mockResolvedValue(undefined);
     });
 
     it('reads the stored settings with defaults', async () => {
-      repository.findStoreSettings.mockResolvedValue({
+      repository.findSettings.mockResolvedValue({
         _id: 'store',
         anonymousCheckoutAllowed: true,
       });
@@ -76,7 +85,85 @@ describe('store settings', () => {
         codAdditionalFee: 20,
       };
       expect(saved).toStrictEqual(expected);
-      expect(repository.saveStoreSettings).toHaveBeenCalledWith(expected);
+      expect(repository.saveSettings).toHaveBeenCalledWith(expected);
+    });
+
+    it('reads every group from one read', async () => {
+      repository.findSettings.mockResolvedValue({
+        _id: 'store',
+        codAdditionalFee: 20,
+        storeClosed: true,
+        returnPolicy: null,
+        logoUrl: 'https://cdn.test/logo.png',
+      });
+
+      const settings = await service.getSettings();
+
+      expect(repository.findSettings).toHaveBeenCalledTimes(1);
+      expect(settings.store).toEqual({
+        ...DEFAULT_STORE_SETTINGS,
+        codAdditionalFee: 20,
+      });
+      expect(settings.storefront).toEqual({
+        ...STOREFRONT_SETTINGS.defaults,
+        storeClosed: true,
+        returnPolicy: null,
+      });
+      expect(settings.appLanding).toEqual({
+        ...APP_LANDING_SETTINGS.defaults,
+        logoUrl: 'https://cdn.test/logo.png',
+      });
+    });
+
+    it('saves only the storefront settings, leaving other groups as they are', async () => {
+      const saved = await service.updateStorefrontSettings({
+        shoppingCartEnabled: true,
+        wishlistEnabled: false,
+        returnPolicy: '14-day return',
+        storeClosed: false,
+        codAdditionalFee: 99,
+      } as Parameters<typeof service.updateStorefrontSettings>[0]);
+
+      const expected = {
+        shoppingCartEnabled: true,
+        wishlistEnabled: false,
+        returnPolicy: '14-day return',
+        storeClosed: false,
+      };
+      expect(saved).toStrictEqual(expected);
+      expect(repository.saveSettings).toHaveBeenCalledWith(expected);
+    });
+
+    it('saves only the app landing settings', async () => {
+      const values = {
+        ...APP_LANDING_SETTINGS.defaults,
+        androidVersion: '6.0.0',
+      };
+
+      await expect(
+        service.updateAppLandingSettings({ ...values, storeClosed: true }),
+      ).resolves.toStrictEqual(values);
+      expect(repository.saveSettings).toHaveBeenCalledWith(values);
+    });
+  });
+
+  describe('setting groups', () => {
+    it('use keys unique across groups, as they share one document', () => {
+      const keys = [
+        ...STORE_SETTINGS.keys,
+        ...STOREFRONT_SETTINGS.keys,
+        ...APP_LANDING_SETTINGS.keys,
+      ];
+
+      expect(new Set(keys).size).toBe(keys.length);
+    });
+
+    it('never hand out the shared defaults', () => {
+      const read = readGroup(STOREFRONT_SETTINGS, null);
+      read.storeClosed = true;
+
+      expect(STOREFRONT_SETTINGS.defaults.storeClosed).toBe(false);
+      expect(Object.isFrozen(STOREFRONT_SETTINGS.defaults)).toBe(true);
     });
   });
 });

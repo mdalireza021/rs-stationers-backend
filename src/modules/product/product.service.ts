@@ -20,10 +20,10 @@ import {
   discountedPrice,
 } from '../discount/discount-engine.js';
 import { DiscountService } from '../discount/discount.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 import type { Shopper } from '../shopping-cart/cart-owner.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import { ShoppingCartType } from '../shopping-cart/shopping-cart-type.js';
-import { STORE_FEATURES } from '../../shared/constants/store.constants.js';
 import type {
   AttributeChangeRequestDto,
   AttributeChangeResponseDto,
@@ -52,6 +52,7 @@ export class ProductService {
     private readonly cart: ShoppingCartRepository,
     private readonly discounts: DiscountService,
     private readonly config: ConfigService<AppConfig, true>,
+    private readonly settings: SettingsService,
   ) {}
 
   /**
@@ -65,14 +66,19 @@ export class ProductService {
     shopper: Shopper,
   ): Promise<ProductDetailsResponseDto> {
     const { owner } = shopper;
-    const [product, totalShoppingCartProducts, isInWishlist, discounts] =
-      await Promise.all([
-        this.findProduct(productId),
-        this.cart.countProducts(owner, ShoppingCartType.ShoppingCart),
-        STORE_FEATURES.WishlistEnabled &&
-          this.cart.hasProduct(owner, ShoppingCartType.Wishlist, productId),
-        this.discounts.forShopper(shopper),
-      ]);
+    const [
+      product,
+      totalShoppingCartProducts,
+      inWishlist,
+      discounts,
+      storefront,
+    ] = await Promise.all([
+      this.findProduct(productId),
+      this.cart.countProducts(owner, ShoppingCartType.ShoppingCart),
+      this.cart.hasProduct(owner, ShoppingCartType.Wishlist, productId),
+      this.discounts.forShopper(shopper),
+      this.settings.getStorefrontSettings(),
+    ]);
     const manufacturers = await this.manufacturers.findPublishedByIds(
       product.manufacturerIds,
     );
@@ -87,7 +93,8 @@ export class ProductService {
         manufacturers,
         websiteUrl: this.config.get('store.websiteUrl', { infer: true }),
         totalShoppingCartProducts,
-        isInWishlist,
+        isInWishlist: storefront.wishlistEnabled && inWishlist,
+        storefront,
       }),
       Message: '',
       ErrorList: [''],

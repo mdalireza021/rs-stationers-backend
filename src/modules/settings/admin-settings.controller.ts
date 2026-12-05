@@ -11,10 +11,28 @@ import { API_TAGS } from '../../shared/constants/app.constants.js';
 import { Permission } from '../security/permissions.js';
 import { RequirePermission } from '../security/require-permission.decorator.js';
 import {
+  AdminAppLandingSettingsDto,
+  AdminAppLandingSettingsResponseDto,
+} from './dto/app-landing-settings.dto.js';
+import {
   StoreSettingsDto,
   StoreSettingsResponseDto,
 } from './dto/store-settings.dto.js';
+import {
+  StorefrontSettingsDto,
+  StorefrontSettingsResponseDto,
+} from './dto/storefront-settings.dto.js';
 import { SettingsService } from './settings.service.js';
+
+const ADMIN_NOTE =
+  'Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission.';
+const REPLACE_NOTE =
+  'Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server. Returns the saved settings.';
+const INVALID_DOCS = {
+  description:
+    'The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.',
+  type: ApiErrorResponseDto,
+};
 
 @ApiTags(API_TAGS.ADMIN_SETTINGS)
 @RequirePermission(Permission.ManageSettings)
@@ -26,8 +44,7 @@ export class AdminSettingsController {
   @ResponseMessage('Store settings')
   @ApiOperation({
     summary: 'Get store settings',
-    description:
-      'Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Returns every store setting; settings never saved have their default values.',
+    description: `${ADMIN_NOTE} Returns every store setting; settings never saved have their default values.`,
   })
   @ApiOkResponse({
     description: 'The store settings in effect.',
@@ -41,19 +58,76 @@ export class AdminSettingsController {
   @ResponseMessage('Store settings saved')
   @ApiOperation({
     summary: 'Replace store settings',
-    description:
-      'Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Send every setting; the change applies to the next request on every server. Returns the saved settings.',
+    description: `${ADMIN_NOTE} ${REPLACE_NOTE}`,
   })
   @ApiOkResponse({
     description: 'The saved store settings.',
     type: StoreSettingsResponseDto,
   })
-  @ApiBadRequestResponse({
-    description:
-      'The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.',
-    type: ApiErrorResponseDto,
-  })
+  @ApiBadRequestResponse(INVALID_DOCS)
   update(@Body() settings: StoreSettingsDto): Promise<StoreSettingsDto> {
     return this.settingsService.updateStoreSettings(settings);
+  }
+
+  @Get('storefront')
+  @ResponseMessage('Storefront settings')
+  @ApiOperation({
+    summary: 'Get storefront settings',
+    description: `${ADMIN_NOTE} Whether the cart and the wishlist are on, the return policy on product pages, and whether the store is closed. Settings never saved have their default values.`,
+  })
+  @ApiOkResponse({
+    description: 'The storefront settings in effect.',
+    type: StorefrontSettingsResponseDto,
+  })
+  getStorefront(): Promise<StorefrontSettingsDto> {
+    return this.settingsService.getStorefrontSettings();
+  }
+
+  @Put('storefront')
+  @ResponseMessage('Storefront settings saved')
+  @ApiOperation({
+    summary: 'Replace storefront settings',
+    description: `${ADMIN_NOTE} ${REPLACE_NOTE}`,
+  })
+  @ApiOkResponse({
+    description: 'The saved storefront settings.',
+    type: StorefrontSettingsResponseDto,
+  })
+  @ApiBadRequestResponse(INVALID_DOCS)
+  updateStorefront(
+    @Body() settings: StorefrontSettingsDto,
+  ): Promise<StorefrontSettingsDto> {
+    return this.settingsService.updateStorefrontSettings(settings);
+  }
+
+  @Get('app-landing')
+  @ResponseMessage('App landing settings')
+  @ApiOperation({
+    summary: 'Get app landing settings',
+    description: `${ADMIN_NOTE} What the mobile app shows on launch: home page sections, the slider, app versions and store links. Settings never saved have their default values.`,
+  })
+  @ApiOkResponse({
+    description: 'The app landing settings in effect.',
+    type: AdminAppLandingSettingsResponseDto,
+  })
+  getAppLanding(): Promise<AdminAppLandingSettingsDto> {
+    return this.settingsService.getAppLandingSettings();
+  }
+
+  @Put('app-landing')
+  @ResponseMessage('App landing settings saved')
+  @ApiOperation({
+    summary: 'Replace app landing settings',
+    description: `${ADMIN_NOTE} ${REPLACE_NOTE} \`GET /home/applandingsettings\` returns them to the app.`,
+  })
+  @ApiOkResponse({
+    description: 'The saved app landing settings.',
+    type: AdminAppLandingSettingsResponseDto,
+  })
+  @ApiBadRequestResponse(INVALID_DOCS)
+  updateAppLanding(
+    @Body() settings: AdminAppLandingSettingsDto,
+  ): Promise<AdminAppLandingSettingsDto> {
+    return this.settingsService.updateAppLandingSettings(settings);
   }
 }

@@ -13,6 +13,11 @@ describe('toProductDetailsDto', () => {
       websiteUrl: 'https://rs.test',
       totalShoppingCartProducts: 0,
       isInWishlist: false,
+      storefront: {
+        shoppingCartEnabled: true,
+        wishlistEnabled: true,
+        returnPolicy: '7-day easy return',
+      },
     });
 
     expect(details.ProductTags).toEqual([

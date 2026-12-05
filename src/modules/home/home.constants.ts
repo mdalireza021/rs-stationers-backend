@@ -1,38 +1,46 @@
+import { STORE_CURRENCY } from '../../shared/constants/store.constants.js';
 import {
-  STORE_CURRENCY,
-  STORE_FEATURES,
-} from '../../shared/constants/store.constants.js';
+  APP_LANDING_SETTINGS,
+  type AppLandingSettings,
+  STOREFRONT_SETTINGS,
+  type StorefrontSettings,
+} from '../settings/setting-groups.js';
 import type { AppLandingSettingsDto } from './dto/app-landing-settings.dto.js';
 
 /**
- * Settings returned until they are stored in MongoDB. Treat as read-only:
- * `HomeService` hands out copies.
+ * The landing settings the app reads on launch, from the storefront and app
+ * landing settings. Property names (including `AndriodForceUpdate`) are the
+ * client contract. Returns a new object every time.
  */
-export const DEFAULT_APP_LANDING_SETTINGS: Readonly<AppLandingSettingsDto> =
-  Object.freeze({
-    ShowHomepageSlider: true,
-    ShowFeaturedProducts: true,
-    SliderAutoPlay: true,
-    SliderAutoPlayTimeout: 5,
-    ShowBestsellersOnHomepage: false,
-    ShowHomepageCategoryProducts: true,
-    ShowManufacturers: true,
+export function toAppLandingSettings(
+  storefront: StorefrontSettings,
+  appLanding: AppLandingSettings,
+): AppLandingSettingsDto {
+  return {
+    ShowHomepageSlider: appLanding.showHomepageSlider,
+    ShowFeaturedProducts: appLanding.showFeaturedProducts,
+    SliderAutoPlay: appLanding.sliderAutoPlay,
+    SliderAutoPlayTimeout: appLanding.sliderAutoPlayTimeout,
+    ShowBestsellersOnHomepage: appLanding.showBestsellersOnHomepage,
+    ShowHomepageCategoryProducts: appLanding.showHomepageCategoryProducts,
+    ShowManufacturers: appLanding.showManufacturers,
     Rtl: false,
-    AndroidVersion: '5.0.0',
-    AndriodForceUpdate: false,
-    PlayStoreUrl: '',
-    IOSVersion: '1.0.0',
-    IOSForceUpdate: true,
-    AppStoreUrl: '',
-    LogoUrl: '',
+    AndroidVersion: appLanding.androidVersion,
+    AndriodForceUpdate: appLanding.androidForceUpdate,
+    PlayStoreUrl: appLanding.playStoreUrl,
+    IOSVersion: appLanding.iosVersion,
+    IOSForceUpdate: appLanding.iosForceUpdate,
+    AppStoreUrl: appLanding.appStoreUrl,
+    LogoUrl: appLanding.logoUrl,
     TotalShoppingCartProducts: 0,
     TotalWishListProducts: 0,
     AllowCustomersToUploadAvatars: false,
     AvatarMaximumSizeBytes: 20000,
-    StoreClosed: false,
+    StoreClosed: storefront.storeClosed,
+    // There is no route for customers to delete their account.
     AllowCustomersToDeleteAccount: false,
-    WishlistEnabled: STORE_FEATURES.WishlistEnabled,
-    ShoppingCartEnabled: STORE_FEATURES.ShoppingCartEnabled,
+    WishlistEnabled: storefront.wishlistEnabled,
+    ShoppingCartEnabled: storefront.shoppingCartEnabled,
     CurrencyNavSelector: {
       AvailableCurrencies: [
         {
@@ -59,4 +67,14 @@ export const DEFAULT_APP_LANDING_SETTINGS: Readonly<AppLandingSettingsDto> =
       CustomProperties: {},
     },
     CountryCode: '',
-  });
+  };
+}
+
+/** The landing settings while no setting was ever saved. Read-only. */
+export const DEFAULT_APP_LANDING_SETTINGS: Readonly<AppLandingSettingsDto> =
+  Object.freeze(
+    toAppLandingSettings(
+      STOREFRONT_SETTINGS.defaults,
+      APP_LANDING_SETTINGS.defaults,
+    ),
+  );

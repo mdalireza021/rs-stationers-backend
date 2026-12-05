@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ServiceUnavailableException,
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -22,6 +23,11 @@ import { DiscountType } from '../discount/discount-type.js';
 import { DiscountService } from '../discount/discount.service.js';
 import { CashOnDeliveryPaymentMethod } from '../payment/cash-on-delivery.payment-method.js';
 import { PaymentService } from '../payment/payment.service.js';
+import {
+  APP_LANDING_SETTINGS,
+  STOREFRONT_SETTINGS,
+  type StorefrontSettings,
+} from '../settings/setting-groups.js';
 import { SettingsService } from '../settings/settings.service.js';
 import {
   DEFAULT_STORE_SETTINGS,
@@ -114,6 +120,7 @@ const errorOf = async (promise: Promise<unknown>) =>
 describe('CheckoutService', () => {
   let service: CheckoutService;
   let settings: StoreSettings;
+  let storefront: StorefrontSettings;
   const sessions = { load: vi.fn() };
   const cart = { findByOwner: vi.fn() };
   const products = { findPublishedByIds: vi.fn() };
@@ -148,6 +155,7 @@ describe('CheckoutService', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     settings = { ...DEFAULT_STORE_SETTINGS, codAdditionalFee: 20 };
+    storefront = { ...STOREFRONT_SETTINGS.defaults };
     sessions.load.mockResolvedValue(jane);
     cart.findByOwner.mockResolvedValue([sneakerLine, notebookLine]);
     products.findPublishedByIds.mockResolvedValue([sneaker(), notebook()]);
@@ -175,7 +183,14 @@ describe('CheckoutService', () => {
         { provide: CustomerSessionService, useValue: sessions },
         {
           provide: SettingsService,
-          useValue: { getStoreSettings: () => Promise.resolve(settings) },
+          useValue: {
+            getSettings: () =>
+              Promise.resolve({
+                store: settings,
+                storefront,
+                appLanding: APP_LANDING_SETTINGS.defaults,
+              }),
+          },
         },
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: ProductRepository, useValue: products },
@@ -257,6 +272,18 @@ describe('CheckoutService', () => {
         CityId: null,
       });
       expect(res.Data.ShippingAddress.StreetAddress).toBe('House 12, Road 5');
+    });
+
+    it('refuses to check out while the store is closed', async () => {
+      storefront.storeClosed = true;
+
+      const error = await errorOf(summary(signedIn));
+
+      expect(error).toBeInstanceOf(ServiceUnavailableException);
+      expect(error).toMatchObject({
+        response: { message: 'The store is closed' },
+      });
+      expect(cart.findByOwner).not.toHaveBeenCalled();
     });
 
     it('asks guests to sign in while guest checkout is off', async () => {

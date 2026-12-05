@@ -13,6 +13,8 @@ import { discountOf } from '../../../test/fixtures/discount.fixtures.js';
 import { DiscountCalculator } from '../discount/discount-engine.js';
 import { DiscountType } from '../discount/discount-type.js';
 import { DiscountService } from '../discount/discount.service.js';
+import { STOREFRONT_SETTINGS } from '../settings/setting-groups.js';
+import { SettingsService } from '../settings/settings.service.js';
 import type { CartOwner, Shopper } from '../shopping-cart/cart-owner.js';
 import type { AddToCartFormDto } from '../shopping-cart/dto/add-to-cart.dto.js';
 import {
@@ -78,6 +80,7 @@ describe('WishlistService', () => {
     ),
   };
   const discounts = { forShopper: vi.fn() };
+  const settings = { getStorefrontSettings: vi.fn() };
 
   const add = (form: Partial<AddToCartFormDto>) =>
     service.addToWishlist(
@@ -112,6 +115,9 @@ describe('WishlistService', () => {
       calculator: DiscountCalculator.NONE,
       coupons: [],
     });
+    settings.getStorefrontSettings.mockResolvedValue({
+      ...STOREFRONT_SETTINGS.defaults,
+    });
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -122,12 +128,23 @@ describe('WishlistService', () => {
         { provide: ShoppingCartService, useValue: shoppingCart },
         { provide: DiscountService, useValue: discounts },
         { provide: TransactionRunner, useValue: transactions },
+        { provide: SettingsService, useValue: settings },
       ],
     }).compile();
     service = moduleRef.get(WishlistService);
   });
 
   describe('addToWishlist', () => {
+    it('refuses while the wishlist is off', async () => {
+      settings.getStorefrontSettings.mockResolvedValue({
+        ...STOREFRONT_SETTINGS.defaults,
+        wishlistEnabled: false,
+      });
+
+      await expectRefused(add({}), ['The wishlist is disabled']);
+      expect(products.findPublished).not.toHaveBeenCalled();
+    });
+
     it('keeps a variant that is out of stock', async () => {
       const result = await add({
         Attributes: [

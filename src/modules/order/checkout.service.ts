@@ -2,11 +2,11 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
-import { STORE_FEATURES } from '../../shared/constants/store.constants.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
 import { formatPrice, roundMoney } from '../catalog/price.formatter.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
@@ -38,6 +38,7 @@ import { PaymentService } from '../payment/payment.service.js';
 import { orderSubTotal } from '../pricing/order-totals.js';
 import { rolesOf } from '../security/permissions.js';
 import { SettingsService } from '../settings/settings.service.js';
+import type { StorefrontSettings } from '../settings/setting-groups.js';
 import type { StoreSettings } from '../settings/store-settings.js';
 import { ShippingService } from '../shipping/shipping.service.js';
 import { cartOwner, type CartOwner } from '../shopping-cart/cart-owner.js';
@@ -88,8 +89,12 @@ interface Checkout {
   customer: Customer | null;
   owner: CartOwner;
   settings: StoreSettings;
+  storefront: StorefrontSettings;
   discounts: DiscountCalculator;
 }
+
+/** Message of the 503 answered while the store is closed. */
+export const STORE_CLOSED_MESSAGE = 'The store is closed';
 
 const invalid = (...errors: string[]): BadRequestException =>
   new BadRequestException({ message: VALIDATION_ERROR_MESSAGE, errors });
@@ -254,12 +259,19 @@ export class CheckoutService {
   /**
    * Who checks out, with whose cart and discounts, under which store
    * settings.
+   * @throws ServiceUnavailableException while the store is closed.
    */
   private async checkout(caller: CheckoutCaller, now: Date): Promise<Checkout> {
-    const [customer, settings] = await Promise.all([
+    const [customer, { store: settings, storefront }] = await Promise.all([
       caller.session ? this.sessions.load(caller.session) : null,
-      this.settings.getStoreSettings(),
+      this.settings.getSettings(),
     ]);
+    if (storefront.storeClosed) {
+      throw new ServiceUnavailableException({
+        message: STORE_CLOSED_MESSAGE,
+        errors: ['The store is closed for now; try again later'],
+      });
+    }
     if (!customer && !settings.anonymousCheckoutAllowed) {
       throw new UnauthorizedException({
         message: SIGN_IN_TO_CHECK_OUT_MESSAGE,
@@ -274,12 +286,12 @@ export class CheckoutService {
       { owner, roles: customer ? rolesOf(customer) : [] },
       now,
     );
-    return { customer, owner, settings, discounts: calculator };
+    return { customer, owner, settings, storefront, discounts: calculator };
   }
 
   /** The order the form would place from the cart as it is now. */
   private async plan(
-    { customer, owner, settings, discounts }: Checkout,
+    { customer, owner, settings, storefront, discounts }: Checkout,
     form: CheckoutFormDto,
   ): Promise<CheckoutPlan> {
     const cartLines = await this.cart.findByOwner(
@@ -327,7 +339,7 @@ export class CheckoutService {
         )
       ).map((product) => [product.productId, product]),
     );
-    const problems: string[] = STORE_FEATURES.ShoppingCartEnabled
+    const problems: string[] = storefront.shoppingCartEnabled
       ? []
       : [CART_DISABLED_WARNING];
     const lines: (PlannedLine & { product: Product })[] = [];

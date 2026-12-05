@@ -4,7 +4,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { ClientSession } from 'mongoose';
-import { STORE_FEATURES } from '../../shared/constants/store.constants.js';
 import { PRODUCT_NOT_FOUND_MESSAGE } from '../catalog/catalog.constants.js';
 import { toAttributeSelections } from '../catalog/dto/selected-attribute.dto.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
@@ -155,7 +154,7 @@ export class ShoppingCartService {
   ): Promise<CartResponseDto> {
     const { owner } = shopper;
     const { Quantity } = request.Data;
-    if (!STORE_FEATURES.ShoppingCartEnabled) {
+    if (!(await this.settings.getStorefrontSettings()).shoppingCartEnabled) {
       throw this.cannotUpdate(CART_DISABLED_WARNING);
     }
 
@@ -225,7 +224,7 @@ export class ShoppingCartService {
   ): Promise<AddToCartResponseDto> {
     const { ProductId, Quantity, Attributes } = request.Data;
 
-    this.assertCartEnabled();
+    await this.assertCartEnabled();
     const product = await this.products.findPublished(ProductId);
     if (!product) {
       throw new NotFoundException({
@@ -266,7 +265,7 @@ export class ShoppingCartService {
     now: Date = new Date(),
     session?: ClientSession,
   ): Promise<AddToCartResultDto> {
-    this.assertCartEnabled();
+    await this.assertCartEnabled();
     if (product.disableBuyButton) {
       throw cannotAddToCart(buyButtonDisabledWarning(product));
     }
@@ -337,15 +336,15 @@ export class ShoppingCartService {
    * be bought stays, with warnings, until the customer removes it.
    */
   private async buildCart(shopper: Shopper): Promise<CartDto> {
-    const [{ lines, discounts }, settings] = await Promise.all([
+    const [{ lines, discounts }, { store, storefront }] = await Promise.all([
       this.priceCart(shopper),
-      this.settings.getStoreSettings(),
+      this.settings.getSettings(),
     ]);
     return toCartDto(
       lines.map((line) => line.item),
       {
-        shoppingCartEnabled: STORE_FEATURES.ShoppingCartEnabled,
-        orderMinimumSubtotal: settings.orderMinimumSubtotal,
+        shoppingCartEnabled: storefront.shoppingCartEnabled,
+        orderMinimumSubtotal: store.orderMinimumSubtotal,
       },
       discounts,
     );
@@ -462,8 +461,8 @@ export class ShoppingCartService {
     };
   }
 
-  private assertCartEnabled(): void {
-    if (!STORE_FEATURES.ShoppingCartEnabled) {
+  private async assertCartEnabled(): Promise<void> {
+    if (!(await this.settings.getStorefrontSettings()).shoppingCartEnabled) {
       throw cannotAddToCart(CART_DISABLED_WARNING);
     }
   }

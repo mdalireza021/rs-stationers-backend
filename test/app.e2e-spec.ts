@@ -44,12 +44,12 @@ import { Customer } from '../src/modules/customer/schemas/customer.schema.js';
 import { DirectoryRepository } from '../src/modules/directory/directory.repository.js';
 import { City } from '../src/modules/directory/schemas/city.schema.js';
 import { District } from '../src/modules/directory/schemas/district.schema.js';
-import { StoreSettingsRecord } from '../src/modules/settings/schemas/store-settings.schema.js';
-import { SettingsRepository } from '../src/modules/settings/settings.repository.js';
 import {
-  DEFAULT_STORE_SETTINGS,
-  type StoreSettings,
-} from '../src/modules/settings/store-settings.js';
+  type SettingValues,
+  StoreSettingsRecord,
+} from '../src/modules/settings/schemas/store-settings.schema.js';
+import { SettingsRepository } from '../src/modules/settings/settings.repository.js';
+import { DEFAULT_STORE_SETTINGS } from '../src/modules/settings/store-settings.js';
 import type { Page, PageRequest } from '../src/common/paging.js';
 import { skipOf } from '../src/common/paging.js';
 import { attributeValueKey } from '../src/modules/catalog/attribute-key.js';
@@ -1419,21 +1419,18 @@ class InMemoryDirectoryRepository implements Pick<
 }
 
 /** Stands in for the `settings` collection. */
-class InMemorySettingsRepository implements Pick<
-  SettingsRepository,
-  'findStoreSettings' | 'saveStoreSettings'
-> {
+class InMemorySettingsRepository implements PublicApi<SettingsRepository> {
   private stored: StoreSettingsRecord | null = null;
 
   clear(): void {
     this.stored = null;
   }
 
-  findStoreSettings(): Promise<StoreSettingsRecord | null> {
+  findSettings(): Promise<StoreSettingsRecord | null> {
     return Promise.resolve(this.stored ? structuredClone(this.stored) : null);
   }
 
-  saveStoreSettings(values: StoreSettings): Promise<void> {
+  saveSettings(values: Partial<SettingValues>): Promise<void> {
     this.stored = { ...this.stored, ...values, _id: 'store' };
     return Promise.resolve();
   }
@@ -4384,7 +4381,7 @@ describe('Rs Stationers API (e2e)', () => {
     });
 
     it("warns about a subtotal below the store's minimum order", async () => {
-      await settingsRepository.saveStoreSettings({
+      await settingsRepository.saveSettings({
         ...DEFAULT_STORE_SETTINGS,
         orderMinimumSubtotal: 5000,
       });
@@ -4713,7 +4710,7 @@ describe('Rs Stationers API (e2e)', () => {
       await seedShipping();
       await addToCart(notebooks).expect(200);
       const amount = (await subTotal()) + 100;
-      await settingsRepository.saveStoreSettings({
+      await settingsRepository.saveSettings({
         ...DEFAULT_STORE_SETTINGS,
         freeShippingOverAmount: amount,
       });
@@ -5289,6 +5286,170 @@ describe('Rs Stationers API (e2e)', () => {
         .set('Token', token)
         .expect(400);
     });
+
+    describe('storefront and app landing groups', () => {
+      const storefront = {
+        shoppingCartEnabled: true,
+        wishlistEnabled: false,
+        returnPolicy: '14-day return',
+        storeClosed: true,
+      };
+      const appLanding = {
+        showHomepageSlider: false,
+        sliderAutoPlay: true,
+        sliderAutoPlayTimeout: 8,
+        showFeaturedProducts: true,
+        showBestsellersOnHomepage: true,
+        showHomepageCategoryProducts: false,
+        showManufacturers: true,
+        androidVersion: '6.1.0',
+        androidForceUpdate: true,
+        playStoreUrl: 'https://play.google.com/store/apps/details?id=rs',
+        iosVersion: '2.0',
+        iosForceUpdate: false,
+        appStoreUrl: '',
+        logoUrl: 'https://cdn.test/logo.png',
+      };
+      const group = (
+        method: 'get' | 'put',
+        path: 'storefront' | 'app-landing',
+        token?: string,
+      ) => {
+        const req = request(http)
+          [method](`/api/v1/admin/settings/${path}`)
+          .set('deviceId', DEVICE_ID);
+        return token ? req.set('Token', token) : req;
+      };
+
+      it('refuses customers without ManageSettings', async () => {
+        await group('get', 'storefront').expect(401);
+        const token = await registerCustomer();
+        await group('get', 'storefront', token).expect(403);
+        await group('put', 'app-landing', token).send(appLanding).expect(403);
+      });
+
+      it('return the defaults before anything is saved', async () => {
+        const token = await adminToken();
+
+        const front = await group('get', 'storefront', token).expect(200);
+        expect(front.body).toMatchObject({
+          message: 'Storefront settings',
+          data: {
+            shoppingCartEnabled: true,
+            wishlistEnabled: true,
+            returnPolicy: '7-day easy return',
+            storeClosed: false,
+          },
+        });
+        const landing = await group('get', 'app-landing', token).expect(200);
+        expect(landing.body).toMatchObject({
+          message: 'App landing settings',
+          data: { androidVersion: '5.0.0', iosForceUpdate: true, logoUrl: '' },
+        });
+      });
+
+      it('each PUT saves only its own group', async () => {
+        const token = await adminToken();
+        await putSettings(token, changed).expect(200);
+
+        await group('put', 'storefront', token).send(storefront).expect(200);
+        const res = await group('put', 'app-landing', token)
+          .send(appLanding)
+          .expect(200);
+        expect(res.body).toMatchObject({
+          message: 'App landing settings saved',
+          data: appLanding,
+        });
+
+        expect(
+          ((await getSettings(token).expect(200)).body as { data: unknown })
+            .data,
+        ).toStrictEqual(changed);
+        expect(
+          (
+            (await group('get', 'storefront', token).expect(200)).body as {
+              data: unknown;
+            }
+          ).data,
+        ).toStrictEqual(storefront);
+      });
+
+      it('PUT app-landing rejects bad versions and non-https URLs', async () => {
+        const token = await adminToken();
+
+        const res = await group('put', 'app-landing', token)
+          .send({
+            ...appLanding,
+            androidVersion: 'v6',
+            playStoreUrl: 'http://play.test/rs',
+            logoUrl: null,
+            sliderAutoPlayTimeout: 0,
+          })
+          .expect(400);
+        expect((res.body as { errors: string[] }).errors).toEqual(
+          expect.arrayContaining([
+            'androidVersion must look like 5.0.0',
+            "playStoreUrl must be an https URL or ''",
+            "logoUrl must be an https URL or ''",
+            'sliderAutoPlayTimeout must not be less than 1',
+          ]),
+        );
+      });
+
+      it('PUT storefront accepts null to hide the return policy', async () => {
+        const res = await group('put', 'storefront', await adminToken())
+          .send({ ...storefront, returnPolicy: null })
+          .expect(200);
+        expect(res.body).toMatchObject({ data: { returnPolicy: null } });
+      });
+
+      it('the app landing settings, the wishlist and checkout follow the saved settings', async () => {
+        const token = await adminToken();
+        await group('put', 'storefront', token).send(storefront).expect(200);
+        await group('put', 'app-landing', token).send(appLanding).expect(200);
+
+        const landing = await request(http)
+          .get('/api/v1/home/applandingsettings')
+          .set('deviceId', DEVICE_ID)
+          .expect(200);
+        expect(landing.body).toMatchObject({
+          Data: {
+            StoreClosed: true,
+            WishlistEnabled: false,
+            ShowHomepageSlider: false,
+            AndroidVersion: '6.1.0',
+            AndriodForceUpdate: true,
+            LogoUrl: 'https://cdn.test/logo.png',
+          },
+        });
+
+        const wishlist = await request(http)
+          .post('/api/v1/wishlist/items')
+          .set('deviceId', DEVICE_ID)
+          .send({ Data: { ProductId: 1001, Quantity: 1, Attributes: null } })
+          .expect(400);
+        expect(wishlist.body).toMatchObject({
+          ErrorList: ['The wishlist is disabled'],
+        });
+
+        const checkout = await request(http)
+          .post('/api/v1/checkout/summary')
+          .set('deviceId', DEVICE_ID)
+          .set('Token', token)
+          .send({
+            Data: {
+              ShippingAddressId: 1,
+              ShippingMethodId: 1,
+              PaymentMethod: 'Payments.CashOnDelivery',
+            },
+          })
+          .expect(503);
+        expect(checkout.body).toMatchObject({
+          Data: null,
+          Message: 'The store is closed',
+        });
+      });
+    });
   });
 
   describe('/api/v1/admin/customers', () => {
@@ -5828,7 +5989,7 @@ describe('Rs Stationers API (e2e)', () => {
     });
 
     it('summarises the order, then places it once however often it is confirmed', async () => {
-      await settingsRepository.saveStoreSettings({
+      await settingsRepository.saveSettings({
         ...DEFAULT_STORE_SETTINGS,
         codAdditionalFee: 20,
       });
@@ -5952,7 +6113,7 @@ describe('Rs Stationers API (e2e)', () => {
         'Sign in or register to check out',
       ]);
 
-      await settingsRepository.saveStoreSettings({
+      await settingsRepository.saveSettings({
         ...DEFAULT_STORE_SETTINGS,
         anonymousCheckoutAllowed: true,
       });

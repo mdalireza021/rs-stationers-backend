@@ -13,6 +13,8 @@ import { discountOf } from '../../../test/fixtures/discount.fixtures.js';
 import { DiscountCalculator } from '../discount/discount-engine.js';
 import { DiscountType } from '../discount/discount-type.js';
 import { DiscountService } from '../discount/discount.service.js';
+import { STOREFRONT_SETTINGS } from '../settings/setting-groups.js';
+import { SettingsService } from '../settings/settings.service.js';
 import type { CartOwner, Shopper } from '../shopping-cart/cart-owner.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import { ProductService } from './product.service.js';
@@ -54,6 +56,7 @@ describe('ProductService', () => {
   const cart = { countProducts: vi.fn(), hasProduct: vi.fn() };
   const config = { get: vi.fn() };
   const discounts = { forShopper: vi.fn() };
+  const settings = { getStorefrontSettings: vi.fn() };
   const discountedBy = (...list: Parameters<typeof discountOf>[0][]) =>
     discounts.forShopper.mockResolvedValue({
       calculator: new DiscountCalculator(list.map((d) => discountOf(d))),
@@ -67,6 +70,9 @@ describe('ProductService', () => {
     cart.countProducts.mockResolvedValue(3);
     cart.hasProduct.mockResolvedValue(true);
     config.get.mockReturnValue('https://rs.test');
+    settings.getStorefrontSettings.mockResolvedValue({
+      ...STOREFRONT_SETTINGS.defaults,
+    });
     discountedBy();
 
     const moduleRef = await Test.createTestingModule({
@@ -78,6 +84,7 @@ describe('ProductService', () => {
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: ConfigService, useValue: config },
         { provide: DiscountService, useValue: discounts },
+        { provide: SettingsService, useValue: settings },
       ],
     }).compile();
 
@@ -225,6 +232,25 @@ describe('ProductService', () => {
         Sku: 'NB-A5',
         StockAvailability: '250 in stock',
         DisableBuyButton: true,
+      });
+    });
+
+    it('follows the storefront settings for the cart, wishlist and return policy', async () => {
+      settings.getStorefrontSettings.mockResolvedValue({
+        ...STOREFRONT_SETTINGS.defaults,
+        shoppingCartEnabled: false,
+        wishlistEnabled: false,
+        returnPolicy: null,
+      });
+
+      const { Data } = await service.getDetails(1001, guest);
+
+      expect(Data).toMatchObject({
+        ShoppingCartEnabled: false,
+        DisableBuyButton: true,
+        WishlistEnabled: false,
+        IsInWishlist: false,
+        ReturnPolicy: null,
       });
     });
 

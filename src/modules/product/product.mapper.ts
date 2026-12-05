@@ -1,7 +1,3 @@
-import {
-  STORE_FEATURES,
-  STORE_RETURN_POLICY,
-} from '../../shared/constants/store.constants.js';
 import { slugify } from '../../common/utils/slug.util.js';
 import { byDisplayOrder } from '../catalog/display-order.js';
 import {
@@ -10,6 +6,7 @@ import {
 } from '../catalog/price.formatter.js';
 import type { ResolvedVariant } from '../catalog/product-variant.resolver.js';
 import type { Manufacturer } from '../catalog/schemas/manufacturer.schema.js';
+import type { StorefrontSettings } from '../settings/setting-groups.js';
 import type {
   Product,
   ProductPicture,
@@ -28,6 +25,11 @@ export interface ProductPageContext {
   totalShoppingCartProducts: number;
   /** Whether the caller's wishlist has the product, with any values. */
   isInWishlist: boolean;
+  /** What the storefront offers: the cart, the wishlist, the return policy. */
+  storefront: Pick<
+    StorefrontSettings,
+    'shoppingCartEnabled' | 'wishlistEnabled' | 'returnPolicy'
+  >;
 }
 
 export function toPictureModel(picture: ProductPicture): PictureModelDto {
@@ -98,7 +100,7 @@ export function toProductDetailsDto(
     ...variantFields,
     IsFreeShipping: product.isFreeShipping,
     DeliveryDate: product.deliveryDate,
-    ReturnPolicy: STORE_RETURN_POLICY,
+    ReturnPolicy: context.storefront.returnPolicy,
     Manufacturers: context.manufacturers.map((manufacturer) => ({
       Id: manufacturer.manufacturerId,
       Name: manufacturer.name,
@@ -133,10 +135,10 @@ export function toProductDetailsDto(
     OrderMinimumQuantity: product.orderMinimumQuantity,
     OrderMaximumQuantity: product.orderMaximumQuantity,
     IsInWishlist: context.isInWishlist,
-    WishlistEnabled: STORE_FEATURES.WishlistEnabled,
-    ShoppingCartEnabled: STORE_FEATURES.ShoppingCartEnabled,
+    WishlistEnabled: context.storefront.wishlistEnabled,
+    ShoppingCartEnabled: context.storefront.shoppingCartEnabled,
     DisableBuyButton:
-      product.disableBuyButton || !STORE_FEATURES.ShoppingCartEnabled,
+      product.disableBuyButton || !context.storefront.shoppingCartEnabled,
     TotalShoppingCartProducts: context.totalShoppingCartProducts,
     CustomProperties,
   };

@@ -1,3 +1,10 @@
+import {
+  type AppLandingSettings,
+  readGroup,
+  settingGroup,
+  type StorefrontSettings,
+} from './setting-groups.js';
+
 /**
  * Store-wide settings an administrator can change without a release, as
  * nopCommerce's settings. Read on every request that needs them: there is no
@@ -14,17 +21,25 @@ export interface StoreSettings {
   codAdditionalFee: number;
 }
 
-/** Values used for any setting that was never saved. */
-export const DEFAULT_STORE_SETTINGS: Readonly<StoreSettings> = Object.freeze({
+export const STORE_SETTINGS = settingGroup<StoreSettings>({
   orderMinimumSubtotal: 0,
   freeShippingOverAmount: null,
   anonymousCheckoutAllowed: false,
   codAdditionalFee: 0,
 });
 
-export const STORE_SETTING_KEYS = Object.keys(
-  DEFAULT_STORE_SETTINGS,
-) as (keyof StoreSettings)[];
+/** Values used for any setting that was never saved. */
+export const DEFAULT_STORE_SETTINGS: Readonly<StoreSettings> =
+  STORE_SETTINGS.defaults;
+
+export const STORE_SETTING_KEYS = STORE_SETTINGS.keys;
+
+/** Every settings group, read together from the one settings document. */
+export interface AllSettings {
+  store: StoreSettings;
+  storefront: StorefrontSettings;
+  appLanding: AppLandingSettings;
+}
 
 /**
  * The stored values with defaults for any that are missing, e.g. settings
@@ -33,12 +48,5 @@ export const STORE_SETTING_KEYS = Object.keys(
 export function withDefaults(
   stored: Partial<Record<keyof StoreSettings, unknown>> | null,
 ): StoreSettings {
-  const settings: StoreSettings = { ...DEFAULT_STORE_SETTINGS };
-  if (!stored) return settings;
-  for (const key of STORE_SETTING_KEYS) {
-    if (stored[key] !== undefined) {
-      (settings as unknown as Record<string, unknown>)[key] = stored[key];
-    }
-  }
-  return settings;
+  return readGroup(STORE_SETTINGS, stored);
 }

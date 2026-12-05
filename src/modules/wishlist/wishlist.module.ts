@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { DiscountDataModule } from '../discount/discount-data.module.js';
+import { SettingsModule } from '../settings/settings.module.js';
 import { ShoppingCartModule } from '../shopping-cart/shopping-cart.module.js';
 import { WishlistController } from './wishlist.controller.js';
 import { WishlistService } from './wishlist.service.js';
@@ -12,8 +13,13 @@ import { WishlistService } from './wishlist.service.js';
  * the cart's storage, owner resolution and add-to-cart checks.
  */
 @Module({
-  // The shopper's discounts, in the prices.
-  imports: [CatalogModule, ShoppingCartModule, DiscountDataModule],
+  // The shopper's discounts, in the prices; whether the wishlist is on.
+  imports: [
+    CatalogModule,
+    ShoppingCartModule,
+    DiscountDataModule,
+    SettingsModule,
+  ],
   controllers: [WishlistController],
   providers: [WishlistService, TransactionRunner],
 })

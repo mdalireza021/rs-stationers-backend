@@ -340,6 +340,8 @@ Clients send these headers on every request:
 | --------------------------- | ---------------- | --------------------------------------------------------------------- |
 | `GET /api/v1/admin/settings` | `ManageSettings` | Store settings: minimum order subtotal, free shipping threshold, guest checkout, COD fee |
 | `PUT /api/v1/admin/settings` | `ManageSettings` | Replace every store setting; applies to the next request everywhere   |
+| `GET\|PUT /api/v1/admin/settings/storefront` | `ManageSettings` | Storefront settings: cart and wishlist on or off, the product page return policy, store closed |
+| `GET\|PUT /api/v1/admin/settings/app-landing` | `ManageSettings` | What the app shows on launch: home page sections, the slider, app versions and forced updates, store links, logo |
 | `GET\|POST /api/v1/admin/categories` | `ManageCatalog` | List every category (published or not) / create one |
 | `GET\|PUT\|DELETE /api/v1/admin/categories/:categoryId` | `ManageCatalog` | Get, replace or delete a category |
 | `GET\|POST /api/v1/admin/manufacturers` | `ManageCatalog` | List every brand / create one |
@@ -371,8 +373,20 @@ Clients send these headers on every request:
 | `GET /api/v1/admin/activity-log` | `ManageActivityLog` | Page of admin changes, newest first; `customerId`, `permission`, `createdFrom`, `createdTo` (see _Dates_), `q` (summary or route) |
 | `POST /api/v1/admin/pictures` | `ManageCatalog` | Upload a picture (multipart `file`) to Cloudinary; returns its URLs |
 
-Store settings are read from the `settings` collection on every request that needs them (no
-in-memory cache), with defaults for any setting never saved.
+Settings are read from the one `settings` document on every request that needs them (no in-memory
+cache), with defaults for any setting never saved. They come in three groups, as nopCommerce's
+settings pages: store (`/admin/settings`), storefront and app landing. Each `PUT` replaces only its
+own group's settings, so groups never overwrite each other.
+
+- `GET /home/applandingsettings` sends the storefront and app landing settings to the app (as
+  `StoreClosed`, `WishlistEnabled`, `AndroidVersion`, `AndriodForceUpdate` and so on). The currency,
+  the language and `AllowCustomersToDeleteAccount` (always false: there is no route to delete an
+  account) stay in code.
+- With `shoppingCartEnabled` off, nothing can be added to the cart or bought and product pages
+  disable the buy button; with `wishlistEnabled` off, nothing can be added to the wishlist.
+- With `storeClosed` on, `POST /checkout/summary` and `/checkout/confirm` answer 503 `The store is
+  closed`. Browsing, the cart and the wishlist still work.
+- `returnPolicy` is the short line on every product page; null hides it.
 
 Customer admin rules:
 
@@ -850,14 +864,14 @@ src/
 │   ├── pictures/               # POST /api/v1/admin/pictures; Cloudinary uploads
 │   ├── product/                # GET /api/v1/product/:productId, POST .../attributechange
 │   ├── security/               # Roles, permissions, PermissionPolicy and @RequirePermission()
-│   ├── settings/               # /api/v1/admin/settings; settings collection
+│   ├── settings/               # /api/v1/admin/settings{,/storefront,/app-landing}; settings collection
 │   ├── shipping/               # /api/v1/admin/shipping/{methods,rates}; shipping_methods + shipping_rates collections; ShippingService (options by place)
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
 │   ├── rate-limit/             # @RateLimit() policies and the MongoDB throttler storage (rate_limits)
 │   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{estimateshipping,applycoupon,coupon/:couponCode}; shopping_cart_items collection (carts and wishlists)
 │   └── wishlist/               # /api/v1/wishlist[/items[/:itemId[/movetocart]]]
 └── shared/
-    └── constants/              # App-wide constants (messages, Swagger tags, store settings)
+    └── constants/              # App-wide constants (messages, Swagger tags, the store currency)
 test/
 ├── app.e2e-spec.ts             # HTTP-level tests with a stubbed MongoDB connection
 ├── fixtures/                   # Products, discounts and orders as stored, shared by the tests
