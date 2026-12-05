@@ -17,12 +17,8 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { AdminPageQueryDto } from '../../../common/dto/admin-page-query.dto.js';
 import { ApiSuccessResponseDto } from '../../../common/dto/api-response.dto.js';
-import {
-  DEFAULT_PAGE_SIZE,
-  MAX_PAGE_NUMBER,
-  MAX_PAGE_SIZE,
-} from '../../../common/paging.js';
 import { MAX_ID } from '../../../common/pipes/parse-positive-int.pipe.js';
 import { unlessNull } from '../../../common/validators/nullable.validator.js';
 import { COUPON_CODE_PATTERN, COUPON_CODE_RULE } from '../coupon-code.js';
@@ -377,27 +373,7 @@ export class AdminDiscountPageResponseDto extends ApiSuccessResponseDto<AdminDis
 }
 
 /** Query of `GET /admin/discounts/:discountId/usage`. */
-export class AdminPageQueryDto {
-  @ApiPropertyOptional({ minimum: 1, maximum: MAX_PAGE_NUMBER, default: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_PAGE_NUMBER)
-  pageNumber: number = 1;
-
-  @ApiPropertyOptional({
-    minimum: 1,
-    maximum: MAX_PAGE_SIZE,
-    default: DEFAULT_PAGE_SIZE,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_PAGE_SIZE)
-  pageSize: number = DEFAULT_PAGE_SIZE;
-}
+export { AdminPageQueryDto };
 
 /** Query of `GET /admin/discounts`. */
 export class AdminDiscountListQueryDto extends AdminPageQueryDto {

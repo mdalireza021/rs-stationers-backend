@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Body, Controller, Get, Global, Module, Post } from '@nestjs/common';
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
@@ -29,6 +30,7 @@ import type {
   CustomerAccountChange,
   CustomerContactField,
   CustomerWithPassword,
+  PasswordRecoveryCustomer,
 } from '../src/modules/customer/customer.repository.js';
 import type { CustomerProfile } from '../src/modules/customer/interfaces/customer-profile.interface.js';
 import type {
@@ -136,6 +138,38 @@ import {
   sneaker,
 } from './fixtures/catalog.fixtures.js';
 import { discountOf, welcomeCoupon } from './fixtures/discount.fixtures.js';
+import { MongoThrottlerStorage } from '../src/modules/rate-limit/mongo-throttler.storage.js';
+import {
+  nextRateLimitWindow,
+  type RateLimitWindow,
+  type ThrottlerRecord,
+  toThrottlerRecord,
+} from '../src/modules/rate-limit/rate-limit-window.js';
+import { RateLimit } from '../src/modules/rate-limit/schemas/rate-limit.schema.js';
+import {
+  type IdSequenceName,
+  IdSequenceService,
+} from '../src/database/id-sequence.service.js';
+import {
+  EmailSender,
+  type OutgoingEmail,
+} from '../src/modules/email/email-sender.js';
+import {
+  type QueuedEmailInput,
+  type QueuedEmailQuery,
+  QueuedEmailRepository,
+  QueuedEmailStatus,
+  type QueuedEmailSummary,
+} from '../src/modules/email/queued-email.repository.js';
+import { QueuedEmail } from '../src/modules/email/schemas/queued-email.schema.js';
+import {
+  type ActivityLogInput,
+  type ActivityLogQuery,
+  ActivityLogRepository,
+} from '../src/modules/activity-log/activity-log.repository.js';
+import { ActivityLog } from '../src/modules/activity-log/schemas/activity-log.schema.js';
+import { PictureStorage } from '../src/modules/pictures/picture-storage.js';
+import type { PictureType } from '../src/modules/pictures/picture-type.js';
 
 /**
  * The HTTP layer is tested against AppModule with the MongoDB connection
@@ -189,6 +223,23 @@ class SampleController {
 @Module({ controllers: [SampleController] })
 class SampleModule {}
 
+const NO_RECOVERY = {
+  passwordRecoveryTokenHash: null,
+  passwordRecoveryExpiresAt: null,
+};
+
+const recoveryCustomer = ({
+  customerId,
+  email,
+  firstName,
+  lastName,
+}: Customer): PasswordRecoveryCustomer => ({
+  customerId,
+  email,
+  firstName,
+  lastName,
+});
+
 /** Stands in for MongoDB: same behaviour as CustomerRepository, kept in memory. */
 class InMemoryCustomerRepository implements Pick<
   CustomerRepository,
@@ -206,6 +257,9 @@ class InMemoryCustomerRepository implements Pick<
   | 'deleteAddress'
   | 'findAdminPage'
   | 'updateAccount'
+  | 'startPasswordRecovery'
+  | 'findByPasswordRecoveryToken'
+  | 'completePasswordRecovery'
 > {
   private customers = new Map<number, CustomerWithPassword>();
   private lastId = 0;
@@ -287,6 +341,7 @@ class InMemoryCustomerRepository implements Pick<
     if (!customer) return Promise.resolve(null);
     this.customers.set(customerId, {
       ...customer,
+      ...(customer.email === profile.email ? {} : NO_RECOVERY),
       ...profile,
       updatedAt: new Date(),
     });
@@ -326,8 +381,80 @@ class InMemoryCustomerRepository implements Pick<
       passwordChangedAt: changedAt,
       failedLoginAttempts: 0,
       lockedUntil: null,
+      ...NO_RECOVERY,
     });
     return Promise.resolve(true);
+  }
+
+  startPasswordRecovery(
+    email: string,
+    tokenHash: string,
+    expiresAt: Date,
+    now: Date,
+    cooldownMs: number,
+  ): Promise<PasswordRecoveryCustomer | null> {
+    const customer = [...this.customers.values()].find(
+      (c) =>
+        c.email === email.trim().toLowerCase() &&
+        c.active !== false &&
+        (!c.passwordRecoveryRequestedAt ||
+          c.passwordRecoveryRequestedAt.getTime() <=
+            now.getTime() - cooldownMs),
+    );
+    if (!customer) return Promise.resolve(null);
+    Object.assign(customer, {
+      passwordRecoveryTokenHash: tokenHash,
+      passwordRecoveryExpiresAt: expiresAt,
+      passwordRecoveryRequestedAt: now,
+    });
+    return Promise.resolve(recoveryCustomer(customer));
+  }
+
+  findByPasswordRecoveryToken(
+    tokenHash: string,
+    now: Date,
+  ): Promise<PasswordRecoveryCustomer | null> {
+    const customer = this.withRecoveryToken(tokenHash, now);
+    return Promise.resolve(customer ? recoveryCustomer(customer) : null);
+  }
+
+  completePasswordRecovery(
+    tokenHash: string,
+    passwordHash: string,
+    now: Date,
+  ): Promise<number | null> {
+    const customer = this.withRecoveryToken(tokenHash, now);
+    if (!customer) return Promise.resolve(null);
+    Object.assign(customer, {
+      passwordHash,
+      passwordChangedAt: now,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      ...NO_RECOVERY,
+    });
+    return Promise.resolve(customer.customerId);
+  }
+
+  /** Test helper: the account's stored recovery state. */
+  recoveryOf(customerId: number) {
+    const customer = this.customers.get(customerId);
+    return {
+      tokenHash: customer?.passwordRecoveryTokenHash ?? null,
+      expiresAt: customer?.passwordRecoveryExpiresAt ?? null,
+    };
+  }
+
+  private withRecoveryToken(
+    tokenHash: string,
+    now: Date,
+  ): CustomerWithPassword | undefined {
+    return [...this.customers.values()].find(
+      (c) =>
+        c.passwordRecoveryTokenHash === tokenHash &&
+        !!c.passwordRecoveryExpiresAt &&
+        c.passwordRecoveryExpiresAt > now &&
+        c.active !== false,
+    );
   }
 
   addAddress(
@@ -1779,6 +1906,260 @@ class InMemoryCartStateRepository implements PublicApi<CartStateRepository> {
   }
 }
 
+/** The throttler's counts in memory, counted as MongoThrottlerStorage counts. */
+class InMemoryThrottlerStorage implements PublicApi<MongoThrottlerStorage> {
+  private readonly windows = new Map<string, RateLimitWindow>();
+
+  clear(): void {
+    this.windows.clear();
+  }
+
+  increment(
+    key: string,
+    ttl: number,
+    limit: number,
+    blockDuration: number,
+  ): Promise<ThrottlerRecord> {
+    const now = new Date();
+    const window = nextRateLimitWindow(
+      this.windows.get(key) ?? null,
+      ttl,
+      limit,
+      blockDuration,
+      now,
+    );
+    this.windows.set(key, window);
+    return Promise.resolve(toThrottlerRecord(window, now));
+  }
+}
+
+/** The email outbox in memory, with QueuedEmailRepository's behaviour. */
+class InMemoryQueuedEmailRepository implements PublicApi<QueuedEmailRepository> {
+  readonly emails: QueuedEmail[] = [];
+
+  clear(): void {
+    this.emails.length = 0;
+  }
+
+  insertMany(emails: readonly QueuedEmailInput[]): Promise<void> {
+    for (const email of emails) {
+      this.emails.push({
+        ...email,
+        sentTries: 0,
+        sentAt: null,
+        lockedUntil: null,
+        lastError: null,
+        createdAt: new Date(),
+      });
+    }
+    return Promise.resolve();
+  }
+
+  claimNext(
+    now: Date,
+    lockedUntil: Date,
+    maxTries: number,
+  ): Promise<QueuedEmail | null> {
+    const due = this.emails
+      .filter(
+        (email) =>
+          email.sentAt === null &&
+          email.sentTries < maxTries &&
+          email.nextAttemptAt <= now &&
+          (email.lockedUntil === null || email.lockedUntil <= now),
+      )
+      .sort((a, b) => a.nextAttemptAt.getTime() - b.nextAttemptAt.getTime());
+    if (due.length === 0) return Promise.resolve(null);
+    due[0].lockedUntil = lockedUntil;
+    return Promise.resolve({ ...due[0] });
+  }
+
+  markSent(queuedEmailId: number, sentAt: Date): Promise<void> {
+    const email = this.emails.find((e) => e.queuedEmailId === queuedEmailId);
+    if (email) {
+      Object.assign(email, { sentAt, lockedUntil: null, lastError: null });
+      email.sentTries += 1;
+    }
+    return Promise.resolve();
+  }
+
+  markFailed(
+    queuedEmailId: number,
+    error: string,
+    nextAttemptAt: Date,
+  ): Promise<void> {
+    const email = this.emails.find((e) => e.queuedEmailId === queuedEmailId);
+    if (email) {
+      Object.assign(email, {
+        lockedUntil: null,
+        lastError: error,
+        nextAttemptAt,
+      });
+      email.sentTries += 1;
+    }
+    return Promise.resolve();
+  }
+
+  findPage(
+    query: QueuedEmailQuery,
+    page: PageRequest,
+    maxTries: number,
+  ): Promise<Page<QueuedEmailSummary>> {
+    const q = query.q?.toLowerCase();
+    const matches = this.emails
+      .filter((email) => {
+        const sent = email.sentAt !== null;
+        if (query.status === QueuedEmailStatus.Sent && !sent) return false;
+        if (
+          query.status === QueuedEmailStatus.Queued &&
+          (sent || email.sentTries >= maxTries)
+        ) {
+          return false;
+        }
+        if (
+          query.status === QueuedEmailStatus.Failed &&
+          (sent || email.sentTries < maxTries)
+        ) {
+          return false;
+        }
+        if (query.orderId !== undefined && email.orderId !== query.orderId) {
+          return false;
+        }
+        return (
+          !q ||
+          email.to.toLowerCase().includes(q) ||
+          email.subject.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => b.queuedEmailId - a.queuedEmailId);
+    const start = skipOf(page);
+    const items = matches
+      .slice(start, start + page.pageSize)
+      .map(({ html, text, ...summary }) => {
+        void html;
+        void text;
+        return { ...summary };
+      });
+    return Promise.resolve({ items, totalCount: matches.length });
+  }
+
+  findById(queuedEmailId: number): Promise<QueuedEmail | null> {
+    const email = this.emails.find((e) => e.queuedEmailId === queuedEmailId);
+    return Promise.resolve(email ? { ...email } : null);
+  }
+}
+
+/** Records what would have gone out over SMTP; `failNext` makes sends fail. */
+class RecordingEmailSender implements EmailSender {
+  readonly sent: OutgoingEmail[] = [];
+  failNext = 0;
+
+  clear(): void {
+    this.sent.length = 0;
+    this.failNext = 0;
+  }
+
+  send(email: OutgoingEmail): Promise<void> {
+    if (this.failNext > 0) {
+      this.failNext -= 1;
+      return Promise.reject(new Error('connect ECONNREFUSED 127.0.0.1:587'));
+    }
+    this.sent.push(email);
+    return Promise.resolve();
+  }
+}
+
+/** The activity log in memory, filtered as ActivityLogRepository filters. */
+class InMemoryActivityLogRepository implements PublicApi<ActivityLogRepository> {
+  readonly entries: ActivityLog[] = [];
+
+  clear(): void {
+    this.entries.length = 0;
+  }
+
+  insert(entry: ActivityLogInput): Promise<void> {
+    this.entries.push({ ...entry, createdAt: new Date() });
+    return Promise.resolve();
+  }
+
+  findPage(
+    query: ActivityLogQuery,
+    page: PageRequest,
+  ): Promise<Page<ActivityLog>> {
+    const q = query.q?.toLowerCase();
+    const matches = this.entries
+      .filter(
+        (entry) =>
+          (query.customerId === undefined ||
+            entry.customerId === query.customerId) &&
+          (!query.permission || entry.permission === query.permission) &&
+          (!query.createdFrom || entry.createdAt! >= query.createdFrom) &&
+          (!query.createdTo || entry.createdAt! <= query.createdTo) &&
+          (!q ||
+            entry.route.toLowerCase().includes(q) ||
+            !!entry.summary?.toLowerCase().includes(q)),
+      )
+      .sort((a, b) => b.activityLogId - a.activityLogId);
+    const start = skipOf(page);
+    return Promise.resolve({
+      items: matches.slice(start, start + page.pageSize),
+      totalCount: matches.length,
+    });
+  }
+}
+
+/** Keeps uploaded pictures in memory instead of sending them to Cloudinary. */
+class FakePictureStorage extends PictureStorage {
+  enabled = true;
+  readonly stored: { bytes: Uint8Array; type: PictureType }[] = [];
+
+  clear(): void {
+    this.enabled = true;
+    this.stored.length = 0;
+  }
+
+  store(picture: { bytes: Uint8Array; type: PictureType }) {
+    this.stored.push(picture);
+    const url = `https://res.cloudinary.test/image/upload/v1/rs-stationers/picture-${this.stored.length}`;
+    return Promise.resolve({
+      publicId: `rs-stationers/picture-${this.stored.length}`,
+      imageUrl: `${url}?size=600`,
+      thumbImageUrl: `${url}?size=150`,
+      fullSizeImageUrl: url,
+      width: 640,
+      height: 480,
+    });
+  }
+}
+
+/** Named sequences in memory, as IdSequenceService hands them out. */
+class InMemoryIdSequences implements PublicApi<IdSequenceService> {
+  private readonly sequences = new Map<string, number>();
+
+  clear(): void {
+    this.sequences.clear();
+  }
+
+  async next(name: IdSequenceName): Promise<number> {
+    const [id] = await this.reserve(name, 1);
+    return id;
+  }
+
+  reserve(name: IdSequenceName, count: number): Promise<number[]> {
+    if (count <= 0) return Promise.resolve([]);
+    const last = this.sequences.get(name) ?? 0;
+    this.sequences.set(name, last + count);
+    return Promise.resolve(
+      Array.from({ length: count }, (_, i) => last + 1 + i),
+    );
+  }
+
+  ensureAtLeast(name: IdSequenceName, value: number): Promise<void> {
+    this.sequences.set(name, Math.max(this.sequences.get(name) ?? 0, value));
+    return Promise.resolve();
+  }
+}
+
 /** Runs the work without a transaction: the fakes have none to roll back. */
 const passThroughTransactions: PublicApi<TransactionRunner> = {
   run: (work) => work({} as ClientSession),
@@ -1795,6 +2176,12 @@ const orderRepository = new InMemoryOrderRepository();
 const discountRepository = new InMemoryDiscountRepository();
 const discountUsageRepository = new InMemoryDiscountUsageRepository();
 const cartStateRepository = new InMemoryCartStateRepository();
+const throttlerStorage = new InMemoryThrottlerStorage();
+const queuedEmailRepository = new InMemoryQueuedEmailRepository();
+const emailSender = new RecordingEmailSender();
+const idSequences = new InMemoryIdSequences();
+const activityLogRepository = new InMemoryActivityLogRepository();
+const pictureStorage = new FakePictureStorage();
 
 /** `CustomerInfoDto` with no customer values: store settings only. */
 const blankCustomerInfo = {
@@ -1952,6 +2339,24 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue(discountUsageRepository)
       .overrideProvider(CartStateRepository)
       .useValue(cartStateRepository)
+      .overrideProvider(getModelToken(RateLimit.name))
+      .useValue({})
+      .overrideProvider(MongoThrottlerStorage)
+      .useValue(throttlerStorage)
+      .overrideProvider(getModelToken(QueuedEmail.name))
+      .useValue({})
+      .overrideProvider(QueuedEmailRepository)
+      .useValue(queuedEmailRepository)
+      .overrideProvider(EmailSender)
+      .useValue(emailSender)
+      .overrideProvider(IdSequenceService)
+      .useValue(idSequences)
+      .overrideProvider(getModelToken(ActivityLog.name))
+      .useValue({})
+      .overrideProvider(ActivityLogRepository)
+      .useValue(activityLogRepository)
+      .overrideProvider(PictureStorage)
+      .useValue(pictureStorage)
       .overrideProvider(TransactionRunner)
       .useValue(passThroughTransactions)
       .compile();
@@ -1986,6 +2391,12 @@ describe('Rs Stationers API (e2e)', () => {
     discountRepository.clear();
     discountUsageRepository.clear();
     cartStateRepository.clear();
+    throttlerStorage.clear();
+    queuedEmailRepository.clear();
+    emailSender.clear();
+    idSequences.clear();
+    activityLogRepository.clear();
+    pictureStorage.clear();
   });
 
   describe('GET /api/v1/health', () => {
@@ -3018,6 +3429,158 @@ describe('Rs Stationers API (e2e)', () => {
         .set('deviceId', DEVICE_ID)
         .send({ Data: change })
         .expect(401);
+    });
+  });
+
+  describe('/api/v1/customer/passwordrecovery', () => {
+    const NEW_PASSWORD = 'n3w-secret';
+    const SENT =
+      'If an account uses this email, a link to reset its password is on its way';
+    const INVALID_LINK = 'The password recovery link is invalid or has expired';
+    const recovery = (path: '' | '/check' | '/confirm', data: object) =>
+      request(http)
+        .post(`/api/v1/customer/passwordrecovery${path}`)
+        .set('deviceId', DEVICE_ID)
+        .send({ Data: data });
+    /** The token in the link of the latest recovery email. */
+    const linkToken = () => {
+      const email = queuedEmailRepository.emails.at(-1)!;
+      return /passwordrecovery\/confirm\?token=([A-Za-z0-9_-]{43})/.exec(
+        email.text,
+      )![1];
+    };
+
+    it('emails a link that sets a new password once, signing out every earlier token', async () => {
+      await registerCustomer();
+      // Signed in on another device a minute ago; then locked out.
+      customerRepository.setCreatedAt(1, new Date(Date.now() - 120_000));
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      const otherDevice = jwt.sign(
+        { CustomerId: 1, iat: nowSeconds - 60, exp: nowSeconds + 3600 },
+        { algorithm: 'HS256' },
+      );
+      await getInfo(otherDevice).expect(200);
+      for (let i = 0; i < 5; i++) await signIn('wrong-password').expect(401);
+      await signIn(JANE_PASSWORD).expect(429);
+
+      let res = await recovery('', { Email: ' JANE@example.com ' }).expect(200);
+      expect(res.body).toStrictEqual({ Message: SENT, ErrorList: [''] });
+
+      expect(queuedEmailRepository.emails).toHaveLength(1);
+      expect(queuedEmailRepository.emails[0]).toMatchObject({
+        template: 'Customer.PasswordRecovery',
+        to: 'jane@example.com',
+        toName: 'Jane Doe',
+        subject: 'Reset your Rs Stationers password',
+        customerId: 1,
+        orderId: null,
+      });
+      const token = linkToken();
+      expect(queuedEmailRepository.emails[0].text).toContain(
+        `Reset password: https://rsstationers.test/passwordrecovery/confirm?token=${token}`,
+      );
+      // Only the token's hash is stored.
+      expect(customerRepository.recoveryOf(1).tokenHash).toBe(
+        createHash('sha256').update(token).digest('hex'),
+      );
+
+      res = await recovery('/check', { Token: token }).expect(200);
+      expect(res.body).toStrictEqual({
+        Data: { Email: 'jane@example.com' },
+        Message: '',
+        ErrorList: [''],
+      });
+
+      res = await recovery('/confirm', {
+        Token: token,
+        NewPassword: NEW_PASSWORD,
+        ConfirmNewPassword: 'something-else',
+      }).expect(400);
+      expectAppError(res.body, 'Validation failed', [
+        'Data.ConfirmNewPassword must match Data.NewPassword',
+      ]);
+      await recovery('/confirm', {
+        Token: token,
+        NewPassword: '123',
+        ConfirmNewPassword: '123',
+      }).expect(400);
+
+      res = await recovery('/confirm', {
+        Token: token,
+        NewPassword: NEW_PASSWORD,
+        ConfirmNewPassword: NEW_PASSWORD,
+      }).expect(200);
+      expect(res.body).toStrictEqual({
+        Message: 'Your password has been changed',
+        ErrorList: [''],
+      });
+
+      res = await getInfo(otherDevice).expect(401);
+      expectAppError(res.body, 'Invalid or expired token');
+      // The lockout is lifted, and only the new password works.
+      await signIn(JANE_PASSWORD).expect(401);
+      await signIn(NEW_PASSWORD).expect(200);
+
+      // The link works once.
+      for (const [path, data] of [
+        ['/check', { Token: token }],
+        [
+          '/confirm',
+          {
+            Token: token,
+            NewPassword: 'another-one',
+            ConfirmNewPassword: 'another-one',
+          },
+        ],
+      ] as const) {
+        res = await recovery(path, data).expect(400);
+        expectAppError(res.body, INVALID_LINK, [
+          'Data.Token is wrong, used or expired; ask for a new link',
+        ]);
+      }
+    });
+
+    it('answers the same for an unknown email, and sends an account one email in 2 minutes', async () => {
+      await registerCustomer();
+
+      let res = await recovery('', { Email: 'nobody@example.com' }).expect(200);
+      expect(res.body).toStrictEqual({ Message: SENT, ErrorList: [''] });
+      expect(queuedEmailRepository.emails).toHaveLength(0);
+
+      await recovery('', { Email: 'jane@example.com' }).expect(200);
+      res = await recovery('', { Email: 'jane@example.com' }).expect(200);
+      expect(res.body).toStrictEqual({ Message: SENT, ErrorList: [''] });
+      expect(queuedEmailRepository.emails).toHaveLength(1);
+
+      res = await recovery('', { Email: 'not an email' }).expect(400);
+      expect(res.body).toMatchObject({
+        Data: null,
+        Message: 'Validation failed',
+      });
+      await recovery('/check', { Token: 'not-a-token' }).expect(400);
+
+      // 5 requests in 15 minutes per IP address.
+      await recovery('', { Email: 'nobody@example.com' }).expect(200);
+      res = await recovery('', { Email: 'nobody@example.com' }).expect(429);
+      expectAppError(res.body, 'Too many requests; try again later');
+    });
+
+    it('drops a pending link when the email changes', async () => {
+      const token = await registerCustomer();
+      await recovery('', { Email: 'jane@example.com' }).expect(200);
+      const link = linkToken();
+
+      await request(http)
+        .post('/api/v1/customer/info')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', token)
+        .send({ Data: { ...janeInfo, Email: 'jane.doe@example.com' } })
+        .expect(200);
+
+      const res = await recovery('/check', { Token: link }).expect(400);
+      expectAppError(res.body, INVALID_LINK, [
+        'Data.Token is wrong, used or expired; ask for a new link',
+      ]);
     });
   });
 
@@ -5125,6 +5688,19 @@ describe('Rs Stationers API (e2e)', () => {
           }),
         );
 
+      it('limits how often one caller may try coupon codes', async () => {
+        for (let i = 0; i < 10; i++) {
+          await coupon('post', `GUESS${i}`).expect(400);
+        }
+        const res = await coupon('post', 'GUESS10').expect(429);
+        expect(res.headers['retry-after']).toBe('60');
+        expectAppError(res.body, 'Too many requests; try again later');
+
+        // A signed-in customer is counted apart from the guests on the IP.
+        const token = await registerCustomer();
+        await coupon('post', 'GUESS11', token).expect(400);
+      });
+
       it('applies and removes coupon codes, saying why one cannot be used', async () => {
         welcome();
 
@@ -5668,6 +6244,61 @@ describe('Rs Stationers API (e2e)', () => {
         ]);
       });
 
+      it('keeps an activity log of the changes admins make, not of reads or failures', async () => {
+        const activityLog = (query: string, token?: string) => {
+          const req = request(http)
+            .get(`/api/v1/admin/activity-log${query}`)
+            .set('deviceId', DEVICE_ID);
+          return token ? req.set('Token', token) : req;
+        };
+        await activityLog('').expect(401);
+        const token = await placed();
+
+        await admin('post', '/1/process', token).expect(200);
+        await admin('post', '/1/ship', token).expect(200);
+        await admin('post', '/1/cancel', token).expect(409);
+        await admin('get', '/1', token).expect(200);
+
+        let res = await activityLog('', token).expect(200);
+        expect(res.body).toMatchObject({
+          success: true,
+          message: 'Activity log',
+          data: {
+            pageNumber: 1,
+            totalCount: 2,
+            items: [
+              {
+                activityLogId: 2,
+                customerId: 1,
+                permission: 'ManageOrders',
+                summary: 'Mark an order shipped',
+                method: 'POST',
+                route: '/api/v1/admin/orders/:orderId/ship',
+                params: { orderId: '1' },
+                ipAddress: expect.any(String) as unknown,
+                createdAt: expect.any(String) as unknown,
+              },
+              {
+                activityLogId: 1,
+                route: '/api/v1/admin/orders/:orderId/process',
+              },
+            ],
+          },
+        });
+
+        res = await activityLog('?q=SHIP&customerId=1', token).expect(200);
+        expect(res.body).toMatchObject({
+          data: { totalCount: 1, items: [{ activityLogId: 2 }] },
+        });
+        res = await activityLog('?permission=ManageCatalog', token).expect(200);
+        expect(res.body).toMatchObject({ data: { totalCount: 0, items: [] } });
+        await activityLog('?permission=Everything', token).expect(400);
+
+        // Only for customers with the ManageActivityLog permission.
+        customerRepository.setRoles(1, ['Registered']);
+        await activityLog('', token).expect(403);
+      });
+
       it('cancels an order before it ships, putting the stock back', async () => {
         const token = await placed();
         await admin('post', '/1/process', token).expect(200);
@@ -5737,6 +6368,171 @@ describe('Rs Stationers API (e2e)', () => {
           expect.objectContaining({ stockKey: expect.anything() as unknown }),
         );
         await admin('get', '/9', token).expect(404);
+      });
+    });
+
+    describe('order emails', () => {
+      const CRON = 'Bearer e2e-cron-secret-of-32-characters';
+      const job = (authorization?: string, method: 'get' | 'post' = 'get') => {
+        const req = request(http)[method]('/api/v1/internal/jobs/send-emails');
+        return authorization ? req.set('Authorization', authorization) : req;
+      };
+      const emails = (method: 'get' | 'post', path: string, token?: string) => {
+        const req = request(http)
+          [method](`/api/v1/admin/emails${path}`)
+          .set('deviceId', DEVICE_ID);
+        return token ? req.set('Token', token) : req;
+      };
+
+      it('queues the confirmation and the store notification with the order, and the job sends them', async () => {
+        const token = await janeWithCart();
+        await checkout('confirm', form({ CustomerNote: 'Call first' }), {
+          token,
+          key: KEY,
+        }).expect(200);
+        // A repeated confirmation queues nothing more.
+        await checkout('confirm', form(), { token, key: KEY }).expect(200);
+
+        expect(
+          queuedEmailRepository.emails.map(({ to, subject, orderId }) => ({
+            to,
+            subject,
+            orderId,
+          })),
+        ).toStrictEqual([
+          {
+            to: 'jane@example.com',
+            subject: 'Order RS-000001 received',
+            orderId: 1,
+          },
+          {
+            to: 'owner@rsstationers.test',
+            subject: 'New order RS-000001',
+            orderId: 1,
+          },
+        ]);
+        expect(emailSender.sent).toHaveLength(0);
+
+        // Only the scheduler, with the secret, may run the job.
+        let res = await job().expect(401);
+        expect(res.body).toMatchObject({
+          success: false,
+          message: 'Not allowed',
+          errors: ['Send Authorization: Bearer <CRON_SECRET>'],
+        });
+        await job('Bearer not-the-cron-secret').expect(401);
+        await job(CRON.replace('Bearer ', '')).expect(401);
+        await job(undefined, 'post').expect(401);
+
+        res = await job(CRON).expect(200);
+        expect(res.headers['cache-control']).toBe('no-store');
+        expect(res.body).toMatchObject({
+          success: true,
+          message: 'Emails sent',
+          data: { sent: 2, failed: 0, more: false },
+        });
+        expect(emailSender.sent).toStrictEqual([
+          expect.objectContaining({
+            to: 'jane@example.com',
+            toName: 'Jane Doe',
+            subject: 'Order RS-000001 received',
+            html: expect.stringContaining('tk 3,440.00') as unknown,
+            text: expect.stringContaining('Total: tk 3,440.00') as unknown,
+          }),
+          expect.objectContaining({
+            to: 'owner@rsstationers.test',
+            subject: 'New order RS-000001',
+            text: expect.stringContaining(
+              "Customer's note: Call first",
+            ) as unknown,
+          }),
+        ]);
+        // Nothing is sent twice.
+        res = await job(CRON, 'post').expect(200);
+        expect(res.body).toMatchObject({
+          data: { sent: 0, failed: 0, more: false },
+        });
+      });
+
+      it('lets an admin see the outbox and send an email again', async () => {
+        await emails('get', '').expect(401);
+        const token = await janeWithCart();
+        await emails('get', '', token).expect(403);
+        customerRepository.setRoles(1, ['Registered', 'Administrators']);
+        await checkout('confirm', form(), { token, key: KEY }).expect(200);
+
+        // The SMTP server refuses the first email.
+        emailSender.failNext = 1;
+        let res = await job(CRON).expect(200);
+        expect(res.body).toMatchObject({
+          data: { sent: 1, failed: 1, more: false },
+        });
+
+        res = await emails('get', '?status=Queued', token).expect(200);
+        expect(res.body).toMatchObject({
+          success: true,
+          message: 'Emails',
+          data: {
+            totalCount: 1,
+            items: [
+              {
+                queuedEmailId: 1,
+                template: 'OrderPlaced.CustomerNotification',
+                status: 'Queued',
+                to: 'jane@example.com',
+                sentTries: 1,
+                sentAt: null,
+                lastError: 'connect ECONNREFUSED 127.0.0.1:587',
+              },
+            ],
+          },
+        });
+        const [listed] = (
+          res.body as { data: { items: Record<string, unknown>[] } }
+        ).data.items;
+        expect(listed).not.toHaveProperty('html');
+
+        res = await emails('get', '?status=Sent&q=OWNER@', token).expect(200);
+        expect(res.body).toMatchObject({
+          data: {
+            totalCount: 1,
+            items: [{ queuedEmailId: 2, status: 'Sent', sentTries: 1 }],
+          },
+        });
+        await emails('get', '?status=Lost', token).expect(400);
+
+        res = await emails('get', '/1', token).expect(200);
+        expect(res.body).toMatchObject({
+          message: 'Email',
+          data: {
+            queuedEmailId: 1,
+            html: expect.stringContaining('RS-000001') as unknown,
+            text: expect.stringContaining('RS-000001') as unknown,
+          },
+        });
+        res = await emails('get', '/99', token).expect(404);
+        expect(res.body).toMatchObject({ message: 'Email not found' });
+
+        // Sent again as a copy, due now; the original keeps its history.
+        res = await emails('post', '/1/requeue', token).expect(200);
+        expect(res.body).toMatchObject({
+          message: 'Email queued again',
+          data: {
+            queuedEmailId: 3,
+            status: 'Queued',
+            sentTries: 0,
+            to: 'jane@example.com',
+            subject: 'Order RS-000001 received',
+            orderId: 1,
+          },
+        });
+        res = await job(CRON).expect(200);
+        expect(res.body).toMatchObject({ data: { sent: 1, failed: 0 } });
+        expect(emailSender.sent.map(({ to }) => to)).toStrictEqual([
+          'owner@rsstationers.test',
+          'jane@example.com',
+        ]);
+        await emails('post', '/99/requeue', token).expect(404);
       });
     });
   });
@@ -6139,6 +6935,97 @@ describe('Rs Stationers API (e2e)', () => {
         await call('post', path, customer, { name: 'X', price: 1 }).expect(403);
       },
     );
+
+    describe('POST /api/v1/admin/pictures', () => {
+      /** A PNG: its signature, then anything. */
+      const PNG = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.alloc(24),
+      ]);
+      const upload = (token?: string) => {
+        const req = request(http)
+          .post('/api/v1/admin/pictures')
+          .set('deviceId', DEVICE_ID);
+        return token ? req.set('Token', token) : req;
+      };
+
+      it('stores a picture and returns its URLs, for the ManageCatalog permission', async () => {
+        await upload().attach('file', PNG, 'pen.png').expect(401);
+        const customer = await registerCustomer();
+        await upload(customer).attach('file', PNG, 'pen.png').expect(403);
+        customerRepository.setRoles(1, ['Registered', 'Administrators']);
+
+        // The content decides the type, not the name or content type sent.
+        const res = await upload(customer)
+          .attach('file', PNG, {
+            filename: 'pen.jpg',
+            contentType: 'image/jpeg',
+          })
+          .expect(201);
+        expect(res.body).toStrictEqual(
+          ok('Picture uploaded', {
+            publicId: 'rs-stationers/picture-1',
+            imageUrl:
+              'https://res.cloudinary.test/image/upload/v1/rs-stationers/picture-1?size=600',
+            thumbImageUrl:
+              'https://res.cloudinary.test/image/upload/v1/rs-stationers/picture-1?size=150',
+            fullSizeImageUrl:
+              'https://res.cloudinary.test/image/upload/v1/rs-stationers/picture-1',
+            width: 640,
+            height: 480,
+            contentType: 'image/png',
+            size: 32,
+          }),
+        );
+        expect(pictureStorage.stored).toHaveLength(1);
+        expect(Buffer.from(pictureStorage.stored[0].bytes)).toEqual(PNG);
+        expect(activityLogRepository.entries).toMatchObject([
+          { summary: 'Upload a picture', permission: 'ManageCatalog' },
+        ]);
+      });
+
+      it('takes one JPEG, PNG, WebP or GIF picture of at most 4 MB', async () => {
+        const token = await adminToken();
+
+        let res = await upload(token).expect(400);
+        expect(res.body).toMatchObject(
+          failure(400, 'No picture was sent', [
+            'Send the picture as the multipart field "file"',
+          ]),
+        );
+        res = await upload(token)
+          .attach('file', Buffer.from('<svg/>'), {
+            filename: 'pen.png',
+            contentType: 'image/png',
+          })
+          .expect(400);
+        expect(res.body).toMatchObject(
+          failure(400, 'The file is not a picture', [
+            'Send a JPEG, PNG, WebP or GIF picture',
+          ]),
+        );
+        await upload(token).attach('picture', PNG, 'pen.png').expect(400);
+        await upload(token)
+          .field('title', 'Pen')
+          .attach('file', PNG, 'pen.png')
+          .expect(400);
+
+        const tooLarge = Buffer.concat([PNG, Buffer.alloc(4 * 1024 * 1024)]);
+        res = await upload(token)
+          .attach('file', tooLarge, 'pen.png')
+          .expect(413);
+        expect(res.body).toMatchObject({ success: false, statusCode: 413 });
+
+        pictureStorage.enabled = false;
+        res = await upload(token).attach('file', PNG, 'pen.png').expect(503);
+        expect(res.body).toMatchObject(
+          failure(503, 'Picture uploads are not available', [
+            'Set CLOUDINARY_URL to store pictures',
+          ]),
+        );
+        expect(pictureStorage.stored).toHaveLength(0);
+      });
+    });
 
     describe('categories', () => {
       it('lists every category, published or not, in display order', async () => {

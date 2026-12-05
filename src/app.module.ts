@@ -7,18 +7,22 @@ import { ResponseTransformInterceptor } from './common/interceptors/response-tra
 import configuration from './config/configuration.js';
 import { validateEnvironment } from './config/validation.schema.js';
 import { DatabaseModule } from './database/database.module.js';
+import { ActivityLogModule } from './modules/activity-log/activity-log.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CustomerModule } from './modules/customer/customer.module.js';
 import { DirectoryModule } from './modules/directory/directory.module.js';
 import { DiscountModule } from './modules/discount/discount.module.js';
+import { EmailModule } from './modules/email/email.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { HomeModule } from './modules/home/home.module.js';
 import { ProductModule } from './modules/product/product.module.js';
+import { RateLimitModule } from './modules/rate-limit/rate-limit.module.js';
 import { SecurityModule } from './modules/security/security.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { ShippingModule } from './modules/shipping/shipping.module.js';
 import { OrderModule } from './modules/order/order.module.js';
+import { PicturesModule } from './modules/pictures/pictures.module.js';
 import { ShoppingCartModule } from './modules/shopping-cart/shopping-cart.module.js';
 import { WishlistModule } from './modules/wishlist/wishlist.module.js';
 
@@ -33,6 +37,10 @@ import { WishlistModule } from './modules/wishlist/wishlist.module.js';
     DatabaseModule,
     AuthModule,
     SecurityModule,
+    // Counts the requests of routes marked @RateLimit().
+    RateLimitModule,
+    // Records changes made through admin routes.
+    ActivityLogModule,
     // Feature modules
     HealthModule,
     HomeModule,
@@ -46,6 +54,8 @@ import { WishlistModule } from './modules/wishlist/wishlist.module.js';
     ShippingModule,
     OrderModule,
     DiscountModule,
+    EmailModule,
+    PicturesModule,
   ],
   providers: [
     // Requires the deviceId header on every route without @SkipDeviceId().

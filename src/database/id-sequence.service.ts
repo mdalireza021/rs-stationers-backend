@@ -18,6 +18,8 @@ export const ID_SEQUENCES = {
   SHIPPING_RATE: 'shippingRateId',
   ORDER: 'orderId',
   DISCOUNT: 'discountId',
+  QUEUED_EMAIL: 'queuedEmailId',
+  ACTIVITY_LOG: 'activityLogId',
 } as const;
 
 export type IdSequenceName = (typeof ID_SEQUENCES)[keyof typeof ID_SEQUENCES];
@@ -44,6 +46,24 @@ export class IdSequenceService {
       .lean<Counter>()
       .exec();
     return counter.seq;
+  }
+
+  /**
+   * The next `count` ids of the sequence in one round trip, e.g. [8, 9] for
+   * 2 when 7 was the last one handed out. Empty for 0.
+   */
+  async reserve(name: IdSequenceName, count: number): Promise<number[]> {
+    if (count <= 0) return [];
+    const counter = await this.counters
+      .findOneAndUpdate(
+        { _id: name },
+        { $inc: { seq: count } },
+        { upsert: true, returnDocument: 'after' },
+      )
+      .lean<Counter>()
+      .exec();
+    const first = counter.seq - count + 1;
+    return Array.from({ length: count }, (_, i) => first + i);
   }
 
   /**

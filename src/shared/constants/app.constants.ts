@@ -23,6 +23,10 @@ export const API_TAGS = {
   ADMIN_ORDERS: 'Admin - Orders',
   ADMIN_DISCOUNTS: 'Admin - Discounts',
   ADMIN_SETTINGS: 'Admin - Settings',
+  ADMIN_MESSAGE_QUEUE: 'Admin - Message queue',
+  ADMIN_ACTIVITY_LOG: 'Admin - Activity log',
+  ADMIN_PICTURES: 'Admin - Pictures',
+  JOBS: 'Jobs',
 } as const;
 
 /**
@@ -45,4 +49,5 @@ export const FLUTTER_APP_USER_AGENT_PREFIX = 'rsstationers.flutter/';
 export const SECURITY_SCHEMES = {
   DEVICE_ID: 'deviceId',
   TOKEN: 'token',
+  CRON_SECRET: 'cronSecret',
 } as const;

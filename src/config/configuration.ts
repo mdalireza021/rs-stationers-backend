@@ -24,9 +24,57 @@ export interface AppConfig {
     /** Website base URL without a trailing slash, or null when not set. */
     websiteUrl: string | null;
   };
+  rateLimit: {
+    enabled: boolean;
+  };
+  email: {
+    /** Null when SMTP_HOST is unset: email is off. */
+    smtp: SmtpConfig | null;
+    /** The sender, set whenever `smtp` is. */
+    from: string | null;
+    /** Where new-order notifications go; null for none. */
+    storeOwnerEmail: string | null;
+  };
+  jobs: {
+    /** Null when CRON_SECRET is unset: job routes refuse every call. */
+    cronSecret: string | null;
+  };
+  pictures: {
+    /** Null when CLOUDINARY_URL is unset: uploads are off. */
+    cloudinary: CloudinaryConfig | null;
+  };
+}
+
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string | null;
+  password: string | null;
+}
+
+export interface CloudinaryConfig {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+  folder: string;
 }
 
 const trimSlashes = (value: string): string => value.replace(/^\/+|\/+$/g, '');
+
+/** Reads `cloudinary://<api key>:<api secret>@<cloud name>`. */
+export function parseCloudinaryUrl(
+  url: string,
+  folder: string,
+): CloudinaryConfig {
+  const parsed = new URL(url);
+  return {
+    cloudName: parsed.hostname,
+    apiKey: decodeURIComponent(parsed.username),
+    apiSecret: decodeURIComponent(parsed.password),
+    folder,
+  };
+}
 
 const parseList = (value: string): string[] =>
   value
@@ -64,6 +112,30 @@ export default function configuration(): AppConfig {
     },
     store: {
       websiteUrl: env.WEBSITE_URL ? env.WEBSITE_URL.replace(/\/+$/, '') : null,
+    },
+    rateLimit: {
+      enabled: env.RATE_LIMIT_ENABLED,
+    },
+    email: {
+      smtp: env.SMTP_HOST
+        ? {
+            host: env.SMTP_HOST,
+            port: env.SMTP_PORT,
+            secure: env.SMTP_SECURE,
+            user: env.SMTP_USER ?? null,
+            password: env.SMTP_PASSWORD ?? null,
+          }
+        : null,
+      from: env.SMTP_HOST ? (env.EMAIL_FROM ?? null) : null,
+      storeOwnerEmail: env.STORE_OWNER_EMAIL ?? null,
+    },
+    jobs: {
+      cronSecret: env.CRON_SECRET ?? null,
+    },
+    pictures: {
+      cloudinary: env.CLOUDINARY_URL
+        ? parseCloudinaryUrl(env.CLOUDINARY_URL, env.CLOUDINARY_FOLDER)
+        : null,
     },
   };
 }

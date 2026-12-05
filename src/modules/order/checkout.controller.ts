@@ -37,6 +37,7 @@ import {
   CheckoutSummaryResponseDto,
 } from './dto/checkout.dto.js';
 import { OrderDetailsResponseDto } from './dto/order.dto.js';
+import { RATE_LIMITS, RateLimit } from '../rate-limit/rate-limit.decorator.js';
 
 const CALLER_NOTE =
   "Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart.";
@@ -128,6 +129,7 @@ export class CheckoutController {
   }
 
   @Post('confirm')
+  @RateLimit(RATE_LIMITS.placeOrder, { errorType: MobileErrorResponseDto })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Place the order',

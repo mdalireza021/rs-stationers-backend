@@ -1,3 +1,4 @@
+import { parseCloudinaryUrl } from './configuration.js';
 import { Environment, validateEnvironment } from './validation.schema.js';
 
 describe('validateEnvironment', () => {
@@ -17,7 +18,14 @@ describe('validateEnvironment', () => {
       SWAGGER_ENABLED: true,
       SWAGGER_PATH: 'api/docs',
       CORS_ORIGINS: '',
+      RATE_LIMIT_ENABLED: true,
+      SMTP_PORT: 587,
+      SMTP_SECURE: false,
+      CLOUDINARY_FOLDER: 'rs-stationers',
     });
+    expect(env.SMTP_HOST).toBeUndefined();
+    expect(env.CRON_SECRET).toBeUndefined();
+    expect(env.CLOUDINARY_URL).toBeUndefined();
   });
 
   it('converts string values to numbers and booleans', () => {
@@ -78,5 +86,53 @@ describe('validateEnvironment', () => {
       /JWT_SECRET: .*JWT_SECRET is required/,
     );
     expect(validateEnvironment(required).JWT_SECRET).toBe(JWT_SECRET);
+  });
+
+  it('needs a sender address once SMTP is set', () => {
+    expect(() =>
+      validateEnvironment({ ...required, SMTP_HOST: 'smtp.example.com' }),
+    ).toThrow(/EMAIL_FROM is required when SMTP_HOST is set/);
+    expect(() =>
+      validateEnvironment({
+        ...required,
+        SMTP_HOST: 'smtp.example.com',
+        EMAIL_FROM: 'no address',
+      }),
+    ).toThrow(/EMAIL_FROM must be an email address/);
+    expect(
+      validateEnvironment({
+        ...required,
+        SMTP_HOST: 'smtp.example.com',
+        SMTP_PORT: '465',
+        SMTP_SECURE: 'true',
+        EMAIL_FROM: 'Rs Stationers <no-reply@rs.example>',
+      }),
+    ).toMatchObject({ SMTP_PORT: 465, SMTP_SECURE: true });
+  });
+
+  it('checks the cron secret, the store owner email and the Cloudinary URL', () => {
+    expect(() =>
+      validateEnvironment({
+        ...required,
+        CRON_SECRET: 'short',
+        STORE_OWNER_EMAIL: 'owner',
+        CLOUDINARY_URL: 'https://cloudinary.com',
+      }),
+    ).toThrow(
+      /STORE_OWNER_EMAIL must be an email address[\s\S]*CRON_SECRET must be at least 16 characters[\s\S]*CLOUDINARY_URL must look like/,
+    );
+  });
+});
+
+describe('parseCloudinaryUrl', () => {
+  it('reads the key, the secret and the cloud name', () => {
+    expect(
+      parseCloudinaryUrl('cloudinary://1234:s3cr%2Ft@rs-cloud', 'shop'),
+    ).toEqual({
+      cloudName: 'rs-cloud',
+      apiKey: '1234',
+      apiSecret: 's3cr/t',
+      folder: 'shop',
+    });
   });
 });

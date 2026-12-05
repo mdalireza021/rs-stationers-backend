@@ -134,9 +134,116 @@ describe('CustomerRepository', () => {
           passwordChangedAt: now,
           failedLoginAttempts: 0,
           lockedUntil: null,
+          // A pending recovery link stops working too.
+          passwordRecoveryTokenHash: null,
+          passwordRecoveryExpiresAt: null,
         },
       },
     );
+  });
+
+  describe('password recovery', () => {
+    const later = new Date(now.getTime() + 3_600_000);
+    const projection = { customerId: 1, email: 1, firstName: 1, lastName: 1 };
+    const VALID = {
+      passwordRecoveryTokenHash: 'hash',
+      passwordRecoveryExpiresAt: { $gt: now },
+      active: { $ne: false },
+    };
+
+    it('stores the token hash for an active customer not asked for lately', async () => {
+      const customer = { customerId: 7, email: 'jane@example.com' };
+      model.findOneAndUpdate.mockReturnValue(lean(customer));
+
+      await expect(
+        repository.startPasswordRecovery(
+          ' Jane@Example.com ',
+          'hash',
+          later,
+          now,
+          120_000,
+        ),
+      ).resolves.toBe(customer);
+      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
+        {
+          email: 'jane@example.com',
+          active: { $ne: false },
+          $or: [
+            { passwordRecoveryRequestedAt: null },
+            {
+              passwordRecoveryRequestedAt: {
+                $lte: new Date(now.getTime() - 120_000),
+              },
+            },
+          ],
+        },
+        {
+          $set: {
+            passwordRecoveryTokenHash: 'hash',
+            passwordRecoveryExpiresAt: later,
+            passwordRecoveryRequestedAt: now,
+          },
+        },
+        { returnDocument: 'after', projection },
+      );
+    });
+
+    it('finds the customer of an unexpired token', async () => {
+      const findOne = vi.fn().mockReturnValue(lean(null));
+      Object.assign(model, { findOne });
+
+      await expect(
+        repository.findByPasswordRecoveryToken('hash', now),
+      ).resolves.toBeNull();
+      expect(findOne).toHaveBeenCalledWith(VALID, projection);
+    });
+
+    it('sets the password and uses up the token in one write', async () => {
+      model.findOneAndUpdate.mockReturnValueOnce(lean({ customerId: 7 }));
+      await expect(
+        repository.completePasswordRecovery('hash', 'new-hash', now),
+      ).resolves.toBe(7);
+      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
+        VALID,
+        {
+          $set: {
+            passwordHash: 'new-hash',
+            passwordChangedAt: now,
+            failedLoginAttempts: 0,
+            lockedUntil: null,
+            passwordRecoveryTokenHash: null,
+            passwordRecoveryExpiresAt: null,
+          },
+        },
+        { projection: { customerId: 1 } },
+      );
+
+      model.findOneAndUpdate.mockReturnValueOnce(lean(null));
+      await expect(
+        repository.completePasswordRecovery('hash', 'new-hash', now),
+      ).resolves.toBeNull();
+    });
+
+    it('drops a pending link when the profile changes the email', async () => {
+      model.updateOne.mockReturnValue(exec({ modifiedCount: 1 }));
+      model.findOneAndUpdate.mockReturnValue(lean(null));
+      const profile = { email: 'new@example.com' } as never;
+
+      await repository.updateProfile(7, profile);
+      expect(model.updateOne).toHaveBeenCalledWith(
+        {
+          customerId: 7,
+          email: { $ne: 'new@example.com' },
+          passwordRecoveryExpiresAt: { $ne: null },
+        },
+        {
+          $set: {
+            passwordRecoveryTokenHash: null,
+            passwordRecoveryExpiresAt: null,
+          },
+        },
+      );
+    });
   });
 
   describe('findAdminPage', () => {

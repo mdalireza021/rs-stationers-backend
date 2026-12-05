@@ -32,6 +32,26 @@ describe('IdSequenceService', () => {
     );
   });
 
+  it('reserves several ids in one increment', async () => {
+    findOneAndUpdate.mockReturnValue(
+      query<Counter>({ _id: ID_SEQUENCES.QUEUED_EMAIL, seq: 9 }),
+    );
+
+    await expect(
+      service.reserve(ID_SEQUENCES.QUEUED_EMAIL, 2),
+    ).resolves.toEqual([8, 9]);
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'queuedEmailId' },
+      { $inc: { seq: 2 } },
+      { upsert: true, returnDocument: 'after' },
+    );
+
+    await expect(
+      service.reserve(ID_SEQUENCES.QUEUED_EMAIL, 0),
+    ).resolves.toEqual([]);
+    expect(findOneAndUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it('only ever raises a counter to a seeded id', async () => {
     updateOne.mockReturnValue(query({}));
 

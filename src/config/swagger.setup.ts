@@ -31,6 +31,15 @@ export function setupSwagger(app: INestApplication, path: string): void {
           'Customer JWT (HS256, `CustomerId` claim), sent only when the customer is signed in. Raw token, no `Bearer` prefix.',
       },
       SECURITY_SCHEMES.TOKEN,
+    )
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        description:
+          'Scheduled jobs only: `Authorization: Bearer <CRON_SECRET>`, as Vercel Cron sends it.',
+      },
+      SECURITY_SCHEMES.CRON_SECRET,
     );
 
   builder.addTag(API_TAGS.HEALTH, 'Service availability and dependencies');
@@ -98,6 +107,22 @@ export function setupSwagger(app: INestApplication, path: string): void {
   builder.addTag(
     API_TAGS.ADMIN_SETTINGS,
     'Store settings. Requires the ManageSettings permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_MESSAGE_QUEUE,
+    'Emails in the outbox: queued, sent and failed, and sending one again. Requires the ManageMessageQueue permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_ACTIVITY_LOG,
+    'What administrators changed, and when. Requires the ManageActivityLog permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_PICTURES,
+    'Picture uploads for products and categories. Requires the ManageCatalog permission.',
+  );
+  builder.addTag(
+    API_TAGS.JOBS,
+    'Scheduled jobs, called by Vercel Cron with the CRON_SECRET.',
   );
 
   const documentFactory = () =>

@@ -5,9 +5,11 @@ import {
   DiscountService,
   DiscountUnavailableError,
 } from '../discount/discount.service.js';
+import { EmailOutbox } from '../email/email-outbox.service.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import type { CheckoutPlan, PlannedLine } from './checkout-plan.js';
+import { orderActionEmails, orderPlacedEmails } from './order-emails.js';
 import { stateOf, toCustomOrderNumber, toOrderInput } from './order.mapper.js';
 import { DuplicateOrderError, OrderRepository } from './order.repository.js';
 import { ACTION_DONE, type OrderAction, transition } from './order-state.js';
@@ -43,14 +45,16 @@ export class OrderProcessingService {
     private readonly cart: ShoppingCartRepository,
     private readonly payments: PaymentService,
     private readonly discounts: DiscountService,
+    private readonly outbox: EmailOutbox,
     private readonly transactions: TransactionRunner,
   ) {}
 
   /**
    * Places the order a checkout plan describes. In one transaction it takes
    * every line's stock, removes the lines from the cart, records the
-   * discount uses (enforcing their limits), forgets the coupon codes and
-   * saves the order, so either all of it happens or none. A request with the
+   * discount uses (enforcing their limits), forgets the coupon codes, queues
+   * the order emails and saves the order, so either all of it happens or
+   * none. A request with the
    * same idempotency key as one that placed an order, even one running at the
    * same time, gets that order.
    * @throws ConflictException when a product sold out, a discount can no
@@ -75,6 +79,10 @@ export class OrderProcessingService {
       paymentStatus,
       now,
     });
+    const emails = await this.outbox.prepare(
+      orderPlacedEmails(order, this.outbox.store, this.outbox.storeOwnerEmail),
+      now,
+    );
 
     try {
       return await this.transactions.run(async (session) => {
@@ -114,6 +122,7 @@ export class OrderProcessingService {
           session,
         );
         await this.discounts.clearCoupons(plan.owner, session);
+        await this.outbox.save(emails, session);
         return this.orders.create(order, session);
       });
     } catch (error) {
@@ -163,8 +172,9 @@ export class OrderProcessingService {
   /**
    * Applies an action to an order, if its rules allow it now, and returns
    * the changed order. Cancelling also puts the stock back and gives the
-   * discount uses back, in the same transaction as the status change, so it
-   * happens exactly once.
+   * discount uses back, and shipping, delivering and cancelling queue an
+   * email to the customer, in the same transaction as the status change, so
+   * each happens exactly once.
    * @throws ConflictException when the rules do not allow it, or another
    *   request changed the order first.
    */
@@ -195,29 +205,35 @@ export class OrderProcessingService {
       displayToCustomer: false,
       createdAt: now,
     };
-    const updated = change.releasesStock
-      ? await this.transactions.run(async (session) => {
-          const saved = await this.orders.transition(
-            order.orderId,
-            from,
-            change,
-            note,
-            session,
-          );
-          if (saved) {
-            for (const item of order.items) {
-              await this.products.releaseStock(
-                item.productId,
-                item.stockKey,
-                item.quantity,
-                session,
-              );
+    const emails = await this.outbox.prepare(
+      orderActionEmails(order, action, this.outbox.store),
+      now,
+    );
+    const updated =
+      change.releasesStock || emails.length > 0
+        ? await this.transactions.run(async (session) => {
+            const saved = await this.orders.transition(
+              order.orderId,
+              from,
+              change,
+              note,
+              session,
+            );
+            if (saved && change.releasesStock) {
+              for (const item of order.items) {
+                await this.products.releaseStock(
+                  item.productId,
+                  item.stockKey,
+                  item.quantity,
+                  session,
+                );
+              }
+              await this.discounts.giveBackUses(order.orderId, session);
             }
-            await this.discounts.giveBackUses(order.orderId, session);
-          }
-          return saved;
-        })
-      : await this.orders.transition(order.orderId, from, change, note);
+            if (saved) await this.outbox.save(emails, session);
+            return saved;
+          })
+        : await this.orders.transition(order.orderId, from, change, note);
 
     if (!updated) {
       throw new ConflictException({

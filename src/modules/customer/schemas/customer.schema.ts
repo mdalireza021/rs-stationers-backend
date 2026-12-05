@@ -83,6 +83,21 @@ export class Customer implements CustomerProfile {
   @Prop({ type: Date, default: null })
   passwordChangedAt?: Date | null;
 
+  /**
+   * SHA-256 of the pending password recovery token, sent by email; the token
+   * itself is never stored. Cleared when it is used or the password changes.
+   */
+  @Prop({ type: String, default: null, select: false })
+  passwordRecoveryTokenHash?: string | null;
+
+  /** When the pending password recovery token stops working. */
+  @Prop({ type: Date, default: null })
+  passwordRecoveryExpiresAt?: Date | null;
+
+  /** When password recovery was last asked for, to space out its emails. */
+  @Prop({ type: Date, default: null })
+  passwordRecoveryRequestedAt?: Date | null;
+
   /** The address book, at most `MAX_CUSTOMER_ADDRESSES`. */
   @Prop({ type: [CustomerAddressSchema], default: [] })
   addresses?: CustomerAddress[];
@@ -107,4 +122,11 @@ CustomerSchema.index(
 CustomerSchema.index(
   { phone: 1 },
   { unique: true, partialFilterExpression: { phone: NON_EMPTY_STRING } },
+);
+CustomerSchema.index(
+  { passwordRecoveryTokenHash: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { passwordRecoveryTokenHash: { $type: 'string' } },
+  },
 );

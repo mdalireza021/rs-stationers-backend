@@ -16,6 +16,8 @@ export enum Permission {
   ManageDiscounts = 'ManageDiscounts',
   ManageShipping = 'ManageShipping',
   ManageSettings = 'ManageSettings',
+  ManageMessageQueue = 'ManageMessageQueue',
+  ManageActivityLog = 'ManageActivityLog',
 }
 
 /**

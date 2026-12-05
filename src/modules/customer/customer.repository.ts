@@ -34,6 +34,35 @@ export const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
 /** A customer with the password hash loaded, for checking a sign-in. */
 export type CustomerWithPassword = Customer & { passwordHash: string | null };
 
+/** What a password recovery email needs to know about the customer. */
+export type PasswordRecoveryCustomer = Pick<
+  Customer,
+  'customerId' | 'email' | 'firstName' | 'lastName'
+>;
+
+const PASSWORD_RECOVERY_PROJECTION = {
+  customerId: 1,
+  email: 1,
+  firstName: 1,
+  lastName: 1,
+} as const;
+
+/** Clears a pending password recovery token. */
+const NO_PASSWORD_RECOVERY = {
+  passwordRecoveryTokenHash: null,
+  passwordRecoveryExpiresAt: null,
+} as const;
+
+/** An active customer's recovery token with this hash, not yet expired. */
+const validRecoveryToken = (
+  tokenHash: string,
+  now: Date,
+): QueryFilter<Customer> => ({
+  passwordRecoveryTokenHash: tokenHash,
+  passwordRecoveryExpiresAt: { $gt: now },
+  active: { $ne: false },
+});
+
 /** Filters of the admin customer list. */
 export interface AdminCustomerQuery {
   /** Part of the email, first or last name or phone; or the customer id. */
@@ -140,6 +169,17 @@ export class CustomerRepository {
     customerId: number,
     profile: CustomerProfile,
   ): Promise<Customer | null> {
+    // A recovery link went to the old address: it must not outlive a change.
+    await this.customers
+      .updateOne(
+        {
+          customerId,
+          email: { $ne: profile.email },
+          passwordRecoveryExpiresAt: { $ne: null },
+        },
+        { $set: NO_PASSWORD_RECOVERY },
+      )
+      .exec();
     try {
       return await this.customers
         .findOneAndUpdate(
@@ -206,11 +246,93 @@ export class CustomerRepository {
             passwordChangedAt: changedAt,
             failedLoginAttempts: 0,
             lockedUntil: null,
+            ...NO_PASSWORD_RECOVERY,
           },
         },
       )
       .exec();
     return result.matchedCount > 0;
+  }
+
+  /**
+   * Starts password recovery for the active customer with this email:
+   * stores the token's hash and when it expires, replacing any earlier one.
+   * Null when there is no such customer, or when recovery was asked for
+   * less than `cooldownMs` ago (so the inbox is not flooded).
+   */
+  startPasswordRecovery(
+    email: string,
+    tokenHash: string,
+    expiresAt: Date,
+    now: Date,
+    cooldownMs: number,
+  ): Promise<PasswordRecoveryCustomer | null> {
+    return this.customers
+      .findOneAndUpdate(
+        {
+          email: email.trim().toLowerCase(),
+          active: { $ne: false },
+          $or: [
+            { passwordRecoveryRequestedAt: null },
+            {
+              passwordRecoveryRequestedAt: {
+                $lte: new Date(now.getTime() - cooldownMs),
+              },
+            },
+          ],
+        },
+        {
+          $set: {
+            passwordRecoveryTokenHash: tokenHash,
+            passwordRecoveryExpiresAt: expiresAt,
+            passwordRecoveryRequestedAt: now,
+          },
+        },
+        { returnDocument: 'after', projection: PASSWORD_RECOVERY_PROJECTION },
+      )
+      .lean<PasswordRecoveryCustomer>()
+      .exec();
+  }
+
+  /** The active customer whose unexpired recovery token has this hash. */
+  findByPasswordRecoveryToken(
+    tokenHash: string,
+    now: Date,
+  ): Promise<PasswordRecoveryCustomer | null> {
+    return this.customers
+      .findOne(validRecoveryToken(tokenHash, now), PASSWORD_RECOVERY_PROJECTION)
+      .lean<PasswordRecoveryCustomer>()
+      .exec();
+  }
+
+  /**
+   * Sets the new password with the recovery token, which is used up in the
+   * same write, so it works once. As `setPassword`, it signs out every
+   * earlier token and clears any lockout. Returns the customer id, or null
+   * when the token is unknown, expired or already used.
+   */
+  async completePasswordRecovery(
+    tokenHash: string,
+    passwordHash: string,
+    now: Date,
+  ): Promise<number | null> {
+    const customer = await this.customers
+      .findOneAndUpdate(
+        validRecoveryToken(tokenHash, now),
+        {
+          $set: {
+            passwordHash,
+            passwordChangedAt: now,
+            failedLoginAttempts: 0,
+            lockedUntil: null,
+            ...NO_PASSWORD_RECOVERY,
+          },
+        },
+        { projection: { customerId: 1 } },
+      )
+      .lean<Pick<Customer, 'customerId'>>()
+      .exec();
+    return customer?.customerId ?? null;
   }
 
   /**

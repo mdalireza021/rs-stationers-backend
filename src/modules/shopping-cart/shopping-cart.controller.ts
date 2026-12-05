@@ -47,6 +47,7 @@ import {
 import { ShoppingCartService } from './shopping-cart.service.js';
 import { COUPON_CODE_PATTERN } from '../discount/coupon-code.js';
 import { ParseCouponCodePipe } from '../discount/parse-coupon-code.pipe.js';
+import { RATE_LIMITS, RateLimit } from '../rate-limit/rate-limit.decorator.js';
 
 const ITEM_ID_PARAM = ApiParam({
   name: 'itemId',
@@ -199,6 +200,7 @@ export class ShoppingCartController {
   }
 
   @Post('applycoupon')
+  @RateLimit(RATE_LIMITS.applyCoupon, { errorType: MobileErrorResponseDto })
   @HttpCode(HttpStatus.OK)
   @SkipResponseWrap()
   @ApiOperation({

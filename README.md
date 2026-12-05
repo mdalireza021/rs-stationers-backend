@@ -6,12 +6,14 @@ This NestJS service is the **single source of truth** for business logic and dat
 Next.js website and Flutter mobile app both consume the same REST API; neither should hold core
 business rules.
 
-> Status: early. Configuration, MongoDB connectivity, response/error conventions, Swagger, a health
-> check, customer sign-in, password change and address book, catalog browsing and search, the product
-> details page, the shopping cart and its shipping estimate, the wishlist, districts and cities,
-> discounts and coupon codes, checkout with cash on delivery, order history, admin roles and
-> permissions, store settings, and the catalog, customer, shipping, discount and order admin API are in
-> place. Email, password recovery and rate limiting are not implemented yet.
+> Status: feature-complete for a first release. Configuration, MongoDB connectivity, response/error
+> conventions, Swagger, a health check, customer sign-in, password change and recovery, the address
+> book, catalog browsing and search, the product details page, the shopping cart and its shipping
+> estimate, the wishlist, districts and cities, discounts and coupon codes, checkout with cash on
+> delivery, order history, order emails, rate limiting, admin roles and permissions, store settings,
+> the admin activity log, picture uploads, and the catalog, customer, shipping, discount, order and
+> email admin API are in place. Online payment gateways, tax, reviews and returns are out of scope
+> for now.
 
 ---
 
@@ -73,7 +75,18 @@ An invalid value stops the app with a message listing every problem.
 | `SWAGGER_ENABLED` | no       | `true`          | `true`/`false`. When `false` the docs routes are not registered |
 | `SWAGGER_PATH`    | no       | `api/docs`      | Swagger UI path (JSON at `<path>-json`)                         |
 | `CORS_ORIGINS`    | no       | _(none)_        | Comma-separated allowed browser origins                         |
-| `WEBSITE_URL`     | no       | _(none)_        | Public website URL; product `ShareUrl` is null when unset       |
+| `WEBSITE_URL`     | no       | _(none)_        | Public website URL: product `ShareUrl` and password recovery links. Without it `ShareUrl` is null and password recovery is off |
+| `RATE_LIMIT_ENABLED` | no    | `true`          | `false` turns every rate limit off (e.g. for load tests)        |
+| `SMTP_HOST`       | no       | _(none)_        | SMTP server. Unset: email is off, nothing is queued, password recovery answers 503 |
+| `SMTP_PORT`       | no       | `587`           | SMTP port                                                       |
+| `SMTP_SECURE`     | no       | `false`         | `true` for TLS from the start (port 465); otherwise STARTTLS, required when `SMTP_USER` is set |
+| `SMTP_USER`       | no       | _(none)_        | SMTP user name                                                  |
+| `SMTP_PASSWORD`   | no       | _(none)_        | SMTP password                                                   |
+| `EMAIL_FROM`      | with `SMTP_HOST` | –       | Sender, `no-reply@example.com` or `Rs Stationers <no-reply@example.com>` |
+| `STORE_OWNER_EMAIL` | no     | _(none)_        | Gets an email for every new order                               |
+| `CRON_SECRET`     | no       | _(none)_        | At least 16 characters. The send-emails job requires `Authorization: Bearer <CRON_SECRET>`; unset, the job refuses every call |
+| `CLOUDINARY_URL`  | no       | _(none)_        | `cloudinary://<api key>:<api secret>@<cloud name>` (Cloudinary console → API Keys). Unset: picture uploads answer 503 |
+| `CLOUDINARY_FOLDER` | no     | `rs-stationers` | Cloudinary folder for uploaded pictures                         |
 
 `.env` is git-ignored. Never commit real credentials.
 
@@ -164,7 +177,8 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
 - Collections: `customers`, `counters`, `revoked_tokens`, `products`, `manufacturers`, `categories`,
   `shopping_cart_items` (cart and wishlist lines, told apart by `shoppingCartType`), `districts`,
   `cities`, `settings`, `shipping_methods`, `shipping_rates`, `orders`, `discounts`,
-  `discount_usage_history` and `cart_states` (the coupon codes applied to each cart).
+  `discount_usage_history`, `cart_states` (the coupon codes applied to each cart), `queued_emails`
+  (the email outbox), `rate_limits` (request counts) and `activity_log` (admin changes).
 - Public numeric ids (`customerId`, `districtId`, ...) come from named sequences in `counters`
   through `IdSequenceService` ([`src/database/id-sequence.service.ts`](src/database/id-sequence.service.ts)).
 - Load sample data for development with `npm run build && npm run db:seed`: two brands, categories
@@ -329,6 +343,11 @@ Clients send these headers on every request:
 | `GET\|POST /api/v1/admin/discounts` | `ManageDiscounts` | Page of discounts, newest first, with `timesUsed`; `discountType`, `active`, `q` (name or coupon code) / create one |
 | `GET\|PUT\|DELETE /api/v1/admin/discounts/:discountId` | `ManageDiscounts` | Get, replace or delete a discount (see _Discounts and coupon codes_) |
 | `GET /api/v1/admin/discounts/:discountId/usage` | `ManageDiscounts` | Page of the orders that used the discount, newest first, with what it took off each |
+| `GET /api/v1/admin/emails` | `ManageMessageQueue` | Page of the email outbox, newest first, without bodies; `status` (`Queued`, `Sent`, `Failed`), `orderId`, `q` (recipient or subject) |
+| `GET /api/v1/admin/emails/:queuedEmailId` | `ManageMessageQueue` | One email with its HTML and text |
+| `POST /api/v1/admin/emails/:queuedEmailId/requeue` | `ManageMessageQueue` | Send it again: queues a copy, due now; the original keeps its history |
+| `GET /api/v1/admin/activity-log` | `ManageActivityLog` | Page of admin changes, newest first; `customerId`, `permission`, `createdFrom`, `createdTo`, `q` (summary or route) |
+| `POST /api/v1/admin/pictures` | `ManageCatalog` | Upload a picture (multipart `file`) to Cloudinary; returns its URLs |
 
 Store settings are read from the `settings` collection on every request that needs them (no
 in-memory cache), with defaults for any setting never saved.
@@ -385,6 +404,27 @@ and a signed-in customer's `Token`.
 - Address ids are numbered per customer and never reused, so an id kept by the app never points at
   another address. Orders will keep their own copy of the address, so editing or deleting one does
   not change orders already placed.
+
+### Password recovery
+
+For customers who forgot their password, as nopCommerce's. The routes need the `deviceId` header and
+no `Token`, and answer in the `Data` / `Message` / `ErrorList` envelope.
+
+| Route | Purpose |
+| ----- | ------- |
+| `POST /api/v1/customer/passwordrecovery` | `{ "Data": { "Email" } }`: emails a link to set a new password |
+| `POST /api/v1/customer/passwordrecovery/check` | `{ "Data": { "Token" } }`: whether the link still works, and for which `Email` |
+| `POST /api/v1/customer/passwordrecovery/confirm` | `{ "Data": { "Token", "NewPassword", "ConfirmNewPassword" } }`: sets the new password |
+
+- The email links to `<WEBSITE_URL>/passwordrecovery/confirm?token=<token>`. The website's page sends
+  the token to `check`, then to `confirm`. Both need email (`SMTP_HOST`) and `WEBSITE_URL`; without
+  them `passwordrecovery` answers 503.
+- The answer is the same whether or not the email belongs to an account, and inactive accounts get
+  no email. An account gets at most one email every 2 minutes.
+- The token is 32 random bytes; only its SHA-256 is stored. It works once, for 60 minutes. A newer
+  link replaces it, and changing the password or the account's email cancels it.
+- Setting the new password signs out every Token issued before it and lifts a sign-in lockout. The
+  customer then signs in with the new password.
 
 ### Catalog
 
@@ -603,6 +643,81 @@ noted in the order's history; customers see only notes written with `displayToCu
 conditional on the order being as it was read, so two administrators cannot apply conflicting
 changes (409).
 
+### Email
+
+Emails go out through an outbox, as nopCommerce's queued emails. With `SMTP_HOST` unset, email is off
+and nothing is queued.
+
+| Template | Sent when | To |
+| -------- | --------- | -- |
+| `OrderPlaced.CustomerNotification` | An order is placed | The customer |
+| `OrderPlaced.StoreOwnerNotification` | An order is placed | `STORE_OWNER_EMAIL`, if set |
+| `ShipmentSent.CustomerNotification` | An admin ships the order (with the cash to have ready) | The customer |
+| `ShipmentDelivered.CustomerNotification` | An admin marks it delivered | The customer |
+| `OrderCancelled.CustomerNotification` | The customer or an admin cancels it | The customer |
+| `Customer.PasswordRecovery` | Password recovery is asked for | The customer |
+
+- Order emails are saved in the same transaction as the order change, so an email is never sent for
+  an order that was not placed, and never lost for one that was. They go to the customer's account
+  email, else the billing or shipping address email.
+- The `send-emails` job sends the emails that are due: at most 25 a run, for about 20 seconds
+  (`more: true` means call again). A failed email is tried again after 5, then 10 minutes; after 3
+  failed attempts it is `Failed` and stays in the admin list until requeued. A run claims each email
+  for 2 minutes, so overlapping runs never send one twice. Sent emails are removed after 30 days.
+- `GET` or `POST /api/v1/internal/jobs/send-emails` with `Authorization: Bearer <CRON_SECRET>` runs
+  the job (no `deviceId` or `Token`). See _Deploying to Vercel_ for scheduling it.
+- Emails have an HTML and a plain-text part; everything customers typed is escaped in the HTML.
+
+For local testing, run a fake SMTP server such as Mailpit (`brew install mailpit && mailpit`), set
+`SMTP_HOST=localhost`, `SMTP_PORT=1025` and `EMAIL_FROM`, and call the job:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/v1/internal/jobs/send-emails
+```
+
+### Rate limiting
+
+Routes open to guessing or abuse are rate limited with `@nestjs/throttler`. Counts are kept in the
+`rate_limits` collection, never in memory, so every serverless instance counts against the same
+limit; records expire by themselves.
+
+| Route | Limit |
+| ----- | ----- |
+| `POST /customer/login` | 20 a minute per IP address (and 5 wrong passwords lock the account for 15 minutes) |
+| `POST /customer/register` | 10 in 10 minutes per IP address |
+| `POST /customer/passwordrecovery` | 5 in 15 minutes per IP address |
+| `POST /customer/passwordrecovery/{check,confirm}` | 10 in 15 minutes per IP address, each |
+| `POST /customer/changepassword` | 10 in 15 minutes per customer |
+| `POST /shoppingcart/applycoupon` | 10 a minute per customer, or per IP address for guests |
+| `POST /checkout/confirm` | 10 a minute per customer |
+
+Past the limit, the route answers 429 with a `Retry-After` header (seconds) until the window ends.
+Each route counts separately. Behind Vercel's proxy the client's address comes from
+`X-Forwarded-For` (`trust proxy` is 1). `RATE_LIMIT_ENABLED=false` turns the limits off.
+
+### Activity log
+
+Every successful change made through a route that needs an admin permission (`POST`, `PUT`, `PATCH`,
+`DELETE`) is recorded in `activity_log`, as nopCommerce's activity log: the administrator's customer
+id, the permission, what the route does (its Swagger summary, e.g. "Mark an order shipped"), the
+route and its parameters, the IP address and the time. Request bodies are not kept. Reads and
+refused or failed changes are not recorded. Entries are removed after a year. List them with
+`GET /api/v1/admin/activity-log`.
+
+### Pictures
+
+`POST /api/v1/admin/pictures` (multipart field `file`, `ManageCatalog`) stores a picture in Cloudinary
+(`CLOUDINARY_URL`, folder `CLOUDINARY_FOLDER`) and returns:
+
+- `imageUrl`: at most 600 × 600, `thumbImageUrl`: at most 150 × 150, `fullSizeImageUrl`: as uploaded.
+  The sizes are Cloudinary transformations, made on first use, in the best format for each browser.
+- `publicId`, `width`, `height`, `contentType` and `size`.
+
+Put the URLs on a product picture, or a category's or brand's `pictureUrl`, with the catalog admin.
+Pictures are JPEG, PNG, WebP or GIF (read from the file's bytes, not its name), at most 4 MB, since
+Vercel accepts request bodies up to 4.5 MB. Uploading needs no other storage: nothing is written to
+the function's disk.
+
 ## Project structure
 
 ```
@@ -612,7 +727,7 @@ src/
 ├── app.setup.ts                # HTTP setup shared by main.ts and e2e tests (helmet, CORS, prefix, logger, Swagger)
 ├── common/
 │   ├── decorators/             # @ResponseMessage, @SkipResponseWrap, @SkipDeviceId, @Client, @ApiClientHeaders
-│   ├── guards/                 # ClientHeadersGuard (deviceId header)
+│   ├── guards/                 # ClientHeadersGuard (deviceId header), CronSecretGuard (scheduled jobs)
 │   ├── dto/                    # Swagger DTOs for the response envelopes
 │   ├── filters/                # AllExceptionsFilter (error envelope)
 │   ├── interceptors/           # ResponseTransformInterceptor (success envelope)
@@ -631,20 +746,24 @@ src/
 │   ├── id-sequence.*.ts        # IdSequenceModule/Service: public numeric ids from the counters collection
 │   └── transaction-runner.ts   # TransactionRunner: multi-document writes in one transaction
 ├── modules/
+│   ├── activity-log/           # /api/v1/admin/activity-log; activity_log collection; interceptor recording admin changes
 │   ├── auth/                   # Customer Token verification (@nestjs/authentication + @nestjs/jwt)
 │   ├── catalog/                # /api/v1/catalog/*, /api/v1/admin/{categories,manufacturers,products}; products, manufacturers, categories collections; price/stock resolver
-│   ├── customer/               # /api/v1/customer/{login,register,info,changepassword,logout,addresses} (mobile app, legacy envelope), /api/v1/admin/customers; customers collection
+│   ├── customer/               # /api/v1/customer/{login,register,info,changepassword,passwordrecovery,logout,addresses} (mobile app, legacy envelope), /api/v1/admin/customers; customers collection
 │   ├── directory/              # /api/v1/directory/districts[/:districtId/cities]; districts + cities collections
 │   ├── discount/               # /api/v1/admin/discounts; discounts, discount_usage_history and cart_states collections; discount engine (best discount per level) and coupon codes
+│   ├── email/                  # Email outbox (queued_emails), SMTP sender, the send-emails job, /api/v1/admin/emails
 │   ├── health/                 # GET /api/v1/health
 │   ├── home/                   # GET /api/v1/home/{applandingsettings,featuredproducts} (mobile app, legacy envelope)
 │   ├── order/                  # /api/v1/checkout/{summary,confirm}, /api/v1/order/*, /api/v1/admin/orders; orders collection; order state machine
 │   ├── payment/                # PaymentMethod interface and cash on delivery
+│   ├── pictures/               # POST /api/v1/admin/pictures; Cloudinary uploads
 │   ├── product/                # GET /api/v1/product/:productId, POST .../attributechange
 │   ├── security/               # Roles, permissions, PermissionPolicy and @RequirePermission()
 │   ├── settings/               # /api/v1/admin/settings; settings collection
 │   ├── shipping/               # /api/v1/admin/shipping/{methods,rates}; shipping_methods + shipping_rates collections; ShippingService (options by place)
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
+│   ├── rate-limit/             # @RateLimit() policies and the MongoDB throttler storage (rate_limits)
 │   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{estimateshipping,applycoupon,coupon/:couponCode}; shopping_cart_items collection (carts and wishlists)
 │   └── wishlist/               # /api/v1/wishlist[/items[/:itemId[/movetocart]]]
 └── shared/
@@ -686,8 +805,8 @@ test/
 ## Deploying to Vercel
 
 Vercel deploys NestJS with zero configuration. It detects `src/main.ts`, and the whole app runs as a
-single Vercel Function on Fluid compute. No `vercel.json` or custom serverless adapter is needed, and
-`main.ts` keeps calling `app.listen(PORT)`.
+single Vercel Function on Fluid compute. No custom serverless adapter is needed, and `main.ts` keeps
+calling `app.listen(PORT)`. `vercel.json` only schedules the send-emails job.
 
 1. Push the repository to GitHub, GitLab or Bitbucket, and import it in Vercel. You can also run
    `vercel deploy` with Vercel CLI 48.4+.
@@ -697,6 +816,10 @@ single Vercel Function on Fluid compute. No `vercel.json` or custom serverless a
    - `NODE_ENV=production`
    - `CORS_ORIGINS` (your Next.js domains)
    - `SWAGGER_ENABLED` (`true` or `false`)
+   - `WEBSITE_URL` (the Next.js site, for share and password recovery links)
+   - For email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`, and
+     optionally `STORE_OWNER_EMAIL`; and `CRON_SECRET` (random, e.g. `openssl rand -hex 32`)
+   - For picture uploads: `CLOUDINARY_URL`
 3. Make sure Atlas network access allows Vercel (see _MongoDB setup_).
 4. The Node.js version comes from `"engines": { "node": "22.x" }` in `package.json`.
 5. Create the MongoDB indexes. Mongoose builds them automatically only outside production, and the
@@ -717,19 +840,43 @@ single Vercel Function on Fluid compute. No `vercel.json` or custom serverless a
    - **Upgrading to the discounts release:** run it before creating discounts. It builds the unique
      coupon code index, the usage history indexes and the expiry of guests' coupon codes. Orders
      placed before it read as orders without discounts.
+   - **Upgrading to the production hardening release:** run it right after deploying. It builds the
+     expiry of rate-limit counts (until then they are never removed), the email outbox and activity
+     log indexes (and their expiry), and the unique index of password recovery tokens.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.
+7. Schedule the send-emails job (next section).
+
+### Sending emails on a schedule
+
+`vercel.json` runs the job once a day (02:00 UTC), which every Vercel plan allows; Vercel sends
+`Authorization: Bearer <CRON_SECRET>` itself. Once a day is only a safety net: order emails should
+go out within minutes.
+
+- **Pro plan:** change the schedule in `vercel.json` to `*/5 * * * *` (every 5 minutes).
+- **Hobby plan:** cron jobs may run at most once a day, and a more frequent schedule fails the
+  deployment. Call the job from an external scheduler every few minutes instead, e.g. a GitHub
+  Actions `schedule` workflow, cron-job.org or Upstash QStash, with the header
+  `Authorization: Bearer <CRON_SECRET>`:
+
+  ```bash
+  curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" https://<your-app>.vercel.app/api/v1/internal/jobs/send-emails
+  ```
+
+Runs may overlap or repeat (Vercel does not promise exactly one run); the job claims each email, so
+none is sent twice.
 
 How it behaves on serverless:
 
 - **Connection reuse:** the Nest app and its Mongoose pool are created once per function instance at
   cold start, then reused by every warm invocation. There is no per-request connection.
 - **No in-memory state:** instances are short-lived and can run in parallel. Anything that must
-  persist (carts, sessions, rate-limit counters) belongs in MongoDB or another shared store, never in
-  process memory.
+  persist (carts, sessions, rate-limit counts, queued emails) is in MongoDB, never in process memory.
+- **Nothing runs after the response:** the activity log entry is saved before the response goes out,
+  and emails wait in the outbox for the job, since a function may stop as soon as it has answered.
 - **Cold starts** include the MongoDB handshake. If Atlas is unreachable at cold start, that invocation
   fails after the retries and the next invocation tries again.
-- Function limits apply, such as bundle size and maximum duration. Use Vercel Cron Jobs for scheduled
-  work.
+- Function limits apply, such as bundle size, maximum duration and the 4.5 MB request body (hence
+  the 4 MB picture limit).
 - **Transactions:** orders are placed in MongoDB transactions, so the database must be a replica set
   (every Atlas cluster is).
 
@@ -747,3 +894,6 @@ npm run build
 The e2e suite boots the real `AppModule` with the same HTTP setup as production. Only the MongoDB
 connection is replaced by a stub, so it runs anywhere. It covers the health check (200 and 503),
 404, validation and malformed-JSON errors, 500 handling, Helmet headers, CORS, and Swagger.
+Repositories are in-memory fakes with the same behaviour. Email is on in the suite, with an
+in-memory outbox and a sender that records instead of using SMTP; Cloudinary and the rate-limit
+storage are replaced by in-memory fakes too.

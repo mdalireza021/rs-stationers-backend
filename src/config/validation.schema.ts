@@ -1,6 +1,7 @@
 import { plainToInstance, Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsEmail,
   IsEnum,
   IsInt,
   IsNotEmpty,
@@ -10,6 +11,8 @@ import {
   Matches,
   Max,
   Min,
+  MinLength,
+  ValidateIf,
   validateSync,
 } from 'class-validator';
 
@@ -103,6 +106,84 @@ export class EnvironmentVariables {
     { message: 'WEBSITE_URL must be an http:// or https:// URL' },
   )
   WEBSITE_URL?: string;
+
+  /** Turns rate limiting off when false, e.g. for load tests. */
+  @Transform(toBoolean)
+  @IsBoolean({ message: 'RATE_LIMIT_ENABLED must be "true" or "false"' })
+  RATE_LIMIT_ENABLED: boolean = true;
+
+  /** SMTP server for emails. Without it, email is off and nothing is queued. */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9.-]+$/, { message: 'SMTP_HOST must be a host name' })
+  SMTP_HOST?: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  SMTP_PORT: number = 587;
+
+  /** True for implicit TLS (usually port 465); false upgrades with STARTTLS. */
+  @Transform(toBoolean)
+  @IsBoolean({ message: 'SMTP_SECURE must be "true" or "false"' })
+  SMTP_SECURE: boolean = false;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  SMTP_USER?: string;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  SMTP_PASSWORD?: string;
+
+  /** Sender of every email, e.g. `Rs Stationers <no-reply@example.com>`. */
+  @Transform(emptyToUndefined)
+  @ValidateIf(
+    (env: EnvironmentVariables) => !!env.SMTP_HOST || !!env.EMAIL_FROM,
+  )
+  @IsString({ message: 'EMAIL_FROM is required when SMTP_HOST is set' })
+  @Matches(/^(?:[^<>]+<\s*)?[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+\s*>?$/, {
+    message:
+      'EMAIL_FROM must be an email address, optionally as "Name <address>"',
+  })
+  EMAIL_FROM?: string;
+
+  /** Where new-order notifications for the store go; none when unset. */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsEmail({}, { message: 'STORE_OWNER_EMAIL must be an email address' })
+  STORE_OWNER_EMAIL?: string;
+
+  /**
+   * Secret that scheduled jobs (Vercel Cron) send as `Authorization: Bearer
+   * <CRON_SECRET>`. Without it the job routes refuse every call.
+   */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  @MinLength(16, { message: 'CRON_SECRET must be at least 16 characters' })
+  CRON_SECRET?: string;
+
+  /** `cloudinary://<api key>:<api secret>@<cloud name>`, for picture uploads. */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @Matches(/^cloudinary:\/\/[^:@\s]+:[^@\s]+@[A-Za-z0-9_-]+$/, {
+    message:
+      'CLOUDINARY_URL must look like cloudinary://<api key>:<api secret>@<cloud name>',
+  })
+  CLOUDINARY_URL?: string;
+
+  /** Cloudinary folder uploads go into. */
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/, {
+    message:
+      'CLOUDINARY_FOLDER may only contain letters, digits, "-", "_" and "/"',
+  })
+  CLOUDINARY_FOLDER: string = 'rs-stationers';
 }
 
 /**

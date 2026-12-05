@@ -1,0 +1,130 @@
+import { Test } from '@nestjs/testing';
+import {
+  EmailDispatcher,
+  MAX_EMAILS_PER_RUN,
+  MAX_SEND_TRIES,
+  RETRY_DELAY_MS,
+  RUN_TIME_BUDGET_MS,
+  SEND_LOCK_MS,
+} from './email-dispatcher.service.js';
+import { EmailTemplate } from './email-message.js';
+import { EmailSender } from './email-sender.js';
+import { QueuedEmailRepository } from './queued-email.repository.js';
+import type { QueuedEmail } from './schemas/queued-email.schema.js';
+
+const now = new Date('2026-12-05T12:00:00Z');
+const clock = () => now;
+
+const queued = (change: Partial<QueuedEmail> = {}): QueuedEmail => ({
+  queuedEmailId: 12,
+  template: EmailTemplate.OrderShipped,
+  to: 'jane@example.com',
+  toName: 'Jane Doe',
+  subject: 'Order RS-000007 has shipped',
+  html: '<p>Shipped</p>',
+  text: 'Shipped',
+  orderId: 7,
+  customerId: 5,
+  sentTries: 0,
+  sentAt: null,
+  nextAttemptAt: now,
+  lockedUntil: null,
+  lastError: null,
+  ...change,
+});
+
+describe('EmailDispatcher', () => {
+  let dispatcher: EmailDispatcher;
+  const emails = { claimNext: vi.fn(), markSent: vi.fn(), markFailed: vi.fn() };
+  const sender = { send: vi.fn() };
+
+  beforeEach(async () => {
+    vi.resetAllMocks();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        EmailDispatcher,
+        { provide: QueuedEmailRepository, useValue: emails },
+        { provide: EmailSender, useValue: sender },
+      ],
+    }).compile();
+    dispatcher = moduleRef.get(EmailDispatcher);
+  });
+
+  it('claims each due email, sends it and records it as sent', async () => {
+    emails.claimNext
+      .mockResolvedValueOnce(queued())
+      .mockResolvedValueOnce(queued({ queuedEmailId: 13 }))
+      .mockResolvedValueOnce(null);
+
+    await expect(dispatcher.sendDue(clock)).resolves.toEqual({
+      sent: 2,
+      failed: 0,
+      more: false,
+    });
+    expect(emails.claimNext).toHaveBeenCalledWith(
+      now,
+      new Date(now.getTime() + SEND_LOCK_MS),
+      MAX_SEND_TRIES,
+    );
+    expect(sender.send).toHaveBeenCalledWith(queued());
+    expect(emails.markSent.mock.calls).toEqual([
+      [12, now],
+      [13, now],
+    ]);
+  });
+
+  it('records a failure and tries again later, waiting longer each time', async () => {
+    sender.send.mockRejectedValue(
+      new Error('connect ECONNREFUSED smtp://user:secret@smtp.rs.example'),
+    );
+    emails.claimNext
+      .mockResolvedValueOnce(queued())
+      .mockResolvedValueOnce(queued({ queuedEmailId: 13, sentTries: 1 }))
+      .mockResolvedValueOnce(null);
+
+    await expect(dispatcher.sendDue(clock)).resolves.toEqual({
+      sent: 0,
+      failed: 2,
+      more: false,
+    });
+    expect(emails.markFailed.mock.calls).toEqual([
+      [
+        12,
+        expect.not.stringContaining('secret'),
+        new Date(now.getTime() + RETRY_DELAY_MS),
+      ],
+      [
+        13,
+        expect.stringContaining('ECONNREFUSED'),
+        new Date(now.getTime() + 2 * RETRY_DELAY_MS),
+      ],
+    ]);
+    expect(emails.markSent).not.toHaveBeenCalled();
+  });
+
+  it('stops at its limit, saying more may be due', async () => {
+    emails.claimNext.mockResolvedValue(queued());
+
+    await expect(dispatcher.sendDue(clock)).resolves.toEqual({
+      sent: MAX_EMAILS_PER_RUN,
+      failed: 0,
+      more: true,
+    });
+  });
+
+  it('stops claiming once its time is up', async () => {
+    emails.claimNext.mockResolvedValue(queued());
+    let ms = now.getTime();
+    // Each send takes 8 seconds.
+    sender.send.mockImplementation(() => {
+      ms += 8000;
+      return Promise.resolve();
+    });
+
+    await expect(dispatcher.sendDue(() => new Date(ms))).resolves.toEqual({
+      sent: Math.ceil(RUN_TIME_BUDGET_MS / 8000),
+      failed: 0,
+      more: true,
+    });
+  });
+});

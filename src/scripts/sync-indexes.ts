@@ -23,6 +23,9 @@ import { Order } from '../modules/order/schemas/order.schema.js';
 import { CartState } from '../modules/discount/schemas/cart-state.schema.js';
 import { DiscountUsage } from '../modules/discount/schemas/discount-usage.schema.js';
 import { Discount } from '../modules/discount/schemas/discount.schema.js';
+import { ActivityLog } from '../modules/activity-log/schemas/activity-log.schema.js';
+import { QueuedEmail } from '../modules/email/schemas/queued-email.schema.js';
+import { RateLimit } from '../modules/rate-limit/schemas/rate-limit.schema.js';
 
 /** Models whose schema indexes must exist: unique keys, TTL expiry and catalog search. */
 const MODELS = [
@@ -41,6 +44,9 @@ const MODELS = [
   Discount.name,
   DiscountUsage.name,
   CartState.name,
+  RateLimit.name,
+  QueuedEmail.name,
+  ActivityLog.name,
 ];
 
 /**

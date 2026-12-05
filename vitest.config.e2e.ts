@@ -20,6 +20,11 @@ export default defineConfig({
       SWAGGER_PATH: 'api/docs',
       CORS_ORIGINS: 'http://localhost:3000,http://localhost:3001',
       WEBSITE_URL: 'https://rsstationers.test',
+      // Email is on; the suite swaps the SMTP sender for a recording fake.
+      SMTP_HOST: 'smtp.rsstationers.test',
+      EMAIL_FROM: 'Rs Stationers <no-reply@rsstationers.test>',
+      STORE_OWNER_EMAIL: 'owner@rsstationers.test',
+      CRON_SECRET: 'e2e-cron-secret-of-32-characters',
     },
   },
 });

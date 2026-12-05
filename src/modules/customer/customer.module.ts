@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { DirectoryModule } from '../directory/directory.module.js';
+import { EmailModule } from '../email/email.module.js';
 import { ShoppingCartDataModule } from '../shopping-cart/shopping-cart-data.module.js';
 import { AdminCustomerController } from './admin-customer.controller.js';
 import { CustomerAddressController } from './customer-address.controller.js';
@@ -13,6 +14,8 @@ import { CustomerSessionService } from './customer-session.service.js';
 import { CustomerRepository } from './customer.repository.js';
 import { CustomerService } from './customer.service.js';
 import { PasswordHasher } from './password-hasher.js';
+import { PasswordRecoveryController } from './password-recovery.controller.js';
+import { PasswordRecoveryService } from './password-recovery.service.js';
 import { Customer, CustomerSchema } from './schemas/customer.schema.js';
 
 @Module({
@@ -27,16 +30,20 @@ import { Customer, CustomerSchema } from './schemas/customer.schema.js';
     ShoppingCartDataModule,
     // For CustomerTokenService.
     AuthModule,
+    // Password recovery emails its link.
+    EmailModule,
   ],
   controllers: [
     CustomerController,
     CustomerAddressController,
+    PasswordRecoveryController,
     AdminCustomerController,
   ],
   providers: [
     CustomerService,
     CustomerAddressService,
     CustomerAdminService,
+    PasswordRecoveryService,
     CustomerRepository,
     PasswordHasher,
     CustomerSessionService,

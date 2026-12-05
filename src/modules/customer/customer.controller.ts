@@ -19,7 +19,6 @@ import {
   ApiOperation,
   ApiSecurity,
   ApiTags,
-  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
@@ -36,6 +35,7 @@ import {
   SECURITY_SCHEMES,
 } from '../../shared/constants/app.constants.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import { RATE_LIMITS, RateLimit } from '../rate-limit/rate-limit.decorator.js';
 import { toCustomerInfoDto } from './customer.mapper.js';
 import { CustomerService } from './customer.service.js';
 import {
@@ -144,9 +144,10 @@ export class CustomerController {
     description: 'Wrong email or password (the same message for both).',
     type: MobileErrorResponseDto,
   })
-  @ApiTooManyRequestsResponse({
-    description: 'Sign-in is locked after too many wrong passwords.',
-    type: MobileErrorResponseDto,
+  @RateLimit(RATE_LIMITS.signIn, {
+    errorType: MobileErrorResponseDto,
+    description:
+      'Sign-in is locked for 15 minutes after 5 wrong passwords, or too many requests.',
   })
   @ApiForbiddenResponse({
     description:
@@ -180,6 +181,7 @@ export class CustomerController {
   }
 
   @Post('register')
+  @RateLimit(RATE_LIMITS.register, { errorType: MobileErrorResponseDto })
   @HttpCode(HttpStatus.OK)
   @Public()
   @SkipResponseWrap()
@@ -301,9 +303,10 @@ export class CustomerController {
       'The headers or the body are invalid, the new password is not confirmed or equals the old one, or the old password is wrong.',
     type: MobileErrorResponseDto,
   })
-  @ApiTooManyRequestsResponse({
-    description: 'Locked after too many wrong passwords.',
-    type: MobileErrorResponseDto,
+  @RateLimit(RATE_LIMITS.changePassword, {
+    errorType: MobileErrorResponseDto,
+    description:
+      'Locked for 15 minutes after 5 wrong passwords, or too many requests.',
   })
   changePassword(
     @CurrentSession() session: CustomerTokenClaims,

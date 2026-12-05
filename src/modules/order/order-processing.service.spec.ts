@@ -11,6 +11,8 @@ import { TransactionRunner } from '../../database/transaction-runner.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { Customer } from '../customer/schemas/customer.schema.js';
 import { DiscountType } from '../discount/discount-type.js';
+import { EmailTemplate } from '../email/email-message.js';
+import { EmailOutbox } from '../email/email-outbox.service.js';
 import {
   DiscountService,
   DiscountUnavailableError,
@@ -97,9 +99,21 @@ describe('OrderProcessingService', () => {
   const transactions = {
     run: vi.fn((work: (s: ClientSession) => Promise<unknown>) => work(session)),
   };
+  /** Email on: each message gets id 40, 41, ... */
+  const prepareAll = (messages: object[]) =>
+    Promise.resolve(messages.map((m, i) => ({ ...m, queuedEmailId: 40 + i })));
+  const outbox = {
+    store: { name: 'Rs Stationers', websiteUrl: null },
+    storeOwnerEmail: null as string | null,
+    prepare: vi.fn(prepareAll),
+    save: vi.fn(),
+  };
+  /** Email off: nothing is queued. */
+  const emailOff = () => outbox.prepare.mockResolvedValue([]);
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    outbox.prepare.mockImplementation(prepareAll);
     orders.nextOrderId.mockResolvedValue(7);
     orders.create.mockImplementation((order: object) =>
       Promise.resolve({ ...order, createdAt: now }),
@@ -118,6 +132,7 @@ describe('OrderProcessingService', () => {
           provide: PaymentService,
           useValue: new PaymentService([new CashOnDeliveryPaymentMethod()]),
         },
+        { provide: EmailOutbox, useValue: outbox },
         { provide: TransactionRunner, useValue: transactions },
       ],
     }).compile();
@@ -154,6 +169,46 @@ describe('OrderProcessingService', () => {
         paymentStatus: PaymentStatus.Pending,
       });
       expect(discounts.clearCoupons).toHaveBeenCalledWith(owner, session);
+    });
+
+    it("queues the customer's confirmation and the store's notification in the transaction", async () => {
+      outbox.storeOwnerEmail = 'owner@rs.example';
+      try {
+        await service.placeOrder(plan(), 'checkout-0001', now);
+      } finally {
+        outbox.storeOwnerEmail = null;
+      }
+
+      expect(outbox.prepare).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            template: EmailTemplate.OrderPlacedCustomer,
+            to: 'jane@example.com',
+            subject: 'Order RS-000007 received',
+            orderId: 7,
+          }),
+          expect.objectContaining({
+            template: EmailTemplate.OrderPlacedStoreOwner,
+            to: 'owner@rs.example',
+            subject: 'New order RS-000007',
+          }),
+        ],
+        now,
+      );
+      expect(outbox.save).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({ queuedEmailId: 40 }),
+          expect.objectContaining({ queuedEmailId: 41 }),
+        ],
+        session,
+      );
+    });
+
+    it('queues no email when an order is not placed', async () => {
+      products.reserveStock.mockResolvedValueOnce(false);
+
+      await conflictOf(service.placeOrder(plan(), 'checkout-0001', now));
+      expect(outbox.save).not.toHaveBeenCalled();
     });
 
     it("records the order's discount uses in the transaction", async () => {
@@ -270,6 +325,8 @@ describe('OrderProcessingService', () => {
 
   describe('apply', () => {
     it('saves an allowed change only if the order is still as it was read', async () => {
+      // With email off, shipping changes one document: no transaction.
+      emailOff();
       const updated = placedOrder({ shippingStatus: ShippingStatus.Shipped });
       orders.transition.mockResolvedValue(updated);
 
@@ -305,6 +362,70 @@ describe('OrderProcessingService', () => {
       expect(transactions.run).not.toHaveBeenCalled();
     });
 
+    it("queues the customer's email in the same transaction as the change", async () => {
+      orders.transition.mockResolvedValue(
+        placedOrder({ shippingStatus: ShippingStatus.Shipped }),
+      );
+
+      await service.apply(
+        placedOrder(),
+        OrderAction.Ship,
+        { byCustomer: false },
+        now,
+      );
+      expect(outbox.prepare).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            template: EmailTemplate.OrderShipped,
+            to: 'jane@example.com',
+            subject: 'Order RS-000007 has shipped',
+          }),
+        ],
+        now,
+      );
+      expect(transactions.run).toHaveBeenCalledTimes(1);
+      expect(orders.transition).toHaveBeenCalledWith(
+        7,
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        session,
+      );
+      expect(outbox.save).toHaveBeenCalledWith(
+        [expect.objectContaining({ queuedEmailId: 40 })],
+        session,
+      );
+      expect(products.releaseStock).not.toHaveBeenCalled();
+    });
+
+    it('queues no email when another request changed the order first', async () => {
+      orders.transition.mockResolvedValue(null);
+
+      await conflictOf(
+        service.apply(
+          placedOrder(),
+          OrderAction.Cancel,
+          { byCustomer: true },
+          now,
+        ),
+      );
+      expect(outbox.save).not.toHaveBeenCalled();
+      expect(products.releaseStock).not.toHaveBeenCalled();
+    });
+
+    it('sends no email for processing or marking paid', async () => {
+      orders.transition.mockResolvedValue(placedOrder());
+
+      await service.apply(
+        placedOrder(),
+        OrderAction.Process,
+        { byCustomer: false },
+        now,
+      );
+      expect(outbox.prepare).toHaveBeenCalledWith([], now);
+      expect(transactions.run).not.toHaveBeenCalled();
+    });
+
     it('collects cash on delivery when delivering', async () => {
       orders.transition.mockResolvedValue(placedOrder());
       const shipped = placedOrder({
@@ -329,6 +450,16 @@ describe('OrderProcessingService', () => {
           },
         }),
         expect.anything(),
+        session,
+      );
+      expect(outbox.save).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            template: EmailTemplate.OrderDelivered,
+            subject: 'Order RS-000007 has been delivered',
+          }),
+        ],
+        session,
       );
     });
 

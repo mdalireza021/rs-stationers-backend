@@ -6,6 +6,7 @@ import { CatalogModule } from '../catalog/catalog.module.js';
 import { CustomerModule } from '../customer/customer.module.js';
 import { DirectoryModule } from '../directory/directory.module.js';
 import { DiscountDataModule } from '../discount/discount-data.module.js';
+import { EmailModule } from '../email/email.module.js';
 import { PaymentModule } from '../payment/payment.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { ShippingModule } from '../shipping/shipping.module.js';
@@ -37,6 +38,8 @@ import { Order, OrderSchema } from './schemas/order.schema.js';
     SettingsModule,
     ShippingModule,
     PaymentModule,
+    // Order emails go into its outbox.
+    EmailModule,
   ],
   controllers: [CheckoutController, OrderController, AdminOrderController],
   providers: [
