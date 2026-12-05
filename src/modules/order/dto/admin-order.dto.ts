@@ -1,4 +1,8 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  IntersectionType,
+} from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -18,11 +22,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ApiSuccessResponseDto } from '../../../common/dto/api-response.dto.js';
-import {
-  DEFAULT_PAGE_SIZE,
-  MAX_PAGE_NUMBER,
-  MAX_PAGE_SIZE,
-} from '../../../common/paging.js';
+import { AdminPageQueryDto } from '../../../common/dto/admin-page-query.dto.js';
 import { MAX_ID } from '../../../common/pipes/parse-positive-int.pipe.js';
 import { DayBoundaryDate } from '../../../common/utils/day-boundary.util.js';
 import { MAX_SELECTED_ATTRIBUTES } from '../../catalog/dto/selected-attribute.dto.js';
@@ -346,28 +346,8 @@ export class AdminOrderPageResponseDto extends ApiSuccessResponseDto<AdminOrderP
   data: AdminOrderPageDto;
 }
 
-/** Query of `GET /admin/orders`. */
-export class AdminOrderListQueryDto {
-  @ApiPropertyOptional({ minimum: 1, maximum: MAX_PAGE_NUMBER, default: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_PAGE_NUMBER)
-  pageNumber: number = 1;
-
-  @ApiPropertyOptional({
-    minimum: 1,
-    maximum: MAX_PAGE_SIZE,
-    default: DEFAULT_PAGE_SIZE,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_PAGE_SIZE)
-  pageSize: number = DEFAULT_PAGE_SIZE;
-
+/** Filters of `GET /admin/orders` and its export. */
+export class AdminOrderFilterQueryDto {
   @ApiPropertyOptional(ENUMS.orderStatus)
   @IsOptional()
   @IsEnum(OrderStatus)
@@ -427,6 +407,12 @@ export class AdminOrderListQueryDto {
   @MaxLength(254)
   q?: string;
 }
+
+/** Query of `GET /admin/orders`: a page of what passes the filters. */
+export class AdminOrderListQueryDto extends IntersectionType(
+  AdminPageQueryDto,
+  AdminOrderFilterQueryDto,
+) {}
 
 /** Body of `POST /admin/orders/:orderId/notes`. */
 export class AdminOrderNoteFormDto {

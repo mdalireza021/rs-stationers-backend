@@ -7,6 +7,7 @@ import {
   Post,
   Put,
   Query,
+  type StreamableFile,
 } from '@nestjs/common';
 import {
   ApiCreatedResponse,
@@ -14,9 +15,14 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import {
+  CSV_EXPORT_NOTE,
+  CsvExportRoute,
+} from '../../common/csv/csv-export.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response.decorators.js';
 import { ParsePositiveIntPipe } from '../../common/pipes/parse-positive-int.pipe.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
+import { AuditRead } from '../activity-log/activity-log.decorators.js';
 import { Permission } from '../security/permissions.js';
 import { RequirePermission } from '../security/require-permission.decorator.js';
 import {
@@ -28,6 +34,7 @@ import {
 import { AdminEmptyResponseDto } from './dto/admin/admin-common.dto.js';
 import {
   AdminProductDto,
+  AdminProductFilterQueryDto,
   AdminProductListQueryDto,
   AdminProductPageDto,
   AdminProductPageResponseDto,
@@ -57,6 +64,17 @@ export class AdminProductController {
   @ApiOkResponse({ type: AdminProductPageResponseDto })
   list(@Query() query: AdminProductListQueryDto): Promise<AdminProductPageDto> {
     return this.products.list(query);
+  }
+
+  @Get('export')
+  @CsvExportRoute()
+  @AuditRead()
+  @ApiOperation({
+    summary: 'Export products',
+    description: `${ADMIN_NOTE} The products that pass the list's filters, newest first, one line each with prices, stock, categories and brands; \`combinationStock\` is the stock of all of a product's attribute combinations. ${CSV_EXPORT_NOTE}`,
+  })
+  export(@Query() query: AdminProductFilterQueryDto): Promise<StreamableFile> {
+    return this.products.export(query);
   }
 
   @Get(':productId')

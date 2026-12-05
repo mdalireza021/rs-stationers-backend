@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, type StreamableFile } from '@nestjs/common';
+import { csvExport, EXPORT_READ_LIMIT } from '../../common/csv/csv-export.js';
 import { totalPages } from '../../common/paging.js';
 import { slugify } from '../../common/utils/slug.util.js';
 import { attributeValueKey } from './attribute-key.js';
@@ -19,6 +20,7 @@ import { ProductChangedError } from './catalog.errors.js';
 import { CategoryRepository } from './category.repository.js';
 import type {
   AdminProductDto,
+  AdminProductFilterQueryDto,
   AdminProductListQueryDto,
   AdminProductPageDto,
   ProductFormDto,
@@ -27,9 +29,24 @@ import type {
 import { ManufacturerRepository } from './manufacturer.repository.js';
 import { productIntegrityErrors } from './product-integrity.js';
 import { withStoredValues } from './product-replacement.js';
-import { type ProductInput, ProductRepository } from './product.repository.js';
+import { PRODUCT_EXPORT_COLUMNS } from './product-export.js';
+import {
+  type AdminProductQuery,
+  type ProductInput,
+  ProductRepository,
+} from './product.repository.js';
 import { SeNameService } from './se-name.service.js';
 import { DiscountRepository } from '../discount/discount.repository.js';
+
+const productQuery = (
+  query: AdminProductFilterQueryDto,
+): AdminProductQuery => ({
+  text: query.q || undefined,
+  categoryId: query.categoryId,
+  manufacturerId: query.manufacturerId,
+  published:
+    query.published === undefined ? undefined : query.published === 'true',
+});
 
 /** Product management for administrators. */
 @Injectable()
@@ -44,18 +61,10 @@ export class ProductAdminService {
 
   /** A page of the products that are not deleted, newest first. */
   async list(query: AdminProductListQueryDto): Promise<AdminProductPageDto> {
-    const page = await this.products.findAdminPage(
-      {
-        text: query.q || undefined,
-        categoryId: query.categoryId,
-        manufacturerId: query.manufacturerId,
-        published:
-          query.published === undefined
-            ? undefined
-            : query.published === 'true',
-      },
-      { pageNumber: query.pageNumber, pageSize: query.pageSize },
-    );
+    const page = await this.products.findAdminPage(productQuery(query), {
+      pageNumber: query.pageNumber,
+      pageSize: query.pageSize,
+    });
     return {
       items: page.items.map(toAdminProductSummaryDto),
       pageNumber: query.pageNumber,
@@ -63,6 +72,21 @@ export class ProductAdminService {
       totalCount: page.totalCount,
       totalPages: totalPages(page.totalCount, query.pageSize),
     };
+  }
+
+  /**
+   * Every product that passes the filters, newest first, as a CSV file.
+   * @throws PayloadTooLargeException when there are too many.
+   */
+  async export(
+    query: AdminProductFilterQueryDto,
+    now: Date = new Date(),
+  ): Promise<StreamableFile> {
+    const products = await this.products.findAdminExport(
+      productQuery(query),
+      EXPORT_READ_LIMIT,
+    );
+    return csvExport('products', PRODUCT_EXPORT_COLUMNS, products, now);
   }
 
   /** @throws NotFoundException when there is no such product. */

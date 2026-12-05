@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  type StreamableFile,
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import {
@@ -23,6 +24,10 @@ import {
   ApiTags,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
+import {
+  CSV_EXPORT_NOTE,
+  CsvExportRoute,
+} from '../../common/csv/csv-export.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response.decorators.js';
 import {
   AdminEmptyResponseDto,
@@ -34,6 +39,7 @@ import {
 } from '../../common/pipes/parse-positive-int.pipe.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
 import type { AuthenticatedCustomer } from '../auth/interfaces/authenticated-customer.interface.js';
+import { AuditRead } from '../activity-log/activity-log.decorators.js';
 import { Permission } from '../security/permissions.js';
 import { RequirePermission } from '../security/require-permission.decorator.js';
 import { CustomerAdminService } from './customer-admin.service.js';
@@ -46,6 +52,7 @@ import {
 } from './dto/admin/admin-customer-form.dto.js';
 import {
   AdminCustomerDto,
+  AdminCustomerFilterQueryDto,
   AdminCustomerListQueryDto,
   AdminCustomerPageDto,
   AdminCustomerPageResponseDto,
@@ -113,6 +120,17 @@ export class AdminCustomerController {
     @Query() query: AdminCustomerListQueryDto,
   ): Promise<AdminCustomerPageDto> {
     return this.customers.list(query);
+  }
+
+  @Get('export')
+  @CsvExportRoute()
+  @AuditRead()
+  @ApiOperation({
+    summary: 'Export customers',
+    description: `${ADMIN_NOTE} The customers that pass the list's filters, newest first, one line each with the profile, roles and state; never passwords or addresses. ${CSV_EXPORT_NOTE}`,
+  })
+  export(@Query() query: AdminCustomerFilterQueryDto): Promise<StreamableFile> {
+    return this.customers.export(query);
   }
 
   @Post()

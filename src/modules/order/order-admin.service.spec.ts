@@ -1,6 +1,8 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { csvLines } from '../../../test/fixtures/csv.js';
 import { placedOrder } from '../../../test/fixtures/order.fixtures.js';
+import { EXPORT_READ_LIMIT } from '../../common/csv/csv-export.js';
 import { OrderAdminService } from './order-admin.service.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { OrderRepository } from './order.repository.js';
@@ -13,6 +15,7 @@ describe('OrderAdminService', () => {
   let service: OrderAdminService;
   const orders = {
     findAdminPage: vi.fn(),
+    findAdminExport: vi.fn(),
     findById: vi.fn(),
     addNote: vi.fn(),
   };
@@ -28,6 +31,34 @@ describe('OrderAdminService', () => {
       ],
     }).compile();
     service = moduleRef.get(OrderAdminService);
+  });
+
+  it('exports the orders that pass the filters, a line each', async () => {
+    const order = placedOrder();
+    orders.findAdminExport.mockResolvedValue([order]);
+
+    const file = await service.export(
+      { orderStatus: OrderStatus.Pending, q: '' },
+      now,
+    );
+
+    expect(orders.findAdminExport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderStatus: OrderStatus.Pending,
+        q: undefined,
+      }),
+      EXPORT_READ_LIMIT,
+    );
+    expect(file.getHeaders().disposition).toBe(
+      'attachment; filename="orders-2026-12-04.csv"',
+    );
+    const [header, row, end] = await csvLines(file);
+    expect(header.split(',')).toHaveLength(28);
+    expect(row).toMatch(
+      new RegExp(`^${order.orderId},${order.customOrderNumber},`),
+    );
+    expect(row.split(',')).toContain(String(order.orderTotal));
+    expect(end).toBe('');
   });
 
   it('pages orders with the filters', async () => {

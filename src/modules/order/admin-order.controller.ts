@@ -8,6 +8,7 @@ import {
   Post,
   Put,
   Query,
+  type StreamableFile,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -19,6 +20,10 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import {
+  CSV_EXPORT_NOTE,
+  CsvExportRoute,
+} from '../../common/csv/csv-export.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response.decorators.js';
 import { ApiErrorResponseDto } from '../../common/dto/api-response.dto.js';
 import {
@@ -26,11 +31,13 @@ import {
   ParsePositiveIntPipe,
 } from '../../common/pipes/parse-positive-int.pipe.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
+import { AuditRead } from '../activity-log/activity-log.decorators.js';
 import { Permission } from '../security/permissions.js';
 import { RequirePermission } from '../security/require-permission.decorator.js';
 import {
   AdminOrderAddressesFormDto,
   AdminOrderDto,
+  AdminOrderFilterQueryDto,
   AdminOrderItemsFormDto,
   AdminOrderListQueryDto,
   AdminOrderNoteFormDto,
@@ -92,6 +99,17 @@ export class AdminOrderController {
   @ApiOkResponse({ type: AdminOrderPageResponseDto })
   list(@Query() query: AdminOrderListQueryDto): Promise<AdminOrderPageDto> {
     return this.orders.list(query);
+  }
+
+  @Get('export')
+  @CsvExportRoute()
+  @AuditRead()
+  @ApiOperation({
+    summary: 'Export orders',
+    description: `${ADMIN_NOTE} The orders that pass the list's filters, newest first, one line each with its items, totals and delivery address. ${CSV_EXPORT_NOTE}`,
+  })
+  export(@Query() query: AdminOrderFilterQueryDto): Promise<StreamableFile> {
+    return this.orders.export(query);
   }
 
   @Get(':orderId')

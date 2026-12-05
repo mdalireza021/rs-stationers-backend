@@ -40,6 +40,10 @@ export class ActivityLog {
   @Prop({ type: Object, default: {} })
   params: Record<string, string>;
 
+  /** The query string of a logged read, e.g. `{ orderStatus: 'Pending' }`. */
+  @Prop({ type: Object })
+  query?: Record<string, string>;
+
   @Prop({ type: String, default: null })
   ipAddress: string | null;
 

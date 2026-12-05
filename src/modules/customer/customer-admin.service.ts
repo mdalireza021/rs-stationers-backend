@@ -3,7 +3,9 @@ import {
   Injectable,
   Logger,
   ServiceUnavailableException,
+  type StreamableFile,
 } from '@nestjs/common';
+import { csvExport, EXPORT_READ_LIMIT } from '../../common/csv/csv-export.js';
 import { RetryLaterException } from '../../common/exceptions/retry-later.exception.js';
 import { totalPages } from '../../common/paging.js';
 import { redactCredentials } from '../../common/utils/redact.util.js';
@@ -34,7 +36,9 @@ import {
   ADMIN_FIELDS,
   validateCustomerProfile,
 } from './customer-profile.validator.js';
+import { CUSTOMER_EXPORT_COLUMNS } from './customer-export.js';
 import {
+  type AdminCustomerQuery,
   type CustomerAccountChange,
   type CustomerContactField,
   CustomerRepository,
@@ -46,6 +50,7 @@ import type {
 } from './dto/admin/admin-customer-form.dto.js';
 import type {
   AdminCustomerDto,
+  AdminCustomerFilterQueryDto,
   AdminCustomerListQueryDto,
   AdminCustomerPageDto,
 } from './dto/admin/admin-customer.dto.js';
@@ -91,16 +96,10 @@ export class CustomerAdminService {
     query: AdminCustomerListQueryDto,
     now: Date = new Date(),
   ): Promise<AdminCustomerPageDto> {
-    const page = await this.customers.findAdminPage(
-      {
-        text: query.q || undefined,
-        role: query.role,
-        active:
-          query.active === undefined ? undefined : query.active === 'true',
-        deleted: query.deleted === 'true',
-      },
-      { pageNumber: query.pageNumber, pageSize: query.pageSize },
-    );
+    const page = await this.customers.findAdminPage(customerQuery(query), {
+      pageNumber: query.pageNumber,
+      pageSize: query.pageSize,
+    });
     return {
       items: page.items.map((customer) =>
         toAdminCustomerSummaryDto(customer, now),
@@ -110,6 +109,21 @@ export class CustomerAdminService {
       totalCount: page.totalCount,
       totalPages: totalPages(page.totalCount, query.pageSize),
     };
+  }
+  /**
+   * Every customer that passes the filters, newest first, as a CSV file:
+   * without passwords or addresses.
+   * @throws PayloadTooLargeException when there are too many.
+   */
+  async export(
+    query: AdminCustomerFilterQueryDto,
+    now: Date = new Date(),
+  ): Promise<StreamableFile> {
+    const customers = await this.customers.findAdminExport(
+      customerQuery(query),
+      EXPORT_READ_LIMIT,
+    );
+    return csvExport('customers', CUSTOMER_EXPORT_COLUMNS, customers, now);
   }
 
   /**
@@ -460,6 +474,15 @@ export class CustomerAdminService {
     }
   }
 }
+
+const customerQuery = (
+  query: AdminCustomerFilterQueryDto,
+): AdminCustomerQuery => ({
+  text: query.q || undefined,
+  role: query.role,
+  active: query.active === undefined ? undefined : query.active === 'true',
+  deleted: query.deleted === 'true',
+});
 
 /** Whether the change can take away the customer's right to manage customers. */
 const removesAdmin = (change: CustomerAccountChange): boolean =>

@@ -100,6 +100,14 @@ export class AdminActivityLogEntryDto {
   })
   params: Record<string, string>;
 
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    example: { orderStatus: 'Pending' },
+    description: 'The query string of a logged read, such as an export.',
+  })
+  query: Record<string, string>;
+
   @ApiProperty({ type: String, nullable: true, example: '203.0.113.7' })
   ipAddress: string | null;
 

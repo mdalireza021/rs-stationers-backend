@@ -31,7 +31,10 @@ import {
   type ProductReplacement,
   withStoredValues,
 } from './product-replacement.js';
-import { Product } from './schemas/product.schema.js';
+import {
+  Product,
+  type ProductAttributeCombination,
+} from './schemas/product.schema.js';
 import { seNameFamily } from './se-name.js';
 
 /** What an administrator sets on a product. */
@@ -50,6 +53,46 @@ export interface AdminProductQuery {
 }
 
 const NOT_DELETED = { deleted: { $ne: true } };
+
+/** A product as an export reads it. */
+export type ProductExportRow = Pick<
+  Product,
+  | 'productId'
+  | 'name'
+  | 'sku'
+  | 'seName'
+  | 'published'
+  | 'price'
+  | 'oldPrice'
+  | 'stockQuantity'
+  | 'categoryIds'
+  | 'manufacturerIds'
+  | 'showOnHomepage'
+  | 'markAsNew'
+  | 'isFreeShipping'
+  | 'createdAt'
+  | 'updatedAt'
+> & { combinations?: Pick<ProductAttributeCombination, 'stockQuantity'>[] };
+
+const PRODUCT_EXPORT_FIELDS = {
+  _id: 0,
+  productId: 1,
+  name: 1,
+  sku: 1,
+  seName: 1,
+  published: 1,
+  price: 1,
+  oldPrice: 1,
+  stockQuantity: 1,
+  categoryIds: 1,
+  manufacturerIds: 1,
+  showOnHomepage: 1,
+  markAsNew: 1,
+  isFreeShipping: 1,
+  createdAt: 1,
+  updatedAt: 1,
+  'combinations.stockQuantity': 1,
+};
 
 /** How often an edit reads the product again when it changed meanwhile. */
 export const MAX_REPLACE_ATTEMPTS = 3;
@@ -207,21 +250,7 @@ export class ProductRepository {
     query: AdminProductQuery,
     page: PageRequest,
   ): Promise<Page<Product>> {
-    const filter: QueryFilter<Product> = { ...NOT_DELETED };
-    if (query.text) {
-      const contains = { $regex: escapeRegex(query.text), $options: 'i' };
-      filter.$or = [
-        { name: contains },
-        { sku: contains },
-        { seName: contains },
-      ];
-    }
-    if (query.categoryId !== undefined) filter.categoryIds = query.categoryId;
-    if (query.manufacturerId !== undefined) {
-      filter.manufacturerIds = query.manufacturerId;
-    }
-    if (query.published !== undefined) filter.published = query.published;
-
+    const filter = adminFilter(query);
     const [products, totalCount] = await Promise.all([
       this.products
         .find(filter)
@@ -235,6 +264,24 @@ export class ProductRepository {
       items: products.map((product) => product.toObject<Product>()),
       totalCount,
     };
+  }
+
+  /**
+   * Up to `limit` products that pass the filters, newest first, for an
+   * export: without descriptions, pictures, specifications and attributes,
+   * and with only the stock of each combination.
+   */
+  findAdminExport(
+    query: AdminProductQuery,
+    limit: number,
+  ): Promise<ProductExportRow[]> {
+    return this.products
+      .find(adminFilter(query))
+      .select(PRODUCT_EXPORT_FIELDS)
+      .sort({ productId: -1 })
+      .limit(limit)
+      .lean<ProductExportRow[]>()
+      .exec();
   }
 
   /**
@@ -450,4 +497,19 @@ export class ProductRepository {
       ? new DuplicateSeNameError(seName)
       : error;
   }
+}
+
+/** The filters of the admin product list and export. */
+function adminFilter(query: AdminProductQuery): QueryFilter<Product> {
+  const filter: QueryFilter<Product> = { ...NOT_DELETED };
+  if (query.text) {
+    const contains = { $regex: escapeRegex(query.text), $options: 'i' };
+    filter.$or = [{ name: contains }, { sku: contains }, { seName: contains }];
+  }
+  if (query.categoryId !== undefined) filter.categoryIds = query.categoryId;
+  if (query.manufacturerId !== undefined) {
+    filter.manufacturerIds = query.manufacturerId;
+  }
+  if (query.published !== undefined) filter.published = query.published;
+  return filter;
 }

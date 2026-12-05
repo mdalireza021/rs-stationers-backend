@@ -11,7 +11,7 @@ business rules.
 > book, catalog browsing and search, the product details page, the shopping cart and its shipping
 > estimate, the wishlist, districts and cities, discounts and coupon codes, checkout with cash on
 > delivery, order history, order emails, rate limiting, admin roles and permissions, store settings,
-> the admin activity log, picture uploads, the dashboard and reports, and the catalog, customer,
+> the admin activity log, picture uploads, the dashboard and reports, CSV exports, and the catalog, customer,
 > shipping, discount, order, directory, current carts, maintenance and email admin API are in place. Online payment gateways, tax, reviews and returns are out of scope
 > for now.
 
@@ -347,11 +347,13 @@ Clients send these headers on every request:
 | `GET\|POST /api/v1/admin/manufacturers` | `ManageCatalog` | List every brand / create one |
 | `GET\|PUT\|DELETE /api/v1/admin/manufacturers/:manufacturerId` | `ManageCatalog` | Get, replace or delete a brand |
 | `GET /api/v1/admin/products` | `ManageCatalog` | Page of products, newest first; `q` (name, SKU, seName), `categoryId`, `manufacturerId`, `published` |
+| `GET /api/v1/admin/products/export` | `ManageCatalog` | The products that pass the list's filters as a CSV file (see _CSV exports_) |
 | `POST /api/v1/admin/products` | `ManageCatalog` | Create a product with its pictures, specifications, attributes and combinations |
 | `GET\|PUT\|DELETE /api/v1/admin/products/:productId` | `ManageCatalog` | Get, replace or delete a product |
 | `PUT /api/v1/admin/products/:productId/published` | `ManageCatalog` | Publish or hide a product (`{ "published": false }`) |
 | `PUT /api/v1/admin/products/:productId/stock` | `ManageCatalog` | Set the stock of a product, or of one combination (`attributes`) |
 | `GET /api/v1/admin/customers` | `ManageCustomers` | Page of customers, newest first; `q` (part of the email, name or phone, or a customer id; with an `@` after its first character, the start of the email, e.g. `jane@`, which the email index answers), `role`, `active`, `deleted` (`true` lists only deleted customers, which are otherwise left out) |
+| `GET /api/v1/admin/customers/export` | `ManageCustomers` | The customers that pass the list's filters as a CSV file, never passwords or addresses (see _CSV exports_) |
 | `POST /api/v1/admin/customers` | `ManageCustomers` | Create a customer: the profile (camelCase, the app's profile rules), optional `password`, `roles` (default `["Registered"]`) and `active` |
 | `GET /api/v1/admin/customers/:customerId` | `ManageCustomers` | Profile, roles, sign-in state and address book (never the password), also of a deleted customer |
 | `PUT /api/v1/admin/customers/:customerId` | `ManageCustomers` | Replace the profile; a new email drops a pending recovery link and tells the old address |
@@ -368,6 +370,7 @@ Clients send these headers on every request:
 | `GET\|POST /api/v1/admin/shipping/rates` | `ManageShipping` | Page of rates by method and place; `shippingMethodId`, `districtId` / create one |
 | `GET\|PUT\|DELETE /api/v1/admin/shipping/rates/:shippingRateId` | `ManageShipping` | Get, replace or delete a rate |
 | `GET /api/v1/admin/orders` | `ManageOrders` | Page of orders, newest first; `orderStatus`, `paymentStatus`, `shippingStatus`, `customerId`, `createdFrom`, `createdTo` (a date alone is that whole day, see _Dates_), `q` (order number, email or phone) |
+| `GET /api/v1/admin/orders/export` | `ManageOrders` | The orders that pass the list's filters as a CSV file, a line each with its items, totals and delivery address (see _CSV exports_) |
 | `GET /api/v1/admin/orders/:orderId` | `ManageOrders` | The whole order with every note |
 | `POST /api/v1/admin/orders/:orderId/{process,ship,deliver,markpaid,cancel,return}` | `ManageOrders` | Move the order on (see _Checkout and orders_); returns the order |
 | `POST /api/v1/admin/orders/:orderId/notes` | `ManageOrders` | Add a note (`{ "note": "...", "displayToCustomer": true }`, at most 2,000 characters); an order keeps at most 100 notes (409 after that) |
@@ -942,8 +945,32 @@ Every successful change made through a route that needs an admin permission (`PO
 `DELETE`) is recorded in `activity_log`, as nopCommerce's activity log: the administrator's customer
 id, the permission, what the route does (its Swagger summary, e.g. "Mark an order shipped"), the
 route and its parameters, the IP address and the time. Request bodies are not kept. Reads and
-refused or failed changes are not recorded. Entries are removed after a year. List them with
-`GET /api/v1/admin/activity-log`.
+refused or failed changes are not recorded, except reads marked `@AuditRead()` (the CSV exports),
+which are recorded with their query string (at most 20 plain keys, each value cut to 200
+characters). `@SkipActivityLog()` leaves out a `POST` that changes nothing, such as a preview. Both
+decorators are in `src/modules/activity-log/activity-log.decorators.ts`. Entries are removed after a
+year. List them with `GET /api/v1/admin/activity-log`.
+
+### CSV exports
+
+`GET /api/v1/admin/orders/export`, `/products/export` and `/customers/export` take the filters of
+their list, without paging (`pageNumber` or `pageSize` is a 400), and answer a file such as
+`orders-2026-12-05.csv` (the store's date in Dhaka), as nopCommerce's "Export to Excel (CSV)":
+
+- RFC 4180: comma separated, CRLF line ends, quotes around cells with a comma, quote or line break.
+  The file starts with a UTF-8 BOM so Excel reads Bangla and `×` right. Dates are ISO 8601 in UTC;
+  lists of ids are separated by `;`.
+- Text that a spreadsheet would run as a formula (starting with `=`, `+`, `-`, `@`, a tab or a
+  carriage return) gets a leading `'`. Numbers, and text that is only a number such as a phone
+  `+8801...`, are written as they are.
+- The file is built in memory and sent whole, so it is limited to 10,000 rows and 4 MB (Vercel's
+  response limit is 4.5 MB). More gives 413 "narrow the filters".
+- Each export is recorded in the activity log with its filters. The customer export has no
+  passwords, tokens or addresses.
+
+`src/common/csv/` has the writer (`toCsv`, `csvCell`), `csvExport` (limits, file name, headers) and
+`@CsvExportRoute()` (no envelope, `text/csv` in Swagger). The columns of each export are in
+`order-export.ts`, `product-export.ts` and `customer-export.ts`.
 
 ### Pictures
 
@@ -967,6 +994,7 @@ src/
 ├── app.module.ts               # Root module: config, database, feature modules, global pipe/filter/interceptor
 ├── app.setup.ts                # HTTP setup shared by main.ts and e2e tests (helmet, CORS, prefix, logger, Swagger)
 ├── common/
+│   ├── csv/                    # CSV writer and admin exports (toCsv, csvExport, @CsvExportRoute)
 │   ├── decorators/             # @ResponseMessage, @SkipResponseWrap, @SkipDeviceId, @Client, @ApiClientHeaders
 │   ├── guards/                 # ClientHeadersGuard (deviceId header), CronSecretGuard (scheduled jobs)
 │   ├── dto/                    # Swagger DTOs for the response envelopes
@@ -1138,8 +1166,8 @@ How it behaves on serverless:
   every email it sends is in the outbox first, so the job picks up what a stopped function left.
 - **Cold starts** include the MongoDB handshake. If Atlas is unreachable at cold start, that invocation
   fails after the retries and the next invocation tries again.
-- Function limits apply, such as bundle size, maximum duration and the 4.5 MB request body (hence
-  the 4 MB picture limit).
+- Function limits apply, such as bundle size, maximum duration and the 4.5 MB request and response
+  body (hence the 4 MB picture limit and the 4 MB limit on CSV exports).
 - **Transactions:** orders are placed in MongoDB transactions, so the database must be a replica set
   (every Atlas cluster is). A transaction that conflicts with another (two checkouts of the last
   items) runs again after a short random wait, at most 20 runs and none starting after 10 seconds,

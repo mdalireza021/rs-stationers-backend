@@ -4,7 +4,11 @@ import { ApiOperation } from '@nestjs/swagger';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import { Permission } from '../security/permissions.js';
 import { RequirePermission } from '../security/require-permission.decorator.js';
-import { ActivityLogInterceptor } from './activity-log.interceptor.js';
+import { AuditRead, SkipActivityLog } from './activity-log.decorators.js';
+import {
+  ActivityLogInterceptor,
+  loggedQuery,
+} from './activity-log.interceptor.js';
 import type { ActivityLogService } from './activity-log.service.js';
 
 @RequirePermission(Permission.ManageOrders)
@@ -13,6 +17,13 @@ class AdminController {
   ship(): void {}
 
   undocumented(): void {}
+
+  @AuditRead()
+  @ApiOperation({ summary: 'Export orders' })
+  export(): void {}
+
+  @SkipActivityLog()
+  preview(): void {}
 }
 
 class StorefrontController {
@@ -98,8 +109,35 @@ describe('ActivityLogInterceptor', () => {
     );
   });
 
+  it('records an audited read with its query', async () => {
+    await firstValueFrom(
+      interceptor.intercept(
+        contextFor(
+          AdminController,
+          'export',
+          shipRequest({
+            method: 'GET',
+            route: { path: '/api/v1/admin/orders/export' },
+            params: {},
+            query: { orderStatus: 'Pending', $where: '1' },
+          }),
+        ),
+        handled(),
+      ),
+    );
+    expect(activityLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        summary: 'Export orders',
+        method: 'GET',
+        route: '/api/v1/admin/orders/export',
+        query: { orderStatus: 'Pending' },
+      }),
+    );
+  });
+
   it.each([
     ['a read', AdminController, 'ship', shipRequest({ method: 'GET' })],
+    ['a skipped route', AdminController, 'preview', shipRequest()],
     ['a storefront route', StorefrontController, 'confirm', shipRequest()],
     [
       'no signed-in customer',
@@ -142,5 +180,31 @@ describe('ActivityLogInterceptor', () => {
         ),
       ),
     ).resolves.toEqual({ orderId: 7 });
+  });
+});
+
+describe('loggedQuery', () => {
+  it('keeps plain keys with text values, cut short', () => {
+    expect(
+      loggedQuery({
+        q: 'x'.repeat(300),
+        tags: ['a', 'b', { c: 1 }],
+        nested: { $gt: '' },
+        'a.b': 'dotted',
+        $where: 'sleep',
+      }),
+    ).toEqual({ q: 'x'.repeat(200), tags: 'a,b' });
+  });
+
+  it('keeps nothing from an empty query', () => {
+    expect(loggedQuery({})).toBeUndefined();
+    expect(loggedQuery(undefined)).toBeUndefined();
+  });
+
+  it('keeps at most 20 keys', () => {
+    const query = Object.fromEntries(
+      Array.from({ length: 25 }, (_, i) => [`k${i}`, 'v']),
+    );
+    expect(Object.keys(loggedQuery(query)!)).toHaveLength(20);
   });
 });

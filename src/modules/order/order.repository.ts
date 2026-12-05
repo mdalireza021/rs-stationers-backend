@@ -119,30 +119,28 @@ export class OrderRepository {
   }
 
   /** One page of every order that passes the filters, newest first. */
-  async findAdminPage(
+  findAdminPage(
     query: AdminOrderQuery,
     page: PageRequest,
   ): Promise<Page<Order>> {
-    const filter: QueryFilter<Order> = {};
-    if (query.orderStatus) filter.orderStatus = query.orderStatus;
-    if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
-    if (query.shippingStatus) filter.shippingStatus = query.shippingStatus;
-    if (query.customerId !== undefined) filter.customerId = query.customerId;
-    if (query.createdFrom || query.createdTo) {
-      filter.createdAt = {
-        ...(query.createdFrom ? { $gte: query.createdFrom } : {}),
-        ...(query.createdTo ? { $lte: query.createdTo } : {}),
-      };
-    }
-    if (query.q) {
-      const text = new RegExp(escapeRegex(query.q), 'i');
-      filter.$or = [
-        { customOrderNumber: text },
-        { customerEmail: text },
-        { 'shippingAddress.phone': text },
-      ];
-    }
-    return this.findPage(filter, page);
+    return this.findPage(adminFilter(query), page);
+  }
+
+  /**
+   * Up to `limit` orders that pass the filters, newest first, for an export:
+   * without their notes.
+   */
+  findAdminExport(
+    query: AdminOrderQuery,
+    limit: number,
+  ): Promise<Omit<Order, 'notes'>[]> {
+    return this.orders
+      .find(adminFilter(query))
+      .select({ notes: 0, requestHash: 0 })
+      .sort(NEWEST_FIRST)
+      .limit(limit)
+      .lean<Omit<Order, 'notes'>[]>()
+      .exec();
   }
 
   /**
@@ -226,4 +224,28 @@ export class OrderRepository {
     ]);
     return { items, totalCount };
   }
+}
+
+/** The filters of the admin order list and export. */
+function adminFilter(query: AdminOrderQuery): QueryFilter<Order> {
+  const filter: QueryFilter<Order> = {};
+  if (query.orderStatus) filter.orderStatus = query.orderStatus;
+  if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
+  if (query.shippingStatus) filter.shippingStatus = query.shippingStatus;
+  if (query.customerId !== undefined) filter.customerId = query.customerId;
+  if (query.createdFrom || query.createdTo) {
+    filter.createdAt = {
+      ...(query.createdFrom ? { $gte: query.createdFrom } : {}),
+      ...(query.createdTo ? { $lte: query.createdTo } : {}),
+    };
+  }
+  if (query.q) {
+    const text = new RegExp(escapeRegex(query.q), 'i');
+    filter.$or = [
+      { customOrderNumber: text },
+      { customerEmail: text },
+      { 'shippingAddress.phone': text },
+    ];
+  }
+  return filter;
 }

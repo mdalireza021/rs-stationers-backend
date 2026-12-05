@@ -2,17 +2,25 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  type StreamableFile,
 } from '@nestjs/common';
+import { csvExport, EXPORT_READ_LIMIT } from '../../common/csv/csv-export.js';
 import { totalPages } from '../../common/paging.js';
 import type {
   AdminOrderDto,
+  AdminOrderFilterQueryDto,
   AdminOrderListQueryDto,
   AdminOrderNoteFormDto,
   AdminOrderPageDto,
 } from './dto/admin-order.dto.js';
 import { toAdminOrderDto, toAdminOrderListItemDto } from './order.mapper.js';
 import { OrderProcessingService } from './order-processing.service.js';
-import { MAX_ORDER_NOTES, OrderRepository } from './order.repository.js';
+import { ORDER_EXPORT_COLUMNS } from './order-export.js';
+import {
+  type AdminOrderQuery,
+  MAX_ORDER_NOTES,
+  OrderRepository,
+} from './order.repository.js';
 import type { OrderAction } from './order-state.js';
 import type { Order } from './schemas/order.schema.js';
 
@@ -21,6 +29,16 @@ const notFound = (orderId: number): NotFoundException =>
     message: 'Order not found',
     errors: [`There is no order with id ${orderId}`],
   });
+
+const orderQuery = (query: AdminOrderFilterQueryDto): AdminOrderQuery => ({
+  orderStatus: query.orderStatus,
+  paymentStatus: query.paymentStatus,
+  shippingStatus: query.shippingStatus,
+  customerId: query.customerId,
+  createdFrom: query.createdFrom,
+  createdTo: query.createdTo,
+  q: query.q || undefined,
+});
 
 /** Orders for administrators: find them and move them along. */
 @Injectable()
@@ -31,18 +49,10 @@ export class OrderAdminService {
   ) {}
 
   async list(query: AdminOrderListQueryDto): Promise<AdminOrderPageDto> {
-    const page = await this.orders.findAdminPage(
-      {
-        orderStatus: query.orderStatus,
-        paymentStatus: query.paymentStatus,
-        shippingStatus: query.shippingStatus,
-        customerId: query.customerId,
-        createdFrom: query.createdFrom,
-        createdTo: query.createdTo,
-        q: query.q || undefined,
-      },
-      { pageNumber: query.pageNumber, pageSize: query.pageSize },
-    );
+    const page = await this.orders.findAdminPage(orderQuery(query), {
+      pageNumber: query.pageNumber,
+      pageSize: query.pageSize,
+    });
     return {
       items: page.items.map(toAdminOrderListItemDto),
       pageNumber: query.pageNumber,
@@ -50,6 +60,21 @@ export class OrderAdminService {
       totalCount: page.totalCount,
       totalPages: totalPages(page.totalCount, query.pageSize),
     };
+  }
+
+  /**
+   * Every order that passes the filters, newest first, as a CSV file.
+   * @throws PayloadTooLargeException when there are too many.
+   */
+  async export(
+    query: AdminOrderFilterQueryDto,
+    now: Date = new Date(),
+  ): Promise<StreamableFile> {
+    const orders = await this.orders.findAdminExport(
+      orderQuery(query),
+      EXPORT_READ_LIMIT,
+    );
+    return csvExport('orders', ORDER_EXPORT_COLUMNS, orders, now);
   }
 
   /** @throws NotFoundException when there is no such order. */

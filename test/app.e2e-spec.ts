@@ -284,6 +284,7 @@ class InMemoryCustomerRepository implements Pick<
   | 'updateAddress'
   | 'deleteAddress'
   | 'findAdminPage'
+  | 'findAdminExport'
   | 'updateAccount'
   | 'lockAdminRoster'
   | 'countOtherActiveAdmins'
@@ -639,6 +640,13 @@ class InMemoryCustomerRepository implements Pick<
     ).then((items) => ({ items, totalCount: matches.length }));
   }
 
+  /** The list's matches, as many as `limit`. */
+  findAdminExport(query: AdminCustomerQuery, limit: number) {
+    return this.findAdminPage(query, { pageNumber: 1, pageSize: limit }).then(
+      (page) => page.items,
+    );
+  }
+
   /** Nothing to lock: the fake runs one request at a time. */
   lockAdminRoster(): Promise<void> {
     return Promise.resolve();
@@ -901,6 +909,13 @@ class InMemoryProductRepository implements PublicApi<ProductRepository> {
       items: structuredClone(matching.slice(skip, skip + page.pageSize)),
       totalCount: matching.length,
     });
+  }
+
+  /** The list's matches, as many as `limit`. */
+  findAdminExport(query: AdminProductQuery, limit: number) {
+    return this.findAdminPage(query, { pageNumber: 1, pageSize: limit }).then(
+      (page) => page.items,
+    );
   }
 
   /** Keys the combinations, as the schema's pre-validate hook does. */
@@ -2018,6 +2033,13 @@ class InMemoryOrderRepository implements PublicApi<OrderRepository> {
             ].some((value) => value?.toLowerCase().includes(text))),
         page,
       ),
+    );
+  }
+
+  /** The list's matches, as many as `limit`. */
+  findAdminExport(query: AdminOrderQuery, limit: number) {
+    return this.findAdminPage(query, { pageNumber: 1, pageSize: limit }).then(
+      (page) => page.items,
     );
   }
 
@@ -6102,6 +6124,43 @@ describe('Rs Stationers API (e2e)', () => {
       streetAddress: 'House 7',
     };
 
+    it('exports the customers that pass the filters as CSV, never passwords', async () => {
+      await admin('get', '/export').expect(401);
+      const token = await adminToken();
+
+      const res = await admin(
+        'get',
+        '/export?role=Administrators',
+        token,
+      ).expect(200);
+
+      expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
+      expect(res.headers['content-disposition']).toMatch(
+        /^attachment; filename="customers-\d{4}-\d{2}-\d{2}\.csv"$/,
+      );
+      const lines = res.text.split('\r\n');
+      expect(lines).toEqual([
+        '\uFEFFcustomerId,email,firstName,lastName,phone,gender,dateOfBirth,districtId,cityId,newsletter,roles,active,deleted,deletedAt,createdAt',
+        expect.stringMatching(/^1,jane@example\.com,Jane,/),
+        '',
+      ]);
+      expect(lines[1]).toContain(',Registered;Administrators,true,false,,');
+      expect(res.text).not.toMatch(/password|hash/i);
+      expect(activityLogRepository.entries).toContainEqual(
+        expect.objectContaining({
+          permission: 'ManageCustomers',
+          route: '/api/v1/admin/customers/export',
+          query: { role: 'Administrators' },
+        }),
+      );
+
+      const deleted = await admin('get', '/export?deleted=true', token).expect(
+        200,
+      );
+      expect(deleted.text.split('\r\n')).toHaveLength(2);
+      await admin('get', '/export?pageNumber=2', token).expect(400);
+    });
+
     it('is only for customers with the ManageCustomers permission', async () => {
       await admin('get', '').expect(401);
       const token = await registerCustomer();
@@ -8609,6 +8668,107 @@ describe('Rs Stationers API (e2e)', () => {
           });
         });
       });
+
+      describe('exporting', () => {
+        const exportOrders = (query: string, token?: string) =>
+          admin('get', `/export${query}`, token);
+
+        it('exports the orders that pass the filters as CSV, and logs it', async () => {
+          await exportOrders('').expect(401);
+          const token = await placed();
+          // A delivery address a spreadsheet would run as a formula.
+          await request(http)
+            .put('/api/v1/admin/orders/1/addresses')
+            .set('deviceId', DEVICE_ID)
+            .set('Token', token)
+            .send({
+              updatedAt: adminData(await admin('get', '/1', token).expect(200))
+                .updatedAt,
+              shippingAddress: {
+                firstName: 'Jane',
+                lastName: 'Doe',
+                phone: '+8801700000000',
+                districtId: 10,
+                streetAddress: '=HYPERLINK("http://evil.test")',
+              },
+            })
+            .expect(200);
+
+          const res = await exportOrders('?orderStatus=Pending', token).expect(
+            200,
+          );
+
+          expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
+          expect(res.headers['content-disposition']).toMatch(
+            /^attachment; filename="orders-\d{4}-\d{2}-\d{2}\.csv"$/,
+          );
+          const [header, row, ...rest] = res.text.split('\r\n');
+          expect(header).toBe(
+            '\uFEFForderId,customOrderNumber,createdAt,customerId,customerEmail,orderStatus,paymentStatus,shippingStatus,paymentMethod,shippingMethod,itemCount,items,orderSubtotal,orderSubTotalDiscount,orderShipping,paymentMethodAdditionalFee,orderDiscount,orderTotal,shippingName,shippingPhone,shippingDistrict,shippingCity,shippingArea,shippingStreetAddress,paidAt,shippedAt,deliveredAt,cancelledAt',
+          );
+          expect(row).toMatch(
+            /^1,[^,]+,[^,]+,1,jane@example\.com,Pending,Pending,NotYetShipped,/,
+          );
+          expect(row).toContain(
+            ',5,2 × Classic Canvas Sneaker (Size: M; Color: Red) | 3 × A5 Spiral Notebook (Pages: 200 pages),',
+          );
+          expect(row).toContain(
+            ',3380,0,60,0,0,3440,Jane Doe,+8801700000000,Chattogram,,',
+          );
+          expect(row).toContain(`"'=HYPERLINK(""http://evil.test"")"`);
+          expect(rest).toEqual(['']);
+
+          // Who exported what is in the activity log.
+          expect(activityLogRepository.entries).toContainEqual(
+            expect.objectContaining({
+              customerId: 1,
+              permission: 'ManageOrders',
+              summary: 'Export orders',
+              method: 'GET',
+              route: '/api/v1/admin/orders/export',
+              query: { orderStatus: 'Pending' },
+            }),
+          );
+
+          const none = await exportOrders(
+            '?orderStatus=Complete',
+            token,
+          ).expect(200);
+          expect(none.text.split('\r\n')).toHaveLength(2);
+          // The filters are checked; paging is not taken.
+          await exportOrders('?orderStatus=Lost', token).expect(400);
+          const paged = await exportOrders('?pageSize=5', token).expect(400);
+          expect(paged.body).toMatchObject({ success: false, statusCode: 400 });
+
+          customerRepository.setRoles(1, ['Registered']);
+          await exportOrders('', token).expect(403);
+        });
+
+        it('refuses more orders than an export holds', async () => {
+          const token = await placed();
+          const [order] = orderRepository.all();
+          const read = vi
+            .spyOn(orderRepository, 'findAdminExport')
+            .mockResolvedValue(Array.from({ length: 10_001 }, () => order));
+
+          const res = await exportOrders('', token).expect(413);
+
+          expect(read).toHaveBeenCalledWith(expect.any(Object), 10_001);
+          expect(res.body).toMatchObject({
+            success: false,
+            statusCode: 413,
+            message: 'The export is too large',
+            errors: [
+              'The export has more than 10,000 rows; narrow the filters',
+            ],
+          });
+          expect(
+            activityLogRepository.entries.filter(
+              (entry) => entry.method === 'GET',
+            ),
+          ).toEqual([]);
+        });
+      });
     });
 
     describe('order emails', () => {
@@ -9547,6 +9707,41 @@ describe('Rs Stationers API (e2e)', () => {
           { attributes: [{ attributeId: 1, valueId: 2 }], stockQuantity: 0 },
         ],
       };
+
+      it('exports the products that pass the filters as CSV', async () => {
+        const token = await adminToken();
+        await call('post', '/products', token, {
+          ...pencil,
+          name: '@SUM(1+1)',
+        }).expect(201);
+
+        const res = await call('get', '/products/export?q=sum', token).expect(
+          200,
+        );
+
+        expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
+        expect(res.headers['content-disposition']).toMatch(
+          /^attachment; filename="products-\d{4}-\d{2}-\d{2}\.csv"$/,
+        );
+        const lines = res.text.split('\r\n');
+        expect(lines).toEqual([
+          '\uFEFFproductId,name,sku,seName,published,price,oldPrice,stockQuantity,combinationStock,categoryIds,manufacturerIds,showOnHomepage,markAsNew,isFreeShipping,createdAt,updatedAt',
+          expect.stringMatching(
+            /^\d+,'@SUM\(1\+1\),,[^,]+,(true|false),10,,100,40,4,6,/,
+          ),
+          '',
+        ]);
+        expect(activityLogRepository.entries).toContainEqual(
+          expect.objectContaining({
+            permission: 'ManageCatalog',
+            route: '/api/v1/admin/products/export',
+            query: { q: 'sum' },
+          }),
+        );
+        await call('get', '/products/export?published=maybe', token).expect(
+          400,
+        );
+      });
 
       it('lists products newest first, with filters', async () => {
         const token = await adminToken();

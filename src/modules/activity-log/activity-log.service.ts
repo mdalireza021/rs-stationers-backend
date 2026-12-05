@@ -62,6 +62,7 @@ function toEntryDto(entry: ActivityLog): AdminActivityLogEntryDto {
     method: entry.method,
     route: entry.route,
     params: entry.params ?? {},
+    query: entry.query ?? {},
     ipAddress: entry.ipAddress,
     createdAt: entry.createdAt!,
   };

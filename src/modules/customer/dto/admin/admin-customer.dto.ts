@@ -1,5 +1,9 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  IntersectionType,
+} from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayNotEmpty,
@@ -8,19 +12,12 @@ import {
   IsBoolean,
   IsEnum,
   IsIn,
-  IsInt,
   IsOptional,
   IsString,
-  Max,
   MaxLength,
-  Min,
 } from 'class-validator';
 import { ApiSuccessResponseDto } from '../../../../common/dto/api-response.dto.js';
-import {
-  DEFAULT_PAGE_SIZE,
-  MAX_PAGE_NUMBER,
-  MAX_PAGE_SIZE,
-} from '../../../../common/paging.js';
+import { AdminPageQueryDto } from '../../../../common/dto/admin-page-query.dto.js';
 import { CustomerRole } from '../../../security/permissions.js';
 
 /** A customer in the admin list. */
@@ -214,28 +211,8 @@ export class AdminCustomerPageResponseDto extends ApiSuccessResponseDto<AdminCus
   data: AdminCustomerPageDto;
 }
 
-/** Query of `GET /admin/customers`. */
-export class AdminCustomerListQueryDto {
-  @ApiPropertyOptional({ minimum: 1, maximum: MAX_PAGE_NUMBER, default: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_PAGE_NUMBER)
-  pageNumber: number = 1;
-
-  @ApiPropertyOptional({
-    minimum: 1,
-    maximum: MAX_PAGE_SIZE,
-    default: DEFAULT_PAGE_SIZE,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_PAGE_SIZE)
-  pageSize: number = DEFAULT_PAGE_SIZE;
-
+/** Filters of `GET /admin/customers` and its export. */
+export class AdminCustomerFilterQueryDto {
   @ApiPropertyOptional({
     example: 'jane',
     description:
@@ -269,6 +246,12 @@ export class AdminCustomerListQueryDto {
   @IsIn(['true', 'false'])
   deleted?: 'true' | 'false';
 }
+
+/** Query of `GET /admin/customers`: a page of what passes the filters. */
+export class AdminCustomerListQueryDto extends IntersectionType(
+  AdminPageQueryDto,
+  AdminCustomerFilterQueryDto,
+) {}
 
 /** Body of `PUT /admin/customers/:customerId/roles`. */
 export class CustomerRolesFormDto {

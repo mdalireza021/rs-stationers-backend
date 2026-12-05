@@ -1,4 +1,8 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  IntersectionType,
+} from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -20,11 +24,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ApiSuccessResponseDto } from '../../../../common/dto/api-response.dto.js';
-import {
-  DEFAULT_PAGE_SIZE,
-  MAX_PAGE_NUMBER,
-  MAX_PAGE_SIZE,
-} from '../../../../common/paging.js';
+import { AdminPageQueryDto } from '../../../../common/dto/admin-page-query.dto.js';
 import { AttributeControlType } from '../../schemas/attribute-control-type.js';
 import {
   AMOUNT,
@@ -668,28 +668,8 @@ export class AdminProductPageResponseDto extends ApiSuccessResponseDto<AdminProd
   data: AdminProductPageDto;
 }
 
-/** Query of `GET /admin/products`. */
-export class AdminProductListQueryDto {
-  @ApiPropertyOptional({ minimum: 1, maximum: MAX_PAGE_NUMBER, default: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_PAGE_NUMBER)
-  pageNumber: number = 1;
-
-  @ApiPropertyOptional({
-    minimum: 1,
-    maximum: MAX_PAGE_SIZE,
-    default: DEFAULT_PAGE_SIZE,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_PAGE_SIZE)
-  pageSize: number = DEFAULT_PAGE_SIZE;
-
+/** Filters of `GET /admin/products` and its export. */
+export class AdminProductFilterQueryDto {
   @ApiPropertyOptional({
     example: 'sneaker',
     description: 'Part of the name, SKU or seName, ignoring case.',
@@ -721,6 +701,12 @@ export class AdminProductListQueryDto {
   @IsIn(['true', 'false'])
   published?: 'true' | 'false';
 }
+
+/** Query of `GET /admin/products`: a page of what passes the filters. */
+export class AdminProductListQueryDto extends IntersectionType(
+  AdminPageQueryDto,
+  AdminProductFilterQueryDto,
+) {}
 
 /** Body of `PUT /admin/products/:productId/published`. */
 export class ProductPublishedFormDto {

@@ -114,7 +114,7 @@ const validRecoveryToken = (
  */
 const looksLikeEmail = (text: string): boolean => text.indexOf('@') > 0;
 
-/** Filters of the admin customer list. */
+/** Filters of the admin customer list and export. */
 export interface AdminCustomerQuery {
   /**
    * Part of the email, first or last name or phone; or the customer id. One
@@ -126,6 +126,45 @@ export interface AdminCustomerQuery {
   /** Deleted customers only; otherwise they are left out. */
   deleted?: boolean;
 }
+
+/** A customer as an export reads it. */
+export type CustomerExportRow = Pick<
+  Customer,
+  | 'customerId'
+  | 'email'
+  | 'firstName'
+  | 'lastName'
+  | 'phone'
+  | 'gender'
+  | 'dateOfBirth'
+  | 'districtId'
+  | 'cityId'
+  | 'newsletter'
+  | 'roles'
+  | 'active'
+  | 'deleted'
+  | 'deletedAt'
+  | 'createdAt'
+>;
+
+const CUSTOMER_EXPORT_FIELDS = {
+  _id: 0,
+  customerId: 1,
+  email: 1,
+  firstName: 1,
+  lastName: 1,
+  phone: 1,
+  gender: 1,
+  dateOfBirth: 1,
+  districtId: 1,
+  cityId: 1,
+  newsletter: 1,
+  roles: 1,
+  active: 1,
+  deleted: 1,
+  deletedAt: 1,
+  createdAt: 1,
+};
 
 /** Account fields an administrator can change. */
 export type CustomerAccountChange = Partial<
@@ -540,28 +579,7 @@ export class CustomerRepository {
     query: AdminCustomerQuery,
     page: PageRequest,
   ): Promise<Page<Customer>> {
-    const filter: QueryFilter<Customer> = {};
-    if (query.text && looksLikeEmail(query.text)) {
-      filter.email = indexedEmailPrefix(query.text);
-    } else if (query.text) {
-      const contains = { $regex: escapeRegex(query.text), $options: 'i' };
-      filter.$or = [
-        { email: contains },
-        { firstName: contains },
-        { lastName: contains },
-        { phone: contains },
-        ...(/^\d{1,10}$/.test(query.text)
-          ? [{ customerId: Number(query.text) }]
-          : []),
-      ];
-    }
-    if (query.role !== undefined) filter.roles = query.role;
-    // Customers saved before `active` existed are active.
-    if (query.active !== undefined) {
-      filter.active = query.active ? { $ne: false } : false;
-    }
-    filter.deleted = query.deleted ? true : { $ne: true };
-
+    const filter = adminFilter(query);
     const [items, totalCount] = await Promise.all([
       this.customers
         .find(filter)
@@ -573,6 +591,23 @@ export class CustomerRepository {
       this.customers.countDocuments(filter).exec(),
     ]);
     return { items, totalCount };
+  }
+
+  /**
+   * Up to `limit` customers that pass the filters, newest first, for an
+   * export: without passwords, tokens or addresses.
+   */
+  findAdminExport(
+    query: AdminCustomerQuery,
+    limit: number,
+  ): Promise<CustomerExportRow[]> {
+    return this.customers
+      .find(adminFilter(query))
+      .select(CUSTOMER_EXPORT_FIELDS)
+      .sort({ customerId: -1 })
+      .limit(limit)
+      .lean<CustomerExportRow[]>()
+      .exec();
   }
 
   /**
@@ -706,4 +741,30 @@ export class CustomerRepository {
       return new DuplicateCustomerContactError('phone');
     return null;
   }
+}
+
+/** The filters of the admin customer list and export. */
+function adminFilter(query: AdminCustomerQuery): QueryFilter<Customer> {
+  const filter: QueryFilter<Customer> = {};
+  if (query.text && looksLikeEmail(query.text)) {
+    filter.email = indexedEmailPrefix(query.text);
+  } else if (query.text) {
+    const contains = { $regex: escapeRegex(query.text), $options: 'i' };
+    filter.$or = [
+      { email: contains },
+      { firstName: contains },
+      { lastName: contains },
+      { phone: contains },
+      ...(/^\d{1,10}$/.test(query.text)
+        ? [{ customerId: Number(query.text) }]
+        : []),
+    ];
+  }
+  if (query.role !== undefined) filter.roles = query.role;
+  // Customers saved before `active` existed are active.
+  if (query.active !== undefined) {
+    filter.active = query.active ? { $ne: false } : false;
+  }
+  filter.deleted = query.deleted ? true : { $ne: true };
+  return filter;
 }

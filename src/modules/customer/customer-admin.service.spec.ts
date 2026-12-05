@@ -4,6 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { csvLines } from '../../../test/fixtures/csv.js';
+import { EXPORT_READ_LIMIT } from '../../common/csv/csv-export.js';
 import type { ClientSession } from 'mongoose';
 import { RetryLaterException } from '../../common/exceptions/retry-later.exception.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
@@ -52,6 +54,7 @@ describe('CustomerAdminService', () => {
   let service: CustomerAdminService;
   const customers = {
     findAdminPage: vi.fn(),
+    findAdminExport: vi.fn(),
     findByCustomerId: vi.fn(),
     updateAccount: vi.fn(),
     lockAdminRoster: vi.fn(),
@@ -143,6 +146,28 @@ describe('CustomerAdminService', () => {
       },
       { pageNumber: 2, pageSize: 10 },
     );
+  });
+
+  it('exports the customers that pass the filters, never a password', async () => {
+    customers.findAdminExport.mockResolvedValue([
+      { ...jane, passwordHash: 'secret-hash' },
+    ]);
+
+    const lines = await csvLines(
+      await service.export({ q: 'jane', deleted: 'false' }),
+    );
+
+    expect(customers.findAdminExport).toHaveBeenCalledWith(
+      { text: 'jane', role: undefined, active: undefined, deleted: false },
+      EXPORT_READ_LIMIT,
+    );
+    expect(lines[0]).toBe(
+      'customerId,email,firstName,lastName,phone,gender,dateOfBirth,districtId,cityId,newsletter,roles,active,deleted,deletedAt,createdAt',
+    );
+    // Saved before roles and `active` existed.
+    expect(lines[1]).toMatch(/^7,jane@example\.com,Jane,Doe,\+8801700000000,/);
+    expect(lines[1]).toContain(`,,true,false,,${createdAt.toISOString()}`);
+    expect(lines.join()).not.toContain('secret-hash');
   });
 
   it('returns everything about a customer but the password', async () => {

@@ -1,4 +1,6 @@
 import { Test } from '@nestjs/testing';
+import { csvLines } from '../../../test/fixtures/csv.js';
+import { EXPORT_READ_LIMIT } from '../../common/csv/csv-export.js';
 import { DiscountRepository } from '../discount/discount.repository.js';
 import {
   bata,
@@ -28,6 +30,7 @@ describe('ProductAdminService', () => {
   let service: ProductAdminService;
   const products = {
     findAdminPage: vi.fn(),
+    findAdminExport: vi.fn(),
     findById: vi.fn(),
     create: vi.fn(),
     replace: vi.fn(),
@@ -203,6 +206,37 @@ describe('ProductAdminService', () => {
         response: { errors: ['There is no product with id 9'] },
       });
     });
+  });
+
+  it('exports the products that pass the filters, a line each', async () => {
+    products.findAdminExport.mockResolvedValue([
+      { ...notebook(), combinations: [] },
+      sneaker(),
+    ]);
+
+    const lines = await csvLines(
+      await service.export({ published: 'true', categoryId: 2 }),
+    );
+
+    expect(products.findAdminExport).toHaveBeenCalledWith(
+      {
+        text: undefined,
+        categoryId: 2,
+        manufacturerId: undefined,
+        published: true,
+      },
+      EXPORT_READ_LIMIT,
+    );
+    expect(lines).toHaveLength(4);
+    // No combinations: no combination stock.
+    expect(lines[1]).toMatch(
+      /^1002,A5 Spiral Notebook,[^,]*,[^,]*,true,\d+,[^,]*,250,,/,
+    );
+    const stock = sneaker().combinations.reduce(
+      (sum, combination) => sum + combination.stockQuantity,
+      0,
+    );
+    expect(lines[2]).toContain(`,${stock},2,5,`);
   });
 
   it('pages the admin list, reading the published filter', async () => {

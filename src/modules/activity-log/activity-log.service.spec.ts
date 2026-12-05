@@ -61,7 +61,7 @@ describe('ActivityLogService', () => {
         q: '',
       }),
     ).resolves.toEqual({
-      items: [{ activityLogId: 31, ...entry, createdAt: now }],
+      items: [{ activityLogId: 31, ...entry, query: {}, createdAt: now }],
       pageNumber: 1,
       pageSize: 20,
       totalCount: 41,
