@@ -769,7 +769,9 @@ src/
 └── shared/
     └── constants/              # App-wide constants (messages, Swagger tags, store settings)
 test/
-└── app.e2e-spec.ts             # HTTP-level tests with a stubbed MongoDB connection
+├── app.e2e-spec.ts             # HTTP-level tests with a stubbed MongoDB connection
+├── fixtures/                   # Products, discounts and orders as stored, shared by the tests
+└── integration/                # *.int-spec.ts: the real app against a throwaway MongoDB replica set
 ```
 
 ### Adding a feature module
@@ -796,6 +798,7 @@ test/
 | `npm run format`      | Prettier write (`format:check` to verify only)            |
 | `npm run test`        | Unit tests (Vitest, `src/**/*.spec.ts`)                   |
 | `npm run test:e2e`    | HTTP e2e tests (`test/*.e2e-spec.ts`); no database needed |
+| `npm run test:integration` | Integration tests (`test/integration/*.int-spec.ts`) against a throwaway MongoDB replica set |
 | `npm run test:cov`    | Unit tests with coverage                                  |
 | `npm run db:indexes`  | Create missing MongoDB indexes and apply index upgrades (after `build`) |
 | `npm run db:seed`     | Load sample brands, categories, products and shipping methods (after `build`) |
@@ -888,6 +891,7 @@ Local Vercel emulation: `vercel dev` (CLI 48.4+).
 npm run lint:check && npm run format:check
 npm test
 npm run test:e2e
+npm run test:integration
 npm run build
 ```
 
@@ -897,3 +901,16 @@ connection is replaced by a stub, so it runs anywhere. It covers the health chec
 Repositories are in-memory fakes with the same behaviour. Email is on in the suite, with an
 in-memory outbox and a sender that records instead of using SMTP; Cloudinary and the rate-limit
 storage are replaced by in-memory fakes too.
+
+The integration suite (`test/integration/`) runs the real `AppModule` against a real MongoDB, for
+what fakes cannot show: transactions, unique and TTL indexes, and requests that race (checkouts
+for the last items, a repeated `Idempotency-Key`, a limited coupon, overlapping email runs). Only
+the SMTP sender is replaced.
+
+- It starts a single-node replica set in a temporary folder on a free port, once per run, and
+  gives each test file a database of its own (`rs_int_…`), dropped afterwards. It never uses the
+  `MONGODB_URI` in your `.env`, and refuses to run against anything but that throwaway database.
+- It uses the `mongod` on your `PATH` (or `MONGOMS_SYSTEM_BINARY`). Without one, the first run
+  downloads mongod, about 100 MB, into `~/.cache/mongodb-binaries`.
+- A test marked `it.fails` shows a known bug from the Phase 1–9 review: it passes while the bug is
+  there. The fix turns it into `it`.

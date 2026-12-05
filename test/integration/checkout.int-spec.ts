@@ -1,0 +1,143 @@
+import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
+import {
+  DiscountLimitation,
+  DiscountType,
+} from '../../src/modules/discount/discount-type.js';
+import { DiscountUsage } from '../../src/modules/discount/schemas/discount-usage.schema.js';
+import { Discount } from '../../src/modules/discount/schemas/discount.schema.js';
+import { Order } from '../../src/modules/order/schemas/order.schema.js';
+import { eraser } from '../fixtures/catalog.fixtures.js';
+import { discountOf } from '../fixtures/discount.fixtures.js';
+import { type Body, ok, TestApp } from './support/test-app.js';
+
+const ERASER = 1003;
+
+describe('Checkout against MongoDB', () => {
+  let store: TestApp;
+  const products = () => store.model<Product>(Product.name);
+  const orders = () => store.model<Order>(Order.name);
+  const stockOf = async (productId: number) =>
+    (await products().findOne({ productId }).lean().exec())!.stockQuantity;
+
+  /** Customers 1..count, each with `quantity` erasers in the cart. */
+  const shoppers = async (count: number, quantity: number) => {
+    const tokens: string[] = [];
+    for (let n = 1; n <= count; n++) {
+      const token = await store.customer(n);
+      await store.addToCart(token, ERASER, quantity).expect(ok);
+      tokens.push(token);
+    }
+    return tokens;
+  };
+
+  beforeAll(async () => {
+    store = await TestApp.start();
+  });
+
+  afterAll(async () => {
+    await store.close();
+  });
+
+  beforeEach(async () => {
+    await store.clear();
+    await store.seedStore();
+  });
+
+  it('never sells more than the stock when customers check out at once', async () => {
+    await products().create(eraser({ stockQuantity: 3 }));
+    const tokens = await shoppers(5, 1);
+
+    const responses = await Promise.all(
+      tokens.map((token, i) => store.confirm(token, `order-key-000${i}`)),
+    );
+
+    const placed = responses.filter((r) => r.status === 200);
+    expect(placed).toHaveLength(3);
+    // Refused while placing (409), or by the cart check once stock ran out (400).
+    for (const refused of responses.filter((r) => r.status !== 200)) {
+      expect([400, 409]).toContain(refused.status);
+    }
+    expect(await stockOf(ERASER)).toBe(0);
+    expect(await orders().countDocuments().exec()).toBe(3);
+  });
+
+  it('places one order for one Idempotency-Key, however many requests race', async () => {
+    await products().create(eraser());
+    const [token] = await shoppers(1, 2);
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => store.confirm(token, 'same-key-0001')),
+    );
+
+    const orderIds = responses
+      .filter((r) => r.status === 200)
+      .map((r) => (r.body as Body).Data!.OrderId);
+    expect(orderIds.length).toBeGreaterThan(0);
+    expect(new Set(orderIds).size).toBe(1);
+    expect(await orders().countDocuments().exec()).toBe(1);
+    expect(await stockOf(ERASER)).toBe(498);
+  });
+
+  it('never uses a limited coupon more often than allowed when customers check out at once', async () => {
+    await products().create(eraser());
+    await store.model<Discount>(Discount.name).create(
+      discountOf({
+        name: 'tk 5 off, twice only',
+        discountType: DiscountType.AssignedToOrderSubTotal,
+        usePercentage: false,
+        discountPercentage: 0,
+        discountAmount: 5,
+        categoryIds: [],
+        requiresCouponCode: true,
+        couponCode: 'TWICE5',
+        discountLimitation: DiscountLimitation.NTimesOnly,
+        limitationTimes: 2,
+      }),
+    );
+    const tokens = await shoppers(5, 2);
+    for (const token of tokens) {
+      await store
+        .call('post', '/shoppingcart/applycoupon', { token })
+        .send({ Data: { CouponCode: 'TWICE5' } })
+        .expect(ok);
+    }
+
+    await Promise.all(
+      tokens.map((token, i) => store.confirm(token, `order-key-000${i}`)),
+    );
+
+    const discount = await store
+      .model<Discount>(Discount.name)
+      .findOne({ discountId: 1 })
+      .lean()
+      .exec();
+    expect(discount!.usageCount).toBe(2);
+    expect(
+      await store
+        .model<DiscountUsage>(DiscountUsage.name)
+        .countDocuments()
+        .exec(),
+    ).toBe(2);
+    expect(
+      await orders().countDocuments({ 'discounts.discountId': 1 }).exec(),
+    ).toBe(2);
+  });
+
+  // Finding A1, fixed in batch A: an edit without stock resets it to 0.
+  it.fails(
+    'keeps the stock an order took when an admin edits the product',
+    async () => {
+      await products().create(eraser());
+      const admin = await store.admin(9);
+      const [token] = await shoppers(1, 2);
+      await store.confirm(token, 'order-key-0001').expect(ok);
+
+      await store
+        .call('put', `/admin/products/${ERASER}`, { token: admin })
+        .send({ name: 'Dust-Free Eraser', price: 15 })
+        .expect(ok);
+
+      expect(await stockOf(ERASER)).toBe(498);
+    },
+  );
+});

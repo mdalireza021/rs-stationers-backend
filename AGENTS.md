@@ -44,8 +44,9 @@ Read `README.md` first for setup, conventions and deployment.
 ## Before finishing a change
 
 ```bash
-npm run format && npm run lint && npm test && npm run test:e2e && npm run build
+npm run format && npm run lint && npm test && npm run test:e2e && npm run test:integration && npm run build
 ```
 
 Cover new behaviour with focused unit tests next to the code (`*.spec.ts`). Extend `test/app.e2e-spec.ts`
-only for cross-cutting HTTP behaviour.
+only for cross-cutting HTTP behaviour. Add a `test/integration/*.int-spec.ts` test for what needs a real
+MongoDB: transactions, indexes, and requests that race for the same stock, coupon, cart or account.
