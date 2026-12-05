@@ -106,6 +106,31 @@ export class DiscountService {
     );
   }
 
+  /**
+   * The product discounts an administrator's order edit gives new lines: the
+   * customer's current discounts, without coupon codes, and only unlimited
+   * ones, since an edit records no discount use.
+   */
+  async forOrderEdit(
+    customer: { customerId: number | null; roles: readonly string[] },
+    now: Date = new Date(),
+  ): Promise<DiscountCalculator> {
+    const current = await this.discounts.findCurrent(now);
+    const shopper: DiscountShopper = {
+      customerId: customer.customerId,
+      roles: customer.roles,
+      couponCodes: [],
+      customerUses: new Map(),
+    };
+    return new DiscountCalculator(
+      current.filter(
+        (discount) =>
+          discount.discountLimitation === DiscountLimitation.Unlimited &&
+          ineligibility(discount, shopper, now) === null,
+      ),
+    );
+  }
+
   /** The discounts this shopper gets, with their roles and coupon codes. */
   async forShopper(
     { owner, roles }: Shopper,

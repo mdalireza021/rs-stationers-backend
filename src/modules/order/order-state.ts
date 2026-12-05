@@ -230,3 +230,35 @@ export function isCancellableByCustomer(state: OrderState): boolean {
     byCustomer: true,
   }).ok;
 }
+
+/** Whether an administrator may edit the order's items and addresses. */
+export type OrderEditability =
+  { editable: true } | { editable: false; reason: string };
+
+/**
+ * An order can be edited while it is Pending or Processing, not shipped and
+ * not paid: before the parcel leaves and before money changed hands, so the
+ * stock and the amount to collect can still follow the edit.
+ */
+export function editability(state: OrderState): OrderEditability {
+  if (state.orderStatus === OrderStatus.Cancelled) {
+    return { editable: false, reason: 'The order has been cancelled' };
+  }
+  if (state.orderStatus === OrderStatus.Complete) {
+    return { editable: false, reason: 'The order is complete' };
+  }
+  if (state.shippingStatus !== ShippingStatus.NotYetShipped) {
+    return { editable: false, reason: 'A shipped order cannot be edited' };
+  }
+  if (state.paymentStatus !== PaymentStatus.Pending) {
+    return { editable: false, reason: 'A paid order cannot be edited' };
+  }
+  return { editable: true };
+}
+
+/** The states `editability` allows, as a query filter. */
+export const EDITABLE_STATE = {
+  orderStatus: { $in: [OrderStatus.Pending, OrderStatus.Processing] },
+  shippingStatus: ShippingStatus.NotYetShipped,
+  paymentStatus: PaymentStatus.Pending,
+} as const;

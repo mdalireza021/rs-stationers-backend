@@ -15,6 +15,7 @@ import { AdminOrderController } from './admin-order.controller.js';
 import { CheckoutController } from './checkout.controller.js';
 import { CheckoutService } from './checkout.service.js';
 import { OrderAdminService } from './order-admin.service.js';
+import { OrderEditService } from './order-edit.service.js';
 import { OrderController } from './order.controller.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { OrderRepository } from './order.repository.js';
@@ -46,6 +47,7 @@ import { Order, OrderSchema } from './schemas/order.schema.js';
     CheckoutService,
     OrderService,
     OrderAdminService,
+    OrderEditService,
     OrderProcessingService,
     OrderRepository,
     TransactionRunner,

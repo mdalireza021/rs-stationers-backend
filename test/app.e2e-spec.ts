@@ -109,13 +109,16 @@ import {
   type AdminOrderQuery,
   DuplicateOrderError,
   MAX_ORDER_NOTES,
+  type OrderEditFields,
   type OrderInput,
   OrderRepository,
 } from '../src/modules/order/order.repository.js';
-import type {
-  OrderChange,
-  OrderState,
+import {
+  editability,
+  type OrderChange,
+  type OrderState,
 } from '../src/modules/order/order-state.js';
+import { stateOf } from '../src/modules/order/order.mapper.js';
 import {
   Order,
   type OrderNote,
@@ -2034,6 +2037,27 @@ class InMemoryOrderRepository implements PublicApi<OrderRepository> {
     if (!order) return Promise.resolve(null);
     Object.assign(order, change.state, change.timestamps);
     order.notes.push(structuredClone(note));
+    this.touch(order);
+    return this.findById(orderId);
+  }
+
+  /** Mirrors `applyEdit`: only the version read, only while editable. */
+  applyEdit(
+    orderId: number,
+    updatedAt: Date,
+    fields: OrderEditFields,
+    notes: OrderNote[],
+  ): Promise<Order | null> {
+    const order = this.orders.find(
+      (o) =>
+        o.orderId === orderId &&
+        o.updatedAt?.getTime() === updatedAt.getTime() &&
+        editability(stateOf(o)).editable,
+    );
+    if (!order) return Promise.resolve(null);
+    Object.assign(order, structuredClone(fields));
+    order.notes.push(...structuredClone(notes));
+    this.touch(order);
     return this.findById(orderId);
   }
 
@@ -2043,7 +2067,15 @@ class InMemoryOrderRepository implements PublicApi<OrderRepository> {
       return Promise.resolve(null);
     }
     order.notes.push(structuredClone(note));
+    this.touch(order);
     return this.findById(orderId);
+  }
+
+  /** As Mongoose's timestamps: every change moves `updatedAt` on. */
+  private touch(order: Order): void {
+    order.updatedAt = new Date(
+      Math.max(Date.now(), (order.updatedAt?.getTime() ?? 0) + 1),
+    );
   }
 
   /** Newest first, as `{ createdAt: -1, orderId: -1 }`. */
@@ -8405,6 +8437,177 @@ describe('Rs Stationers API (e2e)', () => {
           expect.objectContaining({ stockKey: expect.anything() as unknown }),
         );
         await admin('get', '/9', token).expect(404);
+      });
+
+      describe('editing', () => {
+        const put = (path: string, token: string | undefined, body: object) => {
+          const req = request(http)
+            .put(`/api/v1/admin/orders${path}`)
+            .set('deviceId', DEVICE_ID);
+          if (token) req.set('Token', token);
+          return req.send(body);
+        };
+        const versionOf = async (token: string): Promise<string> =>
+          adminData(await admin('get', '/1', token).expect(200))
+            .updatedAt as string;
+        const sneakerLine = (quantity: number) => ({
+          productId: 1001,
+          attributes: [
+            { attributeId: 2, valueIds: [21] },
+            { attributeId: 1, valueIds: [11] },
+          ],
+          quantity,
+        });
+
+        it('is only for customers with the ManageOrders permission', async () => {
+          const body = { updatedAt: new Date().toISOString(), items: [] };
+          await put('/1/items', undefined, body).expect(401);
+          const token = await registerCustomer();
+          await put('/1/items', token, body).expect(403);
+          await put('/1/addresses', token, body).expect(403);
+        });
+
+        it('edits the items, moving the stock, once per version', async () => {
+          const token = await placed();
+          const updatedAt = await versionOf(token);
+
+          let res = await put('/1/items', token, {
+            updatedAt,
+            items: [sneakerLine(3), { productId: 1003, quantity: 2 }],
+            note: 'Changed by phone',
+          }).expect(200);
+          expect(res.body).toMatchObject({
+            message: 'Order items saved',
+            data: {
+              items: [
+                {
+                  productId: 1001,
+                  quantity: 3,
+                  unitPrice: 1450,
+                  subTotal: 4350,
+                },
+                { productId: 1003, quantity: 2, unitPrice: 15, subTotal: 30 },
+              ],
+              orderSubtotal: 4380,
+              orderShipping: 60,
+              orderTotal: 4440,
+              editable: true,
+            },
+          });
+          const edited = adminData(res);
+          expect(edited.updatedAt).not.toBe(updatedAt);
+          expect(
+            (edited.notes as { note: string }[]).map((n) => n.note).slice(-2),
+          ).toEqual([
+            'The order was edited: Classic Canvas Sneaker (Size: M; Color: Red): quantity 2 → 3; Dust-Free Eraser: added 2 at tk 15.00; A5 Spiral Notebook (Pages: 200 pages): removed 3. Total tk 3,440.00 → tk 4,440.00',
+            'Changed by phone',
+          ]);
+          expect(await stockOf(1001, '1:11|2:21')).toBe(2);
+          expect(await stockOf(1002, null)).toBe(250);
+          expect(await stockOf(1003, null)).toBe(498);
+          // The customer sees the edited order.
+          res = await orders('get', '/1', token).expect(200);
+          expect(data(res)).toMatchObject({ OrderTotal: 4440 });
+
+          // The version was used up.
+          res = await put('/1/items', token, {
+            updatedAt,
+            items: [sneakerLine(1)],
+          }).expect(409);
+          expect(res.body).toMatchObject({ message: 'The order has changed' });
+          expect(await stockOf(1001, '1:11|2:21')).toBe(2);
+        });
+
+        it('refuses more than the stock, a repeated line and no lines', async () => {
+          const token = await placed();
+          const updatedAt = await versionOf(token);
+
+          let res = await put('/1/items', token, {
+            updatedAt,
+            items: [sneakerLine(9)],
+          }).expect(409);
+          expect(res.body).toMatchObject({
+            message: 'Not enough stock',
+            errors: [
+              'Classic Canvas Sneaker (Size: M; Color: Red): not 7 more in stock',
+            ],
+          });
+          expect(await stockOf(1002, null)).toBe(247);
+
+          res = await put('/1/items', token, {
+            updatedAt,
+            items: [sneakerLine(1), sneakerLine(2)],
+          }).expect(400);
+          expect(res.body).toMatchObject({
+            errors: [
+              'items[1] has the product and attributes of items[0]; give their total quantity in one line',
+            ],
+          });
+          await put('/1/items', token, { updatedAt, items: [] }).expect(400);
+          await put('/1/items', token, { items: [sneakerLine(1)] }).expect(400);
+          await put('/1/items', token, {
+            updatedAt,
+            items: [{ productId: 1001, quantity: 1 }],
+          }).expect(400);
+          expect(await versionOf(token)).toBe(updatedAt);
+        });
+
+        it('refuses to edit a shipped order', async () => {
+          const token = await placed();
+          await admin('post', '/1/ship', token).expect(200);
+          const updatedAt = await versionOf(token);
+
+          const res = await put('/1/items', token, {
+            updatedAt,
+            items: [sneakerLine(1)],
+          }).expect(409);
+          expect(res.body).toMatchObject({
+            message: 'The order cannot be edited',
+            errors: ['A shipped order cannot be edited'],
+          });
+          expect(adminData(await admin('get', '/1', token))).toMatchObject({
+            editable: false,
+          });
+        });
+
+        it('moves the delivery and prices shipping there', async () => {
+          const token = await placed();
+          const updatedAt = await versionOf(token);
+          const chattogram = {
+            firstName: 'Jane',
+            lastName: 'Doe',
+            phone: '+8801700000000',
+            districtId: 10,
+            streetAddress: 'House 1, Agrabad',
+          };
+
+          let res = await put('/1/addresses', token, {
+            updatedAt,
+            shippingAddress: {
+              ...chattogram,
+              phone: 'call me',
+              districtId: 99,
+            },
+          }).expect(400);
+          expect(res.body).toMatchObject({
+            errors: expect.arrayContaining([
+              'shippingAddress.phone must be 7 to 15 digits, optionally starting with +',
+            ]) as unknown,
+          });
+          await put('/1/addresses', token, { updatedAt }).expect(400);
+
+          res = await put('/1/addresses', token, {
+            updatedAt,
+            shippingAddress: chattogram,
+            recalculateShipping: true,
+          }).expect(200);
+          expect(adminData(res)).toMatchObject({
+            shippingAddress: { districtId: 10, districtName: 'Chattogram' },
+            billingAddress: { districtId: 14 },
+            orderShipping: 120,
+            orderTotal: 3500,
+          });
+        });
       });
     });
 

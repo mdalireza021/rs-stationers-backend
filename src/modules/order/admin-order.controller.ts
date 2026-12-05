@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
@@ -28,7 +29,9 @@ import { API_TAGS } from '../../shared/constants/app.constants.js';
 import { Permission } from '../security/permissions.js';
 import { RequirePermission } from '../security/require-permission.decorator.js';
 import {
+  AdminOrderAddressesFormDto,
   AdminOrderDto,
+  AdminOrderItemsFormDto,
   AdminOrderListQueryDto,
   AdminOrderNoteFormDto,
   AdminOrderPageDto,
@@ -36,6 +39,7 @@ import {
   AdminOrderResponseDto,
 } from './dto/admin-order.dto.js';
 import { OrderAdminService } from './order-admin.service.js';
+import { OrderEditService } from './order-edit.service.js';
 import { OrderAction } from './order-state.js';
 import { MAX_ORDER_NOTES } from './order.repository.js';
 
@@ -55,6 +59,15 @@ const NOT_FOUND_DOCS = ApiNotFoundResponse({
   type: ApiErrorResponseDto,
 });
 
+const EDIT_RULES =
+  "Only while the order is Pending or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.";
+
+const EDIT_CONFLICT_DOCS = ApiConflictResponse({
+  description:
+    'The order cannot be edited (shipped, paid, complete or cancelled), it changed since `updatedAt`, or a product does not have the stock. `errors` says why.',
+  type: ApiErrorResponseDto,
+});
+
 const CONFLICT_DOCS = ApiConflictResponse({
   description:
     "The order's state does not allow it (e.g. it was already shipped, or is cancelled), or someone changed the order first. `errors` says why.",
@@ -65,7 +78,10 @@ const CONFLICT_DOCS = ApiConflictResponse({
 @RequirePermission(Permission.ManageOrders)
 @Controller('admin/orders')
 export class AdminOrderController {
-  constructor(private readonly orders: OrderAdminService) {}
+  constructor(
+    private readonly orders: OrderAdminService,
+    private readonly edits: OrderEditService,
+  ) {}
 
   @Get()
   @ResponseMessage('Orders')
@@ -217,5 +233,49 @@ export class AdminOrderController {
     @Body() form: AdminOrderNoteFormDto,
   ): Promise<AdminOrderDto> {
     return this.orders.addNote(orderId, form);
+  }
+
+  @Put(':orderId/items')
+  @ResponseMessage('Order items saved')
+  @ApiOperation({
+    summary: "Edit an order's items",
+    description: `${ADMIN_NOTE} Replaces the items with \`items\`. A line with the product and attribute values of an item keeps that item at the new quantity, with its unit price and discount per unit; items left out are removed. Other lines are new, priced now with the customer's product discounts (coupon codes and limited discounts do not apply); \`unitPrice\` sets a line's price instead. More stock is taken and less put back in the same transaction. ${EDIT_RULES}`,
+  })
+  @ORDER_ID_PARAM
+  @ApiOkResponse({ type: AdminOrderResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      'The body is invalid: no lines, a line repeating another, a new product that is not for sale or has no such attribute values, both ways of changing shipping, or a shipping method that does not deliver to the address.',
+    type: ApiErrorResponseDto,
+  })
+  @NOT_FOUND_DOCS
+  @EDIT_CONFLICT_DOCS
+  editItems(
+    @Param(ORDER_ID, ParsePositiveIntPipe) orderId: number,
+    @Body() form: AdminOrderItemsFormDto,
+  ): Promise<AdminOrderDto> {
+    return this.edits.editItems(orderId, form);
+  }
+
+  @Put(':orderId/addresses')
+  @ResponseMessage('Order addresses saved')
+  @ApiOperation({
+    summary: "Edit an order's addresses",
+    description: `${ADMIN_NOTE} Replaces the delivery address, the billing address or both, with the address book's rules (published district and city). ${EDIT_RULES}`,
+  })
+  @ORDER_ID_PARAM
+  @ApiOkResponse({ type: AdminOrderResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      'The body is invalid, has no address, an address breaks a rule, or the shipping method does not deliver there. `errors` lists every problem.',
+    type: ApiErrorResponseDto,
+  })
+  @NOT_FOUND_DOCS
+  @EDIT_CONFLICT_DOCS
+  editAddresses(
+    @Param(ORDER_ID, ParsePositiveIntPipe) orderId: number,
+    @Body() form: AdminOrderAddressesFormDto,
+  ): Promise<AdminOrderDto> {
+    return this.edits.editAddresses(orderId, form);
   }
 }

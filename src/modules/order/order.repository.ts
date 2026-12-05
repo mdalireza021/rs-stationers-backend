@@ -9,12 +9,31 @@ import {
   IdSequenceService,
 } from '../../database/id-sequence.service.js';
 import type { PaymentStatus } from '../payment/payment-status.js';
-import type { OrderChange, OrderState } from './order-state.js';
+import {
+  EDITABLE_STATE,
+  type OrderChange,
+  type OrderState,
+} from './order-state.js';
 import type { OrderStatus, ShippingStatus } from './order-status.js';
 import { Order, type OrderNote } from './schemas/order.schema.js';
 
 /** A new order; `createdAt` is set when it is saved. */
 export type OrderInput = Omit<Order, 'createdAt' | 'updatedAt'>;
+
+/** What an administrator's edit changes on an order. */
+export type OrderEditFields = Partial<
+  Pick<
+    Order,
+    | 'items'
+    | 'shippingAddress'
+    | 'billingAddress'
+    | 'orderSubtotal'
+    | 'orderSubTotalDiscount'
+    | 'orderShipping'
+    | 'orderDiscount'
+    | 'orderTotal'
+  >
+>;
 
 /** Filters of the admin order list. */
 export interface AdminOrderQuery {
@@ -144,6 +163,28 @@ export class OrderRepository {
           $set: { ...change.state, ...change.timestamps },
           $push: { notes: note },
         },
+        { returnDocument: 'after', session },
+      )
+      .lean<Order>()
+      .exec();
+  }
+
+  /**
+   * Saves an edit, only if the order is still as the administrator read it
+   * (`updatedAt`) and still editable: null, changing nothing, otherwise.
+   * Every change to an order moves its `updatedAt`.
+   */
+  applyEdit(
+    orderId: number,
+    updatedAt: Date,
+    fields: OrderEditFields,
+    notes: OrderNote[],
+    session?: ClientSession,
+  ): Promise<Order | null> {
+    return this.orders
+      .findOneAndUpdate(
+        { orderId, updatedAt, ...EDITABLE_STATE },
+        { $set: fields, $push: { notes: { $each: notes } } },
         { returnDocument: 'after', session },
       )
       .lean<Order>()

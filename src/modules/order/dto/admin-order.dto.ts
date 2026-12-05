@@ -1,16 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsDate,
   IsEnum,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { ApiSuccessResponseDto } from '../../../common/dto/api-response.dto.js';
 import {
@@ -20,6 +25,8 @@ import {
 } from '../../../common/paging.js';
 import { MAX_ID } from '../../../common/pipes/parse-positive-int.pipe.js';
 import { DayBoundaryDate } from '../../../common/utils/day-boundary.util.js';
+import { MAX_SELECTED_ATTRIBUTES } from '../../catalog/dto/selected-attribute.dto.js';
+import { AdminCustomerAddressFormDto } from '../../customer/dto/admin/admin-customer-form.dto.js';
 import { DiscountType } from '../../discount/discount-type.js';
 import { PaymentStatus } from '../../payment/payment-status.js';
 import { OrderStatus, ShippingStatus } from '../order-status.js';
@@ -244,6 +251,21 @@ export class AdminOrderDto {
       'When a refused parcel came back (`return`); the order was cancelled then too.',
   })
   returnedAt: Date | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      'When the order last changed. Send it back with an edit: the edit is refused (409) if the order changed since.',
+  })
+  updatedAt: Date | null;
+
+  @ApiProperty({
+    example: true,
+    description:
+      'Whether the items and addresses can be edited: Pending or Processing, not shipped and not paid.',
+  })
+  editable: boolean;
 }
 
 export class AdminOrderResponseDto extends ApiSuccessResponseDto<AdminOrderDto> {
@@ -425,4 +447,158 @@ export class AdminOrderNoteFormDto {
   @IsOptional()
   @IsBoolean()
   displayToCustomer?: boolean;
+}
+
+/** Most lines an edited order may have, and most of one line. */
+export const MAX_ORDER_EDIT_LINES = 100;
+export const MAX_ORDER_LINE_QUANTITY = 10000;
+const MAX_UNIT_PRICE = 10_000_000;
+
+/** The values of one attribute of an order line. */
+export class AdminOrderLineAttributeFormDto {
+  @ApiProperty({ minimum: 1, maximum: MAX_ID, example: 1 })
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
+  attributeId: number;
+
+  @ApiProperty({ type: Number, isArray: true, example: [11] })
+  @IsArray()
+  @ArrayMaxSize(MAX_SELECTED_ATTRIBUTES)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  valueIds: number[];
+}
+
+/** A line of the edited order. */
+export class AdminOrderLineFormDto {
+  @ApiProperty({ minimum: 1, maximum: MAX_ID, example: 1002 })
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
+  productId: number;
+
+  @ApiPropertyOptional({
+    type: () => [AdminOrderLineAttributeFormDto],
+    default: [],
+    description:
+      "The attribute values, as the order's items list them. A line with the product and values of an item keeps that item; any other line is new.",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_SELECTED_ATTRIBUTES)
+  @ValidateNested({ each: true })
+  @Type(() => AdminOrderLineAttributeFormDto)
+  attributes?: AdminOrderLineAttributeFormDto[];
+
+  @ApiProperty({ minimum: 1, maximum: MAX_ORDER_LINE_QUANTITY, example: 2 })
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ORDER_LINE_QUANTITY)
+  quantity: number;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    example: null,
+    description:
+      'Replaces the unit price, after discounts; the line then has no discount. Leave out to keep the price of a kept item, or to price a new one now.',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
+  @Min(0)
+  @Max(MAX_UNIT_PRICE)
+  unitPrice?: number | null;
+}
+
+/** What every order edit sends: the version it edits, shipping and a note. */
+class AdminOrderEditFormDto {
+  @ApiProperty({
+    example: '2026-12-04T12:00:00.000Z',
+    description:
+      "The order's `updatedAt` as read. A different one is refused (409).",
+  })
+  @Type(() => Date)
+  @IsDate()
+  updatedAt: Date;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      "Price shipping again with the order's shipping method for the address and the edited items. Without it or `orderShipping`, shipping stays as it is.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  recalculateShipping?: boolean;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    example: 60,
+    description: 'Sets the shipping instead; not with `recalculateShipping`.',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
+  @Min(0)
+  @Max(MAX_UNIT_PRICE)
+  orderShipping?: number;
+
+  @ApiPropertyOptional({
+    maxLength: MAX_ORDER_NOTE_LENGTH,
+    example: 'The customer asked for one more notebook by phone.',
+    description:
+      "Added to the order's history after the note saying what changed.",
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(MAX_ORDER_NOTE_LENGTH)
+  note?: string;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: "Show `note` on the customer's order page.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  displayNoteToCustomer?: boolean;
+}
+
+/** Body of `PUT /admin/orders/:orderId/items`. */
+export class AdminOrderItemsFormDto extends AdminOrderEditFormDto {
+  @ApiProperty({
+    type: () => [AdminOrderLineFormDto],
+    minItems: 1,
+    maxItems: MAX_ORDER_EDIT_LINES,
+    description:
+      'Every line the order keeps or gets; items left out are removed.',
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_ORDER_EDIT_LINES)
+  @ValidateNested({ each: true })
+  @Type(() => AdminOrderLineFormDto)
+  items: AdminOrderLineFormDto[];
+}
+
+/** Body of `PUT /admin/orders/:orderId/addresses`. */
+export class AdminOrderAddressesFormDto extends AdminOrderEditFormDto {
+  @ApiPropertyOptional({
+    type: () => AdminCustomerAddressFormDto,
+    description: 'Replaces the delivery address. Leave out to keep it.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AdminCustomerAddressFormDto)
+  shippingAddress?: AdminCustomerAddressFormDto;
+
+  @ApiPropertyOptional({
+    type: () => AdminCustomerAddressFormDto,
+    description: 'Replaces the billing address. Leave out to keep it.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AdminCustomerAddressFormDto)
+  billingAddress?: AdminCustomerAddressFormDto;
 }

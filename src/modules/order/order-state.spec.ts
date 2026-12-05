@@ -1,5 +1,6 @@
 import { PaymentStatus } from '../payment/payment-status.js';
 import {
+  editability,
   isCancellableByCustomer,
   OrderAction,
   type OrderActionContext,
@@ -219,5 +220,35 @@ describe('order state', () => {
       expect(errorOf(complete, action)).toBe('The order is complete');
     }
     expect(isCancellableByCustomer(cancelled)).toBe(false);
+  });
+});
+
+describe('editability', () => {
+  it('allows editing before the order ships or is paid', () => {
+    expect(editability(placed)).toEqual({ editable: true });
+    expect(editability(processing)).toEqual({ editable: true });
+  });
+
+  it('refuses shipped, paid, complete and cancelled orders', () => {
+    const reason = (state: OrderState) => {
+      const result = editability(state);
+      return result.editable ? null : result.reason;
+    };
+    expect(reason(shipped)).toBe('A shipped order cannot be edited');
+    expect(reason(paid)).toBe('A paid order cannot be edited');
+    expect(
+      reason({
+        orderStatus: OrderStatus.Complete,
+        paymentStatus: PaymentStatus.Paid,
+        shippingStatus: ShippingStatus.Delivered,
+      }),
+    ).toBe('The order is complete');
+    expect(
+      reason({
+        ...placed,
+        orderStatus: OrderStatus.Cancelled,
+        paymentStatus: PaymentStatus.Voided,
+      }),
+    ).toBe('The order has been cancelled');
   });
 });

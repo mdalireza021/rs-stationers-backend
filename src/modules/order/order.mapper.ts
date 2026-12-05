@@ -18,7 +18,11 @@ import type {
   OrderSummaryDto,
   OrderTotalsDto,
 } from './dto/order.dto.js';
-import { isCancellableByCustomer, type OrderState } from './order-state.js';
+import {
+  editability,
+  isCancellableByCustomer,
+  type OrderState,
+} from './order-state.js';
 import { OrderStatus, ShippingStatus } from './order-status.js';
 import type { OrderInput } from './order.repository.js';
 import type {
@@ -321,6 +325,8 @@ export function toAdminOrderDto(order: Order): AdminOrderDto {
     deliveredAt: order.deliveredAt,
     cancelledAt: order.cancelledAt,
     returnedAt: order.returnedAt ?? null,
+    updatedAt: order.updatedAt ?? null,
+    editable: editability(stateOf(order)).editable,
   };
 }
 

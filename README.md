@@ -371,6 +371,8 @@ Clients send these headers on every request:
 | `GET /api/v1/admin/orders/:orderId` | `ManageOrders` | The whole order with every note |
 | `POST /api/v1/admin/orders/:orderId/{process,ship,deliver,markpaid,cancel,return}` | `ManageOrders` | Move the order on (see _Checkout and orders_); returns the order |
 | `POST /api/v1/admin/orders/:orderId/notes` | `ManageOrders` | Add a note (`{ "note": "...", "displayToCustomer": true }`, at most 2,000 characters); an order keeps at most 100 notes (409 after that) |
+| `PUT /api/v1/admin/orders/:orderId/items` | `ManageOrders` | Edit the items of an unshipped, unpaid order (see _Editing orders_) |
+| `PUT /api/v1/admin/orders/:orderId/addresses` | `ManageOrders` | Replace its delivery or billing address, or both |
 | `GET\|POST /api/v1/admin/discounts` | `ManageDiscounts` | Page of discounts, newest first, with `timesUsed`; `discountType`, `active`, `q` (name or coupon code) / create one |
 | `GET\|PUT\|DELETE /api/v1/admin/discounts/:discountId` | `ManageDiscounts` | Get, replace or delete a discount (see _Discounts and coupon codes_) |
 | `GET /api/v1/admin/discounts/:discountId/usage` | `ManageDiscounts` | Page of the orders that used the discount, newest first, with what it took off each |
@@ -831,6 +833,42 @@ A delivered and paid order is Complete. Complete and cancelled orders do not cha
 noted in the order's history; customers see only notes written with `displayToCustomer`. Changes are
 conditional on the order being as it was read, so two administrators cannot apply conflicting
 changes (409).
+
+#### Editing orders
+
+As nopCommerce's order edit, an administrator can change an order's items and addresses while it is
+Pending or Processing, not shipped and not paid (`editable` on the admin order).
+
+```json
+{
+  "updatedAt": "2026-12-04T12:00:00.000Z",
+  "items": [
+    { "productId": 1001, "attributes": [{ "attributeId": 1, "valueIds": [11] }, { "attributeId": 2, "valueIds": [21] }], "quantity": 3 },
+    { "productId": 1003, "quantity": 2, "unitPrice": 12 }
+  ],
+  "recalculateShipping": false,
+  "note": "The customer asked for more by phone"
+}
+```
+
+- `updatedAt` is the order's, as read. Every change to an order moves it on, so an edit of an order
+  someone changed since is refused (409) and changes nothing.
+- `items` lists every line the order keeps or gets. A line with the product and attribute values of
+  an item keeps that item at the new quantity, with its unit price and discount per unit; items left
+  out are removed. Other lines are new: priced now with the customer's product discounts (coupon
+  codes, and discounts limited to a number of uses, do not apply, since an edit records no use).
+  `unitPrice` sets a line's price after discounts instead; the line then has no discount.
+- The subtotal and order discounts the order was placed with are kept, never more than what they
+  come off; the payment fee is kept. Shipping stays as it is unless `recalculateShipping` (the
+  order's shipping method priced for the address and items now) or `orderShipping` (an amount) says
+  otherwise.
+- One MongoDB transaction takes the extra stock (409 naming a product without enough), puts back
+  what lines lost, and saves the order. A cancel afterwards puts back the edited quantities.
+- `PUT .../addresses` takes `shippingAddress`, `billingAddress` or both, with the address book's
+  rules, and the same `updatedAt`, shipping and note fields.
+- A note says what changed, followed by the administrator's `note` (shown to the customer with
+  `displayNoteToCustomer`). The customer is not emailed. The order's `discounts` and the discount
+  usage history keep their placed values.
 
 ### Email
 

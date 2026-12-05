@@ -123,6 +123,34 @@ describe('DiscountService', () => {
     });
   });
 
+  describe('forOrderEdit', () => {
+    it("gives the customer's unlimited discounts, without coupon codes", async () => {
+      discounts.findCurrent.mockResolvedValue([
+        discountOf(),
+        discountOf({ discountId: 3, customerRoles: ['Registered'] }),
+        discountOf({
+          discountId: 4,
+          discountLimitation: DiscountLimitation.NTimesOnly,
+          limitationTimes: 10,
+        }),
+        welcomeCoupon({ discountLimitation: DiscountLimitation.Unlimited }),
+      ]);
+
+      const forJane = await service.forOrderEdit(
+        { customerId: 5, roles: ['Registered'] },
+        now,
+      );
+      const forGuest = await service.forOrderEdit(
+        { customerId: null, roles: [] },
+        now,
+      );
+
+      expect(forJane.discounts.map((d) => d.discountId)).toEqual([1, 3]);
+      expect(forGuest.discounts.map((d) => d.discountId)).toEqual([1]);
+      expect(cartStates.couponCodes).not.toHaveBeenCalled();
+    });
+  });
+
   describe('applyCoupon', () => {
     it('applies a code the customer can use, in upper case', async () => {
       discounts.findByCouponCodes.mockResolvedValue([welcomeCoupon()]);
