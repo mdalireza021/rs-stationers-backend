@@ -11,8 +11,8 @@ business rules.
 > book, catalog browsing and search, the product details page, the shopping cart and its shipping
 > estimate, the wishlist, districts and cities, discounts and coupon codes, checkout with cash on
 > delivery, order history, order emails, rate limiting, admin roles and permissions, store settings,
-> the admin activity log, picture uploads, and the catalog, customer, shipping, discount, order and
-> email admin API are in place. Online payment gateways, tax, reviews and returns are out of scope
+> the admin activity log, picture uploads, the dashboard and reports, and the catalog, customer,
+> shipping, discount, order, directory, current carts, maintenance and email admin API are in place. Online payment gateways, tax, reviews and returns are out of scope
 > for now.
 
 ---
@@ -388,6 +388,16 @@ Clients send these headers on every request:
 | `GET /api/v1/admin/customers/:customerId/wishlist` | `ManageCustomers` | A customer's wishlist, priced now |
 | `POST /api/v1/admin/maintenance/delete-guest-carts` | `ManageMaintenance` | Delete guests' cart or wishlist lines not changed for `olderThanDays` (1 to 30), with their coupon codes |
 | `GET /api/v1/admin/maintenance/system-info` | `ManageMaintenance` | Versions, uptime, server time in UTC and Dhaka, MongoDB version and collection sizes, which features are set up |
+| `GET /api/v1/admin/reports/dashboard` | `ViewReports` | Today's orders, pending, unpaid and unshipped orders, accounts created today, low-stock count, the 5 latest orders |
+| `GET /api/v1/admin/reports/orders/by-status` | `ViewReports` | Count and total of each order status today, this week, this month, this year and ever, and of sales (every status but Cancelled) |
+| `GET /api/v1/admin/reports/orders/over-time` | `ViewReports` | Orders and their total per `period` (`day`, `week`, `month`, `year`), empty periods too; `createdFrom`, `createdTo`, `orderStatus`, `paymentStatus`, `shippingStatus` |
+| `GET /api/v1/admin/reports/orders/incomplete` | `ViewReports` | Unpaid, not yet shipped and pending orders with their totals |
+| `GET /api/v1/admin/reports/customers/over-time` | `ViewReports` | Accounts created per `period`; `createdFrom`, `createdTo` |
+| `GET /api/v1/admin/reports/bestsellers` | `ViewReports` | Page of products by quantity sold or amount (`orderBy=quantity\|amount`); the order filters |
+| `GET /api/v1/admin/reports/products/low-stock` | `ViewReports` | Page of products and combinations with at most `threshold` (default 5) in stock, fewest first |
+| `GET /api/v1/admin/reports/products/never-purchased` | `ViewReports` | Page of products on no order in the range; `createdFrom`, `createdTo` |
+| `GET /api/v1/admin/reports/sales-by-district` | `ViewReports` | Orders and their total per delivery district; the order filters |
+| `GET /api/v1/admin/reports/top-customers` | `ViewReports` | Page of customers by order total or number of orders (`orderBy=total\|count`); the order filters |
 
 Settings are read from the one `settings` document on every request that needs them (no in-memory
 cache), with defaults for any setting never saved. They come in three groups, as nopCommerce's
@@ -503,6 +513,23 @@ one aggregation from the `{ shoppingCartType, updatedAt }` index, so `db:indexes
   Dhaka, MongoDB's version, whether it is a replica set and its collection sizes, and which optional
   features are set up (`true`/`false`). It never shows an address, a secret or a credential; a unit
   test checks the answer for them.
+
+### Dashboard and reports
+
+`/api/v1/admin/reports` (`ViewReports`) holds nopCommerce's dashboard and reports: order totals,
+incomplete orders, bestsellers, low stock, products never purchased, and customers by orders.
+
+- Days, weeks, months and years are Dhaka's (UTC+6, no daylight saving time): an order placed at
+  23:30 UTC counts on the next day. Weeks start on Saturday.
+- Sales leave cancelled orders out. Pass `orderStatus` to report on one status, Cancelled included.
+- Over-time reports list every period of the range, empty ones too, at most 366. Without
+  `createdFrom` they cover the latest 30 days, 12 weeks, 12 months or 5 years up to `createdTo`
+  (default now).
+- Low stock has one row per product without combinations and per combination, unpublished products
+  included and deleted ones left out. Products never purchased count cancelled orders as not
+  purchased. Registrations count accounts deleted since.
+- Reports read the orders, customers and products collections with aggregations; each query stops
+  after 10 seconds, which answers 503 (narrow the date range or the filters).
 ### Customer account and address book
 
 Mobile app routes in the `Data` / `Message` / `ErrorList` envelope. They need the `deviceId` header
@@ -942,12 +969,13 @@ src/
 │   ├── rate-limit/             # @RateLimit() policies and the MongoDB throttler storage (rate_limits)
 │   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{estimateshipping,applycoupon,coupon/:couponCode}, /api/v1/admin/shopping-carts, /api/v1/admin/customers/:id/{cart,wishlist}; shopping_cart_items collection (carts and wishlists)
 │   ├── maintenance/            # /api/v1/admin/maintenance/{delete-guest-carts,system-info}
+│   ├── report/                 # /api/v1/admin/reports/*: the dashboard and reports (aggregations over orders, customers and products)
 │   └── wishlist/               # /api/v1/wishlist[/items[/:itemId[/movetocart]]]
 └── shared/
     └── constants/              # App-wide constants (messages, Swagger tags, the store currency)
 test/
 ├── app.e2e-spec.ts             # HTTP-level tests with a stubbed MongoDB connection
-├── fixtures/                   # Products, discounts and orders as stored, shared by the tests
+├── fixtures/                   # Products, discounts and orders as stored, shared by the tests; fakes/ holds e2e fakes
 └── integration/                # *.int-spec.ts: the real app against a throwaway MongoDB replica set
 ```
 

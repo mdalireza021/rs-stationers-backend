@@ -133,6 +133,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
     'Clean-up tasks and system information. Requires the ManageMaintenance permission.',
   );
   builder.addTag(
+    API_TAGS.ADMIN_REPORTS,
+    'The dashboard and reports on sales, customers and stock. Days, weeks (from Saturday), months and years are Dhaka time. Requires the ViewReports permission.',
+  );
+  builder.addTag(
     API_TAGS.JOBS,
     'Scheduled jobs, called by Vercel Cron with the CRON_SECRET.',
   );

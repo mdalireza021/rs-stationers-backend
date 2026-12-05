@@ -66,7 +66,7 @@ export const COUPON_DISCOUNTS_NOTHING =
  * out; the line's warnings say so.
  */
 export function attributeInfo(
-  product: Product,
+  product: Pick<Product, 'attributes'>,
   selections: readonly AttributeSelection[],
 ): string {
   return byDisplayOrder(product.attributes)

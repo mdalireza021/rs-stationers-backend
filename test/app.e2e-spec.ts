@@ -160,6 +160,9 @@ import {
 } from './fixtures/catalog.fixtures.js';
 import { discountOf, welcomeCoupon } from './fixtures/discount.fixtures.js';
 import { TestBackgroundWork } from './fixtures/background-work.fixtures.js';
+import { FakeReportRepository } from './fixtures/fakes/report.repository.fake.js';
+import { placedOrder } from './fixtures/order.fixtures.js';
+import { ReportRepository } from '../src/modules/report/report.repository.js';
 import { MongoThrottlerStorage } from '../src/modules/rate-limit/mongo-throttler.storage.js';
 import {
   nextRateLimitWindow,
@@ -2629,6 +2632,7 @@ const backgroundWork = new TestBackgroundWork();
 const idSequences = new InMemoryIdSequences();
 const activityLogRepository = new InMemoryActivityLogRepository();
 const pictureStorage = new FakePictureStorage();
+const reportRepository = new FakeReportRepository();
 
 /** `CustomerInfoDto` with no customer values: store settings only. */
 const blankCustomerInfo = {
@@ -2806,6 +2810,8 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue(activityLogRepository)
       .overrideProvider(PictureStorage)
       .useValue(pictureStorage)
+      .overrideProvider(ReportRepository)
+      .useValue(reportRepository)
       .overrideProvider(DatabaseInfoReader)
       .useValue({
         read: () =>
@@ -2857,6 +2863,7 @@ describe('Rs Stationers API (e2e)', () => {
     idSequences.clear();
     activityLogRepository.clear();
     pictureStorage.clear();
+    vi.restoreAllMocks();
   });
 
   describe('GET /api/v1/health', () => {
@@ -6744,6 +6751,199 @@ describe('Rs Stationers API (e2e)', () => {
       ]) {
         expect(text).not.toContain(secret);
       }
+    });
+  });
+
+  describe('/api/v1/admin/reports', () => {
+    const call = (path: string, token?: string) => {
+      const req = request(http)
+        .get(`/api/v1/admin/reports${path}`)
+        .set('deviceId', DEVICE_ID);
+      return token ? req.set('Token', token) : req;
+    };
+    const adminToken = async () => {
+      const token = await registerCustomer();
+      customerRepository.setRoles(1, ['Registered', 'Administrators']);
+      return token;
+    };
+
+    it('is only for customers with the ViewReports permission', async () => {
+      await call('/dashboard').expect(401);
+      const token = await registerCustomer();
+      for (const path of [
+        '/dashboard',
+        '/orders/by-status',
+        '/orders/over-time',
+        '/orders/incomplete',
+        '/customers/over-time',
+        '/bestsellers',
+        '/products/low-stock',
+        '/products/never-purchased',
+        '/sales-by-district',
+        '/top-customers',
+      ]) {
+        await call(path, token).expect(403);
+      }
+    });
+
+    it('shows today at a glance', async () => {
+      const token = await adminToken();
+      vi.spyOn(reportRepository, 'orderTotals').mockResolvedValue({
+        count: 2,
+        total: 6640,
+      });
+      vi.spyOn(reportRepository, 'countLowStock').mockResolvedValue(3);
+      vi.spyOn(reportRepository, 'latestOrders').mockResolvedValue([
+        placedOrder(),
+      ]);
+
+      const res = await call('/dashboard', token).expect(200);
+
+      expect(res.body).toMatchObject({
+        success: true,
+        message: 'Dashboard',
+        data: {
+          today: { orderCount: 2, orderTotal: 6640 },
+          pendingOrders: 0,
+          unpaidOrders: 0,
+          notYetShippedOrders: 0,
+          newCustomersToday: 0,
+          lowStockProducts: 3,
+          lowStockThreshold: 5,
+          latestOrders: [
+            expect.objectContaining({
+              orderId: 7,
+              customOrderNumber: 'RS-000007',
+              orderTotal: 3320,
+            }),
+          ],
+        },
+      });
+    });
+
+    it('lists every period of the range, empty ones too', async () => {
+      const token = await adminToken();
+      const overTime = vi
+        .spyOn(reportRepository, 'ordersOverTime')
+        .mockResolvedValue([
+          {
+            start: new Date('2026-03-01T00:00:00+06:00'),
+            count: 4,
+            total: 1200,
+          },
+        ]);
+
+      const res = await call(
+        '/orders/over-time?period=month&createdFrom=2026-01-01&createdTo=2026-12-31&orderStatus=Complete',
+        token,
+      ).expect(200);
+
+      expect(overTime).toHaveBeenCalledWith(
+        expect.objectContaining({
+          createdFrom: new Date('2026-01-01T00:00:00.000+06:00'),
+          createdTo: new Date('2026-12-31T23:59:59.999+06:00'),
+          orderStatus: 'Complete',
+        }),
+        'month',
+      );
+      const data = (
+        res.body as {
+          data: {
+            items: { label: string; orderCount: number }[];
+            orderCount: number;
+          };
+        }
+      ).data;
+      expect(data.items.map((i) => i.label)).toEqual([
+        '2026-01',
+        '2026-02',
+        '2026-03',
+        '2026-04',
+        '2026-05',
+        '2026-06',
+        '2026-07',
+        '2026-08',
+        '2026-09',
+        '2026-10',
+        '2026-11',
+        '2026-12',
+      ]);
+      expect(data.items[2]).toMatchObject({ label: '2026-03', orderCount: 4 });
+      expect(data.orderCount).toBe(4);
+    });
+
+    it('refuses a bad period, a backwards range and too many periods', async () => {
+      const token = await adminToken();
+
+      for (const query of [
+        'period=hour',
+        'createdFrom=2026-12-05&createdTo=2026-12-01',
+        'createdFrom=2026-02-30',
+        'createdFrom=2020-01-01&createdTo=2026-12-31',
+      ]) {
+        const res = await call(`/orders/over-time?${query}`, token).expect(400);
+        expect(res.body).toMatchObject({ success: false });
+      }
+      await call(
+        '/customers/over-time?period=week&createdFrom=2020-01-01&createdTo=2026-12-31',
+        token,
+      ).expect(200);
+    });
+
+    it('passes the filters, order and page to the bestsellers', async () => {
+      const token = await adminToken();
+      const bestsellers = vi
+        .spyOn(reportRepository, 'bestsellers')
+        .mockResolvedValue({
+          items: [
+            {
+              productId: 1003,
+              productName: 'Dust-Free Eraser',
+              quantity: 9,
+              amount: 135,
+            },
+          ],
+          totalCount: 6,
+        });
+
+      const res = await call(
+        '/bestsellers?orderBy=amount&pageSize=5&pageNumber=2&paymentStatus=Paid',
+        token,
+      ).expect(200);
+
+      expect(bestsellers).toHaveBeenCalledWith(
+        expect.objectContaining({ paymentStatus: 'Paid' }),
+        'amount',
+        { pageNumber: 2, pageSize: 5 },
+      );
+      expect(res.body).toMatchObject({
+        message: 'Bestsellers',
+        data: { pageNumber: 2, pageSize: 5, totalCount: 6, totalPages: 2 },
+      });
+      await call('/bestsellers?orderBy=price', token).expect(400);
+      await call('/top-customers?orderBy=amount', token).expect(400);
+      await call('/products/low-stock?threshold=-1', token).expect(400);
+    });
+
+    it('answers the other reports with an empty store', async () => {
+      const token = await adminToken();
+
+      const byStatus = await call('/orders/by-status', token).expect(200);
+      expect(
+        (byStatus.body as { data: { statuses: unknown[] } }).data.statuses,
+      ).toHaveLength(4);
+      await call('/orders/incomplete', token).expect(200);
+      const lowStock = await call(
+        '/products/low-stock?threshold=0',
+        token,
+      ).expect(200);
+      expect(lowStock.body).toMatchObject({
+        data: { items: [], threshold: 0, totalCount: 0 },
+      });
+      await call('/products/never-purchased', token).expect(200);
+      const districts = await call('/sales-by-district', token).expect(200);
+      expect(districts.body).toMatchObject({ data: [] });
+      await call('/top-customers', token).expect(200);
     });
   });
 
