@@ -27,6 +27,8 @@ export const API_TAGS = {
   ADMIN_ACTIVITY_LOG: 'Admin - Activity log',
   ADMIN_PICTURES: 'Admin - Pictures',
   ADMIN_DIRECTORY: 'Admin - Directory',
+  ADMIN_CURRENT_CARTS: 'Admin - Current carts',
+  ADMIN_MAINTENANCE: 'Admin - Maintenance',
   JOBS: 'Jobs',
 } as const;
 

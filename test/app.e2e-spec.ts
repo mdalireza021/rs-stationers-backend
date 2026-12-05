@@ -32,6 +32,7 @@ import type {
   CustomerContactField,
   CustomerKey,
   CustomerWithPassword,
+  CustomerContact,
   LoginAttempt,
   NewCustomerAccount,
   PasswordRecoveryCustomer,
@@ -93,9 +94,14 @@ import { ShoppingCartItem } from '../src/modules/shopping-cart/schemas/shopping-
 import {
   type CartLineInput,
   CartLineLimitError,
+  type CartOwnerList,
+  type CartOwnerQuery,
+  type DatedCartLine,
+  MAX_OWNER_LINES,
   ShoppingCartRepository,
   type StoredCartLine,
 } from '../src/modules/shopping-cart/shopping-cart.repository.js';
+import { DatabaseInfoReader } from '../src/modules/maintenance/database-info.reader.js';
 import { ShoppingCartType } from '../src/modules/shopping-cart/shopping-cart-type.js';
 import type { ClientSession } from 'mongoose';
 import { TransactionRunner } from '../src/database/transaction-runner.js';
@@ -280,6 +286,7 @@ class InMemoryCustomerRepository implements Pick<
   | 'completePasswordRecovery'
   | 'countUsingPlace'
   | 'softDelete'
+  | 'findContacts'
 > {
   private customers = new Map<number, CustomerWithPassword>();
   private lastId = 0;
@@ -343,6 +350,21 @@ class InMemoryCustomerRepository implements Pick<
       updatedAt: now,
     });
     return this.findByCustomerId(customerId) as Promise<Customer>;
+  }
+
+  findContacts(customerIds: readonly number[]): Promise<CustomerContact[]> {
+    return Promise.resolve(
+      [...this.customers.values()]
+        .filter((c) => customerIds.includes(c.customerId))
+        .map(({ customerId, email, firstName, lastName, deleted }) => ({
+          customerId,
+          email,
+          firstName,
+          lastName,
+          deleted,
+          deletedEmail: null,
+        })),
+    );
   }
 
   /** The customer, unless missing or deleted: only those can change. */
@@ -1193,12 +1215,85 @@ class InMemoryCategoryRepository implements PublicApi<CategoryRepository> {
 /** Stands in for the `shopping_cart_items` collection: carts and wishlists. */
 class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository> {
   /** Lines in the order they were added, as `find().sort(createdAt)`. */
-  private lines: (StoredCartLine & { list: string })[] = [];
+  private lines: (DatedCartLine & { list: string })[] = [];
   private nextId = 1;
 
   clear(): void {
     this.lines = [];
     this.nextId = 1;
+  }
+
+  /** Test helper: pretends the owner's lines last changed at `when`. */
+  touchOwner(ownerKey: string, when: Date): void {
+    for (const line of this.lines) {
+      if (line.list.startsWith(`${ownerKey}|`)) line.updatedAt = when;
+    }
+  }
+
+  findOwnerPage(
+    query: CartOwnerQuery,
+    page: PageRequest,
+  ): Promise<Page<CartOwnerList>> {
+    const groups = new Map<string, (typeof this.lines)[number][]>();
+    for (const line of this.lines) {
+      const [owner, type] = line.list.split('|') as [string, ShoppingCartType];
+      if (type !== query.type) continue;
+      groups.set(owner, [...(groups.get(owner) ?? []), line]);
+    }
+    const lists = [...groups.entries()]
+      .map(([owner, lines]): CartOwnerList => {
+        const newest = [...lines].sort(
+          (a, b) => b.updatedAt.getTime() - a.updatedAt.getTime(),
+        );
+        const customerId = owner.startsWith('customer:')
+          ? Number(owner.slice('customer:'.length))
+          : null;
+        return {
+          owner,
+          customerId,
+          deviceId: customerId === null ? owner.slice('guest:'.length) : null,
+          lineCount: lines.length,
+          totalQuantity: lines.reduce((sum, l) => sum + l.quantity, 0),
+          updatedAt: newest[0].updatedAt,
+          lines: newest.slice(0, MAX_OWNER_LINES).map((line) => ({
+            ...this.toStored(line),
+            createdAt: line.createdAt,
+            updatedAt: line.updatedAt,
+          })),
+        };
+      })
+      .filter(
+        (l) =>
+          (query.customerId === undefined
+            ? query.ownerType === undefined ||
+              (l.customerId === null) === (query.ownerType === 'guest')
+            : l.customerId === query.customerId) &&
+          (query.productId === undefined ||
+            l.lines.some((line) => line.productId === query.productId)) &&
+          (!query.updatedFrom || l.updatedAt >= query.updatedFrom) &&
+          (!query.updatedTo || l.updatedAt <= query.updatedTo),
+      )
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    return Promise.resolve({
+      items: lists.slice(skipOf(page), skipOf(page) + page.pageSize),
+      totalCount: lists.length,
+    });
+  }
+
+  deleteGuestLinesBefore(
+    before: Date,
+    type?: ShoppingCartType,
+  ): Promise<number> {
+    const stale = this.lines.filter((line) => {
+      const [owner, list] = line.list.split('|') as [string, ShoppingCartType];
+      return (
+        owner.startsWith('guest:') &&
+        line.updatedAt < before &&
+        (type === undefined || list === type)
+      );
+    });
+    this.lines = this.lines.filter((line) => !stale.includes(line));
+    return Promise.resolve(stale.length);
   }
 
   /** One owner's cart or wishlist. */
@@ -1231,8 +1326,10 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
     quantity: number,
   ): number {
     const existing = this.find(owner, type, line);
+    const now = new Date();
     if (existing) {
       existing.quantity = quantity;
+      existing.updatedAt = now;
     } else {
       this.lines.push({
         id: (this.nextId++).toString(16).padStart(24, '0'),
@@ -1241,6 +1338,8 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
         attributes: structuredClone(line.attributes),
         attributesKey: line.attributesKey,
         quantity,
+        createdAt: now,
+        updatedAt: now,
       });
     }
     return quantity;
@@ -1370,7 +1469,10 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
     const line = this.inList(owner, type).find(
       (candidate) => candidate.id === lineId,
     );
-    if (line) line.quantity = quantity;
+    if (line) {
+      line.quantity = quantity;
+      line.updatedAt = new Date();
+    }
     return Promise.resolve(line !== undefined);
   }
 
@@ -2201,6 +2303,15 @@ class InMemoryCartStateRepository implements PublicApi<CartStateRepository> {
     return Promise.resolve([...(this.states.get(owner.key) ?? [])]);
   }
 
+  /** Every guest state counts as stale: the fake keeps no dates. */
+  deleteGuestStatesBefore(): Promise<number> {
+    const guests = [...this.states.keys()].filter((key) =>
+      key.startsWith('guest:'),
+    );
+    for (const key of guests) this.states.delete(key);
+    return Promise.resolve(guests.length);
+  }
+
   addCouponCode(
     owner: CartOwner,
     couponCode: string,
@@ -2695,6 +2806,15 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue(activityLogRepository)
       .overrideProvider(PictureStorage)
       .useValue(pictureStorage)
+      .overrideProvider(DatabaseInfoReader)
+      .useValue({
+        read: () =>
+          Promise.resolve({
+            mongoVersion: '8.0.4',
+            replicaSet: true,
+            collections: [{ name: 'customers', documents: 2 }],
+          }),
+      })
       .overrideProvider(TransactionRunner)
       .useValue(passThroughTransactions)
       .compile();
@@ -6382,6 +6502,248 @@ describe('Rs Stationers API (e2e)', () => {
         errors: ['Customer 2 has no address 1'],
       });
       await admin('get', '/99/addresses', token).expect(404);
+    });
+  });
+
+  describe('/api/v1/admin/shopping-carts and the customer cart views', () => {
+    const call = (path: string, token?: string) => {
+      const req = request(http)
+        .get(`/api/v1${path}`)
+        .set('deviceId', DEVICE_ID);
+      return token ? req.set('Token', token) : req;
+    };
+    /** Registers Jane (customer 1) and makes her an administrator. */
+    const adminToken = async () => {
+      const token = await registerCustomer();
+      customerRepository.setRoles(1, ['Registered', 'Administrators']);
+      return token;
+    };
+    const eraser = { ProductId: 1003, Quantity: 2, Attributes: null };
+    const data = (res: { body: unknown }) =>
+      (res.body as { data: Record<string, unknown> }).data;
+
+    it('is only for customers with the ManageCurrentCarts permission', async () => {
+      await call('/admin/shopping-carts?shoppingCartType=ShoppingCart').expect(
+        401,
+      );
+      const token = await registerCustomer();
+      await call(
+        '/admin/shopping-carts?shoppingCartType=ShoppingCart',
+        token,
+      ).expect(403);
+    });
+
+    it("lists customers' and guests' carts, priced now, without full device ids", async () => {
+      const token = await adminToken();
+      await addToCart(eraser, { token }).expect(200);
+      await addToCart(eraser, { deviceId: 'guest-device-123456' }).expect(200);
+
+      let res = await call(
+        '/admin/shopping-carts?shoppingCartType=ShoppingCart',
+        token,
+      ).expect(200);
+      expect(res.body).toMatchObject({ message: 'Shopping carts' });
+      expect(data(res)).toMatchObject({ totalCount: 2, totalPages: 1 });
+      const items = data(res).items as Record<string, unknown>[];
+      expect(items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            ownerType: 'customer',
+            customerId: 1,
+            customerEmail: 'jane@example.com',
+            customerName: `Jane ${janeInfo.LastName}`,
+            deviceIdHint: null,
+            lineCount: 1,
+            totalQuantity: 2,
+            subTotal: 30,
+          }),
+          expect.objectContaining({
+            ownerType: 'guest',
+            customerId: null,
+            deviceIdHint: 'gues…3456',
+          }),
+        ]),
+      );
+      expect(items[0].lines).toEqual([
+        {
+          lineId: expect.any(String) as unknown,
+          productId: 1003,
+          productName: 'Dust-Free Eraser',
+          sku: 'ER-DF',
+          attributeInfo: '',
+          quantity: 2,
+          unitPrice: 15,
+          subTotal: 30,
+          warnings: [],
+          createdAt: expect.any(String) as unknown,
+          updatedAt: expect.any(String) as unknown,
+        },
+      ]);
+      expect(JSON.stringify(res.body)).not.toContain('guest-device-123456');
+
+      for (const [query, owners] of [
+        ['&ownerType=guest', [null]],
+        ['&ownerType=customer', [1]],
+        ['&customerId=1', [1]],
+        ['&productId=1001', []],
+        ['&updatedFrom=2099-01-01', []],
+      ] as const) {
+        res = await call(
+          `/admin/shopping-carts?shoppingCartType=ShoppingCart${query}`,
+          token,
+        ).expect(200);
+        expect(
+          (data(res).items as { customerId: number | null }[]).map(
+            (i) => i.customerId,
+          ),
+        ).toEqual(owners);
+      }
+
+      res = await call(
+        '/admin/shopping-carts?shoppingCartType=Wishlist',
+        token,
+      ).expect(200);
+      expect(data(res).totalCount).toBe(0);
+
+      await call('/admin/shopping-carts', token).expect(400);
+      res = await call(
+        '/admin/shopping-carts?shoppingCartType=ShoppingCart&customerId=1&ownerType=guest',
+        token,
+      ).expect(400);
+      expect(res.body).toMatchObject({
+        errors: ['customerId names a customer; leave out ownerType=guest'],
+      });
+    });
+
+    it("shows a customer's cart and wishlist on the customer admin", async () => {
+      const token = await adminToken();
+      await addToCart(eraser, { token }).expect(200);
+
+      let res = await call('/admin/customers/1/cart', token).expect(200);
+      expect(res.body).toMatchObject({
+        message: 'Shopping cart',
+        data: { customerId: 1, lineCount: 1, subTotal: 30 },
+      });
+
+      res = await call('/admin/customers/1/wishlist', token).expect(200);
+      expect(res.body).toMatchObject({
+        message: 'Wishlist',
+        data: {
+          ownerType: 'customer',
+          customerId: 1,
+          customerEmail: 'jane@example.com',
+          lineCount: 0,
+          subTotal: 0,
+          updatedAt: null,
+          lines: [],
+        },
+      });
+      await call('/admin/customers/99/cart', token).expect(404);
+    });
+  });
+
+  describe('/api/v1/admin/maintenance', () => {
+    const call = (
+      method: 'get' | 'post',
+      path: string,
+      token?: string,
+      body?: object,
+    ) => {
+      const req = request(http)
+        [method](`/api/v1/admin/maintenance${path}`)
+        .set('deviceId', DEVICE_ID);
+      if (token) req.set('Token', token);
+      return body === undefined ? req : req.send(body);
+    };
+    const adminToken = async () => {
+      const token = await registerCustomer();
+      customerRepository.setRoles(1, ['Registered', 'Administrators']);
+      return token;
+    };
+    const eraser = { ProductId: 1003, Quantity: 1, Attributes: null };
+
+    it('is only for customers with the ManageMaintenance permission', async () => {
+      await call('get', '/system-info').expect(401);
+      const token = await registerCustomer();
+      await call('get', '/system-info', token).expect(403);
+      await call('post', '/delete-guest-carts', token, {
+        olderThanDays: 7,
+      }).expect(403);
+    });
+
+    it("deletes guests' old carts and keeps customers' and recent ones", async () => {
+      const token = await adminToken();
+      await addToCart(eraser, { token }).expect(200);
+      await addToCart(eraser, { deviceId: 'old-guest-device' }).expect(200);
+      await addToCart(eraser, { deviceId: 'new-guest-device' }).expect(200);
+      const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+      shoppingCartRepository.touchOwner('guest:old-guest-device', tenDaysAgo);
+      shoppingCartRepository.touchOwner('customer:1', tenDaysAgo);
+
+      const res = await call('post', '/delete-guest-carts', token, {
+        olderThanDays: 7,
+      }).expect(200);
+      expect(res.body).toMatchObject({
+        message: 'Guest carts deleted',
+        data: { deletedLines: 1 },
+      });
+
+      const left = await request(http)
+        .get('/api/v1/admin/shopping-carts?shoppingCartType=ShoppingCart')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', token)
+        .expect(200);
+      expect(
+        (
+          left.body as {
+            data: { items: { deviceIdHint: string | null }[] };
+          }
+        ).data.items.map((i) => i.deviceIdHint),
+      ).toEqual(expect.arrayContaining([null, 'new-…vice']));
+
+      for (const olderThanDays of [0, 31, 'x']) {
+        await call('post', '/delete-guest-carts', token, {
+          olderThanDays,
+        }).expect(400);
+      }
+    });
+
+    it('reports system information, and no secret', async () => {
+      const token = await adminToken();
+
+      const res = await call('get', '/system-info', token).expect(200);
+      expect(res.body).toMatchObject({
+        success: true,
+        message: 'System information',
+        data: {
+          application: 'Rs Stationers',
+          environment: 'test',
+          nodeVersion: process.version,
+          database: { mongoVersion: '8.0.4', replicaSet: true },
+          features: {
+            email: true,
+            websiteUrl: true,
+            storeOwnerEmail: true,
+            cronJobs: true,
+            pictureUploads: false,
+            swagger: true,
+          },
+        },
+      });
+      expect(
+        (res.body as { data: { serverTimeDhaka: string } }).data
+          .serverTimeDhaka,
+      ).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+      const text = JSON.stringify(res.body);
+      for (const secret of [
+        'mongodb://',
+        'e2e-test-secret',
+        'e2e-cron-secret',
+        'smtp.rsstationers.test',
+        'owner@rsstationers.test',
+      ]) {
+        expect(text).not.toContain(secret);
+      }
     });
   });
 

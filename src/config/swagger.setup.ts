@@ -125,6 +125,14 @@ export function setupSwagger(app: INestApplication, path: string): void {
     'Districts and cities customers and shipping rates choose from. Requires the ManageDirectory permission.',
   );
   builder.addTag(
+    API_TAGS.ADMIN_CURRENT_CARTS,
+    "Customers' and guests' shopping carts and wishlists, as they are now. Requires the ManageCurrentCarts permission.",
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_MAINTENANCE,
+    'Clean-up tasks and system information. Requires the ManageMaintenance permission.',
+  );
+  builder.addTag(
     API_TAGS.JOBS,
     'Scheduled jobs, called by Vercel Cron with the CRON_SECRET.',
   );

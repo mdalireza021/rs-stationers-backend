@@ -132,6 +132,12 @@ export type CustomerAccountChange = Partial<
   Pick<Customer, 'roles' | 'active' | 'failedLoginAttempts' | 'lockedUntil'>
 >;
 
+/** Who a customer is, for lists that name them. */
+export type CustomerContact = Pick<
+  Customer,
+  'customerId' | 'email' | 'firstName' | 'lastName' | 'deleted' | 'deletedEmail'
+>;
+
 /** Account fields an administrator may set on a new customer. */
 export type NewCustomerAccount = Partial<Pick<Customer, 'roles' | 'active'>>;
 
@@ -507,6 +513,25 @@ export class CustomerRepository {
       .countDocuments({
         $or: [{ [field]: id }, { [`addresses.${field}`]: id }],
       })
+      .exec();
+  }
+
+  /** Who these customers are, for lists that name them. */
+  findContacts(customerIds: readonly number[]): Promise<CustomerContact[]> {
+    if (customerIds.length === 0) return Promise.resolve([]);
+    return this.customers
+      .find(
+        { customerId: { $in: [...new Set(customerIds)] } },
+        {
+          customerId: 1,
+          email: 1,
+          firstName: 1,
+          lastName: 1,
+          deleted: 1,
+          deletedEmail: 1,
+        },
+      )
+      .lean<CustomerContact[]>()
       .exec();
   }
 

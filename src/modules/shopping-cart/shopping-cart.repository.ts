@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { type ClientSession, type Model, mongo, type Types } from 'mongoose';
+import {
+  type ClientSession,
+  type Model,
+  mongo,
+  type PipelineStage,
+  type Types,
+} from 'mongoose';
+import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
 import type { AttributeSelection } from '../catalog/product-variant.resolver.js';
 import type { CartOwner } from './cart-owner.js';
 import { ShoppingCartItem } from './schemas/shopping-cart-item.schema.js';
@@ -36,6 +43,47 @@ const toStoredLine = (item: CartItemRecord): StoredCartLine => ({
   attributesKey: item.attributesKey,
   quantity: item.quantity,
 });
+
+/** The most lines of one owner's list the admin list shows. */
+export const MAX_OWNER_LINES = 50;
+
+/** Filters of the admin list of carts or wishlists, one entry per owner. */
+export interface CartOwnerQuery {
+  type: ShoppingCartType;
+  /** Customers' lists only (or guests'). */
+  ownerType?: 'customer' | 'guest';
+  customerId?: number;
+  /** Lists holding this product. */
+  productId?: number;
+  /** Lists last changed in this range, both ends included. */
+  updatedFrom?: Date;
+  updatedTo?: Date;
+}
+
+/** A stored line with when it was added and last changed. */
+export interface DatedCartLine extends StoredCartLine {
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** One owner's list for the admin list. */
+export interface CartOwnerList {
+  /** `customer:<customerId>` or `guest:<deviceId>`. */
+  owner: string;
+  customerId: number | null;
+  deviceId: string | null;
+  lineCount: number;
+  totalQuantity: number;
+  /** When a line last changed. */
+  updatedAt: Date;
+  /** The `MAX_OWNER_LINES` lines changed last, newest first. */
+  lines: DatedCartLine[];
+}
+
+type OwnerListRecord = Omit<CartOwnerList, 'owner' | 'lines'> & {
+  _id: string;
+  lines: (Omit<DatedCartLine, 'id'> & { id: Types.ObjectId })[];
+};
 
 /** Adding would take the line above the quantity allowed for one line. */
 export class CartLineLimitError extends Error {
@@ -201,6 +249,112 @@ export class ShoppingCartRepository {
       .lean<CartItemRecord[]>()
       .exec();
     return items.map(toStoredLine);
+  }
+
+  /**
+   * A page of carts or wishlists, one entry per owner, most recently changed
+   * first, each with its `MAX_OWNER_LINES` latest lines. Runs from the
+   * `{ shoppingCartType, updatedAt }` index; groups may spill to disk.
+   */
+  async findOwnerPage(
+    query: CartOwnerQuery,
+    page: PageRequest,
+  ): Promise<Page<CartOwnerList>> {
+    const match: Record<string, unknown> = { shoppingCartType: query.type };
+    if (query.customerId !== undefined) match.customerId = query.customerId;
+    else if (query.ownerType === 'customer') match.customerId = { $ne: null };
+    else if (query.ownerType === 'guest') match.customerId = null;
+
+    const having: Record<string, unknown> = {};
+    if (query.productId !== undefined) {
+      having['lines.productId'] = query.productId;
+    }
+    if (query.updatedFrom || query.updatedTo) {
+      having.updatedAt = {
+        ...(query.updatedFrom ? { $gte: query.updatedFrom } : {}),
+        ...(query.updatedTo ? { $lte: query.updatedTo } : {}),
+      };
+    }
+
+    const pipeline: PipelineStage[] = [
+      { $match: match },
+      // Newest line first, so each group starts with it.
+      { $sort: { updatedAt: -1, _id: 1 } },
+      {
+        $group: {
+          _id: '$owner',
+          customerId: { $first: '$customerId' },
+          deviceId: { $first: '$deviceId' },
+          updatedAt: { $first: '$updatedAt' },
+          lineCount: { $sum: 1 },
+          totalQuantity: { $sum: '$quantity' },
+          lines: {
+            $push: {
+              id: '$_id',
+              productId: '$productId',
+              attributes: '$attributes',
+              attributesKey: '$attributesKey',
+              quantity: '$quantity',
+              createdAt: '$createdAt',
+              updatedAt: '$updatedAt',
+            },
+          },
+        },
+      },
+      ...(Object.keys(having).length > 0 ? [{ $match: having }] : []),
+      { $sort: { updatedAt: -1, _id: 1 } },
+      {
+        $facet: {
+          items: [
+            { $skip: skipOf(page) },
+            { $limit: page.pageSize },
+            { $set: { lines: { $slice: ['$lines', MAX_OWNER_LINES] } } },
+          ],
+          total: [{ $count: 'count' }],
+        },
+      },
+    ];
+    const [result] = await this.items
+      .aggregate<{ items: OwnerListRecord[]; total: { count: number }[] }>(
+        pipeline,
+      )
+      .allowDiskUse(true)
+      .exec();
+    return {
+      items: (result?.items ?? []).map(({ _id, lines, ...list }) => ({
+        ...list,
+        owner: _id,
+        lines: lines.map(({ id, attributes, ...line }) => ({
+          ...line,
+          id: id.toHexString(),
+          attributes: attributes.map(({ attributeId, valueIds }) => ({
+            attributeId,
+            valueIds: [...valueIds],
+          })),
+        })),
+      })),
+      totalCount: result?.total[0]?.count ?? 0,
+    };
+  }
+
+  /**
+   * Deletes the guest lines (of one list, or both) untouched since `before`
+   * and returns how many. A guest line's expiry is pushed back by
+   * `GUEST_CART_TTL_MS` on every change to its list, so this is the lines
+   * expiring before `before + GUEST_CART_TTL_MS`.
+   */
+  async deleteGuestLinesBefore(
+    before: Date,
+    type?: ShoppingCartType,
+  ): Promise<number> {
+    const result = await this.items
+      .deleteMany({
+        customerId: null,
+        expiresAt: { $lt: new Date(before.getTime() + GUEST_CART_TTL_MS) },
+        ...(type ? { shoppingCartType: type } : {}),
+      })
+      .exec();
+    return result.deletedCount;
   }
 
   /** The line with this id, if it is in the owner's list. */

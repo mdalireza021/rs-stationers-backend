@@ -105,6 +105,20 @@ export class CartStateRepository {
       .exec();
   }
 
+  /**
+   * Deletes the guest states untouched since `before` (their expiry is
+   * pushed back by `GUEST_CART_TTL_MS` on every change) and returns how many.
+   */
+  async deleteGuestStatesBefore(before: Date): Promise<number> {
+    const result = await this.states
+      .deleteMany({
+        customerId: null,
+        expiresAt: { $lt: new Date(before.getTime() + GUEST_CART_TTL_MS) },
+      })
+      .exec();
+    return result.deletedCount;
+  }
+
   /** Deletes the owner's state, e.g. a guest's once merged into an account. */
   async deleteByOwner(owner: CartOwner): Promise<void> {
     await this.states.deleteOne({ ownerKey: owner.key }).exec();

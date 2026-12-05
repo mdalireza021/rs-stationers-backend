@@ -383,6 +383,11 @@ Clients send these headers on every request:
 | `GET\|PUT\|DELETE /api/v1/admin/directory/districts/:districtId` | `ManageDirectory` | Get (with every city), replace or delete a district |
 | `GET\|POST /api/v1/admin/directory/districts/:districtId/cities` | `ManageDirectory` | Every city of a district, published or not / create one |
 | `GET\|PUT\|DELETE /api/v1/admin/directory/cities/:cityId` | `ManageDirectory` | Get, replace or delete a city (it stays in its district) |
+| `GET /api/v1/admin/shopping-carts` | `ManageCurrentCarts` | Current carts or wishlists, one entry per customer or guest, most recently changed first, priced now; `shoppingCartType` (required), `ownerType`, `customerId`, `productId`, `updatedFrom`, `updatedTo` |
+| `GET /api/v1/admin/customers/:customerId/cart` | `ManageCustomers` | A customer's shopping cart, priced now |
+| `GET /api/v1/admin/customers/:customerId/wishlist` | `ManageCustomers` | A customer's wishlist, priced now |
+| `POST /api/v1/admin/maintenance/delete-guest-carts` | `ManageMaintenance` | Delete guests' cart or wishlist lines not changed for `olderThanDays` (1 to 30), with their coupon codes |
+| `GET /api/v1/admin/maintenance/system-info` | `ManageMaintenance` | Versions, uptime, server time in UTC and Dhaka, MongoDB version and collection sizes, which features are set up |
 
 Settings are read from the one `settings` document on every request that needs them (no in-memory
 cache), with defaults for any setting never saved. They come in three groups, as nopCommerce's
@@ -475,6 +480,29 @@ countries and states:
 - `npm run db:seed:directory` skips starter places whose name an administrator already gave another
   place, and says how many.
 
+### Current carts and maintenance
+
+`GET /api/v1/admin/shopping-carts` is nopCommerce's "current shopping carts and wishlists": one
+entry per customer or guest, most recently changed first, with the 50 lines changed last. It runs
+one aggregation from the `{ shoppingCartType, updatedAt }` index, so `db:indexes` builds that index.
+
+- Lines are priced at today's prices before discounts (coupons and customer discounts depend on
+  the shopper and are worked out at checkout); a line that cannot be bought now has a null price
+  and warnings saying why, and counts 0 in the list's `subTotal`.
+- A guest's `deviceId` opens their cart, so lists show only `deviceIdHint` (`gues…3456`).
+- `GET /admin/customers/:customerId/cart` and `/wishlist` show one customer's list
+  (`ManageCustomers`).
+
+`/api/v1/admin/maintenance` (`ManageMaintenance`):
+
+- `delete-guest-carts` deletes guests' lines not changed for `olderThanDays`, and with carts their
+  applied coupon codes. Guest lists expire on their own 30 days after their last change (a TTL
+  index on `expiresAt`, pushed back on every change); this frees the space sooner. Customers' lists
+  are never touched.
+- `system-info` shows versions, the instance's uptime and memory, the server time in UTC and in
+  Dhaka, MongoDB's version, whether it is a replica set and its collection sizes, and which optional
+  features are set up (`true`/`false`). It never shows an address, a secret or a credential; a unit
+  test checks the answer for them.
 ### Customer account and address book
 
 Mobile app routes in the `Data` / `Message` / `ErrorList` envelope. They need the `deviceId` header
@@ -912,7 +940,8 @@ src/
 │   ├── shipping/               # /api/v1/admin/shipping/{methods,rates}; shipping_methods + shipping_rates collections; ShippingService (options by place)
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
 │   ├── rate-limit/             # @RateLimit() policies and the MongoDB throttler storage (rate_limits)
-│   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{estimateshipping,applycoupon,coupon/:couponCode}; shopping_cart_items collection (carts and wishlists)
+│   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{estimateshipping,applycoupon,coupon/:couponCode}, /api/v1/admin/shopping-carts, /api/v1/admin/customers/:id/{cart,wishlist}; shopping_cart_items collection (carts and wishlists)
+│   ├── maintenance/            # /api/v1/admin/maintenance/{delete-guest-carts,system-info}
 │   └── wishlist/               # /api/v1/wishlist[/items[/:itemId[/movetocart]]]
 └── shared/
     └── constants/              # App-wide constants (messages, Swagger tags, the store currency)
@@ -1002,7 +1031,8 @@ calling `app.listen(PORT)`. `vercel.json` only schedules the send-emails job.
    - **Upgrading to the admin release:** run it after deploying. It builds the unique district and
      city name indexes; if two districts (or two cities of a district) already share a name, that
      collection fails and is named in the summary: rename one in the directory admin and run it
-     again. Customers saved before it count as not deleted; nothing needs migrating.
+     again. It also builds the `{ shoppingCartType, updatedAt }` index of the current carts list.
+     Customers saved before it count as not deleted; nothing needs migrating.
    - A collection that fails does not stop the others: the run ends with a summary
      (`Indexes failed on 1 of 18 collections: …`) and exits 1, so a release step notices.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.

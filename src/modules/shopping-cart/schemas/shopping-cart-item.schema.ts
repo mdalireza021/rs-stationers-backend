@@ -88,6 +88,9 @@ ShoppingCartItemSchema.index(
   { unique: true },
 );
 
+// The admin list of carts: each list type, most recently changed first.
+ShoppingCartItemSchema.index({ shoppingCartType: 1, updatedAt: -1 });
+
 /**
  * The line index from before wishlists: one line per product and selection
  * per owner, which would stop a product being in both lists. `npm run
