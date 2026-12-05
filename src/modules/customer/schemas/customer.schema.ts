@@ -138,6 +138,27 @@ export class Customer implements CustomerProfile {
   @Prop({ type: Number, default: 0 })
   lastAddressId?: number;
 
+  /**
+   * True once an administrator deleted the account, as nopCommerce's soft
+   * delete: the record stays for its orders and reports, but it cannot sign
+   * in or be changed, and its email and phone (moved to `deletedEmail` and
+   * `deletedPhone`) are free for a new account. Customers saved before this
+   * field existed are not deleted.
+   */
+  @Prop({ type: Boolean, default: false })
+  deleted?: boolean;
+
+  @Prop({ type: Date, default: null })
+  deletedAt?: Date | null;
+
+  /** The email the account had when it was deleted. */
+  @Prop({ type: String, default: null })
+  deletedEmail?: string | null;
+
+  /** The phone the account had when it was deleted. */
+  @Prop({ type: String, default: null })
+  deletedPhone?: string | null;
+
   /** Set by `timestamps`. */
   createdAt: Date;
   updatedAt: Date;

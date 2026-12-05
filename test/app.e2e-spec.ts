@@ -22,6 +22,7 @@ import { DatabaseModule } from '../src/database/database.module.js';
 import { RevokedToken } from '../src/modules/auth/schemas/revoked-token.schema.js';
 import {
   CustomerRepository,
+  DuplicateCustomerContactError,
   LOGIN_LOCKOUT_MS,
   MAX_FAILED_LOGIN_ATTEMPTS,
 } from '../src/modules/customer/customer.repository.js';
@@ -32,6 +33,7 @@ import type {
   CustomerKey,
   CustomerWithPassword,
   LoginAttempt,
+  NewCustomerAccount,
   PasswordRecoveryCustomer,
 } from '../src/modules/customer/customer.repository.js';
 import type { CustomerProfile } from '../src/modules/customer/interfaces/customer-profile.interface.js';
@@ -277,6 +279,7 @@ class InMemoryCustomerRepository implements Pick<
   | 'findByPasswordRecoveryToken'
   | 'completePasswordRecovery'
   | 'countUsingPlace'
+  | 'softDelete'
 > {
   private customers = new Map<number, CustomerWithPassword>();
   private lastId = 0;
@@ -314,8 +317,18 @@ class InMemoryCustomerRepository implements Pick<
     if (customer) customer.roles = roles;
   }
 
-  create(profile: CustomerProfile, passwordHash: string): Promise<Customer> {
+  create(
+    profile: CustomerProfile,
+    passwordHash: string | null,
+    account: NewCustomerAccount = {},
+  ): Promise<Customer> {
     const now = new Date();
+    const taken = (['email', 'phone'] as const).find(
+      (field) =>
+        !!profile[field] &&
+        [...this.customers.values()].some((c) => c[field] === profile[field]),
+    );
+    if (taken) return Promise.reject(new DuplicateCustomerContactError(taken));
     const customerId = ++this.lastId;
     this.customers.set(customerId, {
       ...profile,
@@ -323,12 +336,40 @@ class InMemoryCustomerRepository implements Pick<
       passwordHash,
       failedLoginAttempts: 0,
       lockedUntil: null,
-      roles: ['Registered'],
+      roles: account.roles ?? ['Registered'],
+      active: account.active ?? true,
       tokenVersion: 0,
       createdAt: now,
       updatedAt: now,
     });
     return this.findByCustomerId(customerId) as Promise<Customer>;
+  }
+
+  /** The customer, unless missing or deleted: only those can change. */
+  private live(customerId: number): CustomerWithPassword | undefined {
+    const customer = this.customers.get(customerId);
+    return customer && !customer.deleted ? customer : undefined;
+  }
+
+  softDelete(customerId: number, now: Date): Promise<Customer | null> {
+    const customer = this.live(customerId);
+    if (!customer) return Promise.resolve(null);
+    Object.assign(customer, {
+      deleted: true,
+      deletedAt: now,
+      deletedEmail: customer.email,
+      deletedPhone: customer.phone,
+      email: null,
+      phone: null,
+      passwordHash: null,
+      ...NO_RECOVERY,
+      passwordRecoveryRequestedAt: null,
+      addresses: [],
+      active: false,
+      tokenVersion: (customer.tokenVersion ?? 0) + 1,
+      updatedAt: now,
+    });
+    return this.findByCustomerId(customerId);
   }
 
   reserveLoginAttempt(key: CustomerKey, now: Date): Promise<LoginAttempt> {
@@ -377,7 +418,7 @@ class InMemoryCustomerRepository implements Pick<
     profile: CustomerProfile,
     { emailChanged }: { emailChanged: boolean },
   ): Promise<Customer | null> {
-    const customer = this.customers.get(customerId);
+    const customer = this.live(customerId);
     if (!customer) return Promise.resolve(null);
     this.customers.set(customerId, {
       ...customer,
@@ -411,7 +452,7 @@ class InMemoryCustomerRepository implements Pick<
     passwordHash: string,
     changedAt: Date,
   ): Promise<number | null> {
-    const customer = this.customers.get(customerId);
+    const customer = this.live(customerId);
     if (!customer) return Promise.resolve(null);
     Object.assign(customer, {
       passwordHash,
@@ -425,7 +466,7 @@ class InMemoryCustomerRepository implements Pick<
   }
 
   startPasswordRecovery(
-    email: string,
+    key: CustomerKey,
     tokenHash: string,
     expiresAt: Date,
     now: Date,
@@ -433,7 +474,9 @@ class InMemoryCustomerRepository implements Pick<
   ): Promise<PasswordRecoveryCustomer | null> {
     const customer = [...this.customers.values()].find(
       (c) =>
-        c.email === email.trim().toLowerCase() &&
+        ('email' in key
+          ? !!key.email && c.email === key.email
+          : c.customerId === key.customerId) &&
         c.active !== false &&
         (!c.passwordRecoveryRequestedAt ||
           c.passwordRecoveryRequestedAt.getTime() <=
@@ -502,7 +545,7 @@ class InMemoryCustomerRepository implements Pick<
     maxAddresses: number,
     now: Date,
   ): Promise<CustomerAddress | null> {
-    const customer = this.customers.get(customerId);
+    const customer = this.live(customerId);
     if (!customer || (customer.addresses?.length ?? 0) >= maxAddresses) {
       return Promise.resolve(null);
     }
@@ -521,16 +564,16 @@ class InMemoryCustomerRepository implements Pick<
     addressId: number,
     input: CustomerAddressInput,
   ): Promise<CustomerAddress | null> {
-    const address = this.customers
-      .get(customerId)
-      ?.addresses?.find((a) => a.addressId === addressId);
+    const address = this.live(customerId)?.addresses?.find(
+      (a) => a.addressId === addressId,
+    );
     if (!address) return Promise.resolve(null);
     Object.assign(address, input);
     return Promise.resolve(structuredClone(address));
   }
 
   deleteAddress(customerId: number, addressId: number): Promise<boolean> {
-    const customer = this.customers.get(customerId);
+    const customer = this.live(customerId);
     const addresses = customer?.addresses ?? [];
     const rest = addresses.filter((a) => a.addressId !== addressId);
     if (!customer || rest.length === addresses.length) {
@@ -559,6 +602,7 @@ class InMemoryCustomerRepository implements Pick<
         (c) =>
           query.active === undefined || (c.active !== false) === query.active,
       )
+      .filter((c) => (c.deleted === true) === (query.deleted === true))
       .sort((a, b) => b.customerId - a.customerId);
     return Promise.all(
       matches
@@ -587,12 +631,11 @@ class InMemoryCustomerRepository implements Pick<
     customerId: number,
     change: CustomerAccountChange,
   ): Promise<Customer | null> {
-    const customer = this.customers.get(customerId);
-    if (customer) {
-      Object.assign(customer, change, { updatedAt: new Date() });
-      if (change.active === false) {
-        customer.tokenVersion = (customer.tokenVersion ?? 0) + 1;
-      }
+    const customer = this.live(customerId);
+    if (!customer) return Promise.resolve(null);
+    Object.assign(customer, change, { updatedAt: new Date() });
+    if (change.active === false) {
+      customer.tokenVersion = (customer.tokenVersion ?? 0) + 1;
     }
     return this.findByCustomerId(customerId);
   }
@@ -5852,7 +5895,7 @@ describe('Rs Stationers API (e2e)', () => {
 
   describe('/api/v1/admin/customers', () => {
     const admin = (
-      method: 'get' | 'put' | 'post',
+      method: 'get' | 'put' | 'post' | 'delete',
       path: string,
       token?: string,
       body?: object,
@@ -5879,11 +5922,26 @@ describe('Rs Stationers API (e2e)', () => {
         customerId === 1 ? ['Registered', 'Administrators'] : ['Registered'],
       active: true,
       lockedOut: false,
+      deleted: false,
       createdAt: expect.any(String) as unknown,
       ...change,
     });
     const data = (res: { body: unknown }) =>
       (res.body as { data: Record<string, unknown> }).data;
+    const samForm = {
+      email: ' Sam@Example.com ',
+      firstName: 'Sam',
+      lastName: janeInfo.LastName,
+      phone: '+880 1800-000000',
+    };
+    const samAddress = {
+      firstName: 'Sam',
+      lastName: 'Doe',
+      phone: '+8801800000000',
+      districtId: 14,
+      cityId: 6,
+      streetAddress: 'House 7',
+    };
 
     it('is only for customers with the ManageCustomers permission', async () => {
       await admin('get', '').expect(401);
@@ -5954,6 +6012,9 @@ describe('Rs Stationers API (e2e)', () => {
         lockedUntil: null,
         passwordChangedAt: null,
         updatedAt: expect.any(String) as unknown,
+        deletedAt: null,
+        deletedEmail: null,
+        deletedPhone: null,
         addresses: [
           {
             addressId: 1,
@@ -6075,6 +6136,252 @@ describe('Rs Stationers API (e2e)', () => {
       });
       await signIn(JANE_PASSWORD, 'sam@example.com').expect(200);
       await admin('post', '/99/unlock', token).expect(404);
+    });
+
+    it('creates customers, with or without a password', async () => {
+      const token = await adminToken();
+
+      let res = await admin('post', '', token, {
+        ...samForm,
+        password: 'sam-secret',
+      }).expect(201);
+      expect(res.body).toMatchObject({
+        success: true,
+        message: 'Customer created',
+      });
+      expect(data(res)).toMatchObject(summary(2));
+      await signIn('sam-secret', 'sam@example.com').expect(200);
+
+      res = await admin('post', '', token, {
+        email: 'kim@example.com',
+        firstName: 'Kim',
+        lastName: 'Lee',
+        phone: '+8801900000000',
+        roles: ['Registered', 'Administrators'],
+        active: false,
+      }).expect(201);
+      expect(data(res)).toMatchObject({
+        customerId: 3,
+        roles: ['Registered', 'Administrators'],
+        active: false,
+      });
+
+      res = await admin('post', '', token, samForm).expect(409);
+      expect(res.body).toMatchObject({
+        message: 'Email is already registered',
+        errors: ['email is already registered to another customer'],
+      });
+
+      res = await admin('post', '', token, {
+        email: 'nope',
+        phone: '12',
+        roles: ['Administrators'],
+      }).expect(400);
+      expect(res.body).toMatchObject({
+        errors: [
+          'email must be an email',
+          'firstName is required',
+          'lastName is required',
+          'phone must be 7 to 15 digits, optionally starting with +',
+          'roles must include Registered',
+        ],
+      });
+      await admin('post', '', token, { ...samForm, password: '123' }).expect(
+        400,
+      );
+    });
+
+    it('edits a profile, telling the old address of a new email', async () => {
+      const token = await adminToken();
+      await registerSam();
+
+      let res = await admin('put', '/2', token, {
+        ...samForm,
+        email: 'sam.new@example.com',
+        firstName: ' Samuel ',
+      }).expect(200);
+      expect(res.body).toMatchObject({ message: 'Customer saved' });
+      expect(data(res)).toMatchObject({
+        email: 'sam.new@example.com',
+        firstName: 'Samuel',
+        // Fields left out are cleared, as in the app's profile form.
+        streetAddress: null,
+      });
+      expect(queuedEmailRepository.emails).toEqual([
+        expect.objectContaining({
+          template: 'Customer.EmailChangedNotification',
+          to: 'sam@example.com',
+        }),
+      ]);
+      await signIn(JANE_PASSWORD, 'sam.new@example.com').expect(200);
+
+      res = await admin('put', '/1', token, {
+        ...samForm,
+        email: 'jane.new@example.com',
+        phone: janeInfo.Phone,
+      }).expect(400);
+      expect(res.body).toMatchObject({
+        errors: ['Change your own email from your account, with your password'],
+      });
+      res = await admin('put', '/2', token, {
+        ...samForm,
+        email: 'jane@example.com',
+      }).expect(409);
+      expect(res.body).toMatchObject({
+        message: 'Email is already registered',
+      });
+      await admin('put', '/99', token, samForm).expect(404);
+    });
+
+    it('deletes a customer, keeping the record but freeing the email and phone', async () => {
+      const token = await adminToken();
+      const samToken = await registerSam();
+      await addressBook('post', '', samToken, homeAddress).expect(200);
+
+      let res = await admin('delete', '/2', token).expect(200);
+      expect(res.body).toMatchObject({
+        success: true,
+        message: 'Customer deleted',
+        data: null,
+      });
+      expectAppError(
+        (await getInfo(samToken).expect(401)).body,
+        'Invalid or expired token',
+      );
+      await signIn(JANE_PASSWORD, 'sam@example.com').expect(401);
+
+      res = await admin('get', '', token).expect(200);
+      expect(data(res).totalCount).toBe(1);
+      res = await admin('get', '?deleted=true', token).expect(200);
+      expect(data(res).items).toEqual([
+        summary(2, {
+          email: null,
+          phone: null,
+          active: false,
+          deleted: true,
+        }),
+      ]);
+      res = await admin('get', '/2', token).expect(200);
+      expect(data(res)).toMatchObject({
+        deleted: true,
+        deletedAt: expect.any(String) as unknown,
+        deletedEmail: 'sam@example.com',
+        deletedPhone: '+8801800000000',
+        addresses: [],
+      });
+
+      for (const [method, path, body] of [
+        ['put', '/2', samForm],
+        ['put', '/2/active', { active: true }],
+        ['put', '/2/password', { password: 'sam-secret' }],
+        ['post', '/2/password-recovery', undefined],
+        ['post', '/2/addresses', samAddress],
+        ['delete', '/2', undefined],
+      ] as const) {
+        res = await admin(method, path, token, body).expect(409);
+        expect(res.body).toMatchObject({
+          message: 'The customer was deleted',
+        });
+      }
+
+      // The email and phone are free for a new account.
+      await registerSam();
+
+      res = await admin('delete', '/1', token).expect(400);
+      expect(res.body).toMatchObject({
+        errors: ['You cannot delete your own account'],
+      });
+      await admin('delete', '/99', token).expect(404);
+    });
+
+    it("sets a customer's password, signing them out everywhere", async () => {
+      const token = await adminToken();
+      const samToken = await registerSam();
+
+      const res = await admin('put', '/2/password', token, {
+        password: 'n3w-secret',
+      }).expect(200);
+      expect(res.body).toMatchObject({ message: 'Password changed' });
+      await getInfo(samToken).expect(401);
+      await signIn(JANE_PASSWORD, 'sam@example.com').expect(401);
+      await signIn('n3w-secret', 'sam@example.com').expect(200);
+
+      await admin('put', '/1/password', token, {
+        password: 'n3w-secret',
+      }).expect(400);
+      await admin('put', '/2/password', token, { password: '123' }).expect(400);
+    });
+
+    it('emails a password recovery link, at most one every few minutes', async () => {
+      const token = await adminToken();
+      await registerSam();
+
+      let res = await admin('post', '/2/password-recovery', token).expect(200);
+      expect(res.body).toMatchObject({
+        message: 'Password recovery link sent',
+        data: { sentTo: 'sam@example.com' },
+      });
+      await backgroundWork.runAll();
+      expect(emailSender.sent.at(-1)).toMatchObject({ to: 'sam@example.com' });
+      expect(emailSender.sent.at(-1)!.text).toMatch(
+        /passwordrecovery\/confirm\?token=/,
+      );
+
+      res = await admin('post', '/2/password-recovery', token).expect(429);
+      expect(res.body).toMatchObject({
+        message: 'A recovery link was sent lately',
+      });
+      expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+      await admin('post', '/99/password-recovery', token).expect(404);
+    });
+
+    it("manages a customer's address book", async () => {
+      const token = await adminToken();
+      await registerSam();
+
+      let res = await admin('post', '/2/addresses', token, {
+        ...samAddress,
+        firstName: ' Sam ',
+        phone: '+880 1800-000000',
+      }).expect(201);
+      expect(res.body).toMatchObject({ message: 'Address added' });
+      expect(data(res)).toStrictEqual({
+        addressId: 1,
+        ...samAddress,
+        email: null,
+        area: null,
+        zipPostalCode: null,
+        createdAt: expect.any(String) as unknown,
+      });
+
+      res = await admin('put', '/2/addresses/1', token, {
+        ...samAddress,
+        streetAddress: 'House 8',
+      }).expect(200);
+      expect(data(res)).toMatchObject({ streetAddress: 'House 8' });
+
+      res = await admin('get', '/2/addresses', token).expect(200);
+      expect(res.body).toMatchObject({
+        message: 'Addresses',
+        data: [{ addressId: 1, streetAddress: 'House 8' }],
+      });
+      await admin('get', '/2/addresses/1', token).expect(200);
+
+      res = await admin('post', '/2/addresses', token, {
+        ...samAddress,
+        cityId: 99,
+      }).expect(400);
+      expect(res.body).toMatchObject({
+        errors: ['cityId must be a published city of the district'],
+      });
+
+      await admin('delete', '/2/addresses/1', token).expect(200);
+      res = await admin('delete', '/2/addresses/1', token).expect(404);
+      expect(res.body).toMatchObject({
+        message: 'Address not found',
+        errors: ['Customer 2 has no address 1'],
+      });
+      await admin('get', '/99/addresses', token).expect(404);
     });
   });
 

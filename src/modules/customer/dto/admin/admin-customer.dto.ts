@@ -60,6 +60,13 @@ export class AdminCustomerSummaryDto {
   })
   lockedOut: boolean;
 
+  @ApiProperty({
+    example: false,
+    description:
+      'True once an administrator deleted the account. The record stays for its orders; it cannot sign in or be changed.',
+  })
+  deleted: boolean;
+
   @ApiProperty({ type: Date, example: '2026-11-02T08:15:00.000Z' })
   createdAt: Date;
 }
@@ -150,6 +157,26 @@ export class AdminCustomerDto extends AdminCustomerSummaryDto {
   @ApiProperty({ type: Date, example: '2026-11-20T10:00:00.000Z' })
   updatedAt: Date;
 
+  @ApiProperty({ type: Date, nullable: true, example: null })
+  deletedAt: Date | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: null,
+    description:
+      'The email the account had when it was deleted; `email` is then null, so a new account may use it.',
+  })
+  deletedEmail: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: null,
+    description: 'The phone the account had when it was deleted.',
+  })
+  deletedPhone: string | null;
+
   @ApiProperty({ type: () => [AdminCustomerAddressDto] })
   addresses: AdminCustomerAddressDto[];
 }
@@ -231,6 +258,16 @@ export class AdminCustomerListQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   active?: 'true' | 'false';
+
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    default: 'false',
+    description:
+      'true lists only deleted customers; otherwise they are left out. Search them by id or name: their email and phone are cleared.',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  deleted?: 'true' | 'false';
 }
 
 /** Body of `PUT /admin/customers/:customerId/roles`. */

@@ -28,7 +28,7 @@ import {
   PASSWORD_CHANGED_MESSAGE,
 } from './customer.constants.js';
 import { toCustomerInfoDto, toCustomerProfile } from './customer.mapper.js';
-import { emailChangedEmail } from './email-changed-email.js';
+import { queueEmailChangedNotice } from './email-changed-email.js';
 import {
   type CustomerContactField,
   CustomerRepository,
@@ -240,7 +240,12 @@ export class CustomerService {
     // Deleted between the two calls.
     if (!customer) throw new UnauthorizedException(INVALID_TOKEN_MESSAGE);
     if (emailChanged && current.email) {
-      await this.notifyEmailChanged(current, current.email, now);
+      await queueEmailChangedNotice(
+        this.outbox,
+        this.logger,
+        { ...customer, previousEmail: current.email },
+        now,
+      );
     }
 
     return {
@@ -356,34 +361,6 @@ export class CustomerService {
       Message: '',
       ErrorList: [''],
     };
-  }
-
-  /**
-   * Tells the old address that the sign-in email changed. Best effort: the
-   * change is saved, so a failure to queue the notice is only logged.
-   */
-  private async notifyEmailChanged(
-    customer: Customer,
-    previousEmail: string,
-    now: Date,
-  ): Promise<void> {
-    try {
-      await this.outbox.queue(
-        [
-          emailChangedEmail(
-            { ...customer, previousEmail },
-            this.outbox.store,
-            now,
-          ),
-        ],
-        now,
-      );
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      this.logger.warn(
-        `Could not queue the email-changed notice for customer ${customer.customerId}: ${redactCredentials(reason)}`,
-      );
-    }
   }
 
   /**

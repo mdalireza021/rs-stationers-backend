@@ -27,7 +27,9 @@ const input: CustomerAddressInput = {
   zipPostalCode: null,
 };
 const now = new Date('2026-12-04T12:00:00Z');
-const NOT_FULL = { customerId: 7, 'addresses.9': { $exists: false } };
+/** Customer 7, unless deleted: only such customers change. */
+const LIVE_7 = { customerId: 7, deleted: { $ne: true } };
+const NOT_FULL = { ...LIVE_7, 'addresses.9': { $exists: false } };
 
 /** An email or phone match as the repository writes it, for the partial index. */
 const indexed = (value: string) => ({
@@ -102,7 +104,7 @@ describe('CustomerRepository', () => {
 
     await expect(repository.updateAddress(7, 2, input)).resolves.toEqual(saved);
     expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-      { customerId: 7, 'addresses.addressId': 2 },
+      { ...LIVE_7, 'addresses.addressId': 2 },
       {
         $set: {
           'addresses.$.firstName': 'Jane',
@@ -131,7 +133,7 @@ describe('CustomerRepository', () => {
     model.updateOne.mockReturnValue(exec({ modifiedCount: 1 }));
     await expect(repository.deleteAddress(7, 2)).resolves.toBe(true);
     expect(model.updateOne).toHaveBeenCalledWith(
-      { customerId: 7, 'addresses.addressId': 2 },
+      { ...LIVE_7, 'addresses.addressId': 2 },
       { $pull: { addresses: { addressId: 2 } } },
     );
 
@@ -223,7 +225,7 @@ describe('CustomerRepository', () => {
 
     await expect(repository.setPassword(7, 'hash', now)).resolves.toBe(3);
     expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-      { customerId: 7 },
+      LIVE_7,
       {
         $set: {
           passwordHash: 'hash',
@@ -251,7 +253,7 @@ describe('CustomerRepository', () => {
 
       await repository.updateProfile(7, profile, { emailChanged: false });
       expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-        { customerId: 7 },
+        LIVE_7,
         { $set: profile },
         { returnDocument: 'after', runValidators: true },
       );
@@ -263,7 +265,7 @@ describe('CustomerRepository', () => {
 
       await repository.updateProfile(7, profile, { emailChanged: true });
       expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-        { customerId: 7 },
+        LIVE_7,
         {
           $set: {
             email: 'new@example.com',
@@ -285,14 +287,14 @@ describe('CustomerRepository', () => {
 
     await repository.updateAccount(7, { active: false });
     expect(model.findOneAndUpdate).toHaveBeenLastCalledWith(
-      { customerId: 7 },
+      LIVE_7,
       { $set: { active: false }, $inc: { tokenVersion: 1 } },
       options,
     );
 
     await repository.updateAccount(7, { active: true });
     expect(model.findOneAndUpdate).toHaveBeenLastCalledWith(
-      { customerId: 7 },
+      LIVE_7,
       { $set: { active: true } },
       options,
     );
@@ -333,7 +335,7 @@ describe('CustomerRepository', () => {
 
       await repository.updateAccount(7, { roles: ['Registered'] }, session);
       expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-        { customerId: 7 },
+        LIVE_7,
         { $set: { roles: ['Registered'] } },
         { returnDocument: 'after', runValidators: true, session },
       );
@@ -372,7 +374,7 @@ describe('CustomerRepository', () => {
 
       await expect(
         repository.startPasswordRecovery(
-          ' Jane@Example.com ',
+          { email: 'jane@example.com' },
           'hash',
           later,
           now,
@@ -472,6 +474,8 @@ describe('CustomerRepository', () => {
         roles: 'Administrators',
         // Customers saved before `active` existed count as active.
         active: { $ne: false },
+        // Deleted customers are left out unless asked for.
+        deleted: { $ne: true },
       };
       expect(model.find).toHaveBeenCalledWith(filter);
       expect(model.countDocuments).toHaveBeenCalledWith(filter);
@@ -486,6 +490,7 @@ describe('CustomerRepository', () => {
       await repository.findAdminPage({ text: 'Jane.Doe+1@Ex' }, page);
       const filter = {
         email: { $regex: '^jane\\.doe\\+1@ex', $type: 'string', $gt: '' },
+        deleted: { $ne: true },
       };
       expect(model.find).toHaveBeenCalledWith(filter);
       expect(model.countDocuments).toHaveBeenCalledWith(filter);
@@ -496,6 +501,7 @@ describe('CustomerRepository', () => {
         $or: expect.arrayContaining([
           { email: { $regex: '@example\\.com', $options: 'i' } },
         ]) as unknown[],
+        deleted: { $ne: true },
       });
     });
 
@@ -513,7 +519,65 @@ describe('CustomerRepository', () => {
           { phone: contains },
         ],
         active: false,
+        deleted: { $ne: true },
       });
     });
+
+    it('lists only deleted customers when asked', async () => {
+      arrange();
+
+      await repository.findAdminPage({ deleted: true }, page);
+
+      expect(model.find).toHaveBeenCalledWith({ deleted: true });
+    });
+  });
+
+  it('soft-deletes in one write, freeing the email and phone and signing out every token', async () => {
+    const session = {} as ClientSession;
+    model.findOneAndUpdate.mockReturnValue(lean(null));
+
+    await expect(repository.softDelete(7, now, session)).resolves.toBeNull();
+
+    expect(model.findOneAndUpdate).toHaveBeenCalledWith(
+      LIVE_7,
+      [
+        {
+          $set: {
+            deleted: true,
+            deletedAt: now,
+            deletedEmail: '$email',
+            deletedPhone: '$phone',
+            email: null,
+            phone: null,
+            passwordHash: null,
+            passwordRecoveryTokenHash: null,
+            passwordRecoveryExpiresAt: null,
+            passwordRecoveryRequestedAt: null,
+            addresses: { $literal: [] },
+            active: false,
+            tokenVersion: { $add: [{ $ifNull: ['$tokenVersion', 0] }, 1] },
+          },
+        },
+      ],
+      { returnDocument: 'after', session, updatePipeline: true },
+    );
+  });
+
+  it('starts password recovery for a customer id', async () => {
+    model.findOneAndUpdate.mockReturnValue(lean(null));
+
+    await repository.startPasswordRecovery(
+      { customerId: 7 },
+      'hash',
+      now,
+      now,
+      120_000,
+    );
+
+    expect(model.findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ customerId: 7, active: { $ne: false } }),
+      expect.anything(),
+      expect.anything(),
+    );
   });
 });

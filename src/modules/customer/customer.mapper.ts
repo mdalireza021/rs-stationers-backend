@@ -108,32 +108,66 @@ function ifEnabled<T>(enabled: boolean | null, value: T | null): T | null {
   return enabled === false ? null : value;
 }
 
+/** A profile as entered in a form, before `normalizeProfile`. */
+export interface ProfileInput {
+  email?: string | null;
+  gender?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  dateOfBirth?: string | null;
+  streetAddress?: string | null;
+  zipPostalCode?: string | null;
+  area?: string | null;
+  districtId?: number | null;
+  cityId?: number | null;
+  phone?: string | null;
+  newsletter?: boolean | null;
+}
+
 /**
- * Takes the customer's own values from a submitted form, normalized:
+ * A profile as stored:
  * - text is trimmed, and blank text is stored as null;
  * - email is lowercased, and phone loses spaces, `-`, `(`, `)` and `.`, so
  *   uniqueness checks compare like with like;
  * - fields the store has turned off (`*Enabled: false`) are stored as null.
- *
- * The `*Enabled` / `*Required` flags and the lists the client echoes back are
- * ignored: they are store settings, not customer data.
+ */
+export function normalizeProfile(input: ProfileInput): CustomerProfile {
+  const s = CUSTOMER_FORM_SETTINGS;
+  return {
+    email: text(input.email)?.toLowerCase() ?? null,
+    gender: ifEnabled(s.GenderEnabled, text(input.gender)),
+    firstName: ifEnabled(s.FirstNameEnabled, text(input.firstName)),
+    lastName: ifEnabled(s.LastNameEnabled, text(input.lastName)),
+    dateOfBirth: ifEnabled(s.DateOfBirthEnabled, text(input.dateOfBirth)),
+    streetAddress: ifEnabled(s.StreetAddressEnabled, text(input.streetAddress)),
+    zipPostalCode: ifEnabled(s.ZipPostalCodeEnabled, text(input.zipPostalCode)),
+    area: ifEnabled(s.AreaEnabled, text(input.area)),
+    districtId: ifEnabled(s.DistrictEnabled, input.districtId ?? null),
+    cityId: ifEnabled(s.CityEnabled, input.cityId ?? null),
+    phone: ifEnabled(s.PhoneEnabled, normalizedPhone(input.phone)),
+    newsletter: ifEnabled(s.NewsletterEnabled, input.newsletter ?? null),
+  };
+}
+
+/**
+ * Takes the customer's own values from a submitted form, normalized as
+ * `normalizeProfile` does. The `*Enabled` / `*Required` flags and the lists
+ * the client echoes back are ignored: they are store settings, not customer
+ * data.
  */
 export function toCustomerProfile(info: CustomerInfoDto): CustomerProfile {
-  const s = CUSTOMER_FORM_SETTINGS;
-  const phone = normalizedPhone(info.Phone);
-
-  return {
-    email: text(info.Email)?.toLowerCase() ?? null,
-    gender: ifEnabled(s.GenderEnabled, text(info.Gender)),
-    firstName: ifEnabled(s.FirstNameEnabled, text(info.FirstName)),
-    lastName: ifEnabled(s.LastNameEnabled, text(info.LastName)),
-    dateOfBirth: ifEnabled(s.DateOfBirthEnabled, text(info.DateOfBirth)),
-    streetAddress: ifEnabled(s.StreetAddressEnabled, text(info.StreetAddress)),
-    zipPostalCode: ifEnabled(s.ZipPostalCodeEnabled, text(info.ZipPostalCode)),
-    area: ifEnabled(s.AreaEnabled, text(info.Area)),
-    districtId: ifEnabled(s.DistrictEnabled, info.DistrictId),
-    cityId: ifEnabled(s.CityEnabled, info.CityId),
-    phone: ifEnabled(s.PhoneEnabled, phone),
-    newsletter: ifEnabled(s.NewsletterEnabled, info.Newsletter),
-  };
+  return normalizeProfile({
+    email: info.Email,
+    gender: info.Gender,
+    firstName: info.FirstName,
+    lastName: info.LastName,
+    dateOfBirth: info.DateOfBirth,
+    streetAddress: info.StreetAddress,
+    zipPostalCode: info.ZipPostalCode,
+    area: info.Area,
+    districtId: info.DistrictId,
+    cityId: info.CityId,
+    phone: info.Phone,
+    newsletter: info.Newsletter,
+  });
 }

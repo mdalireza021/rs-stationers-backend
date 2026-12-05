@@ -83,16 +83,16 @@ describe('PasswordRecoveryService', () => {
         ErrorList: [''],
       });
 
-      const [email, tokenHash, expiresAt, at, cooldown] = customers
+      const [key, tokenHash, expiresAt, at, cooldown] = customers
         .startPasswordRecovery.mock.calls[0] as [
-        string,
+        { email: string },
         string,
         Date,
         Date,
         number,
       ];
-      expect([email, at, cooldown]).toEqual([
-        'Jane@Example.com',
+      expect([key, at, cooldown]).toEqual([
+        { email: 'jane@example.com' },
         now,
         PASSWORD_RECOVERY_COOLDOWN_MS,
       ]);

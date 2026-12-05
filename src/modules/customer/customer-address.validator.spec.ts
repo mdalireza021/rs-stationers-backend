@@ -4,6 +4,7 @@ import {
   toAddressDraft,
 } from './customer-address.mapper.js';
 import { checkCustomerAddress } from './customer-address.validator.js';
+import { ADMIN_FIELDS } from './customer-profile.validator.js';
 
 const dhaka: AddressChoices = {
   districts: [
@@ -124,6 +125,23 @@ describe('checkCustomerAddress', () => {
     expect(checkCustomerAddress(draft({ cityId: 11 }), dhaka)).toEqual({
       valid: false,
       errors: ['Data.CityId must be a published city of the district'],
+    });
+  });
+
+  it('names fields as the admin API does when asked', () => {
+    expect(
+      checkCustomerAddress(
+        draft({ firstName: null, phone: '12', cityId: 11 }),
+        dhaka,
+        ADMIN_FIELDS,
+      ),
+    ).toEqual({
+      valid: false,
+      errors: [
+        'firstName is required',
+        'phone must be 7 to 15 digits, optionally starting with +',
+        'cityId must be a published city of the district',
+      ],
     });
   });
 });

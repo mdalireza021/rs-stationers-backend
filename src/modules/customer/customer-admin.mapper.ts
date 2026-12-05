@@ -21,6 +21,7 @@ export function toAdminCustomerSummaryDto(
     roles: rolesOf(customer),
     active: customer.active !== false,
     lockedOut: !!customer.lockedUntil && customer.lockedUntil > now,
+    deleted: customer.deleted === true,
     createdAt: customer.createdAt,
   };
 }
@@ -44,11 +45,14 @@ export function toAdminCustomerDto(
     lockedUntil: customer.lockedUntil,
     passwordChangedAt: customer.passwordChangedAt ?? null,
     updatedAt: customer.updatedAt,
+    deletedAt: customer.deletedAt ?? null,
+    deletedEmail: customer.deletedEmail ?? null,
+    deletedPhone: customer.deletedPhone ?? null,
     addresses: (customer.addresses ?? []).map(toAdminCustomerAddressDto),
   };
 }
 
-function toAdminCustomerAddressDto(
+export function toAdminCustomerAddressDto(
   address: CustomerAddress,
 ): AdminCustomerAddressDto {
   return {

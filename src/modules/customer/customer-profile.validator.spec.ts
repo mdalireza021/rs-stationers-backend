@@ -1,5 +1,8 @@
 import type { AddressChoices } from '../directory/interfaces/address-choices.interface.js';
-import { validateCustomerProfile } from './customer-profile.validator.js';
+import {
+  ADMIN_FIELDS,
+  validateCustomerProfile,
+} from './customer-profile.validator.js';
 import { CUSTOMER_FORM_SETTINGS } from './customer.constants.js';
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
 
@@ -150,5 +153,32 @@ describe('validateCustomerProfile', () => {
         now,
       ),
     ).toHaveLength(3);
+  });
+
+  it('names fields as the admin API does when asked', () => {
+    expect(
+      validateCustomerProfile(
+        {
+          ...valid,
+          email: null,
+          firstName: null,
+          phone: 'x',
+          dateOfBirth: 'soon',
+          districtId: 7,
+          cityId: 40,
+        },
+        choices,
+        now,
+        CUSTOMER_FORM_SETTINGS,
+        ADMIN_FIELDS,
+      ),
+    ).toEqual([
+      'email is required',
+      'firstName is required',
+      'phone must be 7 to 15 digits, optionally starting with +',
+      'dateOfBirth must be an ISO 8601 date',
+      'districtId must be a published district',
+      'cityId must be a published city of the district',
+    ]);
   });
 });

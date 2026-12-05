@@ -20,18 +20,38 @@ export type AddressDraft = {
   [K in keyof CustomerAddressInput]: CustomerAddressInput[K] | null;
 };
 
-export function toAddressDraft(form: CustomerAddressFormDto): AddressDraft {
+/** An address as entered in a form, before `normalizeAddress`. */
+export type AddressInput = {
+  [K in keyof CustomerAddressInput]?: CustomerAddressInput[K] | null;
+};
+
+/** The address normalized, as `AddressDraft` says. */
+export function normalizeAddress(input: AddressInput): AddressDraft {
   return {
-    firstName: text(form.FirstName),
-    lastName: text(form.LastName),
-    email: text(form.Email)?.toLowerCase() ?? null,
-    phone: normalizedPhone(form.Phone),
-    districtId: form.DistrictId ?? null,
-    cityId: form.CityId ?? null,
-    area: text(form.Area),
-    streetAddress: text(form.StreetAddress),
-    zipPostalCode: text(form.ZipPostalCode),
+    firstName: text(input.firstName),
+    lastName: text(input.lastName),
+    email: text(input.email)?.toLowerCase() ?? null,
+    phone: normalizedPhone(input.phone),
+    districtId: input.districtId ?? null,
+    cityId: input.cityId ?? null,
+    area: text(input.area),
+    streetAddress: text(input.streetAddress),
+    zipPostalCode: text(input.zipPostalCode),
   };
+}
+
+export function toAddressDraft(form: CustomerAddressFormDto): AddressDraft {
+  return normalizeAddress({
+    firstName: form.FirstName,
+    lastName: form.LastName,
+    email: form.Email,
+    phone: form.Phone,
+    districtId: form.DistrictId,
+    cityId: form.CityId,
+    area: form.Area,
+    streetAddress: form.StreetAddress,
+    zipPostalCode: form.ZipPostalCode,
+  });
 }
 
 /** A saved address for the app, with the names of its district and city. */

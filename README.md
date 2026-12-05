@@ -351,8 +351,15 @@ Clients send these headers on every request:
 | `GET\|PUT\|DELETE /api/v1/admin/products/:productId` | `ManageCatalog` | Get, replace or delete a product |
 | `PUT /api/v1/admin/products/:productId/published` | `ManageCatalog` | Publish or hide a product (`{ "published": false }`) |
 | `PUT /api/v1/admin/products/:productId/stock` | `ManageCatalog` | Set the stock of a product, or of one combination (`attributes`) |
-| `GET /api/v1/admin/customers` | `ManageCustomers` | Page of customers, newest first; `q` (part of the email, name or phone, or a customer id; with an `@` after its first character, the start of the email, e.g. `jane@`, which the email index answers), `role`, `active` |
-| `GET /api/v1/admin/customers/:customerId` | `ManageCustomers` | Profile, roles, sign-in state and address book (never the password) |
+| `GET /api/v1/admin/customers` | `ManageCustomers` | Page of customers, newest first; `q` (part of the email, name or phone, or a customer id; with an `@` after its first character, the start of the email, e.g. `jane@`, which the email index answers), `role`, `active`, `deleted` (`true` lists only deleted customers, which are otherwise left out) |
+| `POST /api/v1/admin/customers` | `ManageCustomers` | Create a customer: the profile (camelCase, the app's profile rules), optional `password`, `roles` (default `["Registered"]`) and `active` |
+| `GET /api/v1/admin/customers/:customerId` | `ManageCustomers` | Profile, roles, sign-in state and address book (never the password), also of a deleted customer |
+| `PUT /api/v1/admin/customers/:customerId` | `ManageCustomers` | Replace the profile; a new email drops a pending recovery link and tells the old address |
+| `DELETE /api/v1/admin/customers/:customerId` | `ManageCustomers` | Delete a customer (soft: the record stays for its orders) |
+| `PUT /api/v1/admin/customers/:customerId/password` | `ManageCustomers` | Set the password (`{ "password": "..." }`), signing the customer out everywhere |
+| `POST /api/v1/admin/customers/:customerId/password-recovery` | `ManageCustomers` | Email the customer a password recovery link; answers `{ "sentTo": "<email>" }` |
+| `GET\|POST /api/v1/admin/customers/:customerId/addresses` | `ManageCustomers` | The address book, or add an address (camelCase, the app's address rules) |
+| `GET\|PUT\|DELETE /api/v1/admin/customers/:customerId/addresses/:addressId` | `ManageCustomers` | One address of the address book |
 | `PUT /api/v1/admin/customers/:customerId/roles` | `ManageCustomers` | Replace the roles (`{ "roles": ["Registered", "Administrators"] }`); `Registered` must stay |
 | `PUT /api/v1/admin/customers/:customerId/active` | `ManageCustomers` | Deactivate (`{ "active": false }`) or reactivate a customer |
 | `POST /api/v1/admin/customers/:customerId/unlock` | `ManageCustomers` | Lift the sign-in lockout after too many wrong passwords |
@@ -403,6 +410,24 @@ Customer admin rules:
   `admin-roster` document in `counters`, then needs another active customer with
   `ManageCustomers`. Two such changes at once conflict on that document, so the second runs again
   after the first and is refused with 409. These changes need a replica set, as orders do.
+- Creating and editing follow the rules of the app's profile form (`validateCustomerProfile`), with
+  camelCase field names in the errors (`email is required`): the email is required and unique, the
+  phone unique and 7 to 15 digits, and a field the store requires must be filled in. Two creates
+  with one email at once: the unique index lets one through and the other gets 409. A customer
+  created without a password cannot sign in until they set one with a recovery link.
+- Your own email and password change from your account (with your password), not here.
+- Deleting is soft, as in nopCommerce: in the same roster transaction (so the last other
+  administrator cannot be deleted, nor yourself), one write moves the email and phone to
+  `deletedEmail` / `deletedPhone` (a new account may use them), drops the password, any recovery
+  link and the address book, deactivates the account and raises its token version. The cart,
+  wishlist and coupon codes go afterwards, best effort. Orders keep their copy of the customer's
+  details. A deleted customer answers 409 to every change, and leaves the list unless it asks for
+  `deleted=true`.
+- `password-recovery` sends the storefront's link (valid an hour) and shares the storefront's limit
+  of one link per customer every 2 minutes (429 with `Retry-After`). It needs email and
+  `WEBSITE_URL` (503 otherwise), and an active customer with an email (409 otherwise).
+- The address book has the same rules as the customer's own: at most 10 addresses (409 when full),
+  in published districts and cities.
 
 Catalog admin rules:
 
@@ -977,7 +1002,7 @@ calling `app.listen(PORT)`. `vercel.json` only schedules the send-emails job.
    - **Upgrading to the admin release:** run it after deploying. It builds the unique district and
      city name indexes; if two districts (or two cities of a district) already share a name, that
      collection fails and is named in the summary: rename one in the directory admin and run it
-     again.
+     again. Customers saved before it count as not deleted; nothing needs migrating.
    - A collection that fails does not stop the others: the run ends with a summary
      (`Indexes failed on 1 of 18 collections: …`) and exits 1, so a release step notices.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.

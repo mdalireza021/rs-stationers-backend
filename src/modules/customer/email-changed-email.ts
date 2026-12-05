@@ -1,9 +1,12 @@
+import type { Logger } from '@nestjs/common';
+import { redactCredentials } from '../../common/utils/redact.util.js';
 import { renderEmail } from '../email/email-layout.js';
 import {
   type EmailMessage,
   EmailTemplate,
   type StoreIdentity,
 } from '../email/email-message.js';
+import type { EmailOutbox } from '../email/email-outbox.service.js';
 import type { Customer } from './schemas/customer.schema.js';
 
 /** Whom the notice goes to: the customer, at the address they had before. */
@@ -50,4 +53,25 @@ export function emailChangedEmail(
     orderId: null,
     customerId: customer.customerId,
   };
+}
+
+/**
+ * Queues the notice to the old address after the sign-in email changed,
+ * whoever changed it. Best effort: the change is saved, so a failure to
+ * queue the notice is only logged.
+ */
+export async function queueEmailChangedNotice(
+  outbox: EmailOutbox,
+  logger: Logger,
+  customer: EmailChangedRecipient,
+  now: Date,
+): Promise<void> {
+  try {
+    await outbox.queue([emailChangedEmail(customer, outbox.store, now)], now);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    logger.warn(
+      `Could not queue the email-changed notice for customer ${customer.customerId}: ${redactCredentials(reason)}`,
+    );
+  }
 }

@@ -91,7 +91,7 @@ describe('Query plans against MongoDB', () => {
         phone: '01710000007',
       });
       await repository.startPasswordRecovery(
-        'shopper3@example.com',
+        { email: 'shopper3@example.com' },
         'token-hash',
         new Date(now.getTime() + 60_000),
         now,

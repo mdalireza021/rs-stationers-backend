@@ -32,6 +32,11 @@ import { Discount, DiscountSchema } from './schemas/discount.schema.js';
     CartStateRepository,
     DiscountService,
   ],
-  exports: [DiscountRepository, DiscountUsageRepository, DiscountService],
+  exports: [
+    DiscountRepository,
+    DiscountUsageRepository,
+    DiscountService,
+    CartStateRepository,
+  ],
 })
 export class DiscountDataModule {}

@@ -7,6 +7,7 @@ import {
 import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
 import { EmailOutbox } from '../email/email-outbox.service.js';
 import {
+  type CustomerKey,
   CustomerRepository,
   type PasswordRecoveryCustomer,
 } from './customer.repository.js';
@@ -56,6 +57,14 @@ export class PasswordRecoveryService {
   ) {}
 
   /**
+   * Whether recovery links can be sent: email is set up, and the address of
+   * the website that opens them is known.
+   */
+  get available(): boolean {
+    return this.outbox.enabled && !!this.outbox.store.websiteUrl;
+  }
+
+  /**
    * Emails a recovery link to the account with this email, if there is an
    * active one and none was sent in the last few minutes. The answer is the
    * same either way.
@@ -64,37 +73,56 @@ export class PasswordRecoveryService {
     request: CustomerPasswordRecoveryRequestDto,
     now: Date = new Date(),
   ): Promise<CustomerPasswordRecoveryResponseDto> {
-    const websiteUrl = this.outbox.store.websiteUrl;
-    if (!this.outbox.enabled || !websiteUrl) {
+    if (!this.available) {
       throw new ServiceUnavailableException({
         message: 'Password recovery is not available',
         errors: ['Contact the store to reset your password'],
       });
     }
+    await this.sendRecoveryLink(
+      { email: request.Data.Email.trim().toLowerCase() },
+      now,
+    );
+    return { Message: PASSWORD_RECOVERY_SENT_MESSAGE, ErrorList: [''] };
+  }
+
+  /**
+   * Emails a new recovery link to the active customer with this (normalized)
+   * email or id, unless one was asked for in the last
+   * `PASSWORD_RECOVERY_COOLDOWN_MS`. A link sent before stops working.
+   * @returns whether a link was sent: false when recovery is not
+   *   `available`, there is no such active customer with an email, or one
+   *   was sent lately.
+   */
+  async sendRecoveryLink(
+    key: CustomerKey,
+    now: Date = new Date(),
+  ): Promise<boolean> {
+    const websiteUrl = this.outbox.store.websiteUrl;
+    if (!this.outbox.enabled || !websiteUrl) return false;
 
     const token = newRecoveryToken();
     const customer = await this.customers.startPasswordRecovery(
-      request.Data.Email,
+      key,
       hashRecoveryToken(token),
       new Date(now.getTime() + PASSWORD_RECOVERY_TOKEN_TTL_MS),
       now,
       PASSWORD_RECOVERY_COOLDOWN_MS,
     );
-    if (customer?.email) {
-      const link = `${websiteUrl}/passwordrecovery/confirm?token=${token}`;
-      // Sent once, after the response, and never stored: the link is the
-      // only copy of the token.
-      this.outbox.sendPrivately(
-        passwordRecoveryEmail(
-          { ...customer, email: customer.email },
-          link,
-          this.outbox.store,
-          PASSWORD_RECOVERY_TOKEN_TTL_MS,
-        ),
-        now,
-      );
-    }
-    return { Message: PASSWORD_RECOVERY_SENT_MESSAGE, ErrorList: [''] };
+    if (!customer?.email) return false;
+    const link = `${websiteUrl}/passwordrecovery/confirm?token=${token}`;
+    // Sent once, after the response, and never stored: the link is the only
+    // copy of the token.
+    this.outbox.sendPrivately(
+      passwordRecoveryEmail(
+        { ...customer, email: customer.email },
+        link,
+        this.outbox.store,
+        PASSWORD_RECOVERY_TOKEN_TTL_MS,
+      ),
+      now,
+    );
+    return true;
   }
 
   /** Whether a recovery link still works, and for which account. */

@@ -68,6 +68,12 @@ export type LoginAttempt =
   | { status: 'locked'; lockedUntil: Date }
   | { status: 'unknown' };
 
+/**
+ * Not deleted by an administrator: only such customers can change. Customers
+ * saved before `deleted` existed are not deleted.
+ */
+const LIVE = { deleted: { $ne: true } } as const;
+
 /** Sign-in is not locked now: never locked, or the lockout has ended. */
 const notLockedAt = (now: Date): QueryFilter<Customer> => ({
   $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
@@ -117,12 +123,17 @@ export interface AdminCustomerQuery {
   text?: string;
   role?: string;
   active?: boolean;
+  /** Deleted customers only; otherwise they are left out. */
+  deleted?: boolean;
 }
 
 /** Account fields an administrator can change. */
 export type CustomerAccountChange = Partial<
   Pick<Customer, 'roles' | 'active' | 'failedLoginAttempts' | 'lockedUntil'>
 >;
+
+/** Account fields an administrator may set on a new customer. */
+export type NewCustomerAccount = Partial<Pick<Customer, 'roles' | 'active'>>;
 
 /**
  * MongoDB access for customers. Returns plain objects, not documents, and
@@ -136,15 +147,22 @@ export class CustomerRepository {
     private readonly ids: IdSequenceService,
   ) {}
 
-  /** @throws DuplicateCustomerContactError when the email or phone is taken. */
+  /**
+   * A customer without a password (null) cannot sign in until they set one
+   * with a recovery link. Without `account`, the customer is an active
+   * `Registered` one.
+   * @throws DuplicateCustomerContactError when the email or phone is taken.
+   */
   async create(
     profile: CustomerProfile,
-    passwordHash: string,
+    passwordHash: string | null,
+    account: NewCustomerAccount = {},
   ): Promise<Customer> {
     const customerId = await this.ids.next(ID_SEQUENCES.CUSTOMER);
     try {
       const created = await this.customers.create({
         ...profile,
+        ...account,
         customerId,
         passwordHash,
       });
@@ -248,7 +266,7 @@ export class CustomerRepository {
     try {
       return await this.customers
         .findOneAndUpdate(
-          { customerId },
+          { customerId, ...LIVE },
           { $set: set },
           { returnDocument: 'after', runValidators: true },
         )
@@ -287,7 +305,7 @@ export class CustomerRepository {
    * Replaces the password, records when, raises the token version (every
    * token signed before is rejected) and clears any sign-in lockout.
    * @returns the new token version, for the token of the device that made
-   *   the change; null when there is no such customer.
+   *   the change; null when there is no such customer, or it was deleted.
    */
   async setPassword(
     customerId: number,
@@ -296,7 +314,7 @@ export class CustomerRepository {
   ): Promise<number | null> {
     const customer = await this.customers
       .findOneAndUpdate(
-        { customerId },
+        { customerId, ...LIVE },
         {
           $set: {
             passwordHash,
@@ -315,13 +333,13 @@ export class CustomerRepository {
   }
 
   /**
-   * Starts password recovery for the active customer with this email:
-   * stores the token's hash and when it expires, replacing any earlier one.
-   * Null when there is no such customer, or when recovery was asked for
-   * less than `cooldownMs` ago (so the inbox is not flooded).
+   * Starts password recovery for the active customer with this (normalized)
+   * email or id: stores the token's hash and when it expires, replacing any
+   * earlier one. Null when there is no such customer, or when recovery was
+   * asked for less than `cooldownMs` ago (so the inbox is not flooded).
    */
   startPasswordRecovery(
-    email: string,
+    key: CustomerKey,
     tokenHash: string,
     expiresAt: Date,
     now: Date,
@@ -330,7 +348,7 @@ export class CustomerRepository {
     return this.customers
       .findOneAndUpdate(
         {
-          email: indexedContact(email.trim().toLowerCase()),
+          ...keyFilter(key),
           active: { $ne: false },
           $or: [
             { passwordRecoveryRequestedAt: null },
@@ -411,6 +429,7 @@ export class CustomerRepository {
   ): Promise<CustomerAddress | null> {
     const notFull = {
       customerId,
+      ...LIVE,
       [`addresses.${maxAddresses - 1}`]: { $exists: false },
     };
     const counted = await this.customers
@@ -451,7 +470,7 @@ export class CustomerRepository {
     );
     const updated = await this.customers
       .findOneAndUpdate(
-        { customerId, 'addresses.addressId': addressId },
+        { customerId, ...LIVE, 'addresses.addressId': addressId },
         { $set: set },
         {
           returnDocument: 'after',
@@ -468,7 +487,7 @@ export class CustomerRepository {
   async deleteAddress(customerId: number, addressId: number): Promise<boolean> {
     const result = await this.customers
       .updateOne(
-        { customerId, 'addresses.addressId': addressId },
+        { customerId, ...LIVE, 'addresses.addressId': addressId },
         { $pull: { addresses: { addressId } } },
       )
       .exec();
@@ -516,6 +535,7 @@ export class CustomerRepository {
     if (query.active !== undefined) {
       filter.active = query.active ? { $ne: false } : false;
     }
+    filter.deleted = query.deleted ? true : { $ne: true };
 
     const [items, totalCount] = await Promise.all([
       this.customers
@@ -532,9 +552,9 @@ export class CustomerRepository {
 
   /**
    * Changes account fields an administrator manages and returns the stored
-   * customer, or null when there is no such customer. Deactivating also
-   * raises the token version, so every token stays rejected after the
-   * account is activated again.
+   * customer, or null when there is no such customer or it was deleted.
+   * Deactivating also raises the token version, so every token stays
+   * rejected after the account is activated again.
    */
   updateAccount(
     customerId: number,
@@ -543,12 +563,53 @@ export class CustomerRepository {
   ): Promise<Customer | null> {
     return this.customers
       .findOneAndUpdate(
-        { customerId },
+        { customerId, ...LIVE },
         {
           $set: change,
           ...(change.active === false ? { $inc: { tokenVersion: 1 } } : {}),
         },
         { returnDocument: 'after', runValidators: true, session },
+      )
+      .lean<Customer>()
+      .exec();
+  }
+
+  /**
+   * Deletes the account the way nopCommerce does, keeping the record for its
+   * orders, in one write: moves the email and phone to `deletedEmail` and
+   * `deletedPhone` (so a new account may use them), drops the password, any
+   * recovery link and the address book, deactivates the account and raises
+   * the token version, which signs out every token. Returns the deleted
+   * customer, or null when there is no such customer or it was deleted
+   * already.
+   */
+  softDelete(
+    customerId: number,
+    now: Date,
+    session?: ClientSession,
+  ): Promise<Customer | null> {
+    return this.customers
+      .findOneAndUpdate(
+        { customerId, ...LIVE },
+        [
+          {
+            $set: {
+              deleted: true,
+              deletedAt: now,
+              deletedEmail: '$email',
+              deletedPhone: '$phone',
+              email: null,
+              phone: null,
+              passwordHash: null,
+              ...NO_PASSWORD_RECOVERY,
+              passwordRecoveryRequestedAt: null,
+              addresses: { $literal: [] },
+              active: false,
+              tokenVersion: { $add: [{ $ifNull: ['$tokenVersion', 0] }, 1] },
+            },
+          },
+        ],
+        { returnDocument: 'after', session, updatePipeline: true },
       )
       .lean<Customer>()
       .exec();
