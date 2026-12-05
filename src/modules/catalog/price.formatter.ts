@@ -1,8 +1,16 @@
 import { STORE_CURRENCY } from '../../shared/constants/store.constants.js';
 
-/** Rounds an amount to whole poisha (2 decimals). */
-export const roundMoney = (amount: number): number =>
-  Math.round((amount + Number.EPSILON) * 100) / 100;
+/**
+ * Rounds an amount to whole poisha (2 decimals), halves away from zero:
+ * 8.155 → 8.16, -1.005 → -1.01. `amount * 100` is read to 15 significant
+ * digits first, the precision a double holds, so binary noise such as
+ * 8.155 * 100 = 815.4999999999999 does not round the wrong way.
+ */
+export function roundMoney(amount: number): number {
+  const poisha = Math.round(Number((Math.abs(amount) * 100).toPrecision(15)));
+  // `+ 0` turns -0 into 0.
+  return (Math.sign(amount) * poisha) / 100 + 0;
+}
 
 const AMOUNT_FORMAT = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,

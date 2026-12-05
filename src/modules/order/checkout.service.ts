@@ -28,6 +28,7 @@ import {
   totalsByDiscount,
 } from '../discount/discount-engine.js';
 import {
+  discountedSubTotal,
   discountedTotals,
   discountLine,
 } from '../discount/discount-pricing.js';
@@ -341,7 +342,7 @@ export class CheckoutService {
       items: lines.map((line) => ({
         isFreeShipping: line.product.isFreeShipping,
       })),
-      subTotal,
+      subTotal: discountedSubTotal(discounts, subTotal),
       districtId: shippingAddress.districtId,
       cityId: shippingAddress.cityId,
     });

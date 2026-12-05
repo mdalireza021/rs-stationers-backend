@@ -5,8 +5,9 @@ import {
   matador,
   notebook,
   sneaker,
+  without,
 } from '../../../test/fixtures/catalog.fixtures.js';
-import { DuplicateSeNameError } from './catalog.errors.js';
+import { DuplicateSeNameError, ProductChangedError } from './catalog.errors.js';
 import { CategoryRepository } from './category.repository.js';
 import type { ProductFormDto } from './dto/admin/admin-product.dto.js';
 import { ManufacturerRepository } from './manufacturer.repository.js';
@@ -121,21 +122,75 @@ describe('ProductAdminService', () => {
     });
   });
 
-  it('replaces a product, and 404s one that does not exist', async () => {
-    products.findById.mockResolvedValue(notebook());
-    products.replace.mockResolvedValue(notebook({ name: 'HB Pencil' }));
-    await expect(service.replace(1002, pencil)).resolves.toMatchObject({
-      name: 'HB Pencil',
+  describe('replace', () => {
+    beforeEach(() => {
+      products.findById.mockResolvedValue(
+        notebook({ published: false, stockQuantity: 37 }),
+      );
+      products.replace.mockResolvedValue(notebook({ name: 'HB Pencil' }));
     });
-    expect(products.replace).toHaveBeenCalledWith(
-      1002,
-      expect.objectContaining({ seName: 'hb-pencil' }),
-    );
+    const pencilWithoutStock = without(pencil, 'stockQuantity');
 
-    products.findById.mockResolvedValue(null);
-    await expect(service.replace(9, pencil)).rejects.toMatchObject({
-      status: 404,
-      response: { errors: ['There is no product with id 9'] },
+    it('keeps the seName, published flag and stock the form leaves out', async () => {
+      await expect(
+        service.replace(1002, pencilWithoutStock),
+      ).resolves.toMatchObject({ name: 'HB Pencil' });
+
+      expect(products.replace).toHaveBeenCalledWith(
+        1002,
+        expect.objectContaining({
+          name: 'HB Pencil',
+          seName: 'a5-spiral-notebook',
+          published: null,
+          stockQuantity: null,
+        }),
+      );
+    });
+
+    it('uses what the form gives, slugifying the seName', async () => {
+      await service.replace(1002, {
+        ...pencil,
+        seName: 'HB Pencil 2B',
+        published: true,
+      });
+
+      expect(products.replace).toHaveBeenCalledWith(
+        1002,
+        expect.objectContaining({
+          seName: 'hb-pencil-2b',
+          published: true,
+          stockQuantity: 100,
+        }),
+      );
+    });
+
+    it('checks the product with the stored values filled in', async () => {
+      await expectInvalid(
+        service.replace(1002, {
+          ...pencilWithoutStock,
+          seName: '???',
+          categoryIds: [99],
+        }),
+        [
+          'seName must contain a letter or a digit',
+          'Category 99 does not exist',
+        ],
+      );
+      expect(products.replace).not.toHaveBeenCalled();
+    });
+
+    it('409s when the product kept changing, and 404s one that does not exist', async () => {
+      products.replace.mockRejectedValue(new ProductChangedError(1002));
+      await expect(service.replace(1002, pencil)).rejects.toMatchObject({
+        status: 409,
+        response: { message: 'The product changed while it was being saved' },
+      });
+
+      products.findById.mockResolvedValue(null);
+      await expect(service.replace(9, pencil)).rejects.toMatchObject({
+        status: 404,
+        response: { errors: ['There is no product with id 9'] },
+      });
     });
   });
 

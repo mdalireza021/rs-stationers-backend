@@ -19,9 +19,25 @@ describe('price formatting', () => {
     expect(formatPriceAdjustment(0)).toBeNull();
   });
 
-  it('rounds to 2 decimals', () => {
-    expect(roundMoney(0.1 + 0.2)).toBe(0.3);
-    expect(roundMoney(1.005)).toBe(1.01);
+  it.each([
+    [0.1 + 0.2, 0.3],
+    [1.005, 1.01],
+    [8.155, 8.16],
+    [2.675, 2.68],
+    [10.075, 10.08],
+    [123456.785, 123456.79],
+    [1.0049999999, 1],
+    [-1.005, -1.01],
+    [1e-7, 0],
+    [-0.004, 0],
+    [1450, 1450],
+  ])('rounds %d half away from zero to %d', (amount, rounded) => {
+    expect(roundMoney(amount)).toBe(rounded);
+  });
+
+  it('never rounds to -0', () => {
+    expect(Object.is(roundMoney(-0.004), 0)).toBe(true);
+    expect(Object.is(roundMoney(-0), 0)).toBe(true);
   });
 
   describe('priceBlock', () => {

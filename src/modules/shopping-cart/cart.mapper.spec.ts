@@ -6,6 +6,7 @@ import {
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
 import { DiscountCalculator } from '../discount/discount-engine.js';
+import { DiscountType } from '../discount/discount-type.js';
 import {
   attributeInfo,
   CART_DISABLED_WARNING,
@@ -330,5 +331,35 @@ describe('discounts in the cart', () => {
     expect(
       toAppliedCouponDto(notebookCoupon, 2000, [notebook()]).Message,
     ).toBeNull();
+  });
+
+  it("measures a shipping or total coupon's minimum after the subtotal discount", () => {
+    const freeShipping = {
+      couponCode: 'FREESHIP',
+      discount: discountOf({
+        discountType: DiscountType.AssignedToShipping,
+        couponCode: 'FREESHIP',
+        minimumSubTotal: 1000,
+      }),
+      problem: null,
+    };
+    // tk 1,050 less tk 100 off the subtotal is tk 950.
+    expect(toAppliedCouponDto(freeShipping, 1050, [], 100)).toMatchObject({
+      IsValid: false,
+      Message: 'Add tk 50.00 more to your cart to use this discount',
+    });
+    // A subtotal coupon's own minimum is measured before it.
+    expect(
+      toAppliedCouponDto(
+        {
+          couponCode: 'WELCOME100',
+          discount: welcomeCoupon(),
+          problem: null,
+        },
+        1050,
+        [],
+        100,
+      ).IsValid,
+    ).toBe(true);
   });
 });

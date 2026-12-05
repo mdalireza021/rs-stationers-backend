@@ -6,6 +6,7 @@ import { DiscountCalculator } from './discount-engine.js';
 import {
   discountLine,
   discountedRate,
+  discountedSubTotal,
   discountedTotals,
 } from './discount-pricing.js';
 import { DiscountType } from './discount-type.js';
@@ -69,5 +70,33 @@ describe('discount pricing', () => {
       [4, 57.5],
     ]);
     expect(discountedRate(calculator, 60, 1200)).toBe(30);
+  });
+
+  it('checks shipping and total minimums against the subtotal after its discount', () => {
+    // tk 1,050 − tk 100 = tk 950: below both minimums of tk 1,000.
+    const minimums = new DiscountCalculator([
+      welcomeCoupon(),
+      { ...halfShipping, minimumSubTotal: 1000 },
+      { ...fivePercentTotal, minimumSubTotal: 1000 },
+    ]);
+
+    expect(discountedSubTotal(minimums, 1050)).toBe(950);
+    expect(
+      discountedTotals(minimums, {
+        subTotal: 1050,
+        shippingRate: 60,
+        paymentFee: 0,
+      }).totals,
+    ).toMatchObject({ subTotalDiscount: 100, shipping: 60, discount: 0 });
+
+    // tk 1,100 − tk 100 = tk 1,000 reaches them.
+    expect(
+      discountedTotals(minimums, {
+        subTotal: 1100,
+        shippingRate: 60,
+        paymentFee: 0,
+      }).totals,
+    ).toMatchObject({ subTotalDiscount: 100, shipping: 30, discount: 51.5 });
+    expect(discountedSubTotal(DiscountCalculator.NONE, 1050)).toBe(1050);
   });
 });

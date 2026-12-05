@@ -8,8 +8,12 @@ import {
 } from '../../../test/fixtures/catalog.fixtures.js';
 import { IdSequenceService } from '../../database/id-sequence.service.js';
 import { catalogFilter, ProductSorting } from './catalog-query.js';
-import { DuplicateSeNameError } from './catalog.errors.js';
-import { ProductRepository } from './product.repository.js';
+import { DuplicateSeNameError, ProductChangedError } from './catalog.errors.js';
+import type { ProductReplacement } from './product-replacement.js';
+import {
+  MAX_REPLACE_ATTEMPTS,
+  ProductRepository,
+} from './product.repository.js';
 import { Product, ProductSchema } from './schemas/product.schema.js';
 
 const exec = <T>(value: T) => ({ exec: () => Promise.resolve(value) });
@@ -288,27 +292,143 @@ describe('ProductRepository', () => {
     });
   });
 
-  it('replaces a product through its document, so the schema checks it', async () => {
-    const { document, save } = stored(notebook());
-    products.findOne.mockReturnValue(exec(document));
-    const input = without(
-      notebook({ name: 'Notebook', price: 99 }),
-      'productId',
-    );
-
-    await expect(repository.replace(1002, input)).resolves.toMatchObject({
-      productId: 1002,
-      name: 'Notebook',
-      price: 99,
+  describe('replace', () => {
+    const readAt = new Date('2026-12-05T10:00:00Z');
+    /** The notebook as stored, read at `readAt`. */
+    const read = (change: Partial<Product> = {}) =>
+      Model.hydrate({ ...notebook(change), updatedAt: readAt });
+    /** An edit of the notebook that leaves published and stock out. */
+    const edit = (change: Partial<ProductReplacement> = {}) => ({
+      ...without(notebook({ name: 'Notebook', price: 99 }), 'productId'),
+      published: null,
+      stockQuantity: null,
+      combinations: [],
+      ...change,
     });
-    expect(products.findOne).toHaveBeenCalledWith({
-      productId: 1002,
-      ...NOT_DELETED,
-    });
-    expect(save).toHaveBeenCalledOnce();
+    const savedAs = (fields: object) =>
+      exec(Model.hydrate({ ...notebook(), ...fields }));
 
-    products.findOne.mockReturnValue(exec(null));
-    await expect(repository.replace(1002, input)).resolves.toBeNull();
+    it('saves the edit only if the product is still as it was read, keeping its stock', async () => {
+      products.findOne.mockReturnValue(
+        exec(read({ stockQuantity: 37, published: false })),
+      );
+      products.findOneAndUpdate.mockReturnValue(
+        savedAs({ name: 'Notebook', price: 99, stockQuantity: 37 }),
+      );
+
+      await expect(repository.replace(1002, edit())).resolves.toMatchObject({
+        productId: 1002,
+        name: 'Notebook',
+        stockQuantity: 37,
+      });
+      expect(products.findOne).toHaveBeenCalledWith({
+        productId: 1002,
+        ...NOT_DELETED,
+      });
+      const [filter, update] = products.findOneAndUpdate.mock.calls[0] as [
+        Record<string, unknown>,
+        { $set: Record<string, unknown> },
+      ];
+      expect(filter).toEqual({
+        productId: 1002,
+        ...NOT_DELETED,
+        updatedAt: readAt,
+      });
+      expect(update.$set).toMatchObject({
+        name: 'Notebook',
+        price: 99,
+        published: false,
+        stockQuantity: 37,
+      });
+      // Only what an administrator sets.
+      expect(Object.keys(update.$set)).not.toContain('productId');
+      expect(Object.keys(update.$set)).not.toContain('updatedAt');
+    });
+
+    it('keys combinations and checks the product as on create', async () => {
+      products.findOne.mockReturnValue(exec(Model.hydrate(sneaker())));
+      products.findOneAndUpdate.mockReturnValue(savedAs({}));
+      const product = without(sneaker(), 'productId');
+
+      await repository.replace(1001, {
+        ...product,
+        published: null,
+        stockQuantity: null,
+        combinations: product.combinations.map((c) => ({
+          ...c,
+          attributesKey: '',
+          stockQuantity: null,
+        })),
+      });
+
+      const update = products.findOneAndUpdate.mock.calls[0][1] as {
+        $set: {
+          combinations: { attributesKey: string; stockQuantity: number }[];
+        };
+      };
+      expect(update.$set.combinations[0]).toMatchObject({
+        attributesKey: '1:11|2:21',
+        stockQuantity: 5,
+      });
+
+      products.findOne.mockReturnValue(exec(Model.hydrate(sneaker())));
+      await expect(
+        repository.replace(1001, {
+          ...edit(),
+          attributes: [],
+          combinations: [
+            {
+              attributes: [{ attributeId: 1, valueId: 11 }],
+              attributesKey: '',
+              sku: null,
+              stockQuantity: null,
+              overriddenPrice: null,
+              overriddenOldPrice: null,
+              pictureId: null,
+            },
+          ],
+        }),
+      ).rejects.toThrow(/attributes/);
+    });
+
+    it('reads the product again when it changed meanwhile, then gives up', async () => {
+      products.findOne
+        .mockReturnValueOnce(exec(read({ stockQuantity: 37 })))
+        .mockReturnValueOnce(exec(read({ stockQuantity: 35 })));
+      products.findOneAndUpdate
+        .mockReturnValueOnce(exec(null))
+        .mockReturnValueOnce(savedAs({ stockQuantity: 35 }));
+
+      await expect(repository.replace(1002, edit())).resolves.toMatchObject({
+        stockQuantity: 35,
+      });
+      const update = products.findOneAndUpdate.mock.calls[1][1] as {
+        $set: { stockQuantity: number };
+      };
+      expect(update.$set.stockQuantity).toBe(35);
+
+      products.findOne.mockReturnValue(exec(read()));
+      products.findOneAndUpdate.mockReturnValue(exec(null));
+      await expect(repository.replace(1002, edit())).rejects.toEqual(
+        new ProductChangedError(1002),
+      );
+      expect(products.findOneAndUpdate).toHaveBeenCalledTimes(
+        2 + MAX_REPLACE_ATTEMPTS,
+      );
+    });
+
+    it('returns null for a missing product and reports a seName in use', async () => {
+      products.findOne.mockReturnValue(exec(null));
+      await expect(repository.replace(1002, edit())).resolves.toBeNull();
+
+      products.findOne.mockReturnValue(exec(read()));
+      products.findOneAndUpdate.mockReturnValue({
+        exec: () => Promise.reject(duplicateSeName()),
+      });
+      await expect(repository.replace(1002, edit())).rejects.toEqual(
+        new DuplicateSeNameError('a5-spiral-notebook'),
+      );
+    });
   });
 
   describe('setStock', () => {

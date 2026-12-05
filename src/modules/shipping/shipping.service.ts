@@ -14,6 +14,7 @@ import {
 export interface ShippingRequest {
   /** The lines that can be bought, with whether each product ships free. */
   items: readonly { isFreeShipping: boolean }[];
+  /** After product and subtotal discounts, as free shipping looks at it. */
   subTotal: number;
   districtId: number;
   cityId: number | null;

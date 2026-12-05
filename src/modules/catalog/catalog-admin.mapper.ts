@@ -2,6 +2,10 @@ import { AttributeControlType } from './schemas/attribute-control-type.js';
 import type { CategoryInput } from './category.repository.js';
 import type { ManufacturerInput } from './manufacturer.repository.js';
 import type { ProductInput } from './product.repository.js';
+import {
+  type ProductReplacement,
+  withStoredValues,
+} from './product-replacement.js';
 import type { Category } from './schemas/category.schema.js';
 import type { Manufacturer } from './schemas/manufacturer.schema.js';
 import type { Product } from './schemas/product.schema.js';
@@ -21,7 +25,8 @@ import type {
 
 /**
  * Admin forms to what is stored, with every default the form left out, so a
- * PUT replaces the whole item. `seName` is already slugified.
+ * PUT replaces the whole item, except what a product edit keeps (see
+ * `toProductReplacement`). `seName` is already slugified.
  */
 
 export function toCategoryInput(
@@ -55,20 +60,32 @@ export function toManufacturerInput(
   };
 }
 
+/** A new product from its form: published, with no stock unless given. */
 export function toProductInput(
   form: ProductFormDto,
   seName: string,
 ): ProductInput {
+  return withStoredValues(toProductReplacement(form, seName), null);
+}
+
+/**
+ * A product form with every other default filled in. `published` and stock
+ * stay null when left out, so an edit keeps the stored values.
+ */
+export function toProductReplacement(
+  form: ProductFormDto,
+  seName: string,
+): ProductReplacement {
   return {
     name: form.name.trim(),
     seName,
-    published: form.published ?? true,
+    published: form.published ?? null,
     shortDescription: form.shortDescription ?? null,
     fullDescription: form.fullDescription ?? null,
     sku: form.sku ?? null,
     price: form.price,
     oldPrice: form.oldPrice ?? null,
-    stockQuantity: form.stockQuantity ?? 0,
+    stockQuantity: form.stockQuantity ?? null,
     orderMinimumQuantity: form.orderMinimumQuantity ?? 1,
     orderMaximumQuantity: form.orderMaximumQuantity ?? 10000,
     disableBuyButton: form.disableBuyButton ?? false,
@@ -118,7 +135,7 @@ export function toProductInput(
       })),
       attributesKey: '',
       sku: combination.sku ?? null,
-      stockQuantity: combination.stockQuantity ?? 0,
+      stockQuantity: combination.stockQuantity ?? null,
       overriddenPrice: combination.overriddenPrice ?? null,
       overriddenOldPrice: combination.overriddenOldPrice ?? null,
       pictureId: combination.pictureId ?? null,

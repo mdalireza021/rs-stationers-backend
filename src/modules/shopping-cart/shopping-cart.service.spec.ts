@@ -566,8 +566,9 @@ describe('ShoppingCartService', () => {
       expect(Data.ShippingOptions).toMatchObject([
         { Rate: 30, FormattedRate: 'tk 30.00' },
       ]);
+      // Free shipping looks at the subtotal after WELCOME100's tk 100.
       expect(shipping.getOptions).toHaveBeenCalledWith(
-        expect.objectContaining({ subTotal: 3224 }),
+        expect.objectContaining({ subTotal: 3124 }),
       );
     });
   });

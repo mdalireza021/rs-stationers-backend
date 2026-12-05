@@ -32,7 +32,7 @@ export class StoreSettingsDto implements StoreSettings {
     maximum: MAX_AMOUNT,
     example: 2000,
     description:
-      'Shipping is free from this order subtotal on, in Taka. null turns free shipping off.',
+      'Shipping is free from this order subtotal on (after product and subtotal discounts), in Taka. null turns free shipping off.',
   })
   @unlessNull()
   @IsNumber(AMOUNT)

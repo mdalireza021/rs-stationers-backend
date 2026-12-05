@@ -365,10 +365,15 @@ Catalog admin rules:
 - `PUT` replaces the whole item: anything left out of the body takes its default. `seName` defaults to
   the name made URL-safe, and must be unique among items of its kind (409 otherwise), deleted ones
   included.
+- A product `PUT` keeps what it leaves out of `seName`, `published` and stock (the product's, and each
+  combination's, matched by its values). It saves only if the product is unchanged since it was
+  read, and otherwise reads it again, so stock that orders take meanwhile is never written back. If
+  the product keeps changing, it answers 409 and changes nothing: send it again.
 - Every product write is checked as a whole and refused with every problem listed in `errors`: ids of
   pictures, attributes and values unique; combinations and pictures referring to what the product has;
   one value per single-choice attribute in a combination; minimum quantity not above the maximum;
-  categories and brands that exist.
+  no choice of values costing 0 or less (an overridden price of 0, or adjustments that take the price
+  there); categories and brands that exist.
 - A category cannot be placed under itself or one of its subcategories.
 - Deletes are soft (`deleted: true`), since carts and orders refer to the items. A deleted category's
   subcategories move up to its parent, and a deleted category or brand is taken off every product.
@@ -527,7 +532,8 @@ Discounts (`discounts`) follow nopCommerce's. Each has a type, which says what i
   or a fixed `discountAmount`, never more than what it reduces.
 - **Who and when:** `active`, `startDate` and `endDate`; `customerRoles` (signed-in customers with
   one of the roles; empty for everyone); `minimumSubTotal` (the subtotal after product discounts,
-  not for product discounts).
+  and for shipping and order total discounts after subtotal discounts too; not for product
+  discounts).
 - **Coupon codes:** a discount with `requiresCouponCode` applies only to carts its `couponCode` was
   applied to (`POST /api/v1/shoppingcart/applycoupon`). Codes are 1 to 50 letters, digits, `-` or `_`,
   unique and not case-sensitive; a cart has at most 5. Applying refuses a code that does not exist
@@ -566,7 +572,8 @@ nopCommerce's shipping by weight and place without the weight.
 - For an address, each active method costs its most specific rate: the city's, else the district's,
   else the default. A method with none of these does not deliver there and is not offered.
 - Shipping is free when every product in the cart ships free (`isFreeShipping`), or when the subtotal
-  reaches the `freeShippingOverAmount` store setting (off while null).
+  after discounts (product and subtotal discounts) reaches the `freeShippingOverAmount` store setting
+  (off while null).
 - `GET /api/v1/shoppingcart/estimateshipping?DistrictId=14&CityId=6` (cart envelope and headers;
   guests and customers) lists the options for the caller's cart, `IsFreeShipping`, and
   `AmountToFreeShipping`, how much more the cart needs to ship free. `CityId` is required when the

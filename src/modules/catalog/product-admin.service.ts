@@ -6,14 +6,16 @@ import {
   toAdminProductDto,
   toAdminProductSummaryDto,
   toProductInput,
+  toProductReplacement,
 } from './catalog-admin.mapper.js';
 import {
   invalid,
   notFound,
+  productChanged,
   SENAME_EMPTY_ERROR,
   seNameInUse,
 } from './catalog-admin.errors.js';
-import { DuplicateSeNameError } from './catalog.errors.js';
+import { DuplicateSeNameError, ProductChangedError } from './catalog.errors.js';
 import { CategoryRepository } from './category.repository.js';
 import type {
   AdminProductDto,
@@ -24,6 +26,7 @@ import type {
 } from './dto/admin/admin-product.dto.js';
 import { ManufacturerRepository } from './manufacturer.repository.js';
 import { productIntegrityErrors } from './product-integrity.js';
+import { withStoredValues } from './product-replacement.js';
 import { type ProductInput, ProductRepository } from './product.repository.js';
 
 /** Product management for administrators. */
@@ -71,7 +74,8 @@ export class ProductAdminService {
    * @throws ConflictException when another product uses the seName.
    */
   async create(form: ProductFormDto): Promise<AdminProductDto> {
-    const input = await this.validInput(form);
+    const input = toProductInput(form, slugify(form.seName ?? form.name));
+    await this.assertValid(input);
     try {
       return toAdminProductDto(await this.products.create(input));
     } catch (error) {
@@ -80,23 +84,29 @@ export class ProductAdminService {
   }
 
   /**
-   * Replaces the product. Cart lines keep their values; any the product no
-   * longer has show a warning in the cart.
+   * Replaces the product. What the form leaves out of the seName,
+   * `published` and stock keeps its stored value; stock is set through
+   * `setStock`. Cart lines keep their values; any the product no longer has
+   * show a warning in the cart.
    * @throws NotFoundException when there is no such product.
    * @throws BadRequestException as `create`.
-   * @throws ConflictException when another product uses the seName.
+   * @throws ConflictException when another product uses the seName, or the
+   *   product kept changing while the edit was saved.
    */
   async replace(
     productId: number,
     form: ProductFormDto,
   ): Promise<AdminProductDto> {
-    if (!(await this.products.findById(productId))) {
-      throw notFound('product', productId);
-    }
-    const input = await this.validInput(form);
+    const stored = await this.products.findById(productId);
+    if (!stored) throw notFound('product', productId);
+    const replacement = toProductReplacement(
+      form,
+      form.seName == null ? stored.seName : slugify(form.seName),
+    );
+    await this.assertValid(withStoredValues(replacement, stored));
     let replaced;
     try {
-      replaced = await this.products.replace(productId, input);
+      replaced = await this.products.replace(productId, replacement);
     } catch (error) {
       throw this.conflictOr(error);
     }
@@ -171,9 +181,8 @@ export class ProductAdminService {
     }
   }
 
-  /** The stored product for the form, or every problem with it. */
-  private async validInput(form: ProductFormDto): Promise<ProductInput> {
-    const input = toProductInput(form, slugify(form.seName ?? form.name));
+  /** @throws BadRequestException listing every problem with the product. */
+  private async assertValid(input: ProductInput): Promise<void> {
     const errors: string[] = [];
     if (!input.seName) errors.push(SENAME_EMPTY_ERROR);
     errors.push(...productIntegrityErrors(input));
@@ -203,12 +212,15 @@ export class ProductAdminService {
     }
 
     if (errors.length > 0) throw invalid('product', errors);
-    return input;
   }
 
   private conflictOr(error: unknown): unknown {
-    return error instanceof DuplicateSeNameError
-      ? seNameInUse('product', error.seName)
-      : error;
+    if (error instanceof DuplicateSeNameError) {
+      return seNameInUse('product', error.seName);
+    }
+    if (error instanceof ProductChangedError) {
+      return productChanged(error.productId);
+    }
+    return error;
   }
 }

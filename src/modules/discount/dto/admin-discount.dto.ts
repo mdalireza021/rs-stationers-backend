@@ -234,7 +234,7 @@ export class DiscountFormDto {
     maximum: MAX_AMOUNT,
     example: 1000,
     description:
-      'The subtotal (after product discounts) the cart must reach, in Taka; null for none. Not for product discounts.',
+      'The subtotal the cart must reach, in Taka; null for none. Measured after product discounts, and for shipping and order total discounts after subtotal discounts too. Not for product discounts.',
   })
   @IsOptional()
   @unlessNull()

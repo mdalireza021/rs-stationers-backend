@@ -6,3 +6,13 @@ export class DuplicateSeNameError extends Error {
     super(`The seName ${seName} is already in use`);
   }
 }
+
+/**
+ * The product changed (e.g. an order took stock) every time an edit tried to
+ * save it, so the edit was not saved.
+ */
+export class ProductChangedError extends Error {
+  constructor(readonly productId: number) {
+    super(`Product ${productId} kept changing while the edit was saved`);
+  }
+}

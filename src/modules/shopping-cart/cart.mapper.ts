@@ -1,5 +1,5 @@
 import { byDisplayOrder } from '../catalog/display-order.js';
-import { formatPrice } from '../catalog/price.formatter.js';
+import { formatPrice, roundMoney } from '../catalog/price.formatter.js';
 import type {
   AttributeSelection,
   VariantResolution,
@@ -12,7 +12,10 @@ import {
   targetsProduct,
 } from '../discount/discount-engine.js';
 import { discountLine } from '../discount/discount-pricing.js';
-import { isProductDiscountType } from '../discount/discount-type.js';
+import {
+  DiscountType,
+  isProductDiscountType,
+} from '../discount/discount-type.js';
 import type { AppliedCoupon } from '../discount/discount.service.js';
 import { orderSubTotal } from '../pricing/order-totals.js';
 import { toPictureModel } from '../product/product.mapper.js';
@@ -132,16 +135,31 @@ export function toCartItemDto(
   };
 }
 
-/** An applied coupon code, and whether its discount counts for this cart. */
+/**
+ * An applied coupon code, and whether its discount counts for this cart. A
+ * shipping or order total discount checks its minimum against the subtotal
+ * less `subTotalDiscount`, as checkout does; the others against `subTotal`.
+ */
 export function toAppliedCouponDto(
   coupon: AppliedCoupon,
   subTotal: number,
   products: readonly DiscountedProduct[],
+  subTotalDiscount = 0,
 ): AppliedCouponDto {
   const { couponCode, discount } = coupon;
+  const afterSubTotalDiscount =
+    discount?.discountType === DiscountType.AssignedToShipping ||
+    discount?.discountType === DiscountType.AssignedToOrderTotal;
   const problem =
     coupon.problem ??
-    (discount ? minimumSubTotalProblem(discount, subTotal) : null);
+    (discount
+      ? minimumSubTotalProblem(
+          discount,
+          afterSubTotalDiscount
+            ? roundMoney(subTotal - subTotalDiscount)
+            : subTotal,
+        )
+      : null);
   const discountsNothing =
     problem === null &&
     discount !== null &&
@@ -185,7 +203,12 @@ export function toCartDto(
     FormattedSubTotalDiscount:
       subTotalDiscount > 0 ? formatPrice(subTotalDiscount) : null,
     AppliedCoupons: discounts.coupons.map((coupon) =>
-      toAppliedCouponDto(coupon, subTotal, discounts.products),
+      toAppliedCouponDto(
+        coupon,
+        subTotal,
+        discounts.products,
+        subTotalDiscount,
+      ),
     ),
     TotalShoppingCartProducts: items.reduce(
       (total, item) => total + item.Quantity,

@@ -22,7 +22,15 @@ import {
   type ProductSorting,
   VISIBLE_PRODUCT,
 } from './catalog-query.js';
-import { DuplicateSeNameError, isDuplicateKeyOn } from './catalog.errors.js';
+import {
+  DuplicateSeNameError,
+  isDuplicateKeyOn,
+  ProductChangedError,
+} from './catalog.errors.js';
+import {
+  type ProductReplacement,
+  withStoredValues,
+} from './product-replacement.js';
 import { Product } from './schemas/product.schema.js';
 
 /** What an administrator sets on a product. */
@@ -41,6 +49,9 @@ export interface AdminProductQuery {
 }
 
 const NOT_DELETED = { deleted: { $ne: true } };
+
+/** How often an edit reads the product again when it changed meanwhile. */
+export const MAX_REPLACE_ATTEMPTS = 3;
 
 interface FilterOptionsFacets {
   price: { min: number; max: number }[];
@@ -227,24 +238,48 @@ export class ProductRepository {
 
   /**
    * Replaces everything an administrator sets; null when there is no such
-   * product. Saved through the document, so the schema checks it as on create.
+   * product. A null `published` or stock keeps the stored value. Checked
+   * through the document, so the schema keys and checks it as on create.
+   *
+   * Saved only if the product is still as it was read: stock taken by an
+   * order meanwhile changes `updatedAt`, and then the edit reads the product
+   * again and retries, so it never writes back stock it read earlier.
    * @throws DuplicateSeNameError when another product uses the seName.
+   * @throws ProductChangedError when it changed on every attempt.
    */
   async replace(
     productId: number,
-    input: ProductInput,
+    replacement: ProductReplacement,
   ): Promise<Product | null> {
-    const product = await this.products
-      .findOne({ productId, ...NOT_DELETED })
-      .exec();
-    if (!product) return null;
-    product.set(input);
-    try {
-      await product.save();
-    } catch (error) {
-      throw this.duplicateOr(error, input.seName);
+    for (let attempt = 1; attempt <= MAX_REPLACE_ATTEMPTS; attempt++) {
+      const product = await this.products
+        .findOne({ productId, ...NOT_DELETED })
+        .exec();
+      if (!product) return null;
+      const readAt = product.updatedAt ?? null;
+      const input = withStoredValues(replacement, product);
+      product.set(input);
+      await product.validate();
+
+      const checked = product.toObject<Product>();
+      const fields = Object.fromEntries(
+        Object.keys(input).map((key) => [key, checked[key as keyof Product]]),
+      );
+      let saved;
+      try {
+        saved = await this.products
+          .findOneAndUpdate(
+            { productId, ...NOT_DELETED, updatedAt: readAt },
+            { $set: fields },
+            { returnDocument: 'after' },
+          )
+          .exec();
+      } catch (error) {
+        throw this.duplicateOr(error, input.seName);
+      }
+      if (saved) return saved.toObject<Product>();
     }
-    return product.toObject<Product>();
+    throw new ProductChangedError(productId);
   }
 
   /** Publishes or hides the product; null when there is no such product. */

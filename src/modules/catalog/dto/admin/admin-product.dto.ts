@@ -266,7 +266,11 @@ export class ProductCombinationFormDto {
   @MaxLength(MAX_NAME_LENGTH)
   sku?: string | null;
 
-  @ApiPropertyOptional({ default: 0, minimum: 0 })
+  @ApiPropertyOptional({
+    minimum: 0,
+    description:
+      'Left out: a new combination has no stock, and one the product already had (the same values) keeps its stock.',
+  })
   @IsOptional()
   @IsInt()
   @Min(0)
@@ -318,14 +322,17 @@ export class ProductFormDto {
     nullable: true,
     example: 'classic-canvas-sneaker',
     description:
-      'URL slug, unique among products. Made from the name when null or left out.',
+      'URL slug, unique among products. When null or left out, a new product gets one made from the name and an edited one keeps its own.',
   })
   @IsOptional()
   @IsString()
   @MaxLength(MAX_NAME_LENGTH)
   seName?: string | null;
 
-  @ApiPropertyOptional({ default: true })
+  @ApiPropertyOptional({
+    description:
+      'Left out: a new product is published, an edited one keeps its setting.',
+  })
   @IsOptional()
   @IsBoolean()
   published?: boolean;
@@ -371,8 +378,8 @@ export class ProductFormDto {
   oldPrice?: number | null;
 
   @ApiPropertyOptional({
-    default: 0,
-    description: 'Stock of a product without combinations.',
+    description:
+      'Stock of a product without combinations. Left out: a new product has none, and an edited one keeps its stock, including what orders took while it was edited.',
   })
   @IsOptional()
   @IsInt()

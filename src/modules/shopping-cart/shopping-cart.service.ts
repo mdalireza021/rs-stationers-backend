@@ -10,7 +10,10 @@ import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { AttributeSelection } from '../catalog/product-variant.resolver.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
-import { discountedRate } from '../discount/discount-pricing.js';
+import {
+  discountedRate,
+  discountedSubTotal,
+} from '../discount/discount-pricing.js';
 import { DiscountService } from '../discount/discount.service.js';
 import { orderSubTotal } from '../pricing/order-totals.js';
 import { SettingsService } from '../settings/settings.service.js';
@@ -364,7 +367,10 @@ export class ShoppingCartService {
         ? [{ isFreeShipping: product.isFreeShipping, subTotal: item.SubTotal }]
         : [],
     );
-    const subTotal = orderSubTotal(shippable.map((line) => line.subTotal));
+    const subTotal = discountedSubTotal(
+      calculator,
+      orderSubTotal(shippable.map((line) => line.subTotal)),
+    );
     const result = await this.shipping.getOptions({
       items: shippable,
       subTotal,

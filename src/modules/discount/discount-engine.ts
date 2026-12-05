@@ -217,12 +217,18 @@ export class DiscountCalculator {
     );
   }
 
-  /** Off a shipping rate, for a cart with this subtotal. */
+  /**
+   * Off a shipping rate, for a cart with this subtotal: after subtotal
+   * discounts (see `discountedSubTotal`).
+   */
   forShipping(rate: number, subTotal: number): PreferredDiscount {
     return this.forLevel(DiscountType.AssignedToShipping, rate, subTotal);
   }
 
-  /** Off the order total before it, for a cart with this subtotal. */
+  /**
+   * Off the order total before it, for a cart with this subtotal: after
+   * subtotal discounts (see `discountedSubTotal`).
+   */
   forOrderTotal(total: number, subTotal: number): PreferredDiscount {
     return this.forLevel(DiscountType.AssignedToOrderTotal, total, subTotal);
   }

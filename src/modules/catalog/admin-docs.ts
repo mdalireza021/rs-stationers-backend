@@ -26,15 +26,20 @@ export const ApiNotFound = (what: string) =>
     type: ApiErrorResponseDto,
   });
 
-/** A write's 400 (validation, or the item's own rules) and 409 (seName). */
-export const ApiWriteErrors = (what: string) =>
+/**
+ * A write's 400 (validation, or the item's own rules) and 409 (seName, or
+ * `conflict`, another reason).
+ */
+export const ApiWriteErrors = (what: string, conflict?: string) =>
   applyDecorators(
     ApiBadRequestResponse({
       description: `The headers or the body are invalid, or the ${what} breaks a rule. \`errors\` lists every problem.`,
       type: ApiErrorResponseDto,
     }),
     ApiConflictResponse({
-      description: `Another ${what} uses the seName.`,
+      description: conflict
+        ? `Another ${what} uses the seName, ${conflict}.`
+        : `Another ${what} uses the seName.`,
       type: ApiErrorResponseDto,
     }),
   );

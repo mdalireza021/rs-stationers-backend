@@ -67,6 +67,10 @@ import {
   ManufacturerRepository,
 } from '../src/modules/catalog/manufacturer.repository.js';
 import {
+  type ProductReplacement,
+  withStoredValues,
+} from '../src/modules/catalog/product-replacement.js';
+import {
   type AdminProductQuery,
   type ProductInput,
   ProductRepository,
@@ -788,9 +792,13 @@ class InMemoryProductRepository implements PublicApi<ProductRepository> {
     return Promise.resolve(structuredClone(product));
   }
 
-  replace(productId: number, input: ProductInput): Promise<Product | null> {
+  replace(
+    productId: number,
+    replacement: ProductReplacement,
+  ): Promise<Product | null> {
     const product = this.stored(productId);
     if (!product) return Promise.resolve(null);
+    const input = withStoredValues(replacement, product);
     assertSeNameFree(
       this.products.values(),
       input.seName,
@@ -7446,6 +7454,27 @@ describe('Rs Stationers API (e2e)', () => {
           },
         });
         await call('put', '/products/99', token, pencil).expect(404);
+      });
+
+      it('keeps the seName, published flag and stock an edit leaves out', async () => {
+        const token = await adminToken();
+        await call('put', '/products/1002/published', token, {
+          published: false,
+        }).expect(200);
+
+        const res = await call('put', '/products/1002', token, {
+          name: 'Spiral Notebook',
+          price: 130,
+        }).expect(200);
+        expect(res.body).toMatchObject(
+          ok('Product saved', {
+            productId: 1002,
+            name: 'Spiral Notebook',
+            seName: 'a5-spiral-notebook',
+            published: false,
+            stockQuantity: 250,
+          }),
+        );
       });
 
       it('publishes and hides a product', async () => {

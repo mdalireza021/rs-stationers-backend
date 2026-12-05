@@ -463,9 +463,9 @@ describe('CheckoutService', () => {
           },
         ],
       });
-      // Free shipping and the store minimum look at the discounted lines.
+      // Free shipping looks at the subtotal after its discount.
       expect(shipping.getOptions).toHaveBeenCalledWith(
-        expect.objectContaining({ subTotal: 3224 }),
+        expect.objectContaining({ subTotal: 3124 }),
       );
     });
 

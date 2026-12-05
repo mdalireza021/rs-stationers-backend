@@ -123,21 +123,48 @@ describe('Checkout against MongoDB', () => {
     ).toBe(2);
   });
 
-  // Finding A1, fixed in batch A: an edit without stock resets it to 0.
-  it.fails(
-    'keeps the stock an order took when an admin edits the product',
-    async () => {
-      await products().create(eraser());
+  describe('an admin editing a product', () => {
+    const edit = (token: string) =>
+      store
+        .call('put', `/admin/products/${ERASER}`, { token })
+        .send({ name: 'Dust-Free Eraser', price: 16 });
+
+    it('keeps the stock, published flag and seName the form leaves out', async () => {
+      await products().create(eraser({ published: true }));
       const admin = await store.admin(9);
       const [token] = await shoppers(1, 2);
       await store.confirm(token, 'order-key-0001').expect(ok);
 
-      await store
-        .call('put', `/admin/products/${ERASER}`, { token: admin })
-        .send({ name: 'Dust-Free Eraser', price: 15 })
-        .expect(ok);
+      await edit(admin).expect(ok);
 
-      expect(await stockOf(ERASER)).toBe(498);
-    },
-  );
+      const product = await products()
+        .findOne({ productId: ERASER })
+        .lean()
+        .exec();
+      expect(product).toMatchObject({
+        price: 16,
+        stockQuantity: 498,
+        published: true,
+        seName: 'dust-free-eraser',
+      });
+    });
+
+    it('never writes back stock that orders took while it was saved', async () => {
+      await products().create(eraser());
+      const admin = await store.admin(9);
+      const tokens = await shoppers(8, 2);
+
+      const [orders, edits] = await Promise.all([
+        Promise.all(
+          tokens.map((token, i) => store.confirm(token, `order-key-000${i}`)),
+        ),
+        Promise.all(Array.from({ length: 10 }, () => edit(admin))),
+      ]);
+
+      for (const res of orders) ok(res);
+      // An edit that lost every race is refused whole, never half-saved.
+      for (const res of edits) expect([200, 409]).toContain(res.status);
+      expect(await stockOf(ERASER)).toBe(500 - 8 * 2);
+    });
+  });
 });

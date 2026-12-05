@@ -1,15 +1,101 @@
+import { formatPrice, roundMoney } from './price.formatter.js';
 import { AttributeControlType } from './schemas/attribute-control-type.js';
-import type { Product } from './schemas/product.schema.js';
+import type { Product, ProductAttribute } from './schemas/product.schema.js';
 
 /** The parts of a product its integrity depends on. */
 export type ProductIntegrityInput = Pick<
   Product,
+  | 'price'
   | 'attributes'
   | 'combinations'
   | 'pictures'
   | 'orderMinimumQuantity'
   | 'orderMaximumQuantity'
 >;
+
+const sum = (amounts: readonly number[]): number =>
+  amounts.reduce((total, amount) => total + amount, 0);
+
+/**
+ * The least a shopper's choice of the attribute's values adds to the price
+ * (negative when it takes money off): every checkbox that takes money off,
+ * or the cheapest single value, or nothing when the attribute is optional.
+ */
+function cheapestAdjustment(attribute: ProductAttribute): number {
+  const adjustments = attribute.values.map((value) => value.priceAdjustment);
+  if (adjustments.length === 0) return 0;
+  if (attribute.controlType === AttributeControlType.Checkboxes) {
+    const off = sum(adjustments.filter((adjustment) => adjustment < 0));
+    if (off < 0) return off;
+  }
+  const least = Math.min(...adjustments);
+  return attribute.isRequired ? least : Math.min(0, least);
+}
+
+const FREE_CHOICE_RULE = 'every choice must cost more than tk 0.00';
+
+/**
+ * Prices that adjustments or an overridden price bring to 0 or below, which
+ * the store would give away. A product whose own price is 0 and that nothing
+ * lowers may still be free.
+ */
+function priceErrors(product: ProductIntegrityInput): string[] {
+  const errors: string[] = [];
+  const covered = new Set(
+    product.combinations.flatMap((combination) =>
+      combination.attributes.map((pair) => pair.attributeId),
+    ),
+  );
+  const extras = roundMoney(
+    sum(
+      product.attributes
+        .filter((attribute) => !covered.has(attribute.attributeId))
+        .map(cheapestAdjustment),
+    ),
+  );
+
+  if (product.combinations.length === 0) {
+    const cheapest = roundMoney(product.price + extras);
+    if (extras < 0 && cheapest <= 0) {
+      errors.push(
+        `With the attribute values that cost least, the price comes to ${formatPrice(cheapest)}: ${FREE_CHOICE_RULE}`,
+      );
+    }
+    return errors;
+  }
+
+  product.combinations.forEach((combination, index) => {
+    const label = `Combination ${index + 1}`;
+    if (combination.overriddenPrice === 0) {
+      errors.push(
+        `${label} has an overridden price of 0: leave it out to use the computed price`,
+      );
+      return;
+    }
+    const own = roundMoney(
+      sum(
+        combination.attributes.map(
+          ({ attributeId, valueId }) =>
+            product.attributes
+              .find((attribute) => attribute.attributeId === attributeId)
+              ?.values.find((value) => value.valueId === valueId)
+              ?.priceAdjustment ?? 0,
+        ),
+      ),
+    );
+    const lowered =
+      extras < 0 || (combination.overriddenPrice === null && own < 0);
+    const cheapest = roundMoney(
+      (combination.overriddenPrice ?? product.price + own) + extras,
+    );
+    if (lowered && cheapest <= 0) {
+      errors.push(
+        `${label} comes to ${formatPrice(cheapest)} with the values that cost least: ${FREE_CHOICE_RULE}`,
+      );
+    }
+  });
+  return errors;
+}
 
 const duplicates = (ids: readonly number[]): number[] => [
   ...new Set(ids.filter((id, index) => ids.indexOf(id) !== index)),
@@ -103,5 +189,6 @@ export function productIntegrityErrors(
     seenCombinations.add(key);
   });
 
+  errors.push(...priceErrors(product));
   return errors;
 }

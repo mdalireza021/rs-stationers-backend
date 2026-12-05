@@ -32,3 +32,15 @@ export const seNameInUse = (
     message: SENAME_IN_USE_MESSAGE,
     errors: [`Another ${kind} uses the seName ${seName}`],
   });
+
+export const PRODUCT_CHANGED_MESSAGE =
+  'The product changed while it was being saved';
+
+/** The product changed on every attempt to save an edit. */
+export const productChanged = (productId: number): ConflictException =>
+  new ConflictException({
+    message: PRODUCT_CHANGED_MESSAGE,
+    errors: [
+      `Product ${productId} changed (e.g. an order took stock) while the edit was saved. Nothing was changed: send the edit again`,
+    ],
+  });
