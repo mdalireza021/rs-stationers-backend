@@ -72,6 +72,7 @@ export const placedOrder = (change: Partial<Order> = {}): Order => ({
   customerEmail: 'jane@example.com',
   ownerKey: 'customer:5',
   idempotencyKey: 'checkout-0001',
+  requestHash: 'request-hash-0001',
   orderStatus: OrderStatus.Pending,
   paymentStatus: PaymentStatus.Pending,
   shippingStatus: ShippingStatus.NotYetShipped,
@@ -101,6 +102,7 @@ export const placedOrder = (change: Partial<Order> = {}): Order => ({
   shippedAt: null,
   deliveredAt: null,
   cancelledAt: null,
+  returnedAt: null,
   createdAt: new Date('2026-12-04T12:00:00Z'),
   ...change,
 });

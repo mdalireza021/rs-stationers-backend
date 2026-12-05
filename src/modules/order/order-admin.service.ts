@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { totalPages } from '../../common/paging.js';
 import type {
   AdminOrderDto,
@@ -8,7 +12,7 @@ import type {
 } from './dto/admin-order.dto.js';
 import { toAdminOrderDto, toAdminOrderListItemDto } from './order.mapper.js';
 import { OrderProcessingService } from './order-processing.service.js';
-import { OrderRepository } from './order.repository.js';
+import { MAX_ORDER_NOTES, OrderRepository } from './order.repository.js';
 import type { OrderAction } from './order-state.js';
 import type { Order } from './schemas/order.schema.js';
 
@@ -54,7 +58,7 @@ export class OrderAdminService {
   }
 
   /**
-   * Processes, ships, delivers, marks paid or cancels the order.
+   * Processes, ships, delivers, marks paid, cancels or returns the order.
    * @throws NotFoundException when there is no such order.
    * @throws ConflictException when its state does not allow it.
    */
@@ -69,7 +73,10 @@ export class OrderAdminService {
     );
   }
 
-  /** @throws NotFoundException when there is no such order. */
+  /**
+   * @throws NotFoundException when there is no such order.
+   * @throws ConflictException when the order has `MAX_ORDER_NOTES` notes.
+   */
   async addNote(
     orderId: number,
     form: AdminOrderNoteFormDto,
@@ -80,8 +87,12 @@ export class OrderAdminService {
       displayToCustomer: form.displayToCustomer ?? false,
       createdAt: now,
     });
-    if (!order) throw notFound(orderId);
-    return toAdminOrderDto(order);
+    if (order) return toAdminOrderDto(order);
+    await this.find(orderId);
+    throw new ConflictException({
+      message: 'The note was not added',
+      errors: [`An order keeps at most ${MAX_ORDER_NOTES} notes`],
+    });
   }
 
   private async find(orderId: number): Promise<Order> {

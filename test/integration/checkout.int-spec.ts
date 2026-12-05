@@ -8,7 +8,7 @@ import { Discount } from '../../src/modules/discount/schemas/discount.schema.js'
 import { Order } from '../../src/modules/order/schemas/order.schema.js';
 import { eraser } from '../fixtures/catalog.fixtures.js';
 import { discountOf } from '../fixtures/discount.fixtures.js';
-import { type Body, ok, TestApp } from './support/test-app.js';
+import { type Body, ok, statuses, TestApp } from './support/test-app.js';
 
 const ERASER = 1003;
 
@@ -69,11 +69,27 @@ describe('Checkout against MongoDB', () => {
       Array.from({ length: 5 }, () => store.confirm(token, 'same-key-0001')),
     );
 
-    const orderIds = responses
-      .filter((r) => r.status === 200)
-      .map((r) => (r.body as Body).Data!.OrderId);
-    expect(orderIds.length).toBeGreaterThan(0);
+    // Each gets that one order, never a conflict.
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+    const orderIds = responses.map((r) => (r.body as Body).Data!.OrderId);
     expect(new Set(orderIds).size).toBe(1);
+    expect(await orders().countDocuments().exec()).toBe(1);
+    expect(await stockOf(ERASER)).toBe(498);
+  });
+
+  it('refuses a racing request that reuses the key with another body', async () => {
+    await products().create(eraser());
+    const [token] = await shoppers(1, 2);
+
+    const responses = await Promise.all([
+      store.confirm(token, 'same-key-0001'),
+      store.confirm(token, 'same-key-0001', { CustomerNote: 'Ring twice' }),
+    ]);
+
+    // One placed the order; the other gets 422, never that order.
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 422]);
+    const refused = responses.find((r) => r.status === 422)!;
+    expect((refused.body as Body).Data).toBeNull();
     expect(await orders().countDocuments().exec()).toBe(1);
     expect(await stockOf(ERASER)).toBe(498);
   });
@@ -121,6 +137,74 @@ describe('Checkout against MongoDB', () => {
     expect(
       await orders().countDocuments({ 'discounts.discountId': 1 }).exec(),
     ).toBe(2);
+  });
+
+  it('puts the stock and the coupon use back once when a refused parcel is returned', async () => {
+    await products().create(eraser());
+    await store.model<Discount>(Discount.name).create(
+      discountOf({
+        name: 'tk 5 off, once only',
+        discountType: DiscountType.AssignedToOrderSubTotal,
+        usePercentage: false,
+        discountPercentage: 0,
+        discountAmount: 5,
+        categoryIds: [],
+        requiresCouponCode: true,
+        couponCode: 'ONCE5',
+        discountLimitation: DiscountLimitation.NTimesOnly,
+        limitationTimes: 1,
+      }),
+    );
+    const admin = await store.admin(9);
+    const [token] = await shoppers(1, 2);
+    await store
+      .call('post', '/shoppingcart/applycoupon', { token })
+      .send({ Data: { CouponCode: 'ONCE5' } })
+      .expect(ok);
+    const placed = await store.confirm(token, 'order-key-0001').expect(ok);
+    const orderId = (placed.body as Body).Data!.OrderId as number;
+    await store
+      .call('post', `/admin/orders/${orderId}/ship`, { token: admin })
+      .expect(ok);
+    const discount = () =>
+      store
+        .model<Discount>(Discount.name)
+        .findOne({ discountId: 1 })
+        .lean()
+        .exec();
+    expect(await stockOf(ERASER)).toBe(498);
+    expect((await discount())!.usageCount).toBe(1);
+
+    // Two administrators record the return at the same moment.
+    const returned = await statuses(
+      [1, 2].map(() =>
+        store.call('post', `/admin/orders/${orderId}/return`, {
+          token: admin,
+        }),
+      ),
+    );
+    await store.settle();
+
+    expect(returned).toEqual([200, 409]);
+    expect(await orders().findOne({ orderId }).lean().exec()).toMatchObject({
+      orderStatus: 'Cancelled',
+      paymentStatus: 'Voided',
+      shippingStatus: 'Shipped',
+      returnedAt: expect.any(Date) as unknown,
+    });
+    expect(await stockOf(ERASER)).toBe(500);
+    expect((await discount())!.usageCount).toBe(0);
+    expect(
+      await store
+        .model<DiscountUsage>(DiscountUsage.name)
+        .countDocuments()
+        .exec(),
+    ).toBe(0);
+    expect(
+      store.emails.sent.filter(({ subject }) =>
+        /came back to us/.test(subject),
+      ),
+    ).toHaveLength(1);
   });
 
   describe('an admin editing a product', () => {

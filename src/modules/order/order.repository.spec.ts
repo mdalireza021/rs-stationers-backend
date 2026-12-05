@@ -107,6 +107,22 @@ describe('OrderRepository', () => {
     );
   });
 
+  it('adds a note only while the order has fewer than 100', async () => {
+    model.findOneAndUpdate.mockReturnValue(lean(null));
+    const note = {
+      note: 'Called the customer',
+      displayToCustomer: false,
+      createdAt: new Date('2026-12-04T12:00:00Z'),
+    };
+
+    await expect(repository.addNote(7, note)).resolves.toBeNull();
+    expect(model.findOneAndUpdate).toHaveBeenCalledWith(
+      { orderId: 7, 'notes.99': { $exists: false } },
+      { $push: { notes: note } },
+      { returnDocument: 'after' },
+    );
+  });
+
   it('filters the admin list, searching order numbers, emails and phones literally', async () => {
     const chain = {
       sort: vi.fn().mockReturnThis(),

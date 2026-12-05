@@ -177,6 +177,13 @@ export class Order {
   @Prop({ type: String, required: true })
   idempotencyKey: string;
 
+  /**
+   * SHA-256 of the confirmation's body, so the key cannot be reused for
+   * another order. Null on orders placed before it was stored.
+   */
+  @Prop({ type: String, default: null })
+  requestHash?: string | null;
+
   @Prop({ type: String, enum: Object.values(OrderStatus), required: true })
   orderStatus: OrderStatus;
 
@@ -260,6 +267,10 @@ export class Order {
 
   @Prop({ type: Date, default: null })
   cancelledAt: Date | null;
+
+  /** When a refused parcel came back; the order is then cancelled too. */
+  @Prop({ type: Date, default: null })
+  returnedAt?: Date | null;
 
   /** Set by `timestamps`. */
   createdAt?: Date;

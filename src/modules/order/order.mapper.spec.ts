@@ -10,6 +10,7 @@ import {
   toCustomOrderNumber,
   toOrderAddress,
   toOrderDetailsDto,
+  toOrderSummaryDto,
 } from './order.mapper.js';
 import { OrderStatus } from './order-status.js';
 
@@ -127,6 +128,13 @@ describe('order mapper', () => {
     expect(
       toOrderDetailsDto(placedOrder({ paymentStatus: PaymentStatus.Paid }))
         .IsCancellable,
+    ).toBe(false);
+    // A guest has no order pages to cancel from.
+    expect(
+      toOrderDetailsDto(placedOrder({ customerId: null })).IsCancellable,
+    ).toBe(false);
+    expect(
+      toOrderSummaryDto(placedOrder({ customerId: null })).IsCancellable,
     ).toBe(false);
   });
 });

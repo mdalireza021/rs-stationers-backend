@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -7,7 +8,7 @@ import type { ClientInfo } from '../../common/interfaces/client-info.interface.j
 import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
 import { STORE_FEATURES } from '../../shared/constants/store.constants.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
-import { formatPrice } from '../catalog/price.formatter.js';
+import { formatPrice, roundMoney } from '../catalog/price.formatter.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
@@ -53,7 +54,12 @@ import type {
   CheckoutSummaryResponseDto,
 } from './dto/checkout.dto.js';
 import type { OrderDetailsResponseDto } from './dto/order.dto.js';
-import type { OrderDiscount } from './schemas/order.schema.js';
+import {
+  type IdempotentRequest,
+  requestHashOf,
+  retriedOrder,
+} from './idempotency.js';
+import type { Order, OrderDiscount } from './schemas/order.schema.js';
 import {
   toCheckoutSummaryDto,
   toOrderAddress,
@@ -66,6 +72,7 @@ export const SIGN_IN_TO_CHECK_OUT_MESSAGE = 'Please sign in to check out';
 export const CART_EMPTY_MESSAGE = 'Your shopping cart is empty';
 export const CART_NOT_READY_MESSAGE = 'Your cart cannot be checked out';
 export const ORDER_PLACED_MESSAGE = 'Your order has been placed';
+export const TOTAL_CHANGED_MESSAGE = 'The order total has changed';
 
 /** Letters, digits, `-`, `_`, `:` and `.`; a UUID fits. */
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_\-:.]{8,100}$/;
@@ -168,10 +175,13 @@ export class CheckoutService {
   }
 
   /**
-   * Places the order. A retry with the same idempotency key returns the
-   * order the first attempt placed, without placing another.
+   * Places the order. A retry with the same idempotency key and body returns
+   * the order the first attempt placed, without placing another, even while
+   * that attempt is still running.
    * @throws as `summary`; BadRequestException for a bad idempotency key;
-   *   ConflictException when stock ran out or the cart changed meanwhile.
+   *   ConflictException when the total is not `ExpectedTotal`, or stock ran
+   *   out or the cart changed meanwhile; UnprocessableEntityException when
+   *   the key placed an order with another body.
    */
   async confirm(
     caller: CheckoutCaller,
@@ -179,23 +189,65 @@ export class CheckoutService {
     idempotencyKeyHeader: string | undefined,
     now: Date = new Date(),
   ): Promise<OrderDetailsResponseDto> {
-    const idempotencyKey = parseIdempotencyKey(idempotencyKeyHeader);
+    const idempotent: IdempotentRequest = {
+      idempotencyKey: parseIdempotencyKey(idempotencyKeyHeader),
+      requestHash: requestHashOf(request.Data),
+    };
     const checkout = await this.checkout(caller, now);
     const order =
-      (await this.orders.findByIdempotencyKey(
-        checkout.owner.key,
-        idempotencyKey,
-      )) ??
-      (await this.processing.placeOrder(
-        await this.plan(checkout, request.Data),
-        idempotencyKey,
-        now,
-      ));
+      (await this.placedBefore(checkout, idempotent)) ??
+      (await this.place(checkout, request.Data, idempotent, now));
     return {
       Data: toOrderDetailsDto(order),
       Message: ORDER_PLACED_MESSAGE,
       ErrorList: [''],
     };
+  }
+
+  /** The order an earlier attempt of this request placed, if any. */
+  private async placedBefore(
+    { owner }: Checkout,
+    { idempotencyKey, requestHash }: IdempotentRequest,
+  ): Promise<Order | null> {
+    const order = await this.orders.findByIdempotencyKey(
+      owner.key,
+      idempotencyKey,
+    );
+    return order && retriedOrder(order, requestHash);
+  }
+
+  private async place(
+    checkout: Checkout,
+    form: CheckoutFormDto,
+    idempotent: IdempotentRequest,
+    now: Date,
+  ): Promise<Order> {
+    let plan: CheckoutPlan;
+    try {
+      plan = await this.plan(checkout, form);
+    } catch (error) {
+      // An attempt running at the same time may have placed the order since
+      // the lookup, emptying the cart: answer with that order.
+      if (error instanceof BadRequestException) {
+        const placed = await this.placedBefore(checkout, idempotent);
+        if (placed) return placed;
+      }
+      throw error;
+    }
+    if (
+      form.ExpectedTotal !== null &&
+      form.ExpectedTotal !== undefined &&
+      roundMoney(form.ExpectedTotal) !== plan.totals.total
+    ) {
+      throw new ConflictException({
+        message: TOTAL_CHANGED_MESSAGE,
+        errors: [
+          `The total is now ${formatPrice(plan.totals.total)}; review the order and confirm it again`,
+        ],
+        data: toCheckoutSummaryDto(plan),
+      });
+    }
+    return this.processing.placeOrder(plan, idempotent, now);
   }
 
   /**

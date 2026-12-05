@@ -79,6 +79,31 @@ describe('MobileEnvelopeExceptionFilter', () => {
     ]);
   });
 
+  it('puts what the client needs to recover in Data', () => {
+    filter().catch(
+      new ConflictException({
+        message: 'The order total has changed',
+        errors: ['The total is now tk 3,420.00'],
+        data: { OrderTotal: 3420 },
+      }),
+      host,
+    );
+    // A `data` that is not an object is left out.
+    filter().catch(
+      new ConflictException({ message: 'Conflict', data: 'not an object' }),
+      host,
+    );
+
+    expect(reply.mock.calls.map(([, body]) => body)).toEqual([
+      {
+        Data: { OrderTotal: 3420 },
+        Message: 'The order total has changed',
+        ErrorList: ['The total is now tk 3,420.00'],
+      },
+      { Data: null, Message: 'Conflict', ErrorList: ['Conflict'] },
+    ]);
+  });
+
   it('hides unexpected error details in production', () => {
     filter(true).catch(new Error('database password is hunter2'), host);
 

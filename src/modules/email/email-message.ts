@@ -5,6 +5,7 @@ export enum EmailTemplate {
   OrderShipped = 'ShipmentSent.CustomerNotification',
   OrderDelivered = 'ShipmentDelivered.CustomerNotification',
   OrderCancelled = 'OrderCancelled.CustomerNotification',
+  OrderReturned = 'OrderReturned.CustomerNotification',
   PasswordRecovery = 'Customer.PasswordRecovery',
   EmailChanged = 'Customer.EmailChangedNotification',
 }

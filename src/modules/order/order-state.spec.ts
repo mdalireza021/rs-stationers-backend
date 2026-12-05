@@ -158,6 +158,43 @@ describe('order state', () => {
     );
   });
 
+  it('returns a shipped, unpaid order: cancelled, voided, back in stock', () => {
+    expect(transition(shipped, OrderAction.Return, store)).toEqual({
+      ok: true,
+      change: {
+        state: {
+          orderStatus: OrderStatus.Cancelled,
+          paymentStatus: PaymentStatus.Voided,
+          shippingStatus: ShippingStatus.Shipped,
+        },
+        timestamps: { cancelledAt: now, returnedAt: now },
+        note: 'Delivery refused; the order came back to the store',
+        releasesStock: true,
+      },
+    });
+  });
+
+  it('returns only a shipped order that was neither delivered nor paid', () => {
+    expect(errorOf(processing, OrderAction.Return)).toBe(
+      'The order has not been shipped; cancel it instead',
+    );
+    expect(
+      errorOf(
+        { ...shipped, shippingStatus: ShippingStatus.Delivered },
+        OrderAction.Return,
+      ),
+    ).toBe('A delivered order cannot be returned');
+    expect(
+      errorOf(
+        { ...shipped, paymentStatus: PaymentStatus.Paid },
+        OrderAction.Return,
+      ),
+    ).toBe('A paid order cannot be returned');
+    expect(errorOf(shipped, OrderAction.Return, customer)).toBe(
+      'Only the store can do this',
+    );
+  });
+
   it('lets the customer only cancel, and only while the order is pending', () => {
     expect(transition(placed, OrderAction.Cancel, customer)).toMatchObject({
       ok: true,

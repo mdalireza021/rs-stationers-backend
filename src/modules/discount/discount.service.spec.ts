@@ -140,6 +140,28 @@ describe('DiscountService', () => {
       );
     });
 
+    it.each([
+      ['inactive', { active: false }],
+      ['not started', { startDate: new Date('2026-12-31T00:00:00Z') }],
+      ['expired', { endDate: new Date('2026-01-01T00:00:00Z') }],
+    ])(
+      'answers a code that is %s as if it did not exist',
+      async (_, change) => {
+        discounts.findByCouponCodes.mockResolvedValue([
+          { ...welcomeCoupon(), ...change },
+        ]);
+        expect(
+          await errorsOf(
+            service.applyCoupon({ owner: jane, roles: [] }, 'welcome100', now),
+          ),
+        ).toEqual({
+          message: 'The coupon code cannot be used',
+          errors: ['WELCOME100: The coupon code is not valid'],
+        });
+        expect(cartStates.addCouponCode).not.toHaveBeenCalled();
+      },
+    );
+
     it('refuses an unknown code, one the shopper cannot use, or one too many', async () => {
       expect(
         await errorsOf(
@@ -147,7 +169,7 @@ describe('DiscountService', () => {
         ),
       ).toEqual({
         message: 'The coupon code cannot be used',
-        errors: ['There is no coupon code NOPE'],
+        errors: ['NOPE: The coupon code is not valid'],
       });
 
       discounts.findByCouponCodes.mockResolvedValue([welcomeCoupon()]);
@@ -239,6 +261,8 @@ describe('DiscountService', () => {
           customOrderNumber: 'RS-000007',
           customerId: 5,
           createdAt: now,
+          // The unlimited discount 1 took no use.
+          counted: discountId !== 1,
         })),
         session,
       );
@@ -263,13 +287,19 @@ describe('DiscountService', () => {
     });
   });
 
-  it("gives back a cancelled order's uses", async () => {
+  it('gives back the uses a cancelled order took, and only those', async () => {
     usages.deleteByOrder.mockResolvedValue([
-      { discountId: 2, orderId: 7 },
-      { discountId: 3, orderId: 7 },
+      { discountId: 1, orderId: 7, counted: false },
+      { discountId: 2, orderId: 7, counted: true },
+      { discountId: 3, orderId: 7, counted: true },
+      // Saved before `counted`.
+      { discountId: 4, orderId: 7 },
     ]);
     await service.giveBackUses(7, session);
     expect(usages.deleteByOrder).toHaveBeenCalledWith(7, session);
-    expect(discounts.giveBackUses).toHaveBeenCalledWith([2, 3], session);
+    expect(discounts.giveBackUses.mock.calls).toEqual([
+      [[2, 3], session],
+      [[4], session, { onlyIfLimited: true }],
+    ]);
   });
 });

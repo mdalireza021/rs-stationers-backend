@@ -205,7 +205,7 @@ export class ShoppingCartController {
   @SkipResponseWrap()
   @ApiOperation({
     summary: 'Apply a coupon code',
-    description: `${CART_OWNER_NOTE} Applies the coupon code of a discount to the cart, as nopCommerce's discount box: its discount then counts in the cart, the shipping estimate and checkout while the shopper may use it. The discount must be active and current, for the shopper's roles, and not used up; a per-customer discount needs a signed-in customer. A minimum subtotal is not needed yet: \`AppliedCoupons\` says how much more the cart needs. At most 5 codes; applying one again changes nothing. A guest's codes move to their account when they sign in. Placing an order uses them up. Returns the whole cart.`,
+    description: `${CART_OWNER_NOTE} Applies the coupon code of a discount to the cart, as nopCommerce's discount box: its discount then counts in the cart, the shipping estimate and checkout while the shopper may use it. The discount must be active and current, for the shopper's roles, and not used up; a per-customer discount needs a signed-in customer. A code that does not exist, is inactive, has not started or has expired gets the same \`<CODE>: The coupon code is not valid\`. A minimum subtotal is not needed yet: \`AppliedCoupons\` says how much more the cart needs. At most 5 codes; applying one again changes nothing. A guest's codes move to their account when they sign in. Placing an order uses them up. Returns the whole cart.`,
   })
   @ApiBody({
     type: ApplyCouponRequestDto,

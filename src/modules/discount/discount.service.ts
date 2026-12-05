@@ -15,6 +15,9 @@ import {
 } from './coupon-code.js';
 import {
   ANYONE,
+  DISCOUNT_EXPIRED,
+  DISCOUNT_NOT_ACTIVE,
+  DISCOUNT_NOT_STARTED,
   DiscountCalculator,
   type DiscountShopper,
   ineligibility,
@@ -27,6 +30,17 @@ import type { Discount } from './schemas/discount.schema.js';
 export const COUPON_CANNOT_BE_USED_MESSAGE = 'The coupon code cannot be used';
 export const COUPON_NOT_APPLIED_MESSAGE = 'Coupon code not applied';
 export const COUPON_NO_LONGER_EXISTS = 'The coupon code no longer exists';
+export const COUPON_NOT_VALID = 'The coupon code is not valid';
+
+/**
+ * Problems that applying a code answers with `COUPON_NOT_VALID` instead, so
+ * guessing codes tells nothing about which exist, e.g. one not started yet.
+ */
+const HIDDEN_PROBLEMS: ReadonlySet<string> = new Set([
+  DISCOUNT_NOT_ACTIVE,
+  DISCOUNT_NOT_STARTED,
+  DISCOUNT_EXPIRED,
+]);
 
 /** A coupon code the shopper applied; `problem` says why it does not count now. */
 export interface AppliedCoupon {
@@ -122,7 +136,9 @@ export class DiscountService {
    * nothing. A minimum subtotal is not required yet: the cart says how much
    * more it needs.
    * @throws BadRequestException when no discount has the code, the shopper
-   *   cannot use it now, or the cart has the most codes it may have.
+   *   cannot use it now, or the cart has the most codes it may have. A code
+   *   that is unknown, inactive, not started or expired gets the same
+   *   `COUPON_NOT_VALID`.
    */
   async applyCoupon(
     { owner, roles }: Shopper,
@@ -131,7 +147,8 @@ export class DiscountService {
   ): Promise<void> {
     const code = normalizeCouponCode(couponCode);
     const [discount] = await this.discounts.findByCouponCodes([code]);
-    if (!discount) throw cannotUse(`There is no coupon code ${code}`);
+    const notValid = cannotUse(`${code}: ${COUPON_NOT_VALID}`);
+    if (!discount) throw notValid;
 
     const shopper = await this.discountShopper(
       owner,
@@ -140,6 +157,7 @@ export class DiscountService {
       [discount],
     );
     const problem = ineligibility(discount, shopper, now);
+    if (problem && HIDDEN_PROBLEMS.has(problem)) throw notValid;
     if (problem) throw cannotUse(`${code}: ${problem}`);
 
     const added = await this.cartStates.addCouponCode(
@@ -260,18 +278,32 @@ export class DiscountService {
         customOrderNumber: order.customOrderNumber,
         customerId: order.customerId,
         createdAt: now,
+        // Every limited discount took a use above, or the order failed.
+        counted:
+          discounts.get(discountId)?.discountLimitation !==
+          DiscountLimitation.Unlimited,
       })),
       session,
     );
   }
 
-  /** Gives back the order's discount uses, in the transaction cancelling it. */
+  /**
+   * Gives back the order's discount uses, in the transaction cancelling or
+   * returning it: deletes them, and gives back to each discount the use the
+   * order took from it, if it took one. Deleting makes a second call give
+   * back nothing.
+   */
   async giveBackUses(orderId: number, session: ClientSession): Promise<void> {
     const usages = await this.usages.deleteByOrder(orderId, session);
-    await this.discounts.giveBackUses(
-      usages.map((usage) => usage.discountId),
-      session,
-    );
+    const idsWhere = (counted: boolean | undefined) =>
+      usages
+        .filter((usage) => usage.counted === counted)
+        .map((usage) => usage.discountId);
+    await this.discounts.giveBackUses(idsWhere(true), session);
+    // Saved before `counted`: limited discounts took a use, as now.
+    await this.discounts.giveBackUses(idsWhere(undefined), session, {
+      onlyIfLimited: true,
+    });
   }
 
   private async discountShopper(

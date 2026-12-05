@@ -19,6 +19,7 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import {
   ApiClientHeaders,
@@ -33,6 +34,7 @@ import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-custo
 import { CASH_ON_DELIVERY } from '../payment/cash-on-delivery.payment-method.js';
 import { CheckoutService } from './checkout.service.js';
 import {
+  CheckoutConflictResponseDto,
   CheckoutRequestDto,
   CheckoutSummaryResponseDto,
 } from './dto/checkout.dto.js';
@@ -133,7 +135,7 @@ export class CheckoutController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Place the order',
-    description: `${CALLER_NOTE} ${FORM_RULES} Places the order the summary shows: takes the stock, empties the purchased lines from the cart and saves the order, all or nothing. Cash on delivery: the payment stays Pending until delivery. Send a new \`Idempotency-Key\` for each order and the same one when retrying: a retry returns the order already placed instead of placing another.`,
+    description: `${CALLER_NOTE} ${FORM_RULES} Places the order the summary shows: takes the stock, empties the purchased lines from the cart and saves the order, all or nothing. Cash on delivery: the payment stays Pending until delivery. Send a new \`Idempotency-Key\` for each order and the same one, with the same body, when retrying: a retry returns the order already placed instead of placing another. Send \`ExpectedTotal\` (the summary's \`OrderTotal\`) to place it only at that total.`,
   })
   @ApiHeader({
     name: 'Idempotency-Key',
@@ -151,7 +153,12 @@ export class CheckoutController {
   @GUEST_DOCS
   @ApiConflictResponse({
     description:
-      'Stock ran out or the cart changed while the order was being placed. Nothing was ordered.',
+      'The total is not `ExpectedTotal` any more (`Data` holds the new summary), or stock ran out or the cart changed while the order was being placed. Nothing was ordered.',
+    type: CheckoutConflictResponseDto,
+  })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'The `Idempotency-Key` already placed an order with another body. Nothing was ordered.',
     type: MobileErrorResponseDto,
   })
   @ApiServiceUnavailableResponse({

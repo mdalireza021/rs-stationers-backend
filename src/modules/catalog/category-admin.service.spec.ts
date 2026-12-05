@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import { DiscountRepository } from '../discount/discount.repository.js';
 import { categories } from '../../../test/fixtures/catalog.fixtures.js';
 import { DuplicateSeNameError } from './catalog.errors.js';
 import { CategoryAdminService } from './category-admin.service.js';
@@ -15,6 +16,7 @@ describe('CategoryAdminService', () => {
     softDelete: vi.fn(),
   };
   const products = { removeCategory: vi.fn() };
+  const discounts = { removeTarget: vi.fn() };
 
   const expectInvalid = async (result: Promise<unknown>, errors: string[]) => {
     await expect(result).rejects.toMatchObject({
@@ -41,6 +43,7 @@ describe('CategoryAdminService', () => {
         CategoryAdminService,
         { provide: CategoryRepository, useValue: repository },
         { provide: ProductRepository, useValue: products },
+        { provide: DiscountRepository, useValue: discounts },
       ],
     }).compile();
     service = moduleRef.get(CategoryAdminService);
@@ -122,11 +125,12 @@ describe('CategoryAdminService', () => {
     expect(products.removeCategory).not.toHaveBeenCalled();
   });
 
-  it('deletes a category and takes it off the products', async () => {
+  it('deletes a category and takes it off the products and discounts', async () => {
     repository.softDelete.mockResolvedValue(true);
 
     await service.delete(4);
     expect(repository.softDelete).toHaveBeenCalledWith(4);
     expect(products.removeCategory).toHaveBeenCalledWith(4);
+    expect(discounts.removeTarget).toHaveBeenCalledWith('categoryIds', 4);
   });
 });

@@ -67,6 +67,7 @@ export function toOrderInput(
   placement: {
     orderId: number;
     idempotencyKey: string;
+    requestHash: string;
     paymentStatus: PaymentStatus;
     now: Date;
   },
@@ -79,6 +80,7 @@ export function toOrderInput(
     customerEmail: plan.customer?.email ?? plan.shippingAddress.email,
     ownerKey: plan.owner.key,
     idempotencyKey: placement.idempotencyKey,
+    requestHash: placement.requestHash,
     orderStatus: OrderStatus.Pending,
     paymentStatus: placement.paymentStatus,
     shippingStatus: ShippingStatus.NotYetShipped,
@@ -108,8 +110,16 @@ export function toOrderInput(
     shippedAt: null,
     deliveredAt: null,
     cancelledAt: null,
+    returnedAt: null,
   };
 }
+
+/**
+ * Whether the customer may cancel the order: a guest cannot, having no order
+ * pages to do it from.
+ */
+const isCancellable = (order: Order): boolean =>
+  order.customerId !== null && isCancellableByCustomer(stateOf(order));
 
 export function toOrderAddressDto(address: OrderAddress): OrderAddressDto {
   return {
@@ -223,7 +233,7 @@ export function toOrderDetailsDto(order: Order): OrderDetailsDto {
     Notes: order.notes
       .filter((note) => note.displayToCustomer)
       .map((note) => ({ Note: note.note, CreatedOn: note.createdAt })),
-    IsCancellable: isCancellableByCustomer(stateOf(order)),
+    IsCancellable: isCancellable(order),
     ...toTotalsDto(totalsOf(order), order.discounts ?? []),
   };
 }
@@ -239,7 +249,7 @@ export function toOrderSummaryDto(order: Order): OrderSummaryDto {
     ItemCount: itemCount(order),
     OrderTotal: order.orderTotal,
     FormattedOrderTotal: formatPrice(order.orderTotal),
-    IsCancellable: isCancellableByCustomer(stateOf(order)),
+    IsCancellable: isCancellable(order),
   };
 }
 
@@ -310,6 +320,7 @@ export function toAdminOrderDto(order: Order): AdminOrderDto {
     shippedAt: order.shippedAt,
     deliveredAt: order.deliveredAt,
     cancelledAt: order.cancelledAt,
+    returnedAt: order.returnedAt ?? null,
   };
 }
 

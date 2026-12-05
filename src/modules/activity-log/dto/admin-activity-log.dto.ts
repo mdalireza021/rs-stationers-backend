@@ -13,7 +13,12 @@ import {
 import { AdminPageQueryDto } from '../../../common/dto/admin-page-query.dto.js';
 import { ApiSuccessResponseDto } from '../../../common/dto/api-response.dto.js';
 import { MAX_ID } from '../../../common/pipes/parse-positive-int.pipe.js';
+import { DayBoundaryDate } from '../../../common/utils/day-boundary.util.js';
 import { Permission } from '../../security/permissions.js';
+
+/** How a date-only filter reads, for the API docs. */
+const WHOLE_DAY =
+  'A date alone (`2026-12-31`) is that whole day in Dhaka time.';
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
@@ -40,23 +45,21 @@ export class AdminActivityLogQueryDto extends AdminPageQueryDto {
 
   @ApiPropertyOptional({
     type: String,
-    format: 'date-time',
-    example: '2026-12-01T00:00:00Z',
-    description: 'At or after.',
+    example: '2026-12-01',
+    description: `At or after. ${WHOLE_DAY}`,
   })
   @IsOptional()
-  @Type(() => Date)
+  @DayBoundaryDate('start')
   @IsDate()
   createdFrom?: Date;
 
   @ApiPropertyOptional({
     type: String,
-    format: 'date-time',
-    example: '2026-12-31T23:59:59Z',
-    description: 'At or before.',
+    example: '2026-12-31',
+    description: `At or before. ${WHOLE_DAY}`,
   })
   @IsOptional()
-  @Type(() => Date)
+  @DayBoundaryDate('end')
   @IsDate()
   createdTo?: Date;
 

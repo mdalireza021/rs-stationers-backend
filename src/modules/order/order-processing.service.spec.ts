@@ -1,4 +1,7 @@
-import { ConflictException } from '@nestjs/common';
+import {
+  ConflictException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { ClientSession } from 'mongoose';
 import {
@@ -33,6 +36,10 @@ import { OrderAction } from './order-state.js';
 import { OrderStatus, ShippingStatus } from './order-status.js';
 
 const now = new Date('2026-12-04T12:00:00Z');
+const request = {
+  idempotencyKey: 'checkout-0001',
+  requestHash: 'request-hash-0001',
+};
 const session = { id: 'session' } as unknown as ClientSession;
 const owner = { key: 'customer:5', customerId: 5, deviceId: 'device-1' };
 
@@ -142,7 +149,7 @@ describe('OrderProcessingService', () => {
 
   describe('placeOrder', () => {
     it('takes the stock, removes the cart lines and saves the order in one transaction', async () => {
-      const order = await service.placeOrder(plan(), 'checkout-0001', now);
+      const order = await service.placeOrder(plan(), request, now);
 
       expect(transactions.run).toHaveBeenCalledTimes(1);
       expect(products.reserveStock.mock.calls).toEqual([
@@ -175,7 +182,7 @@ describe('OrderProcessingService', () => {
     it("queues the customer's confirmation and the store's notification in the transaction", async () => {
       outbox.storeOwnerEmail = 'owner@rs.example';
       try {
-        await service.placeOrder(plan(), 'checkout-0001', now);
+        await service.placeOrder(plan(), request, now);
       } finally {
         outbox.storeOwnerEmail = null;
       }
@@ -213,7 +220,7 @@ describe('OrderProcessingService', () => {
     it('queues and sends no email when an order is not placed', async () => {
       products.reserveStock.mockResolvedValueOnce(false);
 
-      await conflictOf(service.placeOrder(plan(), 'checkout-0001', now));
+      await conflictOf(service.placeOrder(plan(), request, now));
       expect(outbox.save).not.toHaveBeenCalled();
       expect(outbox.sendQueuedSoon).not.toHaveBeenCalled();
     });
@@ -221,12 +228,12 @@ describe('OrderProcessingService', () => {
     it('sends nothing soon while email is off', async () => {
       emailOff();
 
-      await service.placeOrder(plan(), 'checkout-0001', now);
+      await service.placeOrder(plan(), request, now);
       expect(outbox.sendQueuedSoon).not.toHaveBeenCalled();
     });
 
     it("records the order's discount uses in the transaction", async () => {
-      await service.placeOrder(discountedPlan(), 'checkout-0001', now);
+      await service.placeOrder(discountedPlan(), request, now);
 
       expect(discounts.recordUses).toHaveBeenCalledWith(
         { orderId: 7, customOrderNumber: 'RS-000007', customerId: 5 },
@@ -248,9 +255,7 @@ describe('OrderProcessingService', () => {
       discounts.recordUses.mockRejectedValue(new DiscountUnavailableError(2));
 
       expect(
-        await conflictOf(
-          service.placeOrder(discountedPlan(), 'checkout-0001', now),
-        ),
+        await conflictOf(service.placeOrder(discountedPlan(), request, now)),
       ).toEqual({
         message: 'Your order could not be placed',
         errors: [`Welcome tk 100 off: ${DISCOUNT_UNAVAILABLE_ERROR}`],
@@ -264,7 +269,7 @@ describe('OrderProcessingService', () => {
       orders.findByIdempotencyKey.mockResolvedValue(placed);
 
       await expect(
-        service.placeOrder(discountedPlan(), 'checkout-0001', now),
+        service.placeOrder(discountedPlan(), request, now),
       ).resolves.toBe(placed);
     });
 
@@ -274,7 +279,7 @@ describe('OrderProcessingService', () => {
         .mockResolvedValueOnce(false);
 
       expect(
-        await conflictOf(service.placeOrder(plan(), 'checkout-0001', now)),
+        await conflictOf(service.placeOrder(plan(), request, now)),
       ).toEqual({
         message: 'Your order could not be placed',
         errors: ['A5 Spiral Notebook: there is no longer enough in stock'],
@@ -287,7 +292,7 @@ describe('OrderProcessingService', () => {
       cart.removeCheckedOutLines.mockResolvedValue(false);
 
       expect(
-        await conflictOf(service.placeOrder(plan(), 'checkout-0001', now)),
+        await conflictOf(service.placeOrder(plan(), request, now)),
       ).toEqual({
         message: 'Your order could not be placed',
         errors: [CART_CHANGED_ERROR],
@@ -315,9 +320,9 @@ describe('OrderProcessingService', () => {
         arrange();
         orders.findByIdempotencyKey.mockResolvedValue(placed);
 
-        await expect(
-          service.placeOrder(plan(), 'checkout-0001', now),
-        ).resolves.toBe(placed);
+        await expect(service.placeOrder(plan(), request, now)).resolves.toBe(
+          placed,
+        );
         expect(orders.create).not.toHaveBeenCalled();
       },
     );
@@ -327,13 +332,24 @@ describe('OrderProcessingService', () => {
       orders.create.mockRejectedValue(new DuplicateOrderError());
       orders.findByIdempotencyKey.mockResolvedValue(placed);
 
-      await expect(
-        service.placeOrder(plan(), 'checkout-0001', now),
-      ).resolves.toBe(placed);
+      await expect(service.placeOrder(plan(), request, now)).resolves.toBe(
+        placed,
+      );
       expect(orders.findByIdempotencyKey).toHaveBeenCalledWith(
         'customer:5',
         'checkout-0001',
       );
+    });
+
+    it('refuses when a concurrent request placed another body with the key', async () => {
+      orders.create.mockRejectedValue(new DuplicateOrderError());
+      orders.findByIdempotencyKey.mockResolvedValue(
+        placedOrder({ requestHash: 'another-body' }),
+      );
+
+      await expect(
+        service.placeOrder(plan(), request, now),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
     });
   });
 

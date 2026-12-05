@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -20,6 +20,7 @@ import {
 import { AdminPageQueryDto } from '../../../common/dto/admin-page-query.dto.js';
 import { ApiSuccessResponseDto } from '../../../common/dto/api-response.dto.js';
 import { MAX_ID } from '../../../common/pipes/parse-positive-int.pipe.js';
+import { DayBoundaryDate } from '../../../common/utils/day-boundary.util.js';
 import { unlessNull } from '../../../common/validators/nullable.validator.js';
 import { COUPON_CODE_PATTERN, COUPON_CODE_RULE } from '../coupon-code.js';
 import { DiscountLimitation, DiscountType } from '../discount-type.js';
@@ -108,25 +109,23 @@ export class DiscountFormDto {
 
   @ApiPropertyOptional({
     type: String,
-    format: 'date-time',
     nullable: true,
     example: null,
-    description: 'Null: from now on.',
+    description: `Null: from now on. A date alone (\`2026-12-01\`) starts at midnight in Dhaka time.`,
   })
   @IsOptional()
-  @Type(() => Date)
+  @DayBoundaryDate('start')
   @IsDate()
   startDate?: Date | null;
 
   @ApiPropertyOptional({
     type: String,
-    format: 'date-time',
     nullable: true,
-    example: '2026-12-31T23:59:59Z',
-    description: 'Null: without end.',
+    example: '2026-12-31',
+    description: `Null: without end. A date alone (\`2026-12-31\`) ends with that day in Dhaka time.`,
   })
   @IsOptional()
-  @Type(() => Date)
+  @DayBoundaryDate('end')
   @IsDate()
   endDate?: Date | null;
 

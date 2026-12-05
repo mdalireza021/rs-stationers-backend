@@ -15,11 +15,16 @@ export enum OrderAction {
   Deliver = 'deliver',
   MarkPaid = 'markPaid',
   Cancel = 'cancel',
+  /** Delivery was refused and the parcel came back (cash on delivery). */
+  Return = 'return',
 }
 
 /** Dates an action records; each is set once, by the action it names. */
 export type OrderTimestamps = Partial<
-  Record<'paidAt' | 'shippedAt' | 'deliveredAt' | 'cancelledAt', Date>
+  Record<
+    'paidAt' | 'shippedAt' | 'deliveredAt' | 'cancelledAt' | 'returnedAt',
+    Date
+  >
 >;
 
 /** What an allowed action changes. */
@@ -28,7 +33,7 @@ export interface OrderChange {
   timestamps: OrderTimestamps;
   /** For the order's history. */
   note: string;
-  /** Whether the items go back into stock: the order was cancelled. */
+  /** Whether the items go back into stock: cancelled or returned. */
   releasesStock: boolean;
 }
 
@@ -50,6 +55,7 @@ export const ACTION_DONE: Readonly<Record<OrderAction, string>> = {
   [OrderAction.Deliver]: 'marked as delivered',
   [OrderAction.MarkPaid]: 'marked as paid',
   [OrderAction.Cancel]: 'cancelled',
+  [OrderAction.Return]: 'returned',
 };
 
 const refuse = (error: string): OrderTransition => ({ ok: false, error });
@@ -72,6 +78,8 @@ function settle(state: OrderState): OrderState {
  * - mark paid: pending payment → Paid.
  * - cancel: only before it ships and is paid; the stock goes back and the
  *   payment is voided. A customer can cancel only while it is Pending.
+ * - return: shipped, not delivered and not paid, e.g. the customer refused a
+ *   cash on delivery parcel. It is cancelled as above, once it is back.
  *
  * Delivered and paid makes the order Complete. Nothing changes a Complete or
  * Cancelled order. Pure, so every rule is unit tested.
@@ -173,6 +181,30 @@ export function transition(
           note: context.byCustomer
             ? 'The customer cancelled the order'
             : 'The store cancelled the order',
+          releasesStock: true,
+        },
+      };
+
+    case OrderAction.Return:
+      if (state.shippingStatus === ShippingStatus.NotYetShipped) {
+        return refuse('The order has not been shipped; cancel it instead');
+      }
+      if (state.shippingStatus === ShippingStatus.Delivered) {
+        return refuse('A delivered order cannot be returned');
+      }
+      if (state.paymentStatus !== PaymentStatus.Pending) {
+        return refuse('A paid order cannot be returned');
+      }
+      return {
+        ok: true,
+        change: {
+          state: {
+            ...state,
+            orderStatus: OrderStatus.Cancelled,
+            paymentStatus: PaymentStatus.Voided,
+          },
+          timestamps: { cancelledAt: now, returnedAt: now },
+          note: 'Delivery refused; the order came back to the store',
           releasesStock: true,
         },
       };

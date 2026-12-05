@@ -254,7 +254,7 @@ export class OrderDetailsDto extends OrderTotalsDto {
   @ApiProperty({
     example: true,
     description:
-      'Whether the customer can still cancel it: it is Pending, not shipped and not paid.',
+      "Whether the customer can still cancel it: it is Pending, not shipped and not paid. Always false for a guest's order.",
   })
   IsCancellable: boolean;
 }
@@ -299,7 +299,11 @@ export class OrderSummaryDto {
   @ApiProperty({ example: 'tk 2,960.00' })
   FormattedOrderTotal: string;
 
-  @ApiProperty({ example: true })
+  @ApiProperty({
+    example: true,
+    description:
+      "Whether the customer can still cancel it. Always false for a guest's order.",
+  })
   IsCancellable: boolean;
 }
 

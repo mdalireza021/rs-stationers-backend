@@ -39,6 +39,9 @@ export class DuplicateOrderError extends Error {
 
 const NEWEST_FIRST = { createdAt: -1, orderId: -1 } as const;
 
+/** Notes an order keeps at most; status changes add theirs past it. */
+export const MAX_ORDER_NOTES = 100;
+
 /** MongoDB access for orders. Returns plain objects. */
 @Injectable()
 export class OrderRepository {
@@ -147,11 +150,14 @@ export class OrderRepository {
       .exec();
   }
 
-  /** Adds a note to the order's history; null when there is no such order. */
+  /**
+   * Adds a note to the order's history, while it has fewer than
+   * `MAX_ORDER_NOTES`; null when there is no such order or it is full.
+   */
   addNote(orderId: number, note: OrderNote): Promise<Order | null> {
     return this.orders
       .findOneAndUpdate(
-        { orderId },
+        { orderId, [`notes.${MAX_ORDER_NOTES - 1}`]: { $exists: false } },
         { $push: { notes: note } },
         { returnDocument: 'after' },
       )

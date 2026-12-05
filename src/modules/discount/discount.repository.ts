@@ -172,17 +172,36 @@ export class DiscountRepository {
     return result.modifiedCount > 0;
   }
 
-  /** Gives back one use of each limited discount, e.g. for a cancelled order. */
+  /**
+   * Takes a deleted product, category or brand off every discount that is
+   * limited to it.
+   */
+  async removeTarget(
+    field: 'productIds' | 'categoryIds' | 'manufacturerIds',
+    id: number,
+  ): Promise<void> {
+    await this.discounts
+      .updateMany({ [field]: id }, { $pull: { [field]: id } })
+      .exec();
+  }
+
+  /**
+   * Gives back one use of each discount, e.g. for a cancelled order. With
+   * `onlyIfLimited`, only to discounts that are limited now.
+   */
   async giveBackUses(
     discountIds: readonly number[],
     session: ClientSession,
+    { onlyIfLimited = false }: { onlyIfLimited?: boolean } = {},
   ): Promise<void> {
     if (discountIds.length === 0) return;
     await this.discounts
       .updateMany(
         {
           discountId: { $in: [...discountIds] },
-          discountLimitation: { $ne: DiscountLimitation.Unlimited },
+          ...(onlyIfLimited
+            ? { discountLimitation: { $ne: DiscountLimitation.Unlimited } }
+            : {}),
           usageCount: { $gt: 0 },
         },
         { $inc: { usageCount: -1 } },

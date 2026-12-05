@@ -226,10 +226,9 @@ export class DiscountAdminService {
     discountId: number,
     form: DiscountFormDto,
   ): Promise<AdminDiscountDto> {
-    if (!(await this.discounts.findById(discountId))) {
-      throw notFound(discountId);
-    }
-    const input = await this.validInput(form);
+    const stored = await this.discounts.findById(discountId);
+    if (!stored) throw notFound(discountId);
+    const input = await this.validInput(form, stored);
     const discount = await this.withConflictHandling(() =>
       this.discounts.update(discountId, input),
     );
@@ -288,10 +287,16 @@ export class DiscountAdminService {
     );
   }
 
-  /** The discount to save, or a 400 listing every problem. */
-  private async validInput(form: DiscountFormDto): Promise<DiscountInput> {
+  /**
+   * The discount to save, or a 400 listing every problem. A product, category
+   * or brand that no longer exists is refused when added, and left out when
+   * `stored` already had it, so deleting one never blocks saving.
+   */
+  private async validInput(
+    form: DiscountFormDto,
+    stored: Discount | null = null,
+  ): Promise<DiscountInput> {
     const input = toDiscountInput(form);
-    const errors = discountRuleErrors(input);
 
     const [products, categories, manufacturers] = await Promise.all([
       this.products.existingIds(input.productIds),
@@ -309,17 +314,28 @@ export class DiscountAdminService {
             )
         : new Set<number>(),
     ]);
-    for (const id of input.productIds) {
-      if (!products.has(id)) errors.push(`Product ${id} does not exist`);
-    }
-    for (const id of input.categoryIds) {
-      if (!categories.has(id)) errors.push(`Category ${id} does not exist`);
-    }
-    for (const id of input.manufacturerIds) {
-      if (!manufacturers.has(id)) {
-        errors.push(`Manufacturer ${id} does not exist`);
-      }
-    }
+    const errors: string[] = [];
+    const existing = (
+      field: 'productIds' | 'categoryIds' | 'manufacturerIds',
+      found: ReadonlySet<number>,
+      name: string,
+    ): number[] =>
+      input[field].filter((id) => {
+        if (found.has(id)) return true;
+        // Deleted since it was saved: left out.
+        if (stored?.[field].includes(id)) return false;
+        errors.push(`${name} ${id} does not exist`);
+        return true;
+      });
+    input.productIds = existing('productIds', products, 'Product');
+    input.categoryIds = existing('categoryIds', categories, 'Category');
+    input.manufacturerIds = existing(
+      'manufacturerIds',
+      manufacturers,
+      'Manufacturer',
+    );
+    // The rules see the discount without what was left out.
+    errors.unshift(...discountRuleErrors(input));
 
     if (errors.length > 0) {
       throw new BadRequestException({

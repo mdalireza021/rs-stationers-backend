@@ -144,6 +144,18 @@ describe('orderActionEmails', () => {
     });
   });
 
+  it('tells the customer a refused order came back and they owe nothing', () => {
+    const [email] = orderActionEmails(placedOrder(), OrderAction.Return, store);
+    expect(email).toMatchObject({
+      template: EmailTemplate.OrderReturned,
+      subject: 'Order RS-000007 came back to us',
+      orderId: 7,
+    });
+    expect(email.text).toContain(
+      'was not accepted on delivery, so it came back to us and has been cancelled. You owe nothing for it.',
+    );
+  });
+
   it('sends nothing for processing or marking paid', () => {
     expect(
       orderActionEmails(placedOrder(), OrderAction.Process, store),

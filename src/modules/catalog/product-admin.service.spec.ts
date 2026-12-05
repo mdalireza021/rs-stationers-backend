@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import { DiscountRepository } from '../discount/discount.repository.js';
 import {
   bata,
   categories,
@@ -43,6 +44,8 @@ describe('ProductAdminService', () => {
     });
   };
 
+  const discounts = { removeTarget: vi.fn() };
+
   beforeEach(async () => {
     vi.resetAllMocks();
     categoryRepository.findAll.mockResolvedValue(categories());
@@ -57,6 +60,7 @@ describe('ProductAdminService', () => {
         { provide: ProductRepository, useValue: products },
         { provide: CategoryRepository, useValue: categoryRepository },
         { provide: ManufacturerRepository, useValue: manufacturers },
+        { provide: DiscountRepository, useValue: discounts },
       ],
     }).compile();
     service = moduleRef.get(ProductAdminService);
@@ -289,5 +293,14 @@ describe('ProductAdminService', () => {
 
     products.softDelete.mockResolvedValue(false);
     await expect(service.delete(9)).rejects.toMatchObject({ status: 404 });
+    expect(discounts.removeTarget).not.toHaveBeenCalled();
+  });
+
+  it('deletes a product and takes it off the discounts', async () => {
+    products.softDelete.mockResolvedValue(true);
+
+    await service.delete(1001);
+    expect(products.softDelete).toHaveBeenCalledWith(1001);
+    expect(discounts.removeTarget).toHaveBeenCalledWith('productIds', 1001);
   });
 });

@@ -25,6 +25,14 @@ export class DiscountUsage {
   @Prop({ type: Number, required: true, min: 0 })
   amount: number;
 
+  /**
+   * Whether placing the order took one from the discount's `usageCount`
+   * (a limited discount); only such a use is given back. Unset on uses saved
+   * before this field: they are given back if the discount is limited now.
+   */
+  @Prop({ type: Boolean })
+  counted?: boolean;
+
   @Prop({ type: Date, required: true })
   createdAt: Date;
 }

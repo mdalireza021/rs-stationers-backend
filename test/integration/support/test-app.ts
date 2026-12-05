@@ -236,8 +236,15 @@ export class TestApp {
     });
   }
 
-  /** Places the cart's order with cash on delivery to the first address. */
-  confirm(token: string, idempotencyKey: string): request.Test {
+  /**
+   * Places the cart's order with cash on delivery to the first address;
+   * `change` replaces or adds form fields.
+   */
+  confirm(
+    token: string,
+    idempotencyKey: string,
+    change: Record<string, unknown> = {},
+  ): request.Test {
     return this.call('post', '/checkout/confirm', { token })
       .set('Idempotency-Key', idempotencyKey)
       .send({
@@ -245,6 +252,7 @@ export class TestApp {
           ShippingAddressId: 1,
           ShippingMethodId: 1,
           PaymentMethod: 'Payments.CashOnDelivery',
+          ...change,
         },
       });
   }

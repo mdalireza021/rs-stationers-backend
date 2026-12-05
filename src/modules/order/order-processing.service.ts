@@ -11,6 +11,7 @@ import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repositor
 import type { CheckoutPlan, PlannedLine } from './checkout-plan.js';
 import { orderActionEmails, orderPlacedEmails } from './order-emails.js';
 import { stateOf, toCustomOrderNumber, toOrderInput } from './order.mapper.js';
+import { type IdempotentRequest, retriedOrder } from './idempotency.js';
 import { DuplicateOrderError, OrderRepository } from './order.repository.js';
 import { ACTION_DONE, type OrderAction, transition } from './order-state.js';
 import type { Order } from './schemas/order.schema.js';
@@ -55,15 +56,17 @@ export class OrderProcessingService {
    * discount uses (enforcing their limits), forgets the coupon codes, queues
    * the order emails and saves the order, so either all of it happens or
    * none; the emails go out right after the response. A request with the
-   * same idempotency key as one that placed an order, even one running at the
-   * same time, gets that order.
+   * same idempotency key and body as one that placed an order, even one
+   * running at the same time, gets that order.
    * @throws ConflictException when a product sold out, a discount can no
    *   longer be used or the cart changed since the plan was made: nothing was
    *   ordered.
+   * @throws UnprocessableEntityException when another body placed an order
+   *   with the key meanwhile.
    */
   async placeOrder(
     plan: CheckoutPlan,
-    idempotencyKey: string,
+    { idempotencyKey, requestHash }: IdempotentRequest,
     now: Date = new Date(),
   ): Promise<Order> {
     const orderId = await this.orders.nextOrderId();
@@ -76,6 +79,7 @@ export class OrderProcessingService {
     const order = toOrderInput(plan, {
       orderId,
       idempotencyKey,
+      requestHash,
       paymentStatus,
       now,
     });
@@ -141,7 +145,7 @@ export class OrderProcessingService {
           plan.owner.key,
           idempotencyKey,
         );
-        if (placed) return placed;
+        if (placed) return retriedOrder(placed, requestHash);
       }
       if (error instanceof OutOfStockError) {
         throw new ConflictException({

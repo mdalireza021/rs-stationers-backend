@@ -238,6 +238,17 @@ All routes are served under the global prefix: `/api/v1/...`.
 Unknown properties are rejected with 400. Note that `@IsOptional()` also lets `null` through; use
 `@ValidateIf((_, v) => v !== undefined)` when a field may be omitted but must not be null.
 
+### Dates
+
+The store keeps Dhaka time (UTC+06:00, no daylight saving time). Date filters and date ranges
+(`createdFrom`/`createdTo` on the admin order list and activity log, a discount's
+`startDate`/`endDate`) take a date and time with its offset (`2026-12-31T10:00:00+06:00`) or a date
+alone (`2026-12-31`). A date alone is that whole day in Dhaka: a "from" or start date begins at
+00:00:00.000, a "to" or end date ends at 23:59:59.999, so `createdTo=2026-12-31` includes the
+orders of the 31st. A day that does not exist (`2026-02-30`) is a 400. In a DTO, use
+`@DayBoundaryDate('start' | 'end')` (`src/common/utils/day-boundary.util.ts`) with `@IsDate()`.
+Dates in responses are UTC (`...Z`).
+
 ### Health check
 
 `GET /api/v1/health` checks the connection state and pings MongoDB.
@@ -337,17 +348,17 @@ Clients send these headers on every request:
 | `GET\|PUT\|DELETE /api/v1/admin/shipping/methods/:shippingMethodId` | `ManageShipping` | Get, replace or delete a method (deleting also deletes its rates) |
 | `GET\|POST /api/v1/admin/shipping/rates` | `ManageShipping` | Page of rates by method and place; `shippingMethodId`, `districtId` / create one |
 | `GET\|PUT\|DELETE /api/v1/admin/shipping/rates/:shippingRateId` | `ManageShipping` | Get, replace or delete a rate |
-| `GET /api/v1/admin/orders` | `ManageOrders` | Page of orders, newest first; `orderStatus`, `paymentStatus`, `shippingStatus`, `customerId`, `createdFrom`, `createdTo`, `q` (order number, email or phone) |
+| `GET /api/v1/admin/orders` | `ManageOrders` | Page of orders, newest first; `orderStatus`, `paymentStatus`, `shippingStatus`, `customerId`, `createdFrom`, `createdTo` (a date alone is that whole day, see _Dates_), `q` (order number, email or phone) |
 | `GET /api/v1/admin/orders/:orderId` | `ManageOrders` | The whole order with every note |
-| `POST /api/v1/admin/orders/:orderId/{process,ship,deliver,markpaid,cancel}` | `ManageOrders` | Move the order on (see _Checkout and orders_); returns the order |
-| `POST /api/v1/admin/orders/:orderId/notes` | `ManageOrders` | Add a note (`{ "note": "...", "displayToCustomer": true }`) |
+| `POST /api/v1/admin/orders/:orderId/{process,ship,deliver,markpaid,cancel,return}` | `ManageOrders` | Move the order on (see _Checkout and orders_); returns the order |
+| `POST /api/v1/admin/orders/:orderId/notes` | `ManageOrders` | Add a note (`{ "note": "...", "displayToCustomer": true }`, at most 2,000 characters); an order keeps at most 100 notes (409 after that) |
 | `GET\|POST /api/v1/admin/discounts` | `ManageDiscounts` | Page of discounts, newest first, with `timesUsed`; `discountType`, `active`, `q` (name or coupon code) / create one |
 | `GET\|PUT\|DELETE /api/v1/admin/discounts/:discountId` | `ManageDiscounts` | Get, replace or delete a discount (see _Discounts and coupon codes_) |
 | `GET /api/v1/admin/discounts/:discountId/usage` | `ManageDiscounts` | Page of the orders that used the discount, newest first, with what it took off each |
 | `GET /api/v1/admin/emails` | `ManageMessageQueue` | Page of the email outbox, newest first, without bodies; `status` (`Queued`, `Sent`, `Failed`), `orderId`, `q` (recipient or subject) |
 | `GET /api/v1/admin/emails/:queuedEmailId` | `ManageMessageQueue` | One email with its HTML and text |
 | `POST /api/v1/admin/emails/:queuedEmailId/requeue` | `ManageMessageQueue` | Send it again: queues a copy, due now; the original keeps its history |
-| `GET /api/v1/admin/activity-log` | `ManageActivityLog` | Page of admin changes, newest first; `customerId`, `permission`, `createdFrom`, `createdTo`, `q` (summary or route) |
+| `GET /api/v1/admin/activity-log` | `ManageActivityLog` | Page of admin changes, newest first; `customerId`, `permission`, `createdFrom`, `createdTo` (see _Dates_), `q` (summary or route) |
 | `POST /api/v1/admin/pictures` | `ManageCatalog` | Upload a picture (multipart `file`) to Cloudinary; returns its URLs |
 
 Store settings are read from the `settings` collection on every request that needs them (no
@@ -547,7 +558,8 @@ Discounts (`discounts`) follow nopCommerce's. Each has a type, which says what i
 
 - **Amount:** a percentage (`usePercentage`, `discountPercentage`, at most `maximumDiscountAmount`)
   or a fixed `discountAmount`, never more than what it reduces.
-- **Who and when:** `active`, `startDate` and `endDate`; `customerRoles` (signed-in customers with
+- **Who and when:** `active`, `startDate` and `endDate` (a date alone starts at midnight or ends at
+  the day's last moment, in Dhaka time; see _Dates_); `customerRoles` (signed-in customers with
   one of the roles; empty for everyone); `minimumSubTotal` (the subtotal after product discounts,
   and for shipping and order total discounts after subtotal discounts too; not for product
   discounts).
@@ -555,12 +567,17 @@ Discounts (`discounts`) follow nopCommerce's. Each has a type, which says what i
   applied to (`POST /api/v1/shoppingcart/applycoupon`). Codes are 1 to 50 letters, digits, `-` or `_`,
   unique and not case-sensitive; a cart has at most 5. Applying refuses a code that does not exist
   or that the shopper cannot use now, but not a cart below the minimum subtotal: the cart's
-  `AppliedCoupons` then says how much more to add. A guest's codes expire with their cart and move to
+  `AppliedCoupons` then says how much more to add. A code that does not exist, is inactive, has not
+  started or has expired gets the same `<CODE>: The coupon code is not valid`, so trying codes does
+  not reveal one before its sale starts; a code the shopper could use if signed in, with another
+  account, or before it was used up, says so. A guest's codes expire with their cart and move to
   the account on sign-in, like the cart. Placing an order forgets the codes it used.
 - **Limits:** `Unlimited`, `NTimesOnly` (`limitationTimes` orders in all) or `NTimesPerCustomer`
   (`limitationTimes` orders per signed-in customer; guests cannot use it). Uses are counted when the
   order is placed, in its transaction: an order that would go over the limit is a 409 and nothing is
-  ordered. Cancelling an order gives its uses back.
+  ordered. Cancelling or returning an order gives its uses back, once: each usage row records
+  whether it took a use (`counted`), so a limit added or removed after the order does not make the
+  count drift.
 - **Best discount:** at each level (each product's unit price, then the subtotal, shipping and the
   total) the shopper gets the single best discount, or the sum of the `isCumulative` ones if that is
   more.
@@ -577,6 +594,9 @@ Discounts (`discounts`) follow nopCommerce's. Each has a type, which says what i
   `endDate`; `couponCode` exactly when `requiresCouponCode`; a product discount needs its own target
   list naming products, categories or brands that exist, and no other; known roles only. A coupon
   code another discount has is a 409.
+- Deleting a product, category or brand takes it off every discount's target list. A discount saved
+  before that, which still names a deleted one, saves without it; naming a deleted one anew is a
+  400.
 
 ### Shipping
 
@@ -611,7 +631,7 @@ and nothing is kept between the summary and the order.
 | `POST /api/v1/checkout/confirm` | Place the order (same body, plus the `Idempotency-Key` header); returns the order |
 | `GET /api/v1/order/history?PageNumber=1&PageSize=10` | The customer's orders, newest first |
 | `GET /api/v1/order/:orderId` | One of the customer's orders, with the notes the store wrote for them |
-| `POST /api/v1/order/:orderId/cancel` | Cancel an order while it is still Pending (`IsCancellable`) |
+| `POST /api/v1/order/:orderId/cancel` | Cancel an order while it is still Pending (`IsCancellable`; always false for a guest's order, which has no account to cancel it from) |
 | `POST /api/v1/order/:orderId/reorder` | Add the order's products to the cart again, at today's prices |
 
 The body of both checkout routes:
@@ -622,7 +642,8 @@ The body of both checkout routes:
     "ShippingAddressId": 1,
     "ShippingMethodId": 1,
     "PaymentMethod": "Payments.CashOnDelivery",
-    "CustomerNote": "Please call before delivery"
+    "CustomerNote": "Please call before delivery",
+    "ExpectedTotal": 3440
   }
 }
 ```
@@ -640,9 +661,16 @@ The body of both checkout routes:
   ([`src/modules/payment/payment-method.ts`](src/modules/payment/payment-method.ts)), so a gateway
   can be added beside it.
 - **Idempotency-Key:** generate one (a UUID) when the customer taps "Place order", and send the same
-  key on every retry of that order. A key already used by the same cart owner returns the order it
-  placed instead of placing another, so a lost response or a double tap never orders twice. 8 to 100
+  key and body on every retry of that order. A key already used by the same cart owner returns the
+  order it placed instead of placing another, so a lost response or a double tap never orders twice,
+  even while the first request is still running. The order keeps a SHA-256 of the body (keys
+  sorted, nulls left out, text trimmed): the key with another body is a 422, so generate a new key
+  when the customer changes the form. Orders placed before this was kept match any body. 8 to 100
   letters, digits, `-`, `_`, `:` or `.`.
+- **ExpectedTotal** (optional): the `OrderTotal` the customer saw. When the total is different now
+  (a price, discount or shipping rate changed), confirm places nothing and answers 409 with the new
+  summary in `Data`; show it and confirm again with its total.
+- `CustomerNote` is at most 1,000 characters.
 - Totals: `SubTotal` (the lines after product discounts) − `SubTotalDiscount` + `Shipping` (after
   shipping discounts) + `PaymentMethodAdditionalFee` − `Discount` (order total discounts) =
   `OrderTotal`. `Discounts` lists each discount and what it took off.
@@ -661,6 +689,7 @@ Orders follow nopCommerce's three statuses. An administrator moves them on:
 | `deliver` | Shipped | Delivered; cash on delivery is Paid too |
 | `markpaid` | Payment pending | Paid (e.g. paid in advance) |
 | `cancel` | Not shipped and not paid | Cancelled, payment Voided, stock and discount uses put back |
+| `return` | Shipped, not delivered, payment pending | The customer refused the parcel: Cancelled, payment Voided, `returnedAt` set, stock and discount uses put back |
 
 A delivered and paid order is Complete. Complete and cancelled orders do not change. Every change is
 noted in the order's history; customers see only notes written with `displayToCustomer`. Changes are
@@ -679,6 +708,7 @@ and nothing is queued.
 | `ShipmentSent.CustomerNotification` | An admin ships the order (with the cash to have ready) | The customer |
 | `ShipmentDelivered.CustomerNotification` | An admin marks it delivered | The customer |
 | `OrderCancelled.CustomerNotification` | The customer or an admin cancels it | The customer |
+| `OrderReturned.CustomerNotification` | An admin records the parcel as returned | The customer (nothing is owed) |
 | `Customer.PasswordRecovery` | Password recovery is asked for | The customer (never stored, see _Password recovery_) |
 | `Customer.EmailChangedNotification` | The customer changes the account email | The old address |
 
@@ -765,7 +795,7 @@ src/
 │   ├── middleware/             # Request logging
 │   ├── pipes/                  # ParsePositiveIntPipe, ParseObjectIdPipe (route params)
 │   ├── paging.ts               # Page requests, page size limits, total pages
-│   └── utils/                  # Credential redaction, slugs, regex escaping
+│   └── utils/                  # Credential redaction, slugs, regex escaping, day boundaries
 ├── config/
 │   ├── configuration.ts        # Typed AppConfig built from the validated env
 │   ├── validation.schema.ts    # Environment schema + validateEnvironment()
@@ -940,7 +970,7 @@ storage are replaced by in-memory fakes too.
 
 The integration suite (`test/integration/`) runs the real `AppModule` against a real MongoDB, for
 what fakes cannot show: transactions, unique and TTL indexes, and requests that race (checkouts
-for the last items, a repeated `Idempotency-Key`, a limited coupon, overlapping email runs, wrong
+for the last items, a repeated `Idempotency-Key` with the same or another body, a limited coupon, overlapping email runs, wrong
 passwords sent at once, two administrators demoting each other). Only the SMTP sender is replaced,
 and work after the response runs at once and is awaited by the test.
 

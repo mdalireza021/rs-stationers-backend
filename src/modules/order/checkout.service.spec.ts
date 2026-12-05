@@ -1,4 +1,9 @@
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  UnauthorizedException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { notebook, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
 import {
@@ -6,6 +11,7 @@ import {
   welcomeCoupon,
 } from '../../../test/fixtures/discount.fixtures.js';
 import { placedOrder } from '../../../test/fixtures/order.fixtures.js';
+import { formatPrice } from '../catalog/price.formatter.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import { CustomerSessionService } from '../customer/customer-session.service.js';
@@ -30,6 +36,7 @@ import {
   parseIdempotencyKey,
 } from './checkout.service.js';
 import type { CheckoutFormDto } from './dto/checkout.dto.js';
+import { requestHashOf } from './idempotency.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { OrderRepository } from './order.repository.js';
 
@@ -521,7 +528,7 @@ describe('CheckoutService', () => {
           owner: { key: 'customer:5', customerId: 5, deviceId: 'device-1' },
           totals: expect.objectContaining({ total: 3340 }) as unknown,
         }),
-        'checkout-0001',
+        { idempotencyKey: 'checkout-0001', requestHash: requestHashOf(form()) },
         now,
       );
     });
@@ -551,13 +558,15 @@ describe('CheckoutService', () => {
             },
           ],
         }),
-        'checkout-0001',
+        { idempotencyKey: 'checkout-0001', requestHash: requestHashOf(form()) },
         now,
       );
     });
 
     it('returns the order a retry with the same key already placed, placing nothing', async () => {
-      orders.findByIdempotencyKey.mockResolvedValue(placedOrder());
+      orders.findByIdempotencyKey.mockResolvedValue(
+        placedOrder({ requestHash: requestHashOf(form()) }),
+      );
       // The first attempt emptied the cart.
       cart.findByOwner.mockResolvedValue([]);
 
@@ -569,6 +578,84 @@ describe('CheckoutService', () => {
       );
       expect(res.Data.OrderId).toBe(7);
       expect(processing.placeOrder).not.toHaveBeenCalled();
+    });
+
+    it('refuses a key that placed an order with another body', async () => {
+      orders.findByIdempotencyKey.mockResolvedValue(
+        placedOrder({ requestHash: requestHashOf(form()) }),
+      );
+
+      const error = await errorOf(
+        service.confirm(
+          signedIn,
+          { Data: { ...form(), ShippingMethodId: 2 } },
+          'checkout-0001',
+          now,
+        ),
+      );
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(processing.placeOrder).not.toHaveBeenCalled();
+    });
+
+    it('answers a retry racing the attempt that emptied the cart with its order', async () => {
+      orders.findByIdempotencyKey
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(
+          placedOrder({ requestHash: requestHashOf(form()) }),
+        );
+      cart.findByOwner.mockResolvedValue([]);
+
+      const res = await service.confirm(
+        signedIn,
+        { Data: form() },
+        'checkout-0001',
+        now,
+      );
+      expect(res.Data.OrderId).toBe(7);
+      expect(orders.findByIdempotencyKey).toHaveBeenCalledTimes(2);
+      expect(processing.placeOrder).not.toHaveBeenCalled();
+    });
+
+    it('still reports an empty cart when no attempt placed the order', async () => {
+      cart.findByOwner.mockResolvedValue([]);
+
+      const error = await errorOf(
+        service.confirm(signedIn, { Data: form() }, 'checkout-0001', now),
+      );
+      expect((error as BadRequestException).getResponse()).toMatchObject({
+        message: 'Your shopping cart is empty',
+      });
+      expect(orders.findByIdempotencyKey).toHaveBeenCalledTimes(2);
+    });
+
+    it('places the order only at the total the customer saw', async () => {
+      processing.placeOrder.mockResolvedValue(placedOrder());
+
+      const error = await errorOf(
+        service.confirm(
+          signedIn,
+          { Data: { ...form(), ExpectedTotal: 3300 } },
+          'checkout-0001',
+          now,
+        ),
+      );
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).getResponse()).toMatchObject({
+        message: 'The order total has changed',
+        errors: [
+          `The total is now ${formatPrice(3340)}; review the order and confirm it again`,
+        ],
+        data: { OrderTotal: 3340 },
+      });
+      expect(processing.placeOrder).not.toHaveBeenCalled();
+
+      await service.confirm(
+        signedIn,
+        { Data: { ...form(), ExpectedTotal: 3340 } },
+        'checkout-0001',
+        now,
+      );
+      expect(processing.placeOrder).toHaveBeenCalledTimes(1);
     });
 
     it('requires a well-formed idempotency key', async () => {

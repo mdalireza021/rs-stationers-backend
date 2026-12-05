@@ -169,8 +169,8 @@ export function orderPlacedEmails(
 }
 
 /**
- * The email an action on the order sends the customer: shipped, delivered
- * or cancelled. None for the others.
+ * The email an action on the order sends the customer: shipped, delivered,
+ * cancelled or returned. None for the others.
  */
 export function orderActionEmails(
   order: EmailedOrder,
@@ -224,6 +224,21 @@ export function orderActionEmails(
           paragraphs: [
             `Hi ${name}, your order ${number} has been cancelled.`,
             'If you did not expect this, please contact us.',
+          ],
+          ...orderTable(order),
+        },
+      );
+    case OrderAction.Return:
+      return customerEmail(
+        order,
+        store,
+        EmailTemplate.OrderReturned,
+        `Order ${number} came back to us`,
+        {
+          heading: 'Your order came back to us',
+          paragraphs: [
+            `Hi ${name}, your order ${number} was not accepted on delivery, so it came back to us and has been cancelled. You owe nothing for it.`,
+            'If this is a mistake, please contact us or place the order again.',
           ],
           ...orderTable(order),
         },

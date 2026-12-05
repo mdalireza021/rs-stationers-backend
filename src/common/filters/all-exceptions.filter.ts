@@ -21,6 +21,11 @@ export interface ErrorDetails {
   statusCode: number;
   message: string;
   errors?: string[];
+  /**
+   * What the client needs to recover, from the exception's `data`; only the
+   * mobile envelope shows it (as `Data`).
+   */
+  data?: object;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -122,7 +127,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     if (isRecord(response)) {
-      const { message, errors } = response;
+      const { message, errors, data } = response;
 
       // ValidationPipe reports one message per failed constraint.
       if (isStringArray(message)) {
@@ -140,6 +145,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
             ? message
             : exception.message || DEFAULT_ERROR_MESSAGE,
         errors: isStringArray(errors) ? errors : undefined,
+        ...(isRecord(data) ? { data } : {}),
       };
     }
 

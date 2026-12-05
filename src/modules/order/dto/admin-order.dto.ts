@@ -19,11 +19,16 @@ import {
   MAX_PAGE_SIZE,
 } from '../../../common/paging.js';
 import { MAX_ID } from '../../../common/pipes/parse-positive-int.pipe.js';
+import { DayBoundaryDate } from '../../../common/utils/day-boundary.util.js';
 import { DiscountType } from '../../discount/discount-type.js';
 import { PaymentStatus } from '../../payment/payment-status.js';
 import { OrderStatus, ShippingStatus } from '../order-status.js';
 
 export const MAX_ORDER_NOTE_LENGTH = 2000;
+
+/** How a date-only filter reads, for the API docs. */
+const WHOLE_DAY =
+  'A date alone (`2026-12-31`) is that whole day in Dhaka time.';
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
@@ -231,6 +236,14 @@ export class AdminOrderDto {
 
   @ApiProperty({ type: Date, nullable: true })
   cancelledAt: Date | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      'When a refused parcel came back (`return`); the order was cancelled then too.',
+  })
+  returnedAt: Date | null;
 }
 
 export class AdminOrderResponseDto extends ApiSuccessResponseDto<AdminOrderDto> {
@@ -363,23 +376,21 @@ export class AdminOrderListQueryDto {
 
   @ApiPropertyOptional({
     type: String,
-    format: 'date-time',
-    example: '2026-12-01T00:00:00Z',
-    description: 'Placed at or after.',
+    example: '2026-12-01',
+    description: `Placed at or after. ${WHOLE_DAY}`,
   })
   @IsOptional()
-  @Type(() => Date)
+  @DayBoundaryDate('start')
   @IsDate()
   createdFrom?: Date;
 
   @ApiPropertyOptional({
     type: String,
-    format: 'date-time',
-    example: '2026-12-31T23:59:59Z',
-    description: 'Placed at or before.',
+    example: '2026-12-31',
+    description: `Placed at or before. ${WHOLE_DAY}`,
   })
   @IsOptional()
-  @Type(() => Date)
+  @DayBoundaryDate('end')
   @IsDate()
   createdTo?: Date;
 

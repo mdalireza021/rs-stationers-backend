@@ -37,6 +37,7 @@ import {
 } from './dto/admin-order.dto.js';
 import { OrderAdminService } from './order-admin.service.js';
 import { OrderAction } from './order-state.js';
+import { MAX_ORDER_NOTES } from './order.repository.js';
 
 const ORDER_ID = 'orderId';
 
@@ -165,7 +166,7 @@ export class AdminOrderController {
   @ResponseMessage('Order cancelled')
   @ApiOperation({
     summary: 'Cancel an order',
-    description: `${ADMIN_NOTE} Only before it ships and is paid. The products go back into stock and the payment is voided.`,
+    description: `${ADMIN_NOTE} Only before it ships and is paid. The products go back into stock, the payment is voided and its discount uses are given back.`,
   })
   @ORDER_ID_PARAM
   @ApiOkResponse({ type: AdminOrderResponseDto })
@@ -177,16 +178,37 @@ export class AdminOrderController {
     return this.orders.act(orderId, OrderAction.Cancel);
   }
 
+  @Post(':orderId/return')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Order returned')
+  @ApiOperation({
+    summary: 'Record a returned order',
+    description: `${ADMIN_NOTE} For a shipped order that was not accepted on delivery and has come back, still unpaid (e.g. cash on delivery refused). It is cancelled and its payment voided, the products go back into stock, its discount uses are given back, and the customer is emailed.`,
+  })
+  @ORDER_ID_PARAM
+  @ApiOkResponse({ type: AdminOrderResponseDto })
+  @NOT_FOUND_DOCS
+  @CONFLICT_DOCS
+  returned(
+    @Param(ORDER_ID, ParsePositiveIntPipe) orderId: number,
+  ): Promise<AdminOrderDto> {
+    return this.orders.act(orderId, OrderAction.Return);
+  }
+
   @Post(':orderId/notes')
   @ResponseMessage('Note added')
   @ApiOperation({
     summary: 'Add a note to an order',
-    description: `${ADMIN_NOTE} Adds a note to the order's history; with \`displayToCustomer\` the customer sees it on their order page. Returns the order.`,
+    description: `${ADMIN_NOTE} Adds a note to the order's history; with \`displayToCustomer\` the customer sees it on their order page. An order keeps at most ${MAX_ORDER_NOTES} notes. Returns the order.`,
   })
   @ORDER_ID_PARAM
   @ApiCreatedResponse({ type: AdminOrderResponseDto })
   @ApiBadRequestResponse({
     description: 'The note is missing or too long.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiConflictResponse({
+    description: `The order has ${MAX_ORDER_NOTES} notes already.`,
     type: ApiErrorResponseDto,
   })
   @NOT_FOUND_DOCS

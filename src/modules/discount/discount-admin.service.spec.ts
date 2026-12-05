@@ -288,6 +288,44 @@ describe('DiscountAdminService', () => {
       );
     });
 
+    it('leaves out targets deleted since they were saved, but refuses new ones', async () => {
+      discounts.findById.mockResolvedValue(
+        discountOf({
+          discountId: 4,
+          discountType: DiscountType.AssignedToCategories,
+          categoryIds: [3, 9],
+        }),
+      );
+      const form = {
+        name: 'Notebooks',
+        discountType: DiscountType.AssignedToCategories,
+        discountAmount: 10,
+      };
+
+      await service.update(4, { ...form, categoryIds: [3, 9] });
+      expect(discounts.update).toHaveBeenCalledWith(
+        4,
+        expect.objectContaining({ categoryIds: [3] }),
+      );
+
+      expect(
+        await errorsOf(service.update(4, { ...form, categoryIds: [3, 9, 7] })),
+      ).toEqual({
+        message: 'The discount is not valid',
+        errors: ['Category 7 does not exist'],
+      });
+
+      // With only deleted ones left, the discount needs a category again.
+      expect(
+        await errorsOf(service.update(4, { ...form, categoryIds: [9] })),
+      ).toEqual({
+        message: 'The discount is not valid',
+        errors: [
+          'categoryIds must not be empty for AssignedToCategories discounts',
+        ],
+      });
+    });
+
     it('returns 404 for a missing discount, before checking the form', async () => {
       discounts.findById.mockResolvedValue(null);
 

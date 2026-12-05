@@ -28,6 +28,7 @@ import { ManufacturerRepository } from './manufacturer.repository.js';
 import { productIntegrityErrors } from './product-integrity.js';
 import { withStoredValues } from './product-replacement.js';
 import { type ProductInput, ProductRepository } from './product.repository.js';
+import { DiscountRepository } from '../discount/discount.repository.js';
 
 /** Product management for administrators. */
 @Injectable()
@@ -36,6 +37,7 @@ export class ProductAdminService {
     private readonly products: ProductRepository,
     private readonly categories: CategoryRepository,
     private readonly manufacturers: ManufacturerRepository,
+    private readonly discounts: DiscountRepository,
   ) {}
 
   /** A page of the products that are not deleted, newest first. */
@@ -171,14 +173,15 @@ export class ProductAdminService {
   }
 
   /**
-   * Soft-deletes the product: it leaves the store, and cart lines show it is
-   * no longer available.
+   * Soft-deletes the product: it leaves the store, cart lines show it is no
+   * longer available, and discounts no longer list it.
    * @throws NotFoundException when there is no such product.
    */
   async delete(productId: number): Promise<void> {
     if (!(await this.products.softDelete(productId))) {
       throw notFound('product', productId);
     }
+    await this.discounts.removeTarget('productIds', productId);
   }
 
   /** @throws BadRequestException listing every problem with the product. */

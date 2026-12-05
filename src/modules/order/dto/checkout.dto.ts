@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsInt,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
@@ -102,6 +103,19 @@ export class CheckoutFormDto {
   @IsString()
   @MaxLength(MAX_CUSTOMER_NOTE_LENGTH)
   CustomerNote?: string | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    example: 3320,
+    description:
+      "Confirm only: the `OrderTotal` the customer saw in the summary. If the total is now different (a price, a discount or the shipping changed), nothing is placed and the answer is a 409 with the new summary in `Data`. Leave it out to accept today's total.",
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
+  @Min(0)
+  ExpectedTotal?: number | null;
 }
 
 /** Body of `POST /checkout/summary` and `POST /checkout/confirm`. */
@@ -155,5 +169,27 @@ export class CheckoutSummaryResponseDto {
   Message: string;
 
   @ApiProperty({ type: String, isArray: true, example: [''] })
+  ErrorList: string[];
+}
+
+/** A 409 of `POST /checkout/confirm`. */
+export class CheckoutConflictResponseDto {
+  @ApiProperty({
+    type: () => CheckoutSummaryDto,
+    nullable: true,
+    description:
+      'The new summary when the total changed (`ExpectedTotal`); null otherwise.',
+  })
+  Data: CheckoutSummaryDto | null;
+
+  @ApiProperty({ example: 'The order total has changed' })
+  Message: string;
+
+  @ApiProperty({
+    type: [String],
+    example: [
+      'The total is now Tk 3,420.00; review the order and confirm it again',
+    ],
+  })
   ErrorList: string[];
 }

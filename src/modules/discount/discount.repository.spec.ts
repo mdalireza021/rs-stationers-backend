@@ -75,9 +75,16 @@ describe('DiscountRepository', () => {
   it('gives back uses of limited discounts only, never below 0', async () => {
     model.updateMany.mockReturnValue(exec({ modifiedCount: 2 }));
     await repository.giveBackUses([2, 3], session);
-    expect(model.updateMany).toHaveBeenCalledWith(
+    expect(model.updateMany).toHaveBeenLastCalledWith(
+      { discountId: { $in: [2, 3] }, usageCount: { $gt: 0 } },
+      { $inc: { usageCount: -1 } },
+      { session },
+    );
+
+    await repository.giveBackUses([4], session, { onlyIfLimited: true });
+    expect(model.updateMany).toHaveBeenLastCalledWith(
       {
-        discountId: { $in: [2, 3] },
+        discountId: { $in: [4] },
         discountLimitation: { $ne: DiscountLimitation.Unlimited },
         usageCount: { $gt: 0 },
       },
@@ -86,7 +93,7 @@ describe('DiscountRepository', () => {
     );
 
     await repository.giveBackUses([], session);
-    expect(model.updateMany).toHaveBeenCalledTimes(1);
+    expect(model.updateMany).toHaveBeenCalledTimes(2);
   });
 
   it('turns a taken coupon code into DuplicateCouponCodeError', async () => {

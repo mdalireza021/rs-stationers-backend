@@ -94,6 +94,7 @@ import { TransactionRunner } from '../src/database/transaction-runner.js';
 import {
   type AdminOrderQuery,
   DuplicateOrderError,
+  MAX_ORDER_NOTES,
   type OrderInput,
   OrderRepository,
 } from '../src/modules/order/order.repository.js';
@@ -1661,7 +1662,10 @@ class InMemoryOrderRepository implements PublicApi<OrderRepository> {
 
   addNote(orderId: number, note: OrderNote): Promise<Order | null> {
     const order = this.orders.find((o) => o.orderId === orderId);
-    order?.notes.push(structuredClone(note));
+    if (!order || order.notes.length >= MAX_ORDER_NOTES) {
+      return Promise.resolve(null);
+    }
+    order.notes.push(structuredClone(note));
     return this.findById(orderId);
   }
 
@@ -1791,12 +1795,27 @@ class InMemoryDiscountRepository implements PublicApi<DiscountRepository> {
     return Promise.resolve(true);
   }
 
-  giveBackUses(discountIds: readonly number[]): Promise<void> {
+  removeTarget(
+    field: 'productIds' | 'categoryIds' | 'manufacturerIds',
+    id: number,
+  ): Promise<void> {
+    for (const discount of this.discounts.values()) {
+      discount[field] = discount[field].filter((target) => target !== id);
+    }
+    return Promise.resolve();
+  }
+
+  giveBackUses(
+    discountIds: readonly number[],
+    _session: unknown,
+    { onlyIfLimited = false }: { onlyIfLimited?: boolean } = {},
+  ): Promise<void> {
     for (const discountId of new Set(discountIds)) {
       const discount = this.discounts.get(discountId);
       if (
         discount &&
-        discount.discountLimitation !== DiscountLimitation.Unlimited &&
+        (!onlyIfLimited ||
+          discount.discountLimitation !== DiscountLimitation.Unlimited) &&
         discount.usageCount > 0
       ) {
         discount.usageCount--;
@@ -5728,10 +5747,24 @@ describe('Rs Stationers API (e2e)', () => {
       expect((await cartOf(token)).Items).toEqual([]);
 
       // A retry, e.g. after a lost response, gets the same order.
-      res = await checkout('confirm', form(), { token, key: KEY }).expect(200);
+      res = await checkout('confirm', form({ CustomerNote: 'Call first' }), {
+        token,
+        key: KEY,
+      }).expect(200);
       expect(data(res)).toMatchObject({ OrderId: 1 });
       expect(orderRepository.all()).toHaveLength(1);
       expect(await stockOf(1001, '1:11|2:21')).toBe(3);
+
+      // The key cannot place another order.
+      res = await checkout('confirm', form(), { token, key: KEY }).expect(422);
+      expectAppError(
+        res.body,
+        'This Idempotency-Key was used for another order',
+        [
+          'Send a new Idempotency-Key for a new order, and the same body when retrying one',
+        ],
+      );
+      expect(orderRepository.all()).toHaveLength(1);
 
       res = await orders('get', '/history', token).expect(200);
       expect(data(res)).toMatchObject({
@@ -5793,6 +5826,8 @@ describe('Rs Stationers API (e2e)', () => {
       expect(data(res)).toMatchObject({
         OrderTotal: 600,
         ShippingAddress: { DistrictName: 'Chattogram' },
+        // A guest has no order pages to cancel from.
+        IsCancellable: false,
       });
       expect(orderRepository.all()[0]).toMatchObject({
         customerId: null,
@@ -5800,6 +5835,33 @@ describe('Rs Stationers API (e2e)', () => {
       });
       // Order pages are for signed-in customers.
       await orders('get', '/history').expect(401);
+    });
+
+    it('places the order only at the total the customer saw', async () => {
+      const token = await janeWithCart();
+
+      let res = await checkout('confirm', form({ ExpectedTotal: 3000 }), {
+        token,
+        key: KEY,
+      }).expect(409);
+      expect(res.body).toMatchObject({
+        Data: {
+          Items: [{ ProductId: 1001 }, { ProductId: 1002 }],
+          OrderTotal: 3440,
+        },
+        Message: 'The order total has changed',
+        ErrorList: [
+          'The total is now tk 3,440.00; review the order and confirm it again',
+        ],
+      });
+      expect(orderRepository.all()).toHaveLength(0);
+      expect((await cartOf(token)).Items).toHaveLength(2);
+
+      res = await checkout('confirm', form({ ExpectedTotal: 3440 }), {
+        token,
+        key: KEY,
+      }).expect(200);
+      expect(data(res)).toMatchObject({ OrderId: 1, OrderTotal: 3440 });
     });
 
     it('refuses an order the cart or the form cannot make', async () => {
@@ -5958,7 +6020,21 @@ describe('Rs Stationers API (e2e)', () => {
 
         let res = await coupon('post', 'NOPE').expect(400);
         expectAppError(res.body, 'The coupon code cannot be used', [
-          'There is no coupon code NOPE',
+          'NOPE: The coupon code is not valid',
+        ]);
+        // A code that has not started yet gets the same answer.
+        discountRepository.put(
+          discountOf({
+            discountId: 9,
+            name: 'Eid sale',
+            requiresCouponCode: true,
+            couponCode: 'EID2027',
+            startDate: new Date(Date.now() + 86_400_000),
+          }),
+        );
+        res = await coupon('post', 'eid2027').expect(400);
+        expectAppError(res.body, 'The coupon code cannot be used', [
+          'EID2027: The coupon code is not valid',
         ]);
         // A once-per-customer discount needs an account.
         res = await coupon('post', 'welcome100').expect(400);
@@ -6101,6 +6177,8 @@ describe('Rs Stationers API (e2e)', () => {
             customOrderNumber: 'RS-000001',
             customerId: 1,
             createdAt: expect.any(Date) as unknown,
+            // Only the limited discount 2 took a use.
+            counted: discountId === 2,
           })),
         );
         // Only limited discounts count their uses.
@@ -6323,6 +6401,78 @@ describe('Rs Stationers API (e2e)', () => {
           await discountAdmin('delete', '/2', token).expect(404);
         });
 
+        it('reads a date alone as the whole day in Dhaka', async () => {
+          const token = await adminToken();
+          let res = await discountAdmin('post', '', token, {
+            name: 'December tk 10 off',
+            discountType: 'AssignedToOrderTotal',
+            discountAmount: 10,
+            startDate: '2026-12-01',
+            endDate: '2026-12-31',
+          }).expect(201);
+          expect(adminData(res)).toMatchObject({
+            startDate: '2026-11-30T18:00:00.000Z',
+            endDate: '2026-12-31T17:59:59.999Z',
+          });
+          // One day is a valid range: it starts and ends on that day.
+          res = await discountAdmin('post', '', token, {
+            name: 'Victory Day tk 10 off',
+            discountType: 'AssignedToOrderTotal',
+            discountAmount: 10,
+            startDate: '2026-12-16',
+            endDate: '2026-12-16',
+          }).expect(201);
+          expect(adminData(res)).toMatchObject({
+            startDate: '2026-12-15T18:00:00.000Z',
+            endDate: '2026-12-16T17:59:59.999Z',
+          });
+        });
+
+        it('takes a deleted category off its discounts, which still save', async () => {
+          const token = await adminToken();
+          const form = {
+            name: 'Stationery tk 10 off',
+            discountType: 'AssignedToCategories',
+            discountAmount: 10,
+            categoryIds: [5, 4],
+          };
+          let res = await discountAdmin('post', '', token, form).expect(201);
+          const discountId = adminData(res).discountId as number;
+
+          await request(http)
+            .delete('/api/v1/admin/categories/4')
+            .set('deviceId', DEVICE_ID)
+            .set('Token', token)
+            .expect(200);
+          res = await discountAdmin('get', `/${discountId}`, token).expect(200);
+          expect(adminData(res).categoryIds).toEqual([5]);
+          // Adding it again is refused.
+          res = await discountAdmin(
+            'put',
+            `/${discountId}`,
+            token,
+            form,
+          ).expect(400);
+          expect(res.body).toMatchObject({
+            errors: ['Category 4 does not exist'],
+          });
+
+          // A discount saved before deletes did this still lists it: saving
+          // it leaves the category out instead of refusing.
+          discountRepository.put({
+            ...discountRepository.get(discountId)!,
+            categoryIds: [5, 4],
+          });
+          res = await discountAdmin('put', `/${discountId}`, token, {
+            ...form,
+            discountAmount: 20,
+          }).expect(200);
+          expect(adminData(res)).toMatchObject({
+            categoryIds: [5],
+            discountAmount: 20,
+          });
+        });
+
         it('lists the orders that used a discount', async () => {
           const token = await adminToken(await janeWithCart());
           await discountAdmin('post', '', token, welcomeForm).expect(201);
@@ -6496,6 +6646,51 @@ describe('Rs Stationers API (e2e)', () => {
         ]);
       });
 
+      it('records a refused parcel as returned: cancelled, restocked, emailed', async () => {
+        const token = await placed();
+
+        let res = await admin('post', '/1/return', token).expect(409);
+        expect(res.body).toMatchObject({
+          message: 'The order cannot be returned',
+          errors: ['The order has not been shipped; cancel it instead'],
+        });
+
+        await admin('post', '/1/ship', token).expect(200);
+        await backgroundWork.runAll();
+        res = await admin('post', '/1/return', token).expect(200);
+        expect(res.body).toMatchObject({
+          message: 'Order returned',
+          data: {
+            orderStatus: 'Cancelled',
+            paymentStatus: 'Voided',
+            shippingStatus: 'Shipped',
+            cancelledAt: expect.any(String) as unknown,
+            returnedAt: expect.any(String) as unknown,
+          },
+        });
+        expect((adminData(res).notes as { note: string }[]).at(-1)?.note).toBe(
+          'Delivery refused; the order came back to the store',
+        );
+        expect(await stockOf(1001, '1:11|2:21')).toBe(5);
+        expect(await stockOf(1002, null)).toBe(250);
+
+        await backgroundWork.runAll();
+        expect(emailSender.sent.at(-1)).toMatchObject({
+          to: 'jane@example.com',
+          subject: 'Order RS-000001 came back to us',
+        });
+
+        res = await admin('post', '/1/return', token).expect(409);
+        expect(res.body).toMatchObject({
+          errors: ['The order has been cancelled'],
+        });
+        res = await orders('get', '/1', token).expect(200);
+        expect(data(res)).toMatchObject({
+          OrderStatus: 'Cancelled',
+          IsCancellable: false,
+        });
+      });
+
       it('keeps an activity log of the changes admins make, not of reads or failures', async () => {
         const activityLog = (query: string, token?: string) => {
           const req = request(http)
@@ -6605,6 +6800,23 @@ describe('Rs Stationers API (e2e)', () => {
         });
         await admin('get', '?orderStatus=Shipped', token).expect(400);
 
+        // A date alone is the whole day in Dhaka (UTC+6), to its last moment.
+        const dhakaDay = (offsetDays: number) =>
+          new Date(Date.now() + 6 * 3_600_000 + offsetDays * 86_400_000)
+            .toISOString()
+            .slice(0, 10);
+        res = await admin(
+          'get',
+          `?createdFrom=${dhakaDay(0)}&createdTo=${dhakaDay(0)}`,
+          token,
+        ).expect(200);
+        expect(adminData(res)).toMatchObject({ totalCount: 2 });
+        res = await admin('get', `?createdTo=${dhakaDay(-1)}`, token).expect(
+          200,
+        );
+        expect(adminData(res)).toMatchObject({ totalCount: 0 });
+        await admin('get', '?createdTo=2026-02-30', token).expect(400);
+
         res = await admin('get', '/1', token).expect(200);
         expect(res.body).toMatchObject({
           message: 'Order',
@@ -6643,7 +6855,10 @@ describe('Rs Stationers API (e2e)', () => {
           key: KEY,
         }).expect(200);
         // A repeated confirmation queues and sends nothing more.
-        await checkout('confirm', form(), { token, key: KEY }).expect(200);
+        await checkout('confirm', form({ CustomerNote: 'Call first' }), {
+          token,
+          key: KEY,
+        }).expect(200);
         expect(backgroundWork.names).toEqual(['Sending queued emails']);
 
         expect(

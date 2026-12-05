@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { placedOrder } from '../../../test/fixtures/order.fixtures.js';
 import { OrderAdminService } from './order-admin.service.js';
@@ -114,8 +114,20 @@ describe('OrderAdminService', () => {
     });
 
     orders.addNote.mockResolvedValue(null);
+    orders.findById.mockResolvedValue(null);
     await expect(
       service.addNote(8, { note: 'x', displayToCustomer: true }, now),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('refuses a note once the order has 100', async () => {
+    orders.addNote.mockResolvedValue(null);
+    orders.findById.mockResolvedValue(placedOrder());
+
+    const result = service.addNote(7, { note: 'One more' }, now);
+    await expect(result).rejects.toBeInstanceOf(ConflictException);
+    await expect(result).rejects.toMatchObject({
+      response: { errors: ['An order keeps at most 100 notes'] },
+    });
   });
 });
