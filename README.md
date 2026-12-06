@@ -15,6 +15,12 @@ business rules.
 > shipping, discount, order, directory, current carts, maintenance and email admin API are in place. Online payment gateways, tax, reviews and returns are out of scope
 > for now.
 
+**Documentation:** the short orientation docs are in [`docs/`](docs/README.md):
+[overview](docs/overview.md), [architecture](docs/architecture.md), [data model](docs/data-model.md),
+[API guide](docs/api-guide.md) (for the admin mobile app), [deployment and runbook](docs/deployment.md),
+[gotchas](docs/gotchas.md), [testing](docs/testing.md) and [status and roadmap](docs/status-and-roadmap.md).
+Live API: <https://rs-stationers-api.vercel.app> (Swagger at `/api/docs`).
+
 ---
 
 ## Technology stack
@@ -1118,7 +1124,7 @@ src/
 │   ├── settings/               # /api/v1/admin/settings{,/storefront,/app-landing}; settings collection
 │   ├── shipping/               # /api/v1/admin/shipping/{methods,rates}; shipping_methods + shipping_rates collections; ShippingService (options by place)
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
-│   ├── rate-limit/             # @RateLimit() policies and the MongoDB throttler storage (rate_limits)
+│   ├── rate-limit/             # @RateLimit() policies, RateLimitGuard and its MongoDB storage (rate_limits)
 │   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{estimateshipping,applycoupon,coupon/:couponCode}, /api/v1/admin/shopping-carts, /api/v1/admin/customers/:id/{cart,wishlist}; shopping_cart_items collection (carts and wishlists)
 │   ├── maintenance/            # /api/v1/admin/maintenance/{delete-guest-carts,system-info}
 │   ├── report/                 # /api/v1/admin/reports/*: the dashboard and reports (aggregations over orders, customers and products)
@@ -1166,9 +1172,17 @@ test/
 
 ## Deploying to Vercel
 
-Vercel deploys NestJS with zero configuration. It detects `src/main.ts`, and the whole app runs as a
-single Vercel Function on Fluid compute. No custom serverless adapter is needed, and `main.ts` keeps
-calling `app.listen(PORT)`. `vercel.json` only schedules the send-emails job.
+Vercel runs the whole app as a single Vercel Function on Fluid compute. It detects `src/main.ts`
+(which must call `NestFactory`), and no custom serverless adapter is needed: `main.ts` keeps calling
+`app.listen(PORT)`. `vercel.json` sets `"framework": "nestjs"` (otherwise the Vitest config files make
+Vercel pick Vite) and schedules the send-emails job.
+
+Vercel's Node runtime cannot `require()` ES modules, so a CommonJS dependency that needs an ES-only
+package crashes the function even though Node 22 and the tests are fine; `main.ts` also must not use
+`bufferLogs: true` or a top-level `await`. The rules, the pinned `sanitize-html` and the reason
+`@nestjs/throttler` is not used are in [docs/gotchas.md](docs/gotchas.md); the live setup, the
+redeploy steps (including the git-less copy when Vercel blocks the commit author) and the runbook are
+in [docs/deployment.md](docs/deployment.md).
 
 1. Push the repository to GitHub, GitLab or Bitbucket, and import it in Vercel. You can also run
    `vercel deploy` with Vercel CLI 48.4+.

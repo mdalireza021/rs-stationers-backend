@@ -1,0 +1,115 @@
+# Architecture
+
+_Purpose: how the app is put together and how a request moves through it. Last verified against
+commit `828d2a4`._
+
+## Shape
+
+One NestJS application, split into feature modules under `src/modules/<feature>/`. Each module has
+a thin controller, a service holding the business rules, `dto/` (validation and Swagger) and
+`schemas/` (Mongoose). There is no separate service layer per client: the website, the Flutter app
+and the admin app all call the same routes.
+
+`src/main.ts` creates the app, `src/app.setup.ts` applies the HTTP setup (Helmet, CORS, global
+prefix, logger, Swagger). The e2e tests reuse `app.setup.ts`, so tests see production behaviour.
+`src/app.module.ts` wires configuration, the database, the global guards, pipe, filter and
+interceptor, and every feature module.
+
+## A request, step by step
+
+```mermaid
+flowchart LR
+  C[Client] --> H[Helmet + CORS + request log]
+  H --> D[ClientHeadersGuard<br/>deviceId]
+  D --> A[Authentication guard<br/>Token / @Public / optional]
+  A --> Z[Authorization guard<br/>@Can.Anyone / @RequirePermission]
+  Z --> R[RateLimitGuard<br/>only @RateLimit routes]
+  R --> V[ValidationPipe<br/>whitelist, transform]
+  V --> K[Controller]
+  K --> S[Service]
+  S --> M[(MongoDB)]
+  K --> I[ResponseTransformInterceptor]
+  K -.error.-> F[AllExceptionsFilter]
+  I --> C
+  F --> C
+```
+
+1. **Helmet, CORS, logging** (`app.setup.ts`, `common/middleware`). CORS allows the origins in
+   `CORS_ORIGINS`. A native mobile app is not subject to CORS.
+2. **`ClientHeadersGuard`** (`common/guards`) requires the `deviceId` header. Opt out with
+   `@SkipDeviceId()` (health and jobs only).
+3. **Authentication** (`@nestjs/authentication`, `modules/auth`). Every route needs a signed-in
+   customer unless marked `@Public()` or `@Authenticate({ optional: true })`. The `Token` header is
+   a JWT; invalid is 401. Revoked tokens live in `revoked_tokens`.
+4. **Authorization** (`@nestjs/authorization`). **A route with no access check is denied.** Customer
+   and guest routes carry `@Can.Anyone()`; admin routes carry `@RequirePermission(Permission.X)`
+   (`modules/security`). `PermissionPolicy` reads the customer's roles from MongoDB on every call
+   (never from the token), so role changes apply at once.
+5. **`RateLimitGuard`** (`modules/rate-limit`) counts only routes marked `@RateLimit(...)` (sign-in,
+   register, password recovery, change password, apply coupon, place order). Counts are in MongoDB.
+6. **`ValidationPipe`** (global): `whitelist`, `forbidNonWhitelisted`, `transform`. Unknown
+   properties are a 400.
+7. **Controller to service to MongoDB.** Controllers stay thin. Multi-document writes use
+   `TransactionRunner` (`database/transaction-runner.ts`), which needs a replica set (Atlas is one).
+8. **Response.** `ResponseTransformInterceptor` wraps success in the envelope; `AllExceptionsFilter`
+   formats errors. Storefront routes get the legacy envelope, admin routes the standard one (see
+   [api-guide.md](api-guide.md#3-envelopes)).
+
+## Module map
+
+"Depends on" is what the module imports (`src/modules/<name>/<name>.module.ts`). Modules marked
+`-data` hold only schemas and repositories, to break import cycles.
+
+| Module                                 | Serves                                                                        | Collections                                          | Depends on                                                                                                  |
+| -------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `auth`                                 | Token verification                                                            | `revoked_tokens`                                     | none                                                                                                        |
+| `security`                             | roles, permissions, `PermissionPolicy`                                        | none                                                 | `customer`                                                                                                  |
+| `customer`                             | sign-in, register, profile, addresses, password recovery, admin customers     | `customers`                                          | `auth`, `directory`, `email`, `shopping-cart`                                                               |
+| `directory` / `directory-admin`        | districts and cities                                                          | `districts`, `cities`                                | `customer`, `shipping` (admin side)                                                                         |
+| `catalog`                              | categories, brands, products, search, admin catalog, price and stock resolver | `products`, `manufacturers`, `categories`            | `discount`                                                                                                  |
+| `product`                              | product detail page, attribute change                                         | none                                                 | `catalog`, `discount`, `settings`, `shopping-cart`                                                          |
+| `shopping-cart` / `shopping-cart-data` | cart, shipping estimate, coupons, admin current carts                         | `shopping_cart_items`                                | `catalog`, `customer`, `discount`, `settings`, `shipping`                                                   |
+| `wishlist`                             | wishlist and move to cart                                                     | `shopping_cart_items` (wishlist type)                | `catalog`, `discount`, `settings`, `shopping-cart`                                                          |
+| `discount` / `discount-data`           | discount engine, coupon codes, admin discounts                                | `discounts`, `discount_usage_history`, `cart_states` | `catalog`                                                                                                   |
+| `shipping`                             | methods and rates by place                                                    | `shipping_methods`, `shipping_rates`                 | `directory`, `settings`                                                                                     |
+| `order`                                | checkout, order history, order state machine, admin orders, exports           | `orders`                                             | `catalog`, `customer`, `directory`, `discount`, `email`, `payment`, `settings`, `shipping`, `shopping-cart` |
+| `payment`                              | `PaymentMethod` interface, cash on delivery                                   | none                                                 | none                                                                                                        |
+| `email`                                | outbox, SMTP sender, send-emails job, message templates                       | `queued_emails`, `message_templates`                 | none                                                                                                        |
+| `settings`                             | store, storefront and app-landing settings                                    | `settings`                                           | none                                                                                                        |
+| `home`                                 | landing settings, featured products, sliders                                  | `home_sliders`                                       | `catalog`, `settings`, `topic`                                                                              |
+| `topic`                                | content pages (About us, policies)                                            | `topics`                                             | none                                                                                                        |
+| `report`                               | dashboard and reports (aggregations)                                          | reads others                                         | `customer`                                                                                                  |
+| `activity-log`                         | records admin changes                                                         | `activity_log`                                       | none                                                                                                        |
+| `rate-limit`                           | `@RateLimit()` guard and storage                                              | `rate_limits`                                        | none                                                                                                        |
+| `pictures`                             | picture upload to Cloudinary                                                  | none                                                 | none                                                                                                        |
+| `maintenance`                          | delete guest carts, system info                                               | none                                                 | `discount`, `shopping-cart`                                                                                 |
+| `health`                               | `GET /health`                                                                 | none                                                 | none                                                                                                        |
+
+Shared code: `src/common` (envelopes, guards, pipes, paging, CSV, utils), `src/config`
+(environment schema, typed `AppConfig`, Swagger), `src/database` (connection, `IdSequenceService`,
+`TransactionRunner`), `src/shared/constants`.
+
+## Cross-cutting mechanisms
+
+| Concern       | How it works                                                                                                                                                                         | Where                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| Public ids    | `IdSequenceService.next(name)` increments a document in `counters`; ids are numbers                                                                                                  | `src/database/id-sequence.service.ts`                         |
+| Envelopes     | Interceptor (success), filter (errors), `@ResponseMessage`, `@SkipResponseWrap`                                                                                                      | `src/common/interceptors`, `src/common/filters`               |
+| Permissions   | `Permission` enum, `ROLE_PERMISSIONS` map, `@RequirePermission`                                                                                                                      | `src/modules/security`                                        |
+| Activity log  | An interceptor records every successful admin write (not request bodies); `@AuditRead()` records CSV exports; `@SkipActivityLog()` skips no-op POSTs                                 | `src/modules/activity-log`                                    |
+| Email         | Every email is saved to the outbox first. It is sent right after the response through `waitUntil`; the `send-emails` job retries what failed, claiming each email so none goes twice | `src/modules/email`, `src/common/guards/cron-secret.guard.ts` |
+| Rate limiting | `RateLimitGuard` plus `MongoThrottlerStorage` (fixed windows, one atomic upsert)                                                                                                     | `src/modules/rate-limit`                                      |
+| Orders        | Placed in a transaction that takes stock and coupon usage; `Idempotency-Key` makes retries safe                                                                                      | `src/modules/order`                                           |
+| Totals        | One place computes line and order subtotals for cart and checkout                                                                                                                    | `src/modules/pricing`                                         |
+| Pictures      | `POST /admin/pictures` sends to Cloudinary (4 MB limit from Vercel's body cap)                                                                                                       | `src/modules/pictures`                                        |
+| CSV exports   | `@CsvExportRoute` streams a file for orders, products and customers (4 MB cap)                                                                                                       | `src/common/csv`                                              |
+| Dates         | Dhaka-day boundaries via `@DayBoundaryDate('start'\|'end')`                                                                                                                          | `src/common/utils/day-boundary.util.ts`                       |
+| Config        | Validated at startup; invalid environment stops the app                                                                                                                              | `src/config/validation.schema.ts`, `configuration.ts`         |
+
+## Serverless rules
+
+The app runs as one Vercel function whose instances are short-lived and parallel. So: no state in
+process memory that must outlive a request, one shared Mongoose connection created at cold start,
+and work after the response only through `waitUntil` with an outbox as backup. The Vercel runtime
+also has module-loading limits that shape which libraries may be used; they are in
+[gotchas.md](gotchas.md).

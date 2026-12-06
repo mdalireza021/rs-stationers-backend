@@ -1,0 +1,48 @@
+# Rs Stationers backend: documentation
+
+The map of the project. Start here, then follow the links. The [root README](../README.md) is the
+detailed reference (every API area, environment variable and rule); these docs are the short
+orientation layer on top of it and point into it instead of repeating it.
+
+_Last verified against commit `828d2a4` (2026-12-06)._
+
+## What this is
+
+A REST API for **Rs Stationers**, a stationery and office-supplies shop in Bangladesh. One NestJS 12
+service (TypeScript, ESM) on MongoDB holds all business logic. The Next.js website, the Flutter
+shopper app and the planned admin mobile app are clients only.
+
+Live: <https://rs-stationers-api.vercel.app> (API base `/api/v1`, Swagger UI `/api/docs`, health
+`/api/v1/health`).
+
+## Read in this order
+
+| #   | Doc                                            | Read it to learn                                                                                                   |
+| --- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1   | [overview.md](overview.md)                     | What the system is, scope, clients, tech stack, vocabulary                                                         |
+| 2   | [architecture.md](architecture.md)             | How a request flows, the module map, the cross-cutting mechanisms                                                  |
+| 3   | [data-model.md](data-model.md)                 | The MongoDB collections, their indexes and who owns them                                                           |
+| 4   | [api-guide.md](api-guide.md)                   | How to call the API (headers, sign-in, envelopes) and the admin route map: **start here for the admin mobile app** |
+| 5   | [deployment.md](deployment.md)                 | The live Vercel and Atlas setup, and the runbook (redeploy, seed, make an admin)                                   |
+| 6   | [gotchas.md](gotchas.md)                       | Traps and decisions, above all the Vercel and ES-module rules. **Read before changing dependencies or `main.ts`**  |
+| 7   | [testing.md](testing.md)                       | The test suites, CI and how to add tests                                                                           |
+| 8   | [status-and-roadmap.md](status-and-roadmap.md) | What is done, known gaps, what comes next                                                                          |
+
+## Where things are
+
+| You want                                                 | Go to                                                                                                     |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Ground rules for contributors and AI agents              | [`AGENTS.md`](../AGENTS.md) (`CLAUDE.md` imports it)                                                      |
+| Every environment variable                               | [README: Environment variables](../README.md#environment-variables) and `src/config/validation.schema.ts` |
+| Behaviour of one API area (cart, checkout, discounts...) | the matching section of the [README](../README.md#api-conventions)                                        |
+| Source layout                                            | [README: Project structure](../README.md#project-structure)                                               |
+| NestJS how-tos                                           | `.claude/skills/nestjs*` (also in `.agents/skills`)                                                       |
+| CI                                                       | `.github/workflows/ci.yml` (checks) and `send-emails.yml` (scheduled job)                                 |
+
+## Keeping these docs true
+
+- Change the doc in the same change as the code. A doc that is wrong is worse than none.
+- Put facts in one place and link to it. Do not copy tables from the README.
+- Never write secrets or account identifiers here: no passwords, connection strings, tokens, cluster
+  hosts or project ids. Name environment variables, never their values.
+- When you re-verify a doc, update its "last verified" commit.
