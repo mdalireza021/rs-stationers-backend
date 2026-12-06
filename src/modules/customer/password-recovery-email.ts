@@ -44,5 +44,12 @@ export function passwordRecoveryEmail(
     }),
     orderId: null,
     customerId: customer.customerId,
+    tokens: {
+      'Customer.FirstName': customer.firstName ?? '',
+      'Customer.FullName': name,
+      'Customer.Email': customer.email,
+      'Customer.PasswordRecoveryURL': link,
+      'Customer.PasswordRecoveryValidMinutes': String(minutes),
+    },
   };
 }

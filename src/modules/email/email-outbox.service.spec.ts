@@ -6,6 +6,7 @@ import { BackgroundWork } from './background-work.js';
 import { EmailDispatcher } from './email-dispatcher.service.js';
 import { type EmailMessage, EmailTemplate } from './email-message.js';
 import { EmailOutbox, REDACTED_EMAIL_TEXT } from './email-outbox.service.js';
+import { MessageTemplateService } from './message-template.service.js';
 import { QueuedEmailRepository } from './queued-email.repository.js';
 
 const now = new Date('2026-12-05T12:00:00Z');
@@ -39,6 +40,7 @@ describe('EmailOutbox', () => {
   const emails = { insertMany: vi.fn() };
   const ids = { reserve: vi.fn() };
   const dispatcher = { sendDue: vi.fn(), sendRedacted: vi.fn() };
+  const templates = { compose: vi.fn() };
   let background: TestBackgroundWork;
 
   const outboxWith = async (smtp: object | null) => {
@@ -49,6 +51,7 @@ describe('EmailOutbox', () => {
         { provide: IdSequenceService, useValue: ids },
         { provide: EmailDispatcher, useValue: dispatcher },
         { provide: BackgroundWork, useValue: background },
+        { provide: MessageTemplateService, useValue: templates },
         { provide: ConfigService, useValue: configWith(smtp) },
       ],
     }).compile();
@@ -59,6 +62,9 @@ describe('EmailOutbox', () => {
     vi.resetAllMocks();
     background = new TestBackgroundWork();
     ids.reserve.mockResolvedValue([8, 9]);
+    templates.compose.mockImplementation((messages: EmailMessage[]) =>
+      Promise.resolve(messages),
+    );
   });
 
   it('knows the store and where its notifications go', async () => {
@@ -164,6 +170,63 @@ describe('EmailOutbox', () => {
       html: secret.html,
       text: secret.text,
     });
+  });
+
+  it('words the emails by their templates before giving them ids', async () => {
+    const outbox = await outboxWith({ host: 'smtp.rs.example' });
+    templates.compose.mockResolvedValue([
+      { ...message('jane@example.com'), subject: 'From a template' },
+    ]);
+
+    const [prepared] = await outbox.prepare(
+      [{ ...message('jane@example.com'), tokens: { 'Order.X': 'y' } }],
+      now,
+    );
+
+    expect(templates.compose).toHaveBeenCalledWith(
+      [expect.objectContaining({ tokens: { 'Order.X': 'y' } })],
+      outbox.store,
+    );
+    expect(prepared.subject).toBe('From a template');
+    expect(prepared).not.toHaveProperty('tokens');
+  });
+
+  it('sends a private email as its template words it, keeping only the redacted body', async () => {
+    const outbox = await outboxWith({ host: 'smtp.rs.example' });
+    templates.compose
+      .mockResolvedValueOnce([
+        {
+          ...message('jane@example.com'),
+          subject: 'Templated subject',
+          html: '<a href="https://rs.example/reset?token=Zq9fX2">Go</a>',
+          text: 'https://rs.example/reset?token=Zq9fX2',
+        },
+      ])
+      .mockImplementation((messages: EmailMessage[]) =>
+        Promise.resolve(messages),
+      );
+
+    outbox.sendPrivately(
+      { ...message('jane@example.com'), tokens: { 'Customer.X': 'y' } },
+      now,
+    );
+    await background.runAll();
+
+    expect(JSON.stringify(emails.insertMany.mock.calls)).not.toContain(
+      'Zq9fX2',
+    );
+    expect(emails.insertMany).toHaveBeenCalledWith(
+      [expect.objectContaining({ subject: 'Templated subject' })],
+      undefined,
+    );
+    expect(dispatcher.sendRedacted).toHaveBeenCalledWith(
+      8,
+      expect.any(String),
+      expect.objectContaining({
+        subject: 'Templated subject',
+        text: 'https://rs.example/reset?token=Zq9fX2',
+      }),
+    );
   });
 
   it('queues and sends nothing while email is off', async () => {

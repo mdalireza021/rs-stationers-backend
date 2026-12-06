@@ -10,6 +10,7 @@ import type { AppConfig } from '../../config/configuration.js';
 import { BackgroundWork } from './background-work.js';
 import { EmailDispatcher } from './email-dispatcher.service.js';
 import type { EmailMessage, StoreIdentity } from './email-message.js';
+import { MessageTemplateService } from './message-template.service.js';
 import {
   type QueuedEmailInput,
   QueuedEmailRepository,
@@ -22,7 +23,8 @@ export const REDACTED_EMAIL_TEXT =
 /**
  * Queues emails, as nopCommerce's queued emails, and sends them right after
  * the response; the send-emails job retries what fails. With email off (no
- * SMTP_HOST), nothing is queued or sent.
+ * SMTP_HOST), nothing is queued or sent. Each email is worded by its active
+ * message template, if it has one, as it is prepared.
  *
  * To queue emails with other writes in one transaction, `prepare` them
  * before it (that takes their ids, which a retried transaction must not do
@@ -42,6 +44,7 @@ export class EmailOutbox {
     private readonly ids: IdSequenceService,
     private readonly dispatcher: EmailDispatcher,
     private readonly background: BackgroundWork,
+    private readonly templates: MessageTemplateService,
     config: ConfigService<AppConfig, true>,
   ) {
     const email = config.get('email', { infer: true });
@@ -53,17 +56,21 @@ export class EmailOutbox {
     };
   }
 
-  /** Gives the messages their ids. Empty when email is off. */
+  /**
+   * Words the messages by their templates and gives them their ids. Empty
+   * when email is off.
+   */
   async prepare(
     messages: readonly EmailMessage[],
     now: Date = new Date(),
   ): Promise<QueuedEmailInput[]> {
     if (!this.enabled || messages.length === 0) return [];
+    const composed = await this.templates.compose(messages, this.store);
     const ids = await this.ids.reserve(
       ID_SEQUENCES.QUEUED_EMAIL,
-      messages.length,
+      composed.length,
     );
-    return messages.map((message, i) => ({
+    return composed.map((message, i) => ({
       ...message,
       queuedEmailId: ids[i],
       nextAttemptAt: now,
@@ -106,15 +113,17 @@ export class EmailOutbox {
    * keeps a redacted record (recipient and subject, with a placeholder body)
    * that says whether it was sent. All of it happens after the response, so
    * how long the request takes does not tell whether an email went out.
-   * Does nothing when email is off.
+   * Does nothing when email is off. Templates may not put a secret in the
+   * subject, which the record keeps.
    */
   sendPrivately(message: EmailMessage, now: Date = new Date()): void {
     if (!this.enabled) return;
     this.background.run('Sending a private email', async () => {
+      const [composed] = await this.templates.compose([message], this.store);
       const [record] = await this.prepare(
         [
           {
-            ...message,
+            ...composed,
             html: `<p>${REDACTED_EMAIL_TEXT}</p>`,
             text: REDACTED_EMAIL_TEXT,
           },
@@ -124,7 +133,7 @@ export class EmailOutbox {
       // Saved held by this send, with its one attempt counted.
       const claimId = randomUUID();
       await this.save([{ ...record, redacted: true, claimId }]);
-      const { to, toName, subject, html, text } = message;
+      const { to, toName, subject, html, text } = composed;
       await this.dispatcher.sendRedacted(record.queuedEmailId, claimId, {
         to,
         toName,

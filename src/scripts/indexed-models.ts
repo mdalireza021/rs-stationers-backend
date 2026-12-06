@@ -18,6 +18,7 @@ import { QueuedEmail } from '../modules/email/schemas/queued-email.schema.js';
 import { RateLimit } from '../modules/rate-limit/schemas/rate-limit.schema.js';
 import { Topic } from '../modules/topic/schemas/topic.schema.js';
 import { HomeSlider } from '../modules/home/schemas/home-slider.schema.js';
+import { MessageTemplateRecord } from '../modules/email/schemas/message-template.schema.js';
 
 /**
  * Models whose schema indexes must exist: unique keys, TTL expiry and catalog
@@ -44,4 +45,5 @@ export const INDEXED_MODELS: readonly string[] = [
   ActivityLog.name,
   Topic.name,
   HomeSlider.name,
+  MessageTemplateRecord.name,
 ];

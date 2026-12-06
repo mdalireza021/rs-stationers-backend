@@ -168,6 +168,9 @@ import { InMemoryTopicRepository } from './fixtures/fakes/topic.repository.fake.
 import { InMemoryHomeSliderRepository } from './fixtures/fakes/home-slider.repository.fake.js';
 import { HomeSlider } from '../src/modules/home/schemas/home-slider.schema.js';
 import { HomeSliderRepository } from '../src/modules/home/home-slider.repository.js';
+import { InMemoryMessageTemplateRepository } from './fixtures/fakes/message-template.repository.fake.js';
+import { MessageTemplateRecord } from '../src/modules/email/schemas/message-template.schema.js';
+import { MessageTemplateRepository } from '../src/modules/email/message-template.repository.js';
 import { Topic } from '../src/modules/topic/schemas/topic.schema.js';
 import { TopicRepository } from '../src/modules/topic/topic.repository.js';
 import { TopicAdminService } from '../src/modules/topic/topic-admin.service.js';
@@ -2696,6 +2699,7 @@ const pictureStorage = new FakePictureStorage();
 const reportRepository = new FakeReportRepository();
 const topicRepository = new InMemoryTopicRepository();
 const homeSliderRepository = new InMemoryHomeSliderRepository();
+const messageTemplateRepository = new InMemoryMessageTemplateRepository();
 
 /** `CustomerInfoDto` with no customer values: store settings only. */
 const blankCustomerInfo = {
@@ -2883,6 +2887,10 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue({})
       .overrideProvider(HomeSliderRepository)
       .useValue(homeSliderRepository)
+      .overrideProvider(getModelToken(MessageTemplateRecord.name))
+      .useValue({})
+      .overrideProvider(MessageTemplateRepository)
+      .useValue(messageTemplateRepository)
       .overrideProvider(DatabaseInfoReader)
       .useValue({
         read: () =>
@@ -2935,6 +2943,7 @@ describe('Rs Stationers API (e2e)', () => {
     activityLogRepository.clear();
     topicRepository.clear();
     homeSliderRepository.clear();
+    messageTemplateRepository.clear();
     pictureStorage.clear();
     vi.restoreAllMocks();
   });
@@ -7332,6 +7341,232 @@ describe('Rs Stationers API (e2e)', () => {
     });
   });
 
+  describe('/api/v1/admin/message-templates', () => {
+    const SHIPPED = 'ShipmentSent.CustomerNotification';
+    const RECOVERY = 'Customer.PasswordRecovery';
+    const admin = (
+      method: 'get' | 'post' | 'put' | 'delete',
+      path: string,
+      token?: string,
+      body?: object,
+    ) => {
+      const req = request(http)
+        [method](`/api/v1/admin/message-templates${path}`)
+        .set('deviceId', DEVICE_ID);
+      if (token) req.set('Token', token);
+      return body === undefined ? req : req.send(body);
+    };
+    const adminToken = async () => {
+      const token = await registerCustomer();
+      customerRepository.setRoles(1, ['Registered', 'Administrators']);
+      return token;
+    };
+    const shipped = (change: object = {}) => ({
+      subject: 'Order %Order.OrderNumber% is on its way',
+      body: '<p>Hi %Order.CustomerFirstName%</p>\n%Order.Products%',
+      ...change,
+    });
+
+    it('is only for customers with the ManageMessageTemplates permission', async () => {
+      await admin('get', '').expect(401);
+      const token = await registerCustomer();
+      await admin('get', '', token).expect(403);
+      await admin('get', `/${SHIPPED}`, token).expect(403);
+      await admin('put', `/${SHIPPED}`, token, shipped()).expect(403);
+      await admin('delete', `/${SHIPPED}`, token).expect(403);
+      await admin('post', `/${SHIPPED}/preview`, token, shipped()).expect(403);
+    });
+
+    it('lists every email, then shows the starter and the tokens of one', async () => {
+      const token = await adminToken();
+
+      let res = await admin('get', '', token).expect(200);
+      expect(res.body).toMatchObject({
+        success: true,
+        message: 'Message templates',
+      });
+      expect(
+        (res.body as { data: { name: string }[] }).data.map((t) => t.name),
+      ).toEqual([
+        'OrderPlaced.CustomerNotification',
+        'OrderPlaced.StoreOwnerNotification',
+        SHIPPED,
+        'ShipmentDelivered.CustomerNotification',
+        'OrderCancelled.CustomerNotification',
+        'OrderReturned.CustomerNotification',
+        RECOVERY,
+        'Customer.EmailChangedNotification',
+      ]);
+      expect((res.body as { data: object[] }).data[0]).toMatchObject({
+        customized: false,
+        isActive: false,
+        subject: 'Order %Order.OrderNumber% received',
+      });
+
+      res = await admin('get', `/${RECOVERY}`, token).expect(200);
+      expect(res.body).toMatchObject({
+        data: {
+          name: RECOVERY,
+          template: null,
+          default: { subject: 'Reset your %Store.Name% password' },
+          tokens: expect.arrayContaining([
+            expect.objectContaining({
+              token: '%Customer.PasswordRecoveryURL%',
+              bodyOnly: true,
+              required: true,
+            }),
+          ]) as unknown,
+        },
+      });
+      await admin('get', '/Nope', token).expect(404);
+    });
+
+    it('refuses templates with unknown tokens, a secret in the subject or no recovery link', async () => {
+      const token = await adminToken();
+
+      let res = await admin(
+        'put',
+        `/${SHIPPED}`,
+        token,
+        shipped({ body: '<p>%Order.Nope%</p>' }),
+      ).expect(400);
+      expect(res.body).toMatchObject({
+        message: 'The message template is not valid',
+        errors: [`body: %Order.Nope% is not a token of ${SHIPPED}`],
+      });
+      res = await admin(
+        'put',
+        `/${SHIPPED}`,
+        token,
+        shipped({ subject: '%Order.Products%' }),
+      ).expect(400);
+      expect(res.body).toMatchObject({
+        errors: ['subject: %Order.Products% may only be in the body'],
+      });
+      res = await admin('put', `/${RECOVERY}`, token, {
+        subject: 'Reset',
+        body: '<p>Hi</p>',
+      }).expect(400);
+      expect(res.body).toMatchObject({
+        errors: ['body: must show %Customer.PasswordRecoveryURL%'],
+      });
+      res = await admin('put', `/${RECOVERY}`, token, {
+        subject: '%Customer.PasswordRecoveryURL%',
+        body: '<a href="%Customer.PasswordRecoveryURL%">Reset</a>',
+      }).expect(400);
+      expect(res.body).toMatchObject({
+        errors: [
+          'subject: %Customer.PasswordRecoveryURL% may only be in the body',
+        ],
+      });
+      res = await admin(
+        'put',
+        `/${SHIPPED}`,
+        token,
+        shipped({ subject: 'two\nlines' }),
+      ).expect(400);
+      expect(res.body).toMatchObject({ errors: ['subject must be one line'] });
+      await admin(
+        'put',
+        `/${SHIPPED}`,
+        token,
+        shipped({ body: '<script>x()</script>' }),
+      ).expect(400);
+      await admin('put', '/Nope', token, shipped()).expect(404);
+      expect(await messageTemplateRepository.findAll()).toEqual([]);
+    });
+
+    it('saves a sanitized template, previews it without logging, and reverts it', async () => {
+      const token = await adminToken();
+
+      let res = await admin(
+        'put',
+        `/${SHIPPED}`,
+        token,
+        shipped({
+          body: '<p onclick="x()">Hi %Order.CustomerFirstName%</p><script>x()</script>',
+        }),
+      ).expect(200);
+      expect(res.body).toMatchObject({
+        message: 'Message template saved',
+        data: {
+          template: {
+            subject: 'Order %Order.OrderNumber% is on its way',
+            body: '<p>Hi %Order.CustomerFirstName%</p>',
+            isActive: true,
+          },
+        },
+      });
+      res = await admin('get', '', token).expect(200);
+      expect(res.body).toMatchObject({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            name: SHIPPED,
+            customized: true,
+            isActive: true,
+          }),
+        ]) as unknown,
+      });
+
+      const logged = activityLogRepository.entries.length;
+      res = await admin('post', `/${SHIPPED}/preview`, token, shipped()).expect(
+        200,
+      );
+      expect(res.body).toMatchObject({
+        message: 'Message template preview',
+        data: {
+          subject: 'Order RS-000123 is on its way',
+          text: expect.stringContaining('Total: tk 3,320.00') as unknown,
+          html: expect.stringContaining('<table') as unknown,
+        },
+      });
+      await admin(
+        'post',
+        `/${SHIPPED}/preview`,
+        token,
+        shipped({ body: '<p>%Order.Nope%</p>' }),
+      ).expect(400);
+      expect(activityLogRepository.entries).toHaveLength(logged);
+
+      res = await admin('delete', `/${SHIPPED}`, token).expect(200);
+      expect(res.body).toMatchObject({ data: { template: null } });
+      expect(activityLogRepository.entries.at(-1)).toMatchObject({
+        method: 'DELETE',
+        permission: 'ManageMessageTemplates',
+      });
+      // Reverting again changes nothing.
+      await admin('delete', `/${SHIPPED}`, token).expect(200);
+    });
+
+    it('words the password recovery email, keeping the link out of the stored record', async () => {
+      const token = await adminToken();
+      await admin('put', `/${RECOVERY}`, token, {
+        subject: 'Your %Store.Name% reset link',
+        body: '<p>Hello %Customer.FirstName%</p><p><a href="%Customer.PasswordRecoveryURL%">Choose a password</a></p>',
+      }).expect(200);
+
+      await request(http)
+        .post('/api/v1/customer/passwordrecovery')
+        .set('deviceId', DEVICE_ID)
+        .send({ Data: { Email: 'jane@example.com' } })
+        .expect(200);
+      await backgroundWork.runAll();
+
+      const sent = emailSender.sent.at(-1)!;
+      expect(sent.subject).toBe('Your Rs Stationers reset link');
+      expect(sent.text).toMatch(
+        /Hello Jane\n\nChoose a password: .*passwordrecovery\/confirm\?token=[A-Za-z0-9_-]{43}/,
+      );
+      expect(JSON.stringify(queuedEmailRepository.emails)).not.toMatch(
+        /token=[A-Za-z0-9_-]{43}/,
+      );
+      expect(queuedEmailRepository.emails[0]).toMatchObject({
+        subject: 'Your Rs Stationers reset link',
+        redacted: true,
+      });
+    });
+  });
+
   describe('/api/v1/admin/reports', () => {
     const call = (path: string, token?: string) => {
       const req = request(http)
@@ -9270,6 +9505,39 @@ describe('Rs Stationers API (e2e)', () => {
           .set('deviceId', DEVICE_ID);
         return token ? req.set('Token', token) : req;
       };
+
+      it('words an email by its active template, and by the coded email when it is off', async () => {
+        const token = await janeWithCart();
+        await messageTemplateRepository.save(
+          'OrderPlaced.CustomerNotification' as never,
+          {
+            subject: 'We got order %Order.OrderNumber%',
+            body: '<p>Thanks %Order.CustomerFirstName%, %Order.OrderTotal% to pay.</p>%Order.Products%',
+            isActive: true,
+          },
+        );
+        await messageTemplateRepository.save(
+          'OrderPlaced.StoreOwnerNotification' as never,
+          { subject: 'Off', body: '<p>Off</p>', isActive: false },
+        );
+
+        await checkout('confirm', form(), { token, key: KEY }).expect(200);
+
+        expect(
+          queuedEmailRepository.emails.map(({ to, subject }) => ({
+            to,
+            subject,
+          })),
+        ).toStrictEqual([
+          { to: 'jane@example.com', subject: 'We got order RS-000001' },
+          { to: 'owner@rsstationers.test', subject: 'New order RS-000001' },
+        ]);
+        expect(queuedEmailRepository.emails[0].text).toContain(
+          'Thanks Jane, tk 3,440.00 to pay.',
+        );
+        expect(queuedEmailRepository.emails[0].html).toContain('tk 3,440.00');
+        expect(queuedEmailRepository.emails[0]).not.toHaveProperty('tokens');
+      });
 
       it('queues the confirmation and the store notification with the order, and the job sends them', async () => {
         const token = await janeWithCart();

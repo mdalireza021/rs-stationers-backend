@@ -36,6 +36,7 @@ export function emailChangedEmail(
     .filter(Boolean)
     .join(' ');
   const greeting = customer.firstName ? `Hi ${customer.firstName}` : 'Hi';
+  const changedAtText = DHAKA_TIME.format(changedAt);
   return {
     template: EmailTemplate.EmailChanged,
     to: customer.previousEmail,
@@ -43,7 +44,7 @@ export function emailChangedEmail(
     ...renderEmail(store, `Your ${store.name} sign-in email was changed`, {
       heading: 'Your sign-in email was changed',
       paragraphs: [
-        `${greeting}, the email you sign in to your ${store.name} account with was changed from ${customer.previousEmail} on ${DHAKA_TIME.format(changedAt)} (Dhaka time).`,
+        `${greeting}, the email you sign in to your ${store.name} account with was changed from ${customer.previousEmail} on ${changedAtText} (Dhaka time).`,
         'From now on, signing in and emails about your orders use the new address.',
       ],
       closing: [
@@ -52,6 +53,12 @@ export function emailChangedEmail(
     }),
     orderId: null,
     customerId: customer.customerId,
+    tokens: {
+      'Customer.FirstName': customer.firstName ?? '',
+      'Customer.FullName': name,
+      'Customer.PreviousEmail': customer.previousEmail,
+      'Customer.EmailChangedAt': changedAtText,
+    },
   };
 }
 

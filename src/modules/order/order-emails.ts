@@ -2,11 +2,13 @@ import { formatPrice } from '../catalog/price.formatter.js';
 import {
   type EmailBody,
   type EmailRow,
+  emailTable,
   renderEmail,
 } from '../email/email-layout.js';
 import {
   type EmailMessage,
   EmailTemplate,
+  type MessageTokens,
   type StoreIdentity,
 } from '../email/email-message.js';
 import { PaymentStatus } from '../payment/payment-status.js';
@@ -94,6 +96,32 @@ const totalRows = (order: EmailedOrder): EmailRow[] => {
   ];
 };
 
+const orderTable = (order: EmailedOrder) => ({
+  rows: [...itemRows(order), ...totalRows(order)],
+  totalRows: [['Total', formatPrice(order.orderTotal)] as const],
+});
+
+/** What templates of order emails can show; see ORDER_TOKENS. */
+export function orderTokens(order: EmailedOrder): MessageTokens {
+  const billing = order.billingAddress;
+  const table = orderTable(order);
+  return {
+    'Order.OrderNumber': order.customOrderNumber,
+    'Order.CustomerFirstName': billing.firstName,
+    'Order.CustomerFullName': fullName(billing),
+    'Order.CustomerEmail': recipientOf(order)?.to ?? '',
+    'Order.CustomerPhone': billing.phone,
+    'Order.PaymentMethod': order.paymentMethodName,
+    'Order.PaymentStatus': order.paymentStatus,
+    'Order.ShippingMethod': order.shippingMethodName,
+    'Order.ShippingAddress': addressLine(order.shippingAddress),
+    'Order.BillingAddress': addressLine(billing),
+    'Order.OrderTotal': formatPrice(order.orderTotal),
+    'Order.CustomerNote': order.customerNote ?? '',
+    'Order.Products': { html: emailTable(table.rows, table.totalRows) },
+  };
+}
+
 const customerEmail = (
   order: EmailedOrder,
   store: StoreIdentity,
@@ -110,14 +138,10 @@ const customerEmail = (
       ...renderEmail(store, subject, body),
       orderId: order.orderId,
       customerId: order.customerId,
+      tokens: orderTokens(order),
     },
   ];
 };
-
-const orderTable = (order: EmailedOrder) => ({
-  rows: [...itemRows(order), ...totalRows(order)],
-  totalRows: [['Total', formatPrice(order.orderTotal)] as const],
-});
 
 /**
  * The emails a new order sends: the customer's confirmation, and the
@@ -163,6 +187,7 @@ export function orderPlacedEmails(
       }),
       orderId: order.orderId,
       customerId: order.customerId,
+      tokens: orderTokens(order),
     });
   }
   return emails;

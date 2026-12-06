@@ -23,6 +23,7 @@ export enum Permission {
   ManageMaintenance = 'ManageMaintenance',
   ViewReports = 'ViewReports',
   ManageContent = 'ManageContent',
+  ManageMessageTemplates = 'ManageMessageTemplates',
 }
 
 /**

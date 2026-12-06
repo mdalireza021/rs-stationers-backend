@@ -11,7 +11,7 @@ business rules.
 > book, catalog browsing and search, the product details page, the shopping cart and its shipping
 > estimate, the wishlist, districts and cities, discounts and coupon codes, checkout with cash on
 > delivery, order history, order emails, rate limiting, admin roles and permissions, store settings,
-> the admin activity log, picture uploads, the dashboard and reports, CSV exports, content pages (topics), the home page slider, and the catalog, customer,
+> the admin activity log, picture uploads, the dashboard and reports, CSV exports, content pages (topics), the home page slider, message templates, and the catalog, customer,
 > shipping, discount, order, directory, current carts, maintenance and email admin API are in place. Online payment gateways, tax, reviews and returns are out of scope
 > for now.
 
@@ -181,7 +181,8 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
   `cities`, `settings`, `shipping_methods`, `shipping_rates`, `orders`, `discounts`,
   `discount_usage_history`, `cart_states` (the coupon codes applied to each cart), `queued_emails`
   (the email outbox), `rate_limits` (request counts), `activity_log` (admin changes), `topics`
-  (content pages) and `home_sliders` (the home page slides).
+  (content pages), `home_sliders` (the home page slides) and `message_templates` (how the store's
+  emails are worded).
 - Public numeric ids (`customerId`, `districtId`, ...) come from named sequences in `counters`
   through `IdSequenceService` ([`src/database/id-sequence.service.ts`](src/database/id-sequence.service.ts)).
 - Load sample data for development with `npm run build && npm run db:seed`: two brands, categories
@@ -412,6 +413,9 @@ Clients send these headers on every request:
 | `GET\|PUT\|DELETE /api/v1/admin/topics/:topicId` | `ManageContent` | Get, replace or delete a topic; system topics cannot be deleted and keep their system name |
 | `GET\|POST /api/v1/admin/home-sliders` | `ManageContent` | Every slide of the home page slider, in display order / create one (see _Home page slider_) |
 | `GET\|PUT\|DELETE /api/v1/admin/home-sliders/:sliderId` | `ManageContent` | Get, replace or delete a slide |
+| `GET /api/v1/admin/message-templates` | `ManageMessageTemplates` | Every email the store sends, and whether a saved, active template words it (see _Message templates_) |
+| `GET\|PUT\|DELETE /api/v1/admin/message-templates/:name` | `ManageMessageTemplates` | Get an email's saved template, starter and tokens / save its template / revert to the coded email. `:name` is e.g. `OrderPlaced.CustomerNotification` |
+| `POST /api/v1/admin/message-templates/:name/preview` | `ManageMessageTemplates` | The email a template would make, with example values; saves nothing and is not logged |
 
 Settings are read from the one `settings` document on every request that needs them (no in-memory
 cache), with defaults for any setting never saved. They come in three groups, as nopCommerce's
@@ -554,6 +558,32 @@ Content pages, as nopCommerce's topics: About us, the privacy notice, shipping i
 | `GET /api/v1/topics` | The published topics in the footer or the top menu, in display order, without bodies |
 | `GET /api/v1/topics/sename/:seName` | A topic's page, for the site's `/page/<seName>` |
 | `GET /api/v1/topics/:systemName` | A topic's page by system name, in any case (`AboutUs`, `PrivacyInfo`, `ConditionsOfUse`, `ShippingInfo`, `ReturnPolicy`) |
+
+### Message templates
+
+Every email the store sends has a coded wording (order confirmation, shipped, delivered, cancelled,
+returned, the store's new-order notice, password recovery and the changed-email notice). A message
+template, as nopCommerce's, replaces it: a `subject` and an HTML `body` with `%Token%` values such as
+`%Order.OrderNumber%`.
+
+- `GET /admin/message-templates/:name` gives the saved template (null when none), the **starter** (the
+  coded email written with tokens, to start from) and the tokens the email may show, with examples.
+  `%Store.Name%` and `%Store.URL%` work everywhere; `%Order.*%` in order emails; `%Customer.*%` in
+  the password recovery and changed-email emails.
+- Saving sanitizes the body (formatting, tables, inline styles, links and https pictures stay; scripts,
+  style sheets, event handlers, frames and forms go) and puts it inside the store's layout and
+  signature. The plain-text part is made from it. Values customers typed are escaped; the items
+  table (`%Order.Products%`) is HTML this API writes, so it works in the body only.
+- Saving answers 400 with every problem when a token is not one of the email's, a body-only token
+  (`%Order.Products%`, `%Customer.PasswordRecoveryURL%`) is in the subject, the recovery body lacks
+  `%Customer.PasswordRecoveryURL%`, or nothing is left of the body.
+- `isActive: false` keeps the template but sends the coded email. So does reverting
+  (`DELETE`), a template that cannot be read or filled in when the email goes out (logged, never
+  blocking the order), and one whose subject or body comes out empty.
+- Templates apply to emails queued from then on, not to ones already in the outbox. The recovery
+  email's body is still never stored; the subject, which is, cannot hold the link.
+- The coded email adds a sentence in some cases that the starters leave out (the
+  shipped email's reminder to have the total ready for an unpaid order).
 
 ### Home page slider
 
@@ -1077,7 +1107,7 @@ src/
 │   ├── customer/               # /api/v1/customer/{login,register,info,changepassword,passwordrecovery,logout,addresses} (mobile app, legacy envelope), /api/v1/admin/customers; customers collection
 │   ├── directory/              # /api/v1/directory/districts[/:districtId/cities]; districts + cities collections
 │   ├── discount/               # /api/v1/admin/discounts; discounts, discount_usage_history and cart_states collections; discount engine (best discount per level) and coupon codes
-│   ├── email/                  # Email outbox (queued_emails), SMTP sender, the send-emails job, /api/v1/admin/emails
+│   ├── email/                  # Email outbox (queued_emails), SMTP sender, the send-emails job, /api/v1/admin/emails; message templates (templates/, message_templates), /api/v1/admin/message-templates
 │   ├── health/                 # GET /api/v1/health
 │   ├── home/                   # GET /api/v1/home/{applandingsettings,featuredproducts,sliders} (mobile app, legacy envelope); /api/v1/admin/home-sliders
 │   ├── order/                  # /api/v1/checkout/{summary,confirm}, /api/v1/order/*, /api/v1/admin/orders; orders collection; order state machine
@@ -1187,9 +1217,9 @@ calling `app.listen(PORT)`. `vercel.json` only schedules the send-emails job.
      Customers saved before it count as not deleted; nothing needs migrating. It also builds the
      topic indexes (unique `topicId`, `seName` and, ignoring case, `systemName`); then run
      `npm run db:seed:topics` to add the system topics. The `home_sliders` index (published slides
-     in display order) is built too.
+     in display order) and the unique `message_templates` name index are built too.
    - A collection that fails does not stop the others: the run ends with a summary
-     (`Indexes failed on 1 of 18 collections: …`) and exits 1, so a release step notices.
+     (`Indexes failed on 1 of 21 collections: …`) and exits 1, so a release step notices.
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.
 7. Schedule the send-emails job (next section).
 

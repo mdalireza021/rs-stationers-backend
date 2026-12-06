@@ -17,6 +17,15 @@ export interface EmailContent {
   text: string;
 }
 
+/**
+ * A value a message template can show, as `%Order.OrderNumber%`: plain text
+ * (escaped where it goes), or HTML this API wrote, such as the items table.
+ */
+export type TokenValue = string | { readonly html: string };
+
+/** Token values by name, without the `%`: `{ 'Order.OrderNumber': 'RS-000007' }`. */
+export type MessageTokens = Readonly<Record<string, TokenValue>>;
+
 /** An email to queue. */
 export interface EmailMessage extends EmailContent {
   template: EmailTemplate;
@@ -26,6 +35,12 @@ export interface EmailMessage extends EmailContent {
   orderId: number | null;
   /** The customer it is for, if any. */
   customerId: number | null;
+  /**
+   * What a message template saved for `template` can show. The subject,
+   * html and text above are the coded email, sent when there is no active
+   * template. The outbox drops the tokens once it has composed the email.
+   */
+  tokens?: MessageTokens;
 }
 
 /** Who the store is, as emails show it. */

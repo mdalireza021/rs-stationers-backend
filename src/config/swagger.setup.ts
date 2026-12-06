@@ -149,6 +149,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
     'The slides of the home page slider and where they lead. Whether the slider shows, and how fast, are app landing settings. Requires the ManageContent permission.',
   );
   builder.addTag(
+    API_TAGS.ADMIN_MESSAGE_TEMPLATES,
+    'How the emails the store sends are worded: a template with %Token% values per email. Without an active template the coded email is sent. Requires the ManageMessageTemplates permission.',
+  );
+  builder.addTag(
     API_TAGS.JOBS,
     'Scheduled jobs, called by Vercel Cron with the CRON_SECRET.',
   );

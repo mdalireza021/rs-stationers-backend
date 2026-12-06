@@ -1,4 +1,4 @@
-import { sanitizeContentHtml } from './html-sanitizer.js';
+import { sanitizeContentHtml, sanitizeEmailHtml } from './html-sanitizer.js';
 
 describe('sanitizeContentHtml', () => {
   it('keeps formatting, headings, lists, tables, links and pictures', () => {
@@ -40,5 +40,24 @@ describe('sanitizeContentHtml', () => {
     ).toBe(
       '<a href="https://example.com" target="_blank" rel="noopener noreferrer">x</a>',
     );
+  });
+});
+
+describe('sanitizeEmailHtml', () => {
+  it('keeps inline styles, tables and token links', () => {
+    const html =
+      '<h1 style="font-size:20px;margin:0 0 16px">Hi</h1>' +
+      '<table role="presentation" style="width:100%"><tr><td style="padding:6px 8px;color:rgb(1,2,3)">x</td></tr></table>' +
+      '<a href="%Customer.PasswordRecoveryURL%" style="background:#1565c0">Go</a>';
+    expect(sanitizeEmailHtml(html)).toBe(html);
+  });
+
+  it('drops styles that load or run something, scripts and handlers', () => {
+    expect(
+      sanitizeEmailHtml(
+        '<p style="background:url(https://track.test/a.gif);color:red;behavior:x" onclick="x()">Hi</p>' +
+          '<style>p{}</style><script>x()</script><a href="javascript:x()">y</a>',
+      ),
+    ).toBe('<p style="color:red">Hi</p><a>y</a>');
   });
 });
