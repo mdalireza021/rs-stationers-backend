@@ -1,23 +1,22 @@
-import { applyDecorators, UseGuards } from '@nestjs/common';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { applyDecorators, SetMetadata, UseGuards } from '@nestjs/common';
 import { ApiTooManyRequestsResponse } from '@nestjs/swagger';
 import {
   ApiErrorResponseDto,
   MobileErrorResponseDto,
 } from '../../common/dto/api-response.dto.js';
-import type { AuthenticatedCustomer } from '../auth/interfaces/authenticated-customer.interface.js';
+import {
+  RATE_LIMIT_POLICY_KEY,
+  RateLimitGuard,
+  type RateLimitPolicy,
+} from './rate-limit.guard.js';
 
-export const TOO_MANY_REQUESTS_MESSAGE = 'Too many requests; try again later';
+export {
+  rateLimitTracker,
+  TOO_MANY_REQUESTS_MESSAGE,
+  type RateLimitPolicy,
+} from './rate-limit.guard.js';
 
 const MINUTE_MS = 60_000;
-
-/** How many requests one caller may make to a route in a window. */
-export interface RateLimitPolicy {
-  limit: number;
-  windowMs: number;
-  /** Who counts as one caller, for the docs. */
-  per: 'IP address' | 'customer, or IP address for guests' | 'customer';
-}
 
 /**
  * The limits of the routes that are worth guessing at or flooding. Requests
@@ -44,17 +43,6 @@ export const RATE_LIMITS = {
   placeOrder: { limit: 10, windowMs: MINUTE_MS, per: 'customer' },
 } as const satisfies Record<string, RateLimitPolicy>;
 
-/**
- * Who counts as one caller: the signed-in customer, else the IP address.
- * Rate-limited routes run their guard after authentication, so the customer
- * is known here.
- */
-export function rateLimitTracker(request: Record<string, unknown>): string {
-  const user = request.user as AuthenticatedCustomer | null | undefined;
-  if (user?.customerId) return `customer:${user.customerId}`;
-  return `ip:${typeof request.ip === 'string' ? request.ip : 'unknown'}`;
-}
-
 /** How a limit reads in the docs, e.g. "20 requests a minute per IP address". */
 export function describeRateLimit(policy: RateLimitPolicy): string {
   const window =
@@ -79,8 +67,8 @@ export function RateLimit(
 ) {
   const limitText = `At most ${describeRateLimit(policy)}; wait \`Retry-After\` seconds.`;
   return applyDecorators(
-    UseGuards(ThrottlerGuard),
-    Throttle({ default: { limit: policy.limit, ttl: policy.windowMs } }),
+    SetMetadata(RATE_LIMIT_POLICY_KEY, policy),
+    UseGuards(RateLimitGuard),
     ApiTooManyRequestsResponse({
       description: options.description
         ? `${options.description} ${limitText}`

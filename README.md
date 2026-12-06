@@ -1006,7 +1006,7 @@ curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/v1/intern
 
 ### Rate limiting
 
-Routes open to guessing or abuse are rate limited with `@nestjs/throttler`. Counts are kept in the
+Routes open to guessing or abuse are rate limited by an in-repo guard (`RateLimitGuard`, not `@nestjs/throttler`, which Vercel's Node runtime cannot load). Counts are kept in the
 `rate_limits` collection, never in memory, so every serverless instance counts against the same
 limit; records expire by themselves.
 

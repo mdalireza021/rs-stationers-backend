@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { ThrottlerStorage } from '@nestjs/throttler';
 import type { Model } from 'mongoose';
 import { isDuplicateKeyOn } from '../../database/duplicate-key.js';
 import {
@@ -11,12 +10,12 @@ import {
 import { RateLimit } from './schemas/rate-limit.schema.js';
 
 /**
- * `@nestjs/throttler` storage in MongoDB, so the limits hold across
+ * The rate limit counts in MongoDB, so the limits hold across
  * serverless instances. One atomic upsert per counted request; the TTL index
  * removes records once their window and block are over.
  */
 @Injectable()
-export class MongoThrottlerStorage implements ThrottlerStorage {
+export class MongoThrottlerStorage {
   constructor(
     @InjectModel(RateLimit.name) private readonly limits: Model<RateLimit>,
   ) {}

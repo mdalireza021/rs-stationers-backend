@@ -1,5 +1,4 @@
 import type { PipelineStage } from 'mongoose';
-import type { ThrottlerStorage } from '@nestjs/throttler';
 
 /** One caller's count on one rate-limited route. */
 export interface RateLimitWindow {
@@ -10,10 +9,17 @@ export interface RateLimitWindow {
   expiresAt: Date;
 }
 
-/** What the throttler's storage answers (the package does not export the type). */
-export type ThrottlerRecord = Awaited<
-  ReturnType<ThrottlerStorage['increment']>
->;
+/** What the storage answers for one counted request. */
+export interface ThrottlerRecord {
+  /** Requests counted in the current window, this one included. */
+  totalHits: number;
+  /** Seconds until the window ends. */
+  timeToExpire: number;
+  /** Whether the caller is past the limit and refused. */
+  isBlocked: boolean;
+  /** Seconds until the block ends; 0 when not blocked. */
+  timeToBlockExpire: number;
+}
 
 const EPOCH = new Date(0);
 
@@ -34,7 +40,7 @@ const laterOf = ({
   blockedUntil && blockedUntil > windowEndsAt ? blockedUntil : windowEndsAt;
 
 /**
- * Counts one request, as `@nestjs/throttler`'s own storage does but in fixed
+ * Counts one request in fixed
  * windows: requests count until the window of `ttlMs` ends, and the request
  * that passes `limit` blocks the caller for `blockDurationMs`. Blocked
  * requests are not counted; the first request after a block starts a new

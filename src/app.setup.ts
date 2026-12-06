@@ -1,7 +1,8 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ConsoleLogger, Logger, type LogLevel } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import helmet from 'helmet';
+import * as helmetModule from 'helmet';
 import { requestLogger } from './common/middleware/request-logger.middleware.js';
 import type { AppConfig } from './config/configuration.js';
 import { setupSwagger } from './config/swagger.setup.js';
@@ -16,6 +17,34 @@ const DEVELOPMENT_LOG_LEVELS: LogLevel[] = [
   'debug',
   'verbose',
 ];
+
+type HelmetFactory = () => (
+  req: IncomingMessage,
+  res: ServerResponse,
+  next: () => void,
+) => void;
+
+/**
+ * helmet only declares a default export, and how that reads depends on how the
+ * types are resolved: the local build sees the function, while Vercel's
+ * type-check (CommonJS resolution) sees the whole module, whose own `default`
+ * is the function. Following `default` until a function turns up works for
+ * both, and for helmet's ES and CommonJS builds at run time.
+ */
+function helmetMiddleware(): ReturnType<HelmetFactory> {
+  let candidate: unknown = helmetModule;
+  while (
+    typeof candidate === 'object' &&
+    candidate !== null &&
+    'default' in candidate
+  ) {
+    candidate = candidate.default;
+  }
+  if (typeof candidate !== 'function') {
+    throw new Error('helmet did not export a function');
+  }
+  return (candidate as HelmetFactory)();
+}
 
 /**
  * Applies HTTP-level configuration shared by the real server (main.ts) and the
@@ -47,7 +76,7 @@ export function configureApp(app: NestExpressApplication): AppConfig['app'] {
 
   // Hops of X-Forwarded-For to trust, for a correct req.ip (TRUST_PROXY_HOPS).
   app.set('trust proxy', appConfig.trustProxyHops);
-  app.use(helmet());
+  app.use(helmetMiddleware());
   app.enableCors({
     origin: appConfig.corsOrigins,
     credentials: true,
