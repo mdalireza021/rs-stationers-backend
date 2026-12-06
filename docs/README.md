@@ -23,6 +23,7 @@ Live: <https://rs-stationers-api.vercel.app> (API base `/api/v1`, Swagger UI `/a
 | 2   | [architecture.md](architecture.md)             | How a request flows, the module map, the cross-cutting mechanisms                                                  |
 | 3   | [data-model.md](data-model.md)                 | The MongoDB collections, their indexes and who owns them                                                           |
 | 4   | [api-guide.md](api-guide.md)                   | How to call the API (headers, sign-in, envelopes) and the admin route map: **start here for the admin mobile app** |
+| 4b  | [admin-api/README.md](admin-api/README.md)     | Every admin endpoint: method, path, permission, request body, response JSON (generated)                            |
 | 5   | [deployment.md](deployment.md)                 | The live Vercel and Atlas setup, and the runbook (redeploy, seed, make an admin)                                   |
 | 6   | [gotchas.md](gotchas.md)                       | Traps and decisions, above all the Vercel and ES-module rules. **Read before changing dependencies or `main.ts`**  |
 | 7   | [testing.md](testing.md)                       | The test suites, CI and how to add tests                                                                           |

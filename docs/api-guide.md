@@ -119,6 +119,10 @@ All under `/api/v1/admin`, standard envelope, `deviceId` + administrator `Token`
 details: [README: Roles, permissions and the admin API](../README.md#roles-permissions-and-the-admin-api)
 and the sections after it.
 
+**Every endpoint with its request body and response JSON:** [admin-api/README.md](admin-api/README.md)
+(generated from the OpenAPI document; also `admin-api/openapi-admin.json` for Postman or code
+generation). The table below is only the short map.
+
 | Area                  | Routes                                                                                                                                                                                                                                                           | Permission               | README section                                                              |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------- |
 | Dashboard and reports | `GET /reports/dashboard`, `/reports/orders/{by-status,over-time,incomplete}`, `/reports/customers/over-time`, `/reports/bestsellers`, `/reports/products/{low-stock,never-purchased}`, `/reports/sales-by-district`, `/reports/top-customers`                    | `ViewReports`            | [Dashboard and reports](../README.md#dashboard-and-reports)                 |

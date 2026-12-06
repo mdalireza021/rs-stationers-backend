@@ -17,7 +17,7 @@ business rules.
 
 **Documentation:** the short orientation docs are in [`docs/`](docs/README.md):
 [overview](docs/overview.md), [architecture](docs/architecture.md), [data model](docs/data-model.md),
-[API guide](docs/api-guide.md) (for the admin mobile app), [deployment and runbook](docs/deployment.md),
+[API guide](docs/api-guide.md) and [admin API reference](docs/admin-api/README.md) (for the admin mobile app), [deployment and runbook](docs/deployment.md),
 [gotchas](docs/gotchas.md), [testing](docs/testing.md) and [status and roadmap](docs/status-and-roadmap.md).
 Live API: <https://rs-stationers-api.vercel.app> (Swagger at `/api/docs`).
 
