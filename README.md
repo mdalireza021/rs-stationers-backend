@@ -95,6 +95,7 @@ An invalid value stops the app with a message listing every problem.
 | `CRON_SECRET`     | no       | _(none)_        | At least 16 characters. The send-emails job requires `Authorization: Bearer <CRON_SECRET>`; unset, the job refuses every call |
 | `CLOUDINARY_URL`  | no       | _(none)_        | `cloudinary://<api key>:<api secret>@<cloud name>` (Cloudinary console → API Keys). Unset: picture uploads answer 503 |
 | `CLOUDINARY_FOLDER` | no     | `rs-stationers` | Cloudinary folder for uploaded pictures                         |
+| `CREDENTIALS_ENCRYPTION_KEY` | no | _(none)_ | 32 bytes in base64 (`openssl rand -base64 32`). Encrypts the Firebase service account. Unset: its upload answers 503 |
 
 `.env` is git-ignored. Never commit real credentials.
 
@@ -353,7 +354,9 @@ Clients send these headers on every request:
 | `GET /api/v1/admin/settings` | `ManageSettings` | Store settings: minimum order subtotal, free shipping threshold, guest checkout, COD fee |
 | `PUT /api/v1/admin/settings` | `ManageSettings` | Replace every store setting; applies to the next request everywhere   |
 | `GET\|PUT /api/v1/admin/settings/storefront` | `ManageSettings` | Storefront settings: cart and wishlist on or off, the product page return policy, store closed |
-| `GET\|PUT /api/v1/admin/settings/app-landing` | `ManageSettings` | What the app shows on launch: home page sections, the slider, app versions and forced updates, store links, logo |
+| `GET\|PUT /api/v1/admin/settings/app-landing` | `ManageMobileApiConfiguration` | What the app shows on launch: home page sections, the slider, app versions and forced updates, store links, logo |
+| `GET /api/v1/admin/mobile-devices[/:mobileDeviceId]` | `ManageMobileDevices` | Registered phones; see [Mobile API](#mobile-api) |
+| `GET\|PUT /api/v1/admin/firebase-service-account` | `ManageFirebaseServiceAccount` | Firebase key file status and upload; see [Mobile API](#mobile-api) |
 | `GET\|POST /api/v1/admin/categories` | `ManageCatalog` | List every category (published or not) / create one |
 | `GET\|PUT\|DELETE /api/v1/admin/categories/:categoryId` | `ManageCatalog` | Get, replace or delete a category |
 | `GET\|POST /api/v1/admin/manufacturers` | `ManageCatalog` | List every brand / create one |
@@ -429,7 +432,9 @@ settings pages: store (`/admin/settings`), storefront and app landing. Each `PUT
 own group's settings, so groups never overwrite each other.
 
 - `GET /home/applandingsettings` sends the storefront and app landing settings to the app (as
-  `StoreClosed`, `WishlistEnabled`, `AndroidVersion`, `AndriodForceUpdate` and so on). The currency,
+  `StoreClosed`, `WishlistEnabled`, `AndroidVersion`, `AndriodForceUpdate`, `CountryCode` and so on),
+  with the number of items in the caller's cart and wishlist (the customer's with a `Token`, otherwise
+  the guest's of the `deviceId`). The currency,
   the language and `AllowCustomersToDeleteAccount` (always false: there is no route to delete an
   account) stay in code.
 - With `shoppingCartEnabled` off, nothing can be added to the cart or bought and product pages
@@ -609,6 +614,26 @@ it plays by itself and its seconds per slide are app landing settings (`showHome
   topic's page is `/page/<SeName>`.
 - The response shape is this API's own (nopCommerce has no slider API); check it against the Flutter
   app before the app relies on it.
+
+### Mobile API
+
+`POST /api/v1/appstart` (mobile envelope, guests too) registers the phone: body
+`{ "deviceType": 5, "subscriptionId": "<FCM token>" }` (5 Android, 10 iOS, 20 others). The phone is
+the `deviceId` header. The app calls it on every start and when the token changes.
+
+- A token and a `deviceId` are each saved once: calling again updates the record.
+- With a `Token` the record is the customer's, without one a guest's. An expired `Token` is a 401:
+  drop it and call again.
+- Sign-in and registration link the device; logout unlinks it. A password change unlinks the
+  customer's other devices; a password reset, deactivation or deletion unlinks all of them.
+- At most 60 requests a minute per customer, or IP address for guests.
+
+Administrators read the devices at `/api/v1/admin/mobile-devices` (search by the start of the email or
+token, filter by `deviceType`), edit what `GET /home/applandingsettings` sends at
+`/api/v1/admin/settings/app-landing`, and upload the Firebase key file (Firebase Console → Project
+settings → Service accounts → Generate new private key) with `PUT /api/v1/admin/firebase-service-account`.
+The file is stored encrypted and is never returned. Nothing sends push notifications yet; server code
+that will reads the key with `FirebaseServiceAccountService.credentials()`.
 
 ### Dashboard and reports
 
@@ -1122,6 +1147,7 @@ src/
 │   ├── product/                # GET /api/v1/product/:productId, POST .../attributechange
 │   ├── security/               # Roles, permissions, PermissionPolicy and @RequirePermission()
 │   ├── settings/               # /api/v1/admin/settings{,/storefront,/app-landing}; settings collection
+│   ├── mobile-api/             # /api/v1/appstart, admin devices and Firebase service account
 │   ├── shipping/               # /api/v1/admin/shipping/{methods,rates}; shipping_methods + shipping_rates collections; ShippingService (options by place)
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
 │   ├── rate-limit/             # @RateLimit() policies, RateLimitGuard and its MongoDB storage (rate_limits)

@@ -3,7 +3,7 @@
 # Admin API reference
 
 For the mobile app team. Every admin endpoint with its HTTP method, path, permission, parameters,
-request body and response JSON. 113 endpoints in 18 areas.
+request body and response JSON. 117 endpoints in 19 areas.
 
 Also available:
 
@@ -16,11 +16,11 @@ Also available:
 
 Base URL: `https://rs-stationers-api.vercel.app/api/v1`. All paths below are relative to it.
 
-| Header | Value |
-| --- | --- |
-| `deviceId` | A stable id the app makes up once per install (1-128 characters: letters, digits, `.`, `_`, `:`, `-`). **Required on every request.** |
-| `Token` | The customer JWT from sign-in (`POST /customer/login`, valid 30 days). The raw token, **no `Bearer` prefix**. The account must have the `Administrators` role. |
-| `Content-Type` | `application/json` for bodies; `multipart/form-data` only for the picture upload. |
+| Header         | Value                                                                                                                                                          |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deviceId`     | A stable id the app makes up once per install (1-128 characters: letters, digits, `.`, `_`, `:`, `-`). **Required on every request.**                          |
+| `Token`        | The customer JWT from sign-in (`POST /customer/login`, valid 30 days). The raw token, **no `Bearer` prefix**. The account must have the `Administrators` role. |
+| `Content-Type` | `application/json` for bodies; `multipart/form-data` only for the picture upload.                                                                              |
 
 There is no separate admin login: an administrator is a normal customer with the `Administrators` role.
 Roles are read from the database on every call, so removing a role takes effect at once. To find out
@@ -32,7 +32,12 @@ whether the signed-in account is an administrator, call `GET /admin/reports/dash
 Success (every JSON response; the payload is always in `data`):
 
 ```json
-{ "success": true, "message": "Products", "timestamp": "2026-01-01T00:00:00.000Z", "data": {} }
+{
+  "success": true,
+  "message": "Products",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "data": {}
+}
 ```
 
 Error (any non-2xx status; `errors` lists field-level problems when there are any):
@@ -44,22 +49,20 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
   "statusCode": 400,
   "timestamp": "2026-01-01T00:00:00.000Z",
   "path": "/api/v1/products",
-  "errors": [
-    "name should not be empty"
-  ]
+  "errors": ["name should not be empty"]
 }
 ```
 
-| Status | Meaning |
-| --- | --- |
-| 400 | Bad input or a missing `deviceId`. `errors` has one message per field |
-| 401 | `Token` missing, invalid, expired or signed out. Sign in again |
-| 403 | Signed in, but the account lacks the permission the endpoint needs |
-| 404 | The record does not exist (or is deleted) |
-| 409 | The action is not allowed in the current state (for example shipping a cancelled order), or the value already exists, or someone changed the record first |
-| 413 | Upload or export larger than the 4 MB limit |
-| 429 | Too many requests or sign-in attempts. Wait `Retry-After` seconds |
-| 502 / 503 | A dependency failed or is not configured (picture storage, email) |
+| Status    | Meaning                                                                                                                                                   |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400       | Bad input or a missing `deviceId`. `errors` has one message per field                                                                                     |
+| 401       | `Token` missing, invalid, expired or signed out. Sign in again                                                                                            |
+| 403       | Signed in, but the account lacks the permission the endpoint needs                                                                                        |
+| 404       | The record does not exist (or is deleted)                                                                                                                 |
+| 409       | The action is not allowed in the current state (for example shipping a cancelled order), or the value already exists, or someone changed the record first |
+| 413       | Upload or export larger than the 4 MB limit                                                                                                               |
+| 429       | Too many requests or sign-in attempts. Wait `Retry-After` seconds                                                                                         |
+| 502 / 503 | A dependency failed or is not configured (picture storage, email)                                                                                         |
 
 ## Conventions
 
@@ -82,10 +85,11 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 - [Message templates](message-templates.md): 5 endpoints
 - [Activity log](activity-log.md): 1 endpoints
 - [Home page sliders](home-page-sliders.md): 5 endpoints
-- [Settings](settings.md): 6 endpoints
-- [Topics](topics.md): 5 endpoints
+- [Settings](settings.md): 4 endpoints
+- [Mobile API](mobile-api.md): 6 endpoints
 - [Current carts](current-carts.md): 1 endpoints
 - [Shipping](shipping.md): 10 endpoints
+- [Topics](topics.md): 5 endpoints
 - [Orders](orders.md): 12 endpoints
 - [Discounts](discounts.md): 6 endpoints
 - [Pictures](pictures.md): 1 endpoints
@@ -94,118 +98,122 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 
 ## All endpoints
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/reports/dashboard`](reports.md#get-adminreportsdashboard) | Today at a glance | `ViewReports` |
-| `GET` | [`/admin/reports/orders/by-status`](reports.md#get-adminreportsordersby-status) | Order totals by status | `ViewReports` |
-| `GET` | [`/admin/reports/orders/over-time`](reports.md#get-adminreportsordersover-time) | Orders per day, week, month or year | `ViewReports` |
-| `GET` | [`/admin/reports/orders/incomplete`](reports.md#get-adminreportsordersincomplete) | Orders still to finish | `ViewReports` |
-| `GET` | [`/admin/reports/customers/over-time`](reports.md#get-adminreportscustomersover-time) | Registrations per day, week, month or year | `ViewReports` |
-| `GET` | [`/admin/reports/bestsellers`](reports.md#get-adminreportsbestsellers) | Bestsellers by quantity or amount | `ViewReports` |
-| `GET` | [`/admin/reports/products/low-stock`](reports.md#get-adminreportsproductslow-stock) | Products running out | `ViewReports` |
-| `GET` | [`/admin/reports/products/never-purchased`](reports.md#get-adminreportsproductsnever-purchased) | Products nobody ordered | `ViewReports` |
-| `GET` | [`/admin/reports/sales-by-district`](reports.md#get-adminreportssales-by-district) | Sales by delivery district | `ViewReports` |
-| `GET` | [`/admin/reports/top-customers`](reports.md#get-adminreportstop-customers) | Customers by order total or number of orders | `ViewReports` |
-| `GET` | [`/admin/customers`](customers.md#get-admincustomers) | List customers | `ManageCustomers` |
-| `POST` | [`/admin/customers`](customers.md#post-admincustomers) | Create a customer | `ManageCustomers` |
-| `GET` | [`/admin/customers/export`](customers.md#get-admincustomersexport) | Export customers | `ManageCustomers` |
-| `GET` | [`/admin/customers/{customerId}`](customers.md#get-admincustomerscustomerid) | Get a customer | `ManageCustomers` |
-| `PUT` | [`/admin/customers/{customerId}`](customers.md#put-admincustomerscustomerid) | Replace a customer's profile | `ManageCustomers` |
-| `DELETE` | [`/admin/customers/{customerId}`](customers.md#delete-admincustomerscustomerid) | Delete a customer | `ManageCustomers` |
-| `PUT` | [`/admin/customers/{customerId}/password`](customers.md#put-admincustomerscustomeridpassword) | Set a customer's password | `ManageCustomers` |
-| `POST` | [`/admin/customers/{customerId}/password-recovery`](customers.md#post-admincustomerscustomeridpassword-recovery) | Send a password recovery link | `ManageCustomers` |
-| `PUT` | [`/admin/customers/{customerId}/roles`](customers.md#put-admincustomerscustomeridroles) | Set a customer's roles | `ManageCustomers` |
-| `PUT` | [`/admin/customers/{customerId}/active`](customers.md#put-admincustomerscustomeridactive) | Activate or deactivate a customer | `ManageCustomers` |
-| `POST` | [`/admin/customers/{customerId}/unlock`](customers.md#post-admincustomerscustomeridunlock) | Unlock sign-in | `ManageCustomers` |
-| `GET` | [`/admin/customers/{customerId}/addresses`](customers.md#get-admincustomerscustomeridaddresses) | List a customer's addresses | `ManageCustomers` |
-| `POST` | [`/admin/customers/{customerId}/addresses`](customers.md#post-admincustomerscustomeridaddresses) | Add an address to a customer's address book | `ManageCustomers` |
-| `GET` | [`/admin/customers/{customerId}/addresses/{addressId}`](customers.md#get-admincustomerscustomeridaddressesaddressid) | Get one of a customer's addresses | `ManageCustomers` |
-| `PUT` | [`/admin/customers/{customerId}/addresses/{addressId}`](customers.md#put-admincustomerscustomeridaddressesaddressid) | Replace one of a customer's addresses | `ManageCustomers` |
-| `DELETE` | [`/admin/customers/{customerId}/addresses/{addressId}`](customers.md#delete-admincustomerscustomeridaddressesaddressid) | Delete one of a customer's addresses | `ManageCustomers` |
-| `GET` | [`/admin/customers/{customerId}/cart`](customers.md#get-admincustomerscustomeridcart) | Get a customer's shopping cart | `ManageCustomers` |
-| `GET` | [`/admin/customers/{customerId}/wishlist`](customers.md#get-admincustomerscustomeridwishlist) | Get a customer's wishlist | `ManageCustomers` |
-| `GET` | [`/admin/categories`](categories.md#get-admincategories) | List categories | `ManageCatalog` |
-| `POST` | [`/admin/categories`](categories.md#post-admincategories) | Create a category | `ManageCatalog` |
-| `GET` | [`/admin/categories/{categoryId}`](categories.md#get-admincategoriescategoryid) | Get a category | `ManageCatalog` |
-| `PUT` | [`/admin/categories/{categoryId}`](categories.md#put-admincategoriescategoryid) | Replace a category | `ManageCatalog` |
-| `DELETE` | [`/admin/categories/{categoryId}`](categories.md#delete-admincategoriescategoryid) | Delete a category | `ManageCatalog` |
-| `GET` | [`/admin/manufacturers`](manufacturers.md#get-adminmanufacturers) | List brands | `ManageCatalog` |
-| `POST` | [`/admin/manufacturers`](manufacturers.md#post-adminmanufacturers) | Create a brand | `ManageCatalog` |
-| `GET` | [`/admin/manufacturers/{manufacturerId}`](manufacturers.md#get-adminmanufacturersmanufacturerid) | Get a brand | `ManageCatalog` |
-| `PUT` | [`/admin/manufacturers/{manufacturerId}`](manufacturers.md#put-adminmanufacturersmanufacturerid) | Replace a brand | `ManageCatalog` |
-| `DELETE` | [`/admin/manufacturers/{manufacturerId}`](manufacturers.md#delete-adminmanufacturersmanufacturerid) | Delete a brand | `ManageCatalog` |
-| `GET` | [`/admin/products`](products.md#get-adminproducts) | List products | `ManageCatalog` |
-| `POST` | [`/admin/products`](products.md#post-adminproducts) | Create a product | `ManageCatalog` |
-| `GET` | [`/admin/products/export`](products.md#get-adminproductsexport) | Export products | `ManageCatalog` |
-| `GET` | [`/admin/products/{productId}`](products.md#get-adminproductsproductid) | Get a product | `ManageCatalog` |
-| `PUT` | [`/admin/products/{productId}`](products.md#put-adminproductsproductid) | Replace a product | `ManageCatalog` |
-| `DELETE` | [`/admin/products/{productId}`](products.md#delete-adminproductsproductid) | Delete a product | `ManageCatalog` |
-| `PUT` | [`/admin/products/{productId}/published`](products.md#put-adminproductsproductidpublished) | Publish or hide a product | `ManageCatalog` |
-| `PUT` | [`/admin/products/{productId}/stock`](products.md#put-adminproductsproductidstock) | Set the stock of a product or a combination | `ManageCatalog` |
-| `GET` | [`/admin/emails`](message-queue.md#get-adminemails) | List emails | `ManageMessageQueue` |
-| `GET` | [`/admin/emails/{queuedEmailId}`](message-queue.md#get-adminemailsqueuedemailid) | Get an email | `ManageMessageQueue` |
-| `POST` | [`/admin/emails/{queuedEmailId}/requeue`](message-queue.md#post-adminemailsqueuedemailidrequeue) | Send an email again | `ManageMessageQueue` |
-| `GET` | [`/admin/message-templates`](message-templates.md#get-adminmessage-templates) | List message templates | `ManageMessageTemplates` |
-| `GET` | [`/admin/message-templates/{name}`](message-templates.md#get-adminmessage-templatesname) | Get a message template | `ManageMessageTemplates` |
-| `PUT` | [`/admin/message-templates/{name}`](message-templates.md#put-adminmessage-templatesname) | Save a message template | `ManageMessageTemplates` |
-| `DELETE` | [`/admin/message-templates/{name}`](message-templates.md#delete-adminmessage-templatesname) | Revert a message template | `ManageMessageTemplates` |
-| `POST` | [`/admin/message-templates/{name}/preview`](message-templates.md#post-adminmessage-templatesnamepreview) | Preview a message template | `ManageMessageTemplates` |
-| `GET` | [`/admin/activity-log`](activity-log.md#get-adminactivity-log) | List the activity log | `ManageActivityLog` |
-| `GET` | [`/admin/home-sliders`](home-page-sliders.md#get-adminhome-sliders) | List the slides | `ManageContent` |
-| `POST` | [`/admin/home-sliders`](home-page-sliders.md#post-adminhome-sliders) | Create a slide | `ManageContent` |
-| `GET` | [`/admin/home-sliders/{sliderId}`](home-page-sliders.md#get-adminhome-sliderssliderid) | Get a slide | `ManageContent` |
-| `PUT` | [`/admin/home-sliders/{sliderId}`](home-page-sliders.md#put-adminhome-sliderssliderid) | Replace a slide | `ManageContent` |
-| `DELETE` | [`/admin/home-sliders/{sliderId}`](home-page-sliders.md#delete-adminhome-sliderssliderid) | Delete a slide | `ManageContent` |
-| `GET` | [`/admin/settings`](settings.md#get-adminsettings) | Get store settings | `ManageSettings` |
-| `PUT` | [`/admin/settings`](settings.md#put-adminsettings) | Replace store settings | `ManageSettings` |
-| `GET` | [`/admin/settings/storefront`](settings.md#get-adminsettingsstorefront) | Get storefront settings | `ManageSettings` |
-| `PUT` | [`/admin/settings/storefront`](settings.md#put-adminsettingsstorefront) | Replace storefront settings | `ManageSettings` |
-| `GET` | [`/admin/settings/app-landing`](settings.md#get-adminsettingsapp-landing) | Get app landing settings | `ManageSettings` |
-| `PUT` | [`/admin/settings/app-landing`](settings.md#put-adminsettingsapp-landing) | Replace app landing settings | `ManageSettings` |
-| `GET` | [`/admin/topics`](topics.md#get-admintopics) | List topics | `ManageContent` |
-| `POST` | [`/admin/topics`](topics.md#post-admintopics) | Create a topic | `ManageContent` |
-| `GET` | [`/admin/topics/{topicId}`](topics.md#get-admintopicstopicid) | Get a topic | `ManageContent` |
-| `PUT` | [`/admin/topics/{topicId}`](topics.md#put-admintopicstopicid) | Replace a topic | `ManageContent` |
-| `DELETE` | [`/admin/topics/{topicId}`](topics.md#delete-admintopicstopicid) | Delete a topic | `ManageContent` |
-| `GET` | [`/admin/shopping-carts`](current-carts.md#get-adminshopping-carts) | List current shopping carts or wishlists | `ManageCurrentCarts` |
-| `GET` | [`/admin/shipping/methods`](shipping.md#get-adminshippingmethods) | List shipping methods | `ManageShipping` |
-| `POST` | [`/admin/shipping/methods`](shipping.md#post-adminshippingmethods) | Create a shipping method | `ManageShipping` |
-| `GET` | [`/admin/shipping/methods/{shippingMethodId}`](shipping.md#get-adminshippingmethodsshippingmethodid) | Get a shipping method | `ManageShipping` |
-| `PUT` | [`/admin/shipping/methods/{shippingMethodId}`](shipping.md#put-adminshippingmethodsshippingmethodid) | Replace a shipping method | `ManageShipping` |
-| `DELETE` | [`/admin/shipping/methods/{shippingMethodId}`](shipping.md#delete-adminshippingmethodsshippingmethodid) | Delete a shipping method | `ManageShipping` |
-| `GET` | [`/admin/shipping/rates`](shipping.md#get-adminshippingrates) | List shipping rates | `ManageShipping` |
-| `POST` | [`/admin/shipping/rates`](shipping.md#post-adminshippingrates) | Create a shipping rate | `ManageShipping` |
-| `GET` | [`/admin/shipping/rates/{shippingRateId}`](shipping.md#get-adminshippingratesshippingrateid) | Get a shipping rate | `ManageShipping` |
-| `PUT` | [`/admin/shipping/rates/{shippingRateId}`](shipping.md#put-adminshippingratesshippingrateid) | Replace a shipping rate | `ManageShipping` |
-| `DELETE` | [`/admin/shipping/rates/{shippingRateId}`](shipping.md#delete-adminshippingratesshippingrateid) | Delete a shipping rate | `ManageShipping` |
-| `GET` | [`/admin/orders`](orders.md#get-adminorders) | List orders | `ManageOrders` |
-| `GET` | [`/admin/orders/export`](orders.md#get-adminordersexport) | Export orders | `ManageOrders` |
-| `GET` | [`/admin/orders/{orderId}`](orders.md#get-adminordersorderid) | Get an order | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/process`](orders.md#post-adminordersorderidprocess) | Start processing an order | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/ship`](orders.md#post-adminordersorderidship) | Mark an order shipped | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/deliver`](orders.md#post-adminordersorderiddeliver) | Mark an order delivered | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/markpaid`](orders.md#post-adminordersorderidmarkpaid) | Mark an order paid | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/cancel`](orders.md#post-adminordersorderidcancel) | Cancel an order | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/return`](orders.md#post-adminordersorderidreturn) | Record a returned order | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/notes`](orders.md#post-adminordersorderidnotes) | Add a note to an order | `ManageOrders` |
-| `PUT` | [`/admin/orders/{orderId}/items`](orders.md#put-adminordersorderiditems) | Edit an order's items | `ManageOrders` |
-| `PUT` | [`/admin/orders/{orderId}/addresses`](orders.md#put-adminordersorderidaddresses) | Edit an order's addresses | `ManageOrders` |
-| `GET` | [`/admin/discounts`](discounts.md#get-admindiscounts) | List discounts | `ManageDiscounts` |
-| `POST` | [`/admin/discounts`](discounts.md#post-admindiscounts) | Create a discount | `ManageDiscounts` |
-| `GET` | [`/admin/discounts/{discountId}`](discounts.md#get-admindiscountsdiscountid) | Get a discount | `ManageDiscounts` |
-| `PUT` | [`/admin/discounts/{discountId}`](discounts.md#put-admindiscountsdiscountid) | Replace a discount | `ManageDiscounts` |
-| `DELETE` | [`/admin/discounts/{discountId}`](discounts.md#delete-admindiscountsdiscountid) | Delete a discount | `ManageDiscounts` |
-| `GET` | [`/admin/discounts/{discountId}/usage`](discounts.md#get-admindiscountsdiscountidusage) | List a discount's usage | `ManageDiscounts` |
-| `POST` | [`/admin/pictures`](pictures.md#post-adminpictures) | Upload a picture | `ManageCatalog` |
-| `GET` | [`/admin/directory/districts`](directory.md#get-admindirectorydistricts) | List districts | `ManageDirectory` |
-| `POST` | [`/admin/directory/districts`](directory.md#post-admindirectorydistricts) | Create a district | `ManageDirectory` |
-| `GET` | [`/admin/directory/districts/{districtId}`](directory.md#get-admindirectorydistrictsdistrictid) | Get a district | `ManageDirectory` |
-| `PUT` | [`/admin/directory/districts/{districtId}`](directory.md#put-admindirectorydistrictsdistrictid) | Replace a district | `ManageDirectory` |
-| `DELETE` | [`/admin/directory/districts/{districtId}`](directory.md#delete-admindirectorydistrictsdistrictid) | Delete a district | `ManageDirectory` |
-| `GET` | [`/admin/directory/districts/{districtId}/cities`](directory.md#get-admindirectorydistrictsdistrictidcities) | List the cities of a district | `ManageDirectory` |
-| `POST` | [`/admin/directory/districts/{districtId}/cities`](directory.md#post-admindirectorydistrictsdistrictidcities) | Create a city in a district | `ManageDirectory` |
-| `GET` | [`/admin/directory/cities/{cityId}`](directory.md#get-admindirectorycitiescityid) | Get a city | `ManageDirectory` |
-| `PUT` | [`/admin/directory/cities/{cityId}`](directory.md#put-admindirectorycitiescityid) | Replace a city | `ManageDirectory` |
-| `DELETE` | [`/admin/directory/cities/{cityId}`](directory.md#delete-admindirectorycitiescityid) | Delete a city | `ManageDirectory` |
-| `POST` | [`/admin/maintenance/delete-guest-carts`](maintenance.md#post-adminmaintenancedelete-guest-carts) | Delete guests' old carts and wishlists | `ManageMaintenance` |
-| `GET` | [`/admin/maintenance/system-info`](maintenance.md#get-adminmaintenancesystem-info) | Get system information | `ManageMaintenance` |
+| Method   | Path                                                                                                                    | What it does                                 | Permission                     |
+| -------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------ |
+| `GET`    | [`/admin/reports/dashboard`](reports.md#get-adminreportsdashboard)                                                      | Today at a glance                            | `ViewReports`                  |
+| `GET`    | [`/admin/reports/orders/by-status`](reports.md#get-adminreportsordersby-status)                                         | Order totals by status                       | `ViewReports`                  |
+| `GET`    | [`/admin/reports/orders/over-time`](reports.md#get-adminreportsordersover-time)                                         | Orders per day, week, month or year          | `ViewReports`                  |
+| `GET`    | [`/admin/reports/orders/incomplete`](reports.md#get-adminreportsordersincomplete)                                       | Orders still to finish                       | `ViewReports`                  |
+| `GET`    | [`/admin/reports/customers/over-time`](reports.md#get-adminreportscustomersover-time)                                   | Registrations per day, week, month or year   | `ViewReports`                  |
+| `GET`    | [`/admin/reports/bestsellers`](reports.md#get-adminreportsbestsellers)                                                  | Bestsellers by quantity or amount            | `ViewReports`                  |
+| `GET`    | [`/admin/reports/products/low-stock`](reports.md#get-adminreportsproductslow-stock)                                     | Products running out                         | `ViewReports`                  |
+| `GET`    | [`/admin/reports/products/never-purchased`](reports.md#get-adminreportsproductsnever-purchased)                         | Products nobody ordered                      | `ViewReports`                  |
+| `GET`    | [`/admin/reports/sales-by-district`](reports.md#get-adminreportssales-by-district)                                      | Sales by delivery district                   | `ViewReports`                  |
+| `GET`    | [`/admin/reports/top-customers`](reports.md#get-adminreportstop-customers)                                              | Customers by order total or number of orders | `ViewReports`                  |
+| `GET`    | [`/admin/customers`](customers.md#get-admincustomers)                                                                   | List customers                               | `ManageCustomers`              |
+| `POST`   | [`/admin/customers`](customers.md#post-admincustomers)                                                                  | Create a customer                            | `ManageCustomers`              |
+| `GET`    | [`/admin/customers/export`](customers.md#get-admincustomersexport)                                                      | Export customers                             | `ManageCustomers`              |
+| `GET`    | [`/admin/customers/{customerId}`](customers.md#get-admincustomerscustomerid)                                            | Get a customer                               | `ManageCustomers`              |
+| `PUT`    | [`/admin/customers/{customerId}`](customers.md#put-admincustomerscustomerid)                                            | Replace a customer's profile                 | `ManageCustomers`              |
+| `DELETE` | [`/admin/customers/{customerId}`](customers.md#delete-admincustomerscustomerid)                                         | Delete a customer                            | `ManageCustomers`              |
+| `PUT`    | [`/admin/customers/{customerId}/password`](customers.md#put-admincustomerscustomeridpassword)                           | Set a customer's password                    | `ManageCustomers`              |
+| `POST`   | [`/admin/customers/{customerId}/password-recovery`](customers.md#post-admincustomerscustomeridpassword-recovery)        | Send a password recovery link                | `ManageCustomers`              |
+| `PUT`    | [`/admin/customers/{customerId}/roles`](customers.md#put-admincustomerscustomeridroles)                                 | Set a customer's roles                       | `ManageCustomers`              |
+| `PUT`    | [`/admin/customers/{customerId}/active`](customers.md#put-admincustomerscustomeridactive)                               | Activate or deactivate a customer            | `ManageCustomers`              |
+| `POST`   | [`/admin/customers/{customerId}/unlock`](customers.md#post-admincustomerscustomeridunlock)                              | Unlock sign-in                               | `ManageCustomers`              |
+| `GET`    | [`/admin/customers/{customerId}/addresses`](customers.md#get-admincustomerscustomeridaddresses)                         | List a customer's addresses                  | `ManageCustomers`              |
+| `POST`   | [`/admin/customers/{customerId}/addresses`](customers.md#post-admincustomerscustomeridaddresses)                        | Add an address to a customer's address book  | `ManageCustomers`              |
+| `GET`    | [`/admin/customers/{customerId}/addresses/{addressId}`](customers.md#get-admincustomerscustomeridaddressesaddressid)    | Get one of a customer's addresses            | `ManageCustomers`              |
+| `PUT`    | [`/admin/customers/{customerId}/addresses/{addressId}`](customers.md#put-admincustomerscustomeridaddressesaddressid)    | Replace one of a customer's addresses        | `ManageCustomers`              |
+| `DELETE` | [`/admin/customers/{customerId}/addresses/{addressId}`](customers.md#delete-admincustomerscustomeridaddressesaddressid) | Delete one of a customer's addresses         | `ManageCustomers`              |
+| `GET`    | [`/admin/customers/{customerId}/cart`](customers.md#get-admincustomerscustomeridcart)                                   | Get a customer's shopping cart               | `ManageCustomers`              |
+| `GET`    | [`/admin/customers/{customerId}/wishlist`](customers.md#get-admincustomerscustomeridwishlist)                           | Get a customer's wishlist                    | `ManageCustomers`              |
+| `GET`    | [`/admin/categories`](categories.md#get-admincategories)                                                                | List categories                              | `ManageCatalog`                |
+| `POST`   | [`/admin/categories`](categories.md#post-admincategories)                                                               | Create a category                            | `ManageCatalog`                |
+| `GET`    | [`/admin/categories/{categoryId}`](categories.md#get-admincategoriescategoryid)                                         | Get a category                               | `ManageCatalog`                |
+| `PUT`    | [`/admin/categories/{categoryId}`](categories.md#put-admincategoriescategoryid)                                         | Replace a category                           | `ManageCatalog`                |
+| `DELETE` | [`/admin/categories/{categoryId}`](categories.md#delete-admincategoriescategoryid)                                      | Delete a category                            | `ManageCatalog`                |
+| `GET`    | [`/admin/manufacturers`](manufacturers.md#get-adminmanufacturers)                                                       | List brands                                  | `ManageCatalog`                |
+| `POST`   | [`/admin/manufacturers`](manufacturers.md#post-adminmanufacturers)                                                      | Create a brand                               | `ManageCatalog`                |
+| `GET`    | [`/admin/manufacturers/{manufacturerId}`](manufacturers.md#get-adminmanufacturersmanufacturerid)                        | Get a brand                                  | `ManageCatalog`                |
+| `PUT`    | [`/admin/manufacturers/{manufacturerId}`](manufacturers.md#put-adminmanufacturersmanufacturerid)                        | Replace a brand                              | `ManageCatalog`                |
+| `DELETE` | [`/admin/manufacturers/{manufacturerId}`](manufacturers.md#delete-adminmanufacturersmanufacturerid)                     | Delete a brand                               | `ManageCatalog`                |
+| `GET`    | [`/admin/products`](products.md#get-adminproducts)                                                                      | List products                                | `ManageCatalog`                |
+| `POST`   | [`/admin/products`](products.md#post-adminproducts)                                                                     | Create a product                             | `ManageCatalog`                |
+| `GET`    | [`/admin/products/export`](products.md#get-adminproductsexport)                                                         | Export products                              | `ManageCatalog`                |
+| `GET`    | [`/admin/products/{productId}`](products.md#get-adminproductsproductid)                                                 | Get a product                                | `ManageCatalog`                |
+| `PUT`    | [`/admin/products/{productId}`](products.md#put-adminproductsproductid)                                                 | Replace a product                            | `ManageCatalog`                |
+| `DELETE` | [`/admin/products/{productId}`](products.md#delete-adminproductsproductid)                                              | Delete a product                             | `ManageCatalog`                |
+| `PUT`    | [`/admin/products/{productId}/published`](products.md#put-adminproductsproductidpublished)                              | Publish or hide a product                    | `ManageCatalog`                |
+| `PUT`    | [`/admin/products/{productId}/stock`](products.md#put-adminproductsproductidstock)                                      | Set the stock of a product or a combination  | `ManageCatalog`                |
+| `GET`    | [`/admin/emails`](message-queue.md#get-adminemails)                                                                     | List emails                                  | `ManageMessageQueue`           |
+| `GET`    | [`/admin/emails/{queuedEmailId}`](message-queue.md#get-adminemailsqueuedemailid)                                        | Get an email                                 | `ManageMessageQueue`           |
+| `POST`   | [`/admin/emails/{queuedEmailId}/requeue`](message-queue.md#post-adminemailsqueuedemailidrequeue)                        | Send an email again                          | `ManageMessageQueue`           |
+| `GET`    | [`/admin/message-templates`](message-templates.md#get-adminmessage-templates)                                           | List message templates                       | `ManageMessageTemplates`       |
+| `GET`    | [`/admin/message-templates/{name}`](message-templates.md#get-adminmessage-templatesname)                                | Get a message template                       | `ManageMessageTemplates`       |
+| `PUT`    | [`/admin/message-templates/{name}`](message-templates.md#put-adminmessage-templatesname)                                | Save a message template                      | `ManageMessageTemplates`       |
+| `DELETE` | [`/admin/message-templates/{name}`](message-templates.md#delete-adminmessage-templatesname)                             | Revert a message template                    | `ManageMessageTemplates`       |
+| `POST`   | [`/admin/message-templates/{name}/preview`](message-templates.md#post-adminmessage-templatesnamepreview)                | Preview a message template                   | `ManageMessageTemplates`       |
+| `GET`    | [`/admin/activity-log`](activity-log.md#get-adminactivity-log)                                                          | List the activity log                        | `ManageActivityLog`            |
+| `GET`    | [`/admin/home-sliders`](home-page-sliders.md#get-adminhome-sliders)                                                     | List the slides                              | `ManageContent`                |
+| `POST`   | [`/admin/home-sliders`](home-page-sliders.md#post-adminhome-sliders)                                                    | Create a slide                               | `ManageContent`                |
+| `GET`    | [`/admin/home-sliders/{sliderId}`](home-page-sliders.md#get-adminhome-sliderssliderid)                                  | Get a slide                                  | `ManageContent`                |
+| `PUT`    | [`/admin/home-sliders/{sliderId}`](home-page-sliders.md#put-adminhome-sliderssliderid)                                  | Replace a slide                              | `ManageContent`                |
+| `DELETE` | [`/admin/home-sliders/{sliderId}`](home-page-sliders.md#delete-adminhome-sliderssliderid)                               | Delete a slide                               | `ManageContent`                |
+| `GET`    | [`/admin/settings`](settings.md#get-adminsettings)                                                                      | Get store settings                           | `ManageSettings`               |
+| `PUT`    | [`/admin/settings`](settings.md#put-adminsettings)                                                                      | Replace store settings                       | `ManageSettings`               |
+| `GET`    | [`/admin/settings/storefront`](settings.md#get-adminsettingsstorefront)                                                 | Get storefront settings                      | `ManageSettings`               |
+| `PUT`    | [`/admin/settings/storefront`](settings.md#put-adminsettingsstorefront)                                                 | Replace storefront settings                  | `ManageSettings`               |
+| `GET`    | [`/admin/settings/app-landing`](mobile-api.md#get-adminsettingsapp-landing)                                             | Get app landing settings                     | `ManageMobileApiConfiguration` |
+| `PUT`    | [`/admin/settings/app-landing`](mobile-api.md#put-adminsettingsapp-landing)                                             | Replace app landing settings                 | `ManageMobileApiConfiguration` |
+| `GET`    | [`/admin/mobile-devices`](mobile-api.md#get-adminmobile-devices)                                                        | List mobile devices                          | `ManageMobileDevices`          |
+| `GET`    | [`/admin/mobile-devices/{mobileDeviceId}`](mobile-api.md#get-adminmobile-devicesmobiledeviceid)                         | Get a mobile device                          | `ManageMobileDevices`          |
+| `GET`    | [`/admin/firebase-service-account`](mobile-api.md#get-adminfirebase-service-account)                                    | Get the Firebase service account status      | `ManageFirebaseServiceAccount` |
+| `PUT`    | [`/admin/firebase-service-account`](mobile-api.md#put-adminfirebase-service-account)                                    | Upload the Firebase service account          | `ManageFirebaseServiceAccount` |
+| `GET`    | [`/admin/shopping-carts`](current-carts.md#get-adminshopping-carts)                                                     | List current shopping carts or wishlists     | `ManageCurrentCarts`           |
+| `GET`    | [`/admin/shipping/methods`](shipping.md#get-adminshippingmethods)                                                       | List shipping methods                        | `ManageShipping`               |
+| `POST`   | [`/admin/shipping/methods`](shipping.md#post-adminshippingmethods)                                                      | Create a shipping method                     | `ManageShipping`               |
+| `GET`    | [`/admin/shipping/methods/{shippingMethodId}`](shipping.md#get-adminshippingmethodsshippingmethodid)                    | Get a shipping method                        | `ManageShipping`               |
+| `PUT`    | [`/admin/shipping/methods/{shippingMethodId}`](shipping.md#put-adminshippingmethodsshippingmethodid)                    | Replace a shipping method                    | `ManageShipping`               |
+| `DELETE` | [`/admin/shipping/methods/{shippingMethodId}`](shipping.md#delete-adminshippingmethodsshippingmethodid)                 | Delete a shipping method                     | `ManageShipping`               |
+| `GET`    | [`/admin/shipping/rates`](shipping.md#get-adminshippingrates)                                                           | List shipping rates                          | `ManageShipping`               |
+| `POST`   | [`/admin/shipping/rates`](shipping.md#post-adminshippingrates)                                                          | Create a shipping rate                       | `ManageShipping`               |
+| `GET`    | [`/admin/shipping/rates/{shippingRateId}`](shipping.md#get-adminshippingratesshippingrateid)                            | Get a shipping rate                          | `ManageShipping`               |
+| `PUT`    | [`/admin/shipping/rates/{shippingRateId}`](shipping.md#put-adminshippingratesshippingrateid)                            | Replace a shipping rate                      | `ManageShipping`               |
+| `DELETE` | [`/admin/shipping/rates/{shippingRateId}`](shipping.md#delete-adminshippingratesshippingrateid)                         | Delete a shipping rate                       | `ManageShipping`               |
+| `GET`    | [`/admin/topics`](topics.md#get-admintopics)                                                                            | List topics                                  | `ManageContent`                |
+| `POST`   | [`/admin/topics`](topics.md#post-admintopics)                                                                           | Create a topic                               | `ManageContent`                |
+| `GET`    | [`/admin/topics/{topicId}`](topics.md#get-admintopicstopicid)                                                           | Get a topic                                  | `ManageContent`                |
+| `PUT`    | [`/admin/topics/{topicId}`](topics.md#put-admintopicstopicid)                                                           | Replace a topic                              | `ManageContent`                |
+| `DELETE` | [`/admin/topics/{topicId}`](topics.md#delete-admintopicstopicid)                                                        | Delete a topic                               | `ManageContent`                |
+| `GET`    | [`/admin/orders`](orders.md#get-adminorders)                                                                            | List orders                                  | `ManageOrders`                 |
+| `GET`    | [`/admin/orders/export`](orders.md#get-adminordersexport)                                                               | Export orders                                | `ManageOrders`                 |
+| `GET`    | [`/admin/orders/{orderId}`](orders.md#get-adminordersorderid)                                                           | Get an order                                 | `ManageOrders`                 |
+| `POST`   | [`/admin/orders/{orderId}/process`](orders.md#post-adminordersorderidprocess)                                           | Start processing an order                    | `ManageOrders`                 |
+| `POST`   | [`/admin/orders/{orderId}/ship`](orders.md#post-adminordersorderidship)                                                 | Mark an order shipped                        | `ManageOrders`                 |
+| `POST`   | [`/admin/orders/{orderId}/deliver`](orders.md#post-adminordersorderiddeliver)                                           | Mark an order delivered                      | `ManageOrders`                 |
+| `POST`   | [`/admin/orders/{orderId}/markpaid`](orders.md#post-adminordersorderidmarkpaid)                                         | Mark an order paid                           | `ManageOrders`                 |
+| `POST`   | [`/admin/orders/{orderId}/cancel`](orders.md#post-adminordersorderidcancel)                                             | Cancel an order                              | `ManageOrders`                 |
+| `POST`   | [`/admin/orders/{orderId}/return`](orders.md#post-adminordersorderidreturn)                                             | Record a returned order                      | `ManageOrders`                 |
+| `POST`   | [`/admin/orders/{orderId}/notes`](orders.md#post-adminordersorderidnotes)                                               | Add a note to an order                       | `ManageOrders`                 |
+| `PUT`    | [`/admin/orders/{orderId}/items`](orders.md#put-adminordersorderiditems)                                                | Edit an order's items                        | `ManageOrders`                 |
+| `PUT`    | [`/admin/orders/{orderId}/addresses`](orders.md#put-adminordersorderidaddresses)                                        | Edit an order's addresses                    | `ManageOrders`                 |
+| `GET`    | [`/admin/discounts`](discounts.md#get-admindiscounts)                                                                   | List discounts                               | `ManageDiscounts`              |
+| `POST`   | [`/admin/discounts`](discounts.md#post-admindiscounts)                                                                  | Create a discount                            | `ManageDiscounts`              |
+| `GET`    | [`/admin/discounts/{discountId}`](discounts.md#get-admindiscountsdiscountid)                                            | Get a discount                               | `ManageDiscounts`              |
+| `PUT`    | [`/admin/discounts/{discountId}`](discounts.md#put-admindiscountsdiscountid)                                            | Replace a discount                           | `ManageDiscounts`              |
+| `DELETE` | [`/admin/discounts/{discountId}`](discounts.md#delete-admindiscountsdiscountid)                                         | Delete a discount                            | `ManageDiscounts`              |
+| `GET`    | [`/admin/discounts/{discountId}/usage`](discounts.md#get-admindiscountsdiscountidusage)                                 | List a discount's usage                      | `ManageDiscounts`              |
+| `POST`   | [`/admin/pictures`](pictures.md#post-adminpictures)                                                                     | Upload a picture                             | `ManageCatalog`                |
+| `GET`    | [`/admin/directory/districts`](directory.md#get-admindirectorydistricts)                                                | List districts                               | `ManageDirectory`              |
+| `POST`   | [`/admin/directory/districts`](directory.md#post-admindirectorydistricts)                                               | Create a district                            | `ManageDirectory`              |
+| `GET`    | [`/admin/directory/districts/{districtId}`](directory.md#get-admindirectorydistrictsdistrictid)                         | Get a district                               | `ManageDirectory`              |
+| `PUT`    | [`/admin/directory/districts/{districtId}`](directory.md#put-admindirectorydistrictsdistrictid)                         | Replace a district                           | `ManageDirectory`              |
+| `DELETE` | [`/admin/directory/districts/{districtId}`](directory.md#delete-admindirectorydistrictsdistrictid)                      | Delete a district                            | `ManageDirectory`              |
+| `GET`    | [`/admin/directory/districts/{districtId}/cities`](directory.md#get-admindirectorydistrictsdistrictidcities)            | List the cities of a district                | `ManageDirectory`              |
+| `POST`   | [`/admin/directory/districts/{districtId}/cities`](directory.md#post-admindirectorydistrictsdistrictidcities)           | Create a city in a district                  | `ManageDirectory`              |
+| `GET`    | [`/admin/directory/cities/{cityId}`](directory.md#get-admindirectorycitiescityid)                                       | Get a city                                   | `ManageDirectory`              |
+| `PUT`    | [`/admin/directory/cities/{cityId}`](directory.md#put-admindirectorycitiescityid)                                       | Replace a city                               | `ManageDirectory`              |
+| `DELETE` | [`/admin/directory/cities/{cityId}`](directory.md#delete-admindirectorycitiescityid)                                    | Delete a city                                | `ManageDirectory`              |
+| `POST`   | [`/admin/maintenance/delete-guest-carts`](maintenance.md#post-adminmaintenancedelete-guest-carts)                       | Delete guests' old carts and wishlists       | `ManageMaintenance`            |
+| `GET`    | [`/admin/maintenance/system-info`](maintenance.md#get-adminmaintenancesystem-info)                                      | Get system information                       | `ManageMaintenance`            |

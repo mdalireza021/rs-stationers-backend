@@ -4,18 +4,18 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/shipping/methods`](#get-adminshippingmethods) | List shipping methods | `ManageShipping` |
-| `POST` | [`/admin/shipping/methods`](#post-adminshippingmethods) | Create a shipping method | `ManageShipping` |
-| `GET` | [`/admin/shipping/methods/{shippingMethodId}`](#get-adminshippingmethodsshippingmethodid) | Get a shipping method | `ManageShipping` |
-| `PUT` | [`/admin/shipping/methods/{shippingMethodId}`](#put-adminshippingmethodsshippingmethodid) | Replace a shipping method | `ManageShipping` |
-| `DELETE` | [`/admin/shipping/methods/{shippingMethodId}`](#delete-adminshippingmethodsshippingmethodid) | Delete a shipping method | `ManageShipping` |
-| `GET` | [`/admin/shipping/rates`](#get-adminshippingrates) | List shipping rates | `ManageShipping` |
-| `POST` | [`/admin/shipping/rates`](#post-adminshippingrates) | Create a shipping rate | `ManageShipping` |
-| `GET` | [`/admin/shipping/rates/{shippingRateId}`](#get-adminshippingratesshippingrateid) | Get a shipping rate | `ManageShipping` |
-| `PUT` | [`/admin/shipping/rates/{shippingRateId}`](#put-adminshippingratesshippingrateid) | Replace a shipping rate | `ManageShipping` |
-| `DELETE` | [`/admin/shipping/rates/{shippingRateId}`](#delete-adminshippingratesshippingrateid) | Delete a shipping rate | `ManageShipping` |
+| Method   | Path                                                                                         | What it does              | Permission       |
+| -------- | -------------------------------------------------------------------------------------------- | ------------------------- | ---------------- |
+| `GET`    | [`/admin/shipping/methods`](#get-adminshippingmethods)                                       | List shipping methods     | `ManageShipping` |
+| `POST`   | [`/admin/shipping/methods`](#post-adminshippingmethods)                                      | Create a shipping method  | `ManageShipping` |
+| `GET`    | [`/admin/shipping/methods/{shippingMethodId}`](#get-adminshippingmethodsshippingmethodid)    | Get a shipping method     | `ManageShipping` |
+| `PUT`    | [`/admin/shipping/methods/{shippingMethodId}`](#put-adminshippingmethodsshippingmethodid)    | Replace a shipping method | `ManageShipping` |
+| `DELETE` | [`/admin/shipping/methods/{shippingMethodId}`](#delete-adminshippingmethodsshippingmethodid) | Delete a shipping method  | `ManageShipping` |
+| `GET`    | [`/admin/shipping/rates`](#get-adminshippingrates)                                           | List shipping rates       | `ManageShipping` |
+| `POST`   | [`/admin/shipping/rates`](#post-adminshippingrates)                                          | Create a shipping rate    | `ManageShipping` |
+| `GET`    | [`/admin/shipping/rates/{shippingRateId}`](#get-adminshippingratesshippingrateid)            | Get a shipping rate       | `ManageShipping` |
+| `PUT`    | [`/admin/shipping/rates/{shippingRateId}`](#put-adminshippingratesshippingrateid)            | Replace a shipping rate   | `ManageShipping` |
+| `DELETE` | [`/admin/shipping/rates/{shippingRateId}`](#delete-adminshippingratesshippingrateid)         | Delete a shipping rate    | `ManageShipping` |
 
 ### GET /admin/shipping/methods
 
@@ -46,10 +46,10 @@ Every method, active or not, in display order.
   ]
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageShipping` permission.
-
 
 ---
 
@@ -63,12 +63,12 @@ A new method delivers nowhere until it has rates.
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 200 |  |
-| `description` | string or null | no | max length 1000 |  |
-| `displayOrder` | number | no | default `0` |  |
-| `active` | boolean | no | default `true` | Inactive methods are not offered to customers. |
+| Field          | Type           | Required | Rules           | Description                                    |
+| -------------- | -------------- | -------- | --------------- | ---------------------------------------------- |
+| `name`         | string         | yes      | max length 200  |                                                |
+| `description`  | string or null | no       | max length 1000 |                                                |
+| `displayOrder` | number         | no       | default `0`     |                                                |
+| `active`       | boolean        | no       | default `true`  | Inactive methods are not offered to customers. |
 
 Example:
 
@@ -80,6 +80,7 @@ Example:
   "active": true
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -99,23 +100,23 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.shippingMethodId` | number |  |  |
-| `data.name` | string |  |  |
-| `data.description` | string or null |  |  |
-| `data.displayOrder` | number |  |  |
-| `data.active` | boolean |  |  |
-| `data.createdAt` | string (date-time) or null |  |  |
+| Field                   | Type                       | Rules | Description |
+| ----------------------- | -------------------------- | ----- | ----------- |
+| `data.shippingMethodId` | number                     |       |             |
+| `data.name`             | string                     |       |             |
+| `data.description`      | string or null             |       |             |
+| `data.displayOrder`     | number                     |       |             |
+| `data.active`           | boolean                    |       |             |
+| `data.createdAt`        | string (date-time) or null |       |             |
 
 </details>
 
 - **400** The headers or the body are invalid, or the item breaks a rule. `errors` lists every problem.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageShipping` permission.
-
 
 ---
 
@@ -127,9 +128,9 @@ Permission: `ManageShipping`.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `shippingMethodId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name               | In   | Type    | Required | Rules                 | Description |
+| ------------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `shippingMethodId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -150,13 +151,13 @@ Permission: `ManageShipping`.
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/shipping/methods](#post-adminshippingmethods).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageShipping` permission.
 - **404** There is no such shipping method.
-
 
 ---
 
@@ -170,18 +171,18 @@ Anything left out takes its default. Deactivate a method to stop offering it.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `shippingMethodId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name               | In   | Type    | Required | Rules                 | Description |
+| ------------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `shippingMethodId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 200 |  |
-| `description` | string or null | no | max length 1000 |  |
-| `displayOrder` | number | no | default `0` |  |
-| `active` | boolean | no | default `true` | Inactive methods are not offered to customers. |
+| Field          | Type           | Required | Rules           | Description                                    |
+| -------------- | -------------- | -------- | --------------- | ---------------------------------------------- |
+| `name`         | string         | yes      | max length 200  |                                                |
+| `description`  | string or null | no       | max length 1000 |                                                |
+| `displayOrder` | number         | no       | default `0`     |                                                |
+| `active`       | boolean        | no       | default `true`  | Inactive methods are not offered to customers. |
 
 Example:
 
@@ -193,6 +194,7 @@ Example:
   "active": true
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -212,13 +214,13 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/shipping/methods](#post-adminshippingmethods).
 
 - **400** The headers or the body are invalid, or the item breaks a rule. `errors` lists every problem.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageShipping` permission.
 - **404** There is no such shipping method.
-
 
 ---
 
@@ -232,9 +234,9 @@ Deletes the method and all its rates.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `shippingMethodId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name               | In   | Type    | Required | Rules                 | Description |
+| ------------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `shippingMethodId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -248,11 +250,11 @@ Deletes the method and all its rates.
   "data": null
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageShipping` permission.
 - **404** There is no such shipping method.
-
 
 ---
 
@@ -266,12 +268,12 @@ A page of rates, by method and then place. Filter by method or district.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `shippingMethodId` | query | number | no | min 1; max 2147483647 |  |
-| `districtId` | query | number | no | min 1; max 2147483647 |  |
+| Name               | In    | Type   | Required | Rules                         | Description |
+| ------------------ | ----- | ------ | -------- | ----------------------------- | ----------- |
+| `pageNumber`       | query | number | no       | min 1; max 10000; default `1` |             |
+| `pageSize`         | query | number | no       | min 1; max 100; default `20`  |             |
+| `shippingMethodId` | query | number | no       | min 1; max 2147483647         |             |
+| `districtId`       | query | number | no       | min 1; max 2147483647         |             |
 
 **Responses**
 
@@ -300,28 +302,28 @@ A page of rates, by method and then place. Filter by method or district.
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.items` | object[] |  |  |
-| `data.items[].shippingRateId` | number |  |  |
-| `data.items[].shippingMethodId` | number |  |  |
-| `data.items[].districtId` | number or null |  |  |
-| `data.items[].cityId` | number or null |  |  |
-| `data.items[].rate` | number |  |  |
-| `data.items[].createdAt` | string (date-time) or null |  |  |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
+| Field                           | Type                       | Rules | Description |
+| ------------------------------- | -------------------------- | ----- | ----------- |
+| `data.items`                    | object[]                   |       |             |
+| `data.items[].shippingRateId`   | number                     |       |             |
+| `data.items[].shippingMethodId` | number                     |       |             |
+| `data.items[].districtId`       | number or null             |       |             |
+| `data.items[].cityId`           | number or null             |       |             |
+| `data.items[].rate`             | number                     |       |             |
+| `data.items[].createdAt`        | string (date-time) or null |       |             |
+| `data.pageNumber`               | number                     |       |             |
+| `data.pageSize`                 | number                     |       |             |
+| `data.totalCount`               | number                     |       |             |
+| `data.totalPages`               | number                     |       |             |
 
 </details>
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageShipping` permission.
-
 
 ---
 
@@ -335,12 +337,12 @@ The method must exist. `districtId` null makes the default rate of the method; o
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `shippingMethodId` | number | yes | min 1; max 2147483647 |  |
-| `districtId` | number or null | yes |  | A published district; null for the default rate of the method, which applies wherever no district or city rate does. |
-| `cityId` | number or null | yes |  | A published city of the district, for a rate of that city only; null for the whole district. |
-| `rate` | number | yes | min 0; max 1000000 | In Taka. |
+| Field              | Type           | Required | Rules                 | Description                                                                                                          |
+| ------------------ | -------------- | -------- | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `shippingMethodId` | number         | yes      | min 1; max 2147483647 |                                                                                                                      |
+| `districtId`       | number or null | yes      |                       | A published district; null for the default rate of the method, which applies wherever no district or city rate does. |
+| `cityId`           | number or null | yes      |                       | A published city of the district, for a rate of that city only; null for the whole district.                         |
+| `rate`             | number         | yes      | min 0; max 1000000    | In Taka.                                                                                                             |
 
 Example:
 
@@ -352,6 +354,7 @@ Example:
   "rate": 60
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -371,16 +374,17 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.shippingRateId` | number |  |  |
-| `data.shippingMethodId` | number |  |  |
-| `data.districtId` | number or null |  |  |
-| `data.cityId` | number or null |  |  |
-| `data.rate` | number |  |  |
-| `data.createdAt` | string (date-time) or null |  |  |
+| Field                   | Type                       | Rules | Description |
+| ----------------------- | -------------------------- | ----- | ----------- |
+| `data.shippingRateId`   | number                     |       |             |
+| `data.shippingMethodId` | number                     |       |             |
+| `data.districtId`       | number or null             |       |             |
+| `data.cityId`           | number or null             |       |             |
+| `data.rate`             | number                     |       |             |
+| `data.createdAt`        | string (date-time) or null |       |             |
 
 </details>
 
@@ -388,7 +392,6 @@ Example:
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageShipping` permission.
 - **409** The method already has a rate for the place.
-
 
 ---
 
@@ -400,9 +403,9 @@ Permission: `ManageShipping`.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `shippingRateId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name             | In   | Type    | Required | Rules                 | Description |
+| ---------------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `shippingRateId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -423,13 +426,13 @@ Permission: `ManageShipping`.
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/shipping/rates](#post-adminshippingrates).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageShipping` permission.
 - **404** There is no such shipping rate.
-
 
 ---
 
@@ -443,18 +446,18 @@ The method must exist. `districtId` null makes the default rate of the method; o
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `shippingRateId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name             | In   | Type    | Required | Rules                 | Description |
+| ---------------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `shippingRateId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `shippingMethodId` | number | yes | min 1; max 2147483647 |  |
-| `districtId` | number or null | yes |  | A published district; null for the default rate of the method, which applies wherever no district or city rate does. |
-| `cityId` | number or null | yes |  | A published city of the district, for a rate of that city only; null for the whole district. |
-| `rate` | number | yes | min 0; max 1000000 | In Taka. |
+| Field              | Type           | Required | Rules                 | Description                                                                                                          |
+| ------------------ | -------------- | -------- | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `shippingMethodId` | number         | yes      | min 1; max 2147483647 |                                                                                                                      |
+| `districtId`       | number or null | yes      |                       | A published district; null for the default rate of the method, which applies wherever no district or city rate does. |
+| `cityId`           | number or null | yes      |                       | A published city of the district, for a rate of that city only; null for the whole district.                         |
+| `rate`             | number         | yes      | min 0; max 1000000    | In Taka.                                                                                                             |
 
 Example:
 
@@ -466,6 +469,7 @@ Example:
   "rate": 60
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -485,6 +489,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/shipping/rates](#post-adminshippingrates).
 
 - **400** The headers or the body are invalid, or the item breaks a rule. `errors` lists every problem.
@@ -492,7 +497,6 @@ Fields of `data`: same as in [POST /admin/shipping/rates](#post-adminshippingrat
 - **403** The customer's roles do not grant the `ManageShipping` permission.
 - **404** There is no such shipping rate.
 - **409** The method already has a rate for the place.
-
 
 ---
 
@@ -504,9 +508,9 @@ Permission: `ManageShipping`.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `shippingRateId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name             | In   | Type    | Required | Rules                 | Description |
+| ---------------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `shippingRateId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -520,8 +524,8 @@ Permission: `ManageShipping`.
   "data": null
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageShipping` permission.
 - **404** There is no such shipping rate.
-

@@ -11,10 +11,6 @@ import { API_TAGS } from '../../shared/constants/app.constants.js';
 import { Permission } from '../security/permissions.js';
 import { RequirePermission } from '../security/require-permission.decorator.js';
 import {
-  AdminAppLandingSettingsDto,
-  AdminAppLandingSettingsResponseDto,
-} from './dto/app-landing-settings.dto.js';
-import {
   StoreSettingsDto,
   StoreSettingsResponseDto,
 } from './dto/store-settings.dto.js';
@@ -98,36 +94,5 @@ export class AdminSettingsController {
     @Body() settings: StorefrontSettingsDto,
   ): Promise<StorefrontSettingsDto> {
     return this.settingsService.updateStorefrontSettings(settings);
-  }
-
-  @Get('app-landing')
-  @ResponseMessage('App landing settings')
-  @ApiOperation({
-    summary: 'Get app landing settings',
-    description: `${ADMIN_NOTE} What the mobile app shows on launch: home page sections, the slider, app versions and store links. Settings never saved have their default values.`,
-  })
-  @ApiOkResponse({
-    description: 'The app landing settings in effect.',
-    type: AdminAppLandingSettingsResponseDto,
-  })
-  getAppLanding(): Promise<AdminAppLandingSettingsDto> {
-    return this.settingsService.getAppLandingSettings();
-  }
-
-  @Put('app-landing')
-  @ResponseMessage('App landing settings saved')
-  @ApiOperation({
-    summary: 'Replace app landing settings',
-    description: `${ADMIN_NOTE} ${REPLACE_NOTE} \`GET /home/applandingsettings\` returns them to the app.`,
-  })
-  @ApiOkResponse({
-    description: 'The saved app landing settings.',
-    type: AdminAppLandingSettingsResponseDto,
-  })
-  @ApiBadRequestResponse(INVALID_DOCS)
-  updateAppLanding(
-    @Body() settings: AdminAppLandingSettingsDto,
-  ): Promise<AdminAppLandingSettingsDto> {
-    return this.settingsService.updateAppLandingSettings(settings);
   }
 }

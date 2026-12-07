@@ -4,10 +4,10 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/emails`](#get-adminemails) | List emails | `ManageMessageQueue` |
-| `GET` | [`/admin/emails/{queuedEmailId}`](#get-adminemailsqueuedemailid) | Get an email | `ManageMessageQueue` |
+| Method | Path                                                                             | What it does        | Permission           |
+| ------ | -------------------------------------------------------------------------------- | ------------------- | -------------------- |
+| `GET`  | [`/admin/emails`](#get-adminemails)                                              | List emails         | `ManageMessageQueue` |
+| `GET`  | [`/admin/emails/{queuedEmailId}`](#get-adminemailsqueuedemailid)                 | Get an email        | `ManageMessageQueue` |
 | `POST` | [`/admin/emails/{queuedEmailId}/requeue`](#post-adminemailsqueuedemailidrequeue) | Send an email again | `ManageMessageQueue` |
 
 ### GET /admin/emails
@@ -20,13 +20,13 @@ The outbox, newest first, without the bodies. An email is `Queued` until sent, `
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `status` | query | enum | no | one of `Queued`, `Sent`, `Failed` |  |
-| `orderId` | query | number | no | min 1; max 2147483647 |  |
-| `q` | query | string | no |  | Part of the recipient or the subject. |
+| Name         | In    | Type   | Required | Rules                             | Description                           |
+| ------------ | ----- | ------ | -------- | --------------------------------- | ------------------------------------- |
+| `pageNumber` | query | number | no       | min 1; max 10000; default `1`     |                                       |
+| `pageSize`   | query | number | no       | min 1; max 100; default `20`      |                                       |
+| `status`     | query | enum   | no       | one of `Queued`, `Sent`, `Failed` |                                       |
+| `orderId`    | query | number | no       | min 1; max 2147483647             |                                       |
+| `q`          | query | string | no       |                                   | Part of the recipient or the subject. |
 
 **Responses**
 
@@ -63,36 +63,36 @@ The outbox, newest first, without the bodies. An email is `Queued` until sent, `
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.items` | object[] |  |  |
-| `data.items[].queuedEmailId` | number |  |  |
-| `data.items[].template` | enum | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |  |
-| `data.items[].status` | enum | one of `Queued`, `Sent`, `Failed` |  |
-| `data.items[].to` | string |  |  |
-| `data.items[].toName` | string or null |  |  |
-| `data.items[].subject` | string |  |  |
-| `data.items[].orderId` | number or null |  |  |
-| `data.items[].customerId` | number or null |  |  |
-| `data.items[].sentTries` | number |  | Attempts so far (at most 3). |
-| `data.items[].sentAt` | string (date-time) or null |  |  |
-| `data.items[].nextAttemptAt` | string (date-time) |  | When it may be sent, or tried again. |
-| `data.items[].lastError` | string or null |  | Why the last attempt failed. |
-| `data.items[].redacted` | boolean |  | True when the body was never stored because it held a password recovery link: the body shown is a placeholder. Such an email is sent once, at once, and cannot be sent again; failed after one attempt. |
-| `data.items[].createdAt` | string (date-time) or null |  |  |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
+| Field                        | Type                       | Rules                                                                                                                                                                                                                                                                                                         | Description                                                                                                                                                                                             |
+| ---------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data.items`                 | object[]                   |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.items[].queuedEmailId` | number                     |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.items[].template`      | enum                       | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |                                                                                                                                                                                                         |
+| `data.items[].status`        | enum                       | one of `Queued`, `Sent`, `Failed`                                                                                                                                                                                                                                                                             |                                                                                                                                                                                                         |
+| `data.items[].to`            | string                     |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.items[].toName`        | string or null             |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.items[].subject`       | string                     |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.items[].orderId`       | number or null             |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.items[].customerId`    | number or null             |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.items[].sentTries`     | number                     |                                                                                                                                                                                                                                                                                                               | Attempts so far (at most 3).                                                                                                                                                                            |
+| `data.items[].sentAt`        | string (date-time) or null |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.items[].nextAttemptAt` | string (date-time)         |                                                                                                                                                                                                                                                                                                               | When it may be sent, or tried again.                                                                                                                                                                    |
+| `data.items[].lastError`     | string or null             |                                                                                                                                                                                                                                                                                                               | Why the last attempt failed.                                                                                                                                                                            |
+| `data.items[].redacted`      | boolean                    |                                                                                                                                                                                                                                                                                                               | True when the body was never stored because it held a password recovery link: the body shown is a placeholder. Such an email is sent once, at once, and cannot be sent again; failed after one attempt. |
+| `data.items[].createdAt`     | string (date-time) or null |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.pageNumber`            | number                     |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.pageSize`              | number                     |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.totalCount`            | number                     |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.totalPages`            | number                     |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
 
 </details>
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageMessageQueue` permission.
-
 
 ---
 
@@ -106,9 +106,9 @@ With its HTML and plain-text bodies.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `queuedEmailId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name            | In   | Type    | Required | Rules                 | Description |
+| --------------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `queuedEmailId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -139,26 +139,27 @@ With its HTML and plain-text bodies.
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.queuedEmailId` | number |  |  |
-| `data.template` | enum | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |  |
-| `data.status` | enum | one of `Queued`, `Sent`, `Failed` |  |
-| `data.to` | string |  |  |
-| `data.toName` | string or null |  |  |
-| `data.subject` | string |  |  |
-| `data.orderId` | number or null |  |  |
-| `data.customerId` | number or null |  |  |
-| `data.sentTries` | number |  | Attempts so far (at most 3). |
-| `data.sentAt` | string (date-time) or null |  |  |
-| `data.nextAttemptAt` | string (date-time) |  | When it may be sent, or tried again. |
-| `data.lastError` | string or null |  | Why the last attempt failed. |
-| `data.redacted` | boolean |  | True when the body was never stored because it held a password recovery link: the body shown is a placeholder. Such an email is sent once, at once, and cannot be sent again; failed after one attempt. |
-| `data.createdAt` | string (date-time) or null |  |  |
-| `data.html` | string |  |  |
-| `data.text` | string |  |  |
+| Field                | Type                       | Rules                                                                                                                                                                                                                                                                                                         | Description                                                                                                                                                                                             |
+| -------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data.queuedEmailId` | number                     |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.template`      | enum                       | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |                                                                                                                                                                                                         |
+| `data.status`        | enum                       | one of `Queued`, `Sent`, `Failed`                                                                                                                                                                                                                                                                             |                                                                                                                                                                                                         |
+| `data.to`            | string                     |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.toName`        | string or null             |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.subject`       | string                     |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.orderId`       | number or null             |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.customerId`    | number or null             |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.sentTries`     | number                     |                                                                                                                                                                                                                                                                                                               | Attempts so far (at most 3).                                                                                                                                                                            |
+| `data.sentAt`        | string (date-time) or null |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.nextAttemptAt` | string (date-time)         |                                                                                                                                                                                                                                                                                                               | When it may be sent, or tried again.                                                                                                                                                                    |
+| `data.lastError`     | string or null             |                                                                                                                                                                                                                                                                                                               | Why the last attempt failed.                                                                                                                                                                            |
+| `data.redacted`      | boolean                    |                                                                                                                                                                                                                                                                                                               | True when the body was never stored because it held a password recovery link: the body shown is a placeholder. Such an email is sent once, at once, and cannot be sent again; failed after one attempt. |
+| `data.createdAt`     | string (date-time) or null |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.html`          | string                     |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
+| `data.text`          | string                     |                                                                                                                                                                                                                                                                                                               |                                                                                                                                                                                                         |
 
 </details>
 
@@ -166,7 +167,6 @@ With its HTML and plain-text bodies.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageMessageQueue` permission.
 - **404** There is no such email.
-
 
 ---
 
@@ -180,9 +180,9 @@ Queues a copy and sends it right after the response, e.g. for an email that fail
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `queuedEmailId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name            | In   | Type    | Required | Rules                 | Description |
+| --------------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `queuedEmailId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -213,6 +213,7 @@ Queues a copy and sends it right after the response, e.g. for an email that fail
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/emails/{queuedEmailId}](#get-adminemailsqueuedemailid).
 
 - **400** The `deviceId` header is missing or invalid.
@@ -221,4 +222,3 @@ Fields of `data`: same as in [GET /admin/emails/{queuedEmailId}](#get-adminemail
 - **404** There is no such email.
 - **409** The email is redacted: its body, a password recovery link, was never stored.
 - **503** Email is not configured (no SMTP_HOST).
-

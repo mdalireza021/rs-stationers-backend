@@ -47,6 +47,10 @@ export interface AppConfig {
     /** Null when CRON_SECRET is unset: job routes refuse every call. */
     cronSecret: string | null;
   };
+  security: {
+    /** Null when CREDENTIALS_ENCRYPTION_KEY is unset: none can be stored. */
+    credentialsEncryptionKey: string | null;
+  };
   pictures: {
     /** Null when CLOUDINARY_URL is unset: uploads are off. */
     cloudinary: CloudinaryConfig | null;
@@ -141,6 +145,9 @@ export default function configuration(): AppConfig {
     },
     jobs: {
       cronSecret: env.CRON_SECRET ?? null,
+    },
+    security: {
+      credentialsEncryptionKey: env.CREDENTIALS_ENCRYPTION_KEY ?? null,
     },
     pictures: {
       cloudinary: env.CLOUDINARY_URL

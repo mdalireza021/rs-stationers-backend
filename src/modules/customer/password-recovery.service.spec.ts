@@ -1,3 +1,4 @@
+import { DeviceAssociationService } from '../mobile-api/device-association.service.js';
 import {
   BadRequestException,
   ServiceUnavailableException,
@@ -26,6 +27,8 @@ const jane = {
   lastName: 'Doe',
 };
 const TOKEN = 'mJx1v0bq3l3dHq3S2xY8m3oQnA7p1kq3Rw9tGd4LZb0';
+
+const devices = { signedOutEverywhere: vi.fn() };
 
 describe('recovery tokens', () => {
   it('are 32 random bytes in base64url, stored as their SHA-256', () => {
@@ -66,6 +69,7 @@ describe('PasswordRecoveryService', () => {
         { provide: CustomerRepository, useValue: customers },
         { provide: PasswordHasher, useValue: passwords },
         { provide: EmailOutbox, useValue: outbox },
+        { provide: DeviceAssociationService, useValue: devices },
       ],
     }).compile();
     service = moduleRef.get(PasswordRecoveryService);

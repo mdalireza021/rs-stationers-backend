@@ -170,6 +170,9 @@ import { HomeSlider } from '../src/modules/home/schemas/home-slider.schema.js';
 import { HomeSliderRepository } from '../src/modules/home/home-slider.repository.js';
 import { InMemoryMessageTemplateRepository } from './fixtures/fakes/message-template.repository.fake.js';
 import { MessageTemplateRecord } from '../src/modules/email/schemas/message-template.schema.js';
+import { MobileDeviceRepository } from '../src/modules/mobile-api/mobile-device.repository.js';
+import { FirebaseServiceAccountRecord } from '../src/modules/mobile-api/schemas/firebase-service-account.schema.js';
+import { MobileDevice } from '../src/modules/mobile-api/schemas/mobile-device.schema.js';
 import { MessageTemplateRepository } from '../src/modules/email/message-template.repository.js';
 import { Topic } from '../src/modules/topic/schemas/topic.schema.js';
 import { TopicRepository } from '../src/modules/topic/topic.repository.js';
@@ -2891,6 +2894,17 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue({})
       .overrideProvider(MessageTemplateRepository)
       .useValue(messageTemplateRepository)
+      .overrideProvider(getModelToken(MobileDevice.name))
+      .useValue({})
+      .overrideProvider(getModelToken(FirebaseServiceAccountRecord.name))
+      .useValue({})
+      .overrideProvider(MobileDeviceRepository)
+      // Signing in and out update the device; there are none here.
+      .useValue({
+        linkCustomer: () => Promise.resolve(),
+        unlinkDevice: () => Promise.resolve(),
+        unlinkCustomer: () => Promise.resolve(),
+      })
       .overrideProvider(DatabaseInfoReader)
       .useValue({
         read: () =>
@@ -3006,8 +3020,16 @@ describe('Rs Stationers API (e2e)', () => {
       await request(http)
         .get('/api/v1/home/applandingsettings')
         .set('deviceId', DEVICE_ID)
-        .set('Token', signToken(6039754))
+        .set('Token', await registerCustomer())
         .expect(200);
+    });
+
+    it('returns 401 for a Token whose account is gone', async () => {
+      await request(http)
+        .get('/api/v1/home/applandingsettings')
+        .set('deviceId', DEVICE_ID)
+        .set('Token', signToken(6039754))
+        .expect(401);
     });
 
     it('returns 400 without a deviceId header', async () => {
@@ -5741,6 +5763,7 @@ describe('Rs Stationers API (e2e)', () => {
         iosForceUpdate: false,
         appStoreUrl: '',
         logoUrl: 'https://cdn.test/logo.png',
+        countryCode: 'BD',
       };
       const group = (
         method: 'get' | 'put',
@@ -5816,6 +5839,7 @@ describe('Rs Stationers API (e2e)', () => {
             playStoreUrl: 'http://play.test/rs',
             logoUrl: null,
             sliderAutoPlayTimeout: 0,
+            countryCode: 'bangladesh',
           })
           .expect(400);
         expect((res.body as { errors: string[] }).errors).toEqual(
@@ -5824,6 +5848,7 @@ describe('Rs Stationers API (e2e)', () => {
             "playStoreUrl must be an https URL or ''",
             "logoUrl must be an https URL or ''",
             'sliderAutoPlayTimeout must not be less than 1',
+            "countryCode must look like +880 or BD, or be ''",
           ]),
         );
       });
@@ -5852,6 +5877,7 @@ describe('Rs Stationers API (e2e)', () => {
             AndroidVersion: '6.1.0',
             AndriodForceUpdate: true,
             LogoUrl: 'https://cdn.test/logo.png',
+            CountryCode: 'BD',
           },
         });
 
@@ -10960,6 +10986,21 @@ describe('Rs Stationers API (e2e)', () => {
         .get('/api/v1/health')
         .set('Origin', 'https://evil.example');
       expect(denied.headers['access-control-allow-origin']).toBeUndefined();
+    });
+
+    it('serves Swagger UI with scripts from the CDN the Content-Security-Policy allows', async () => {
+      // swagger-ui-dist is not packaged into the Vercel function, so its own
+      // files 404 there; the page loads them from the CDN instead.
+      const res = await request(http).get('/api/docs').expect(200);
+      expect(res.text).toContain(
+        'https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.35.0/swagger-ui-bundle.min.js',
+      );
+      expect(res.text).toContain(
+        'https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.35.0/swagger-ui.min.css',
+      );
+      expect(res.headers['content-security-policy']).toMatch(
+        /script-src 'self' https:\/\/cdnjs\.cloudflare\.com;/,
+      );
     });
 
     it('serves the OpenAPI document with the health endpoint', async () => {

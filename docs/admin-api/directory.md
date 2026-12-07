@@ -4,18 +4,18 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/directory/districts`](#get-admindirectorydistricts) | List districts | `ManageDirectory` |
-| `POST` | [`/admin/directory/districts`](#post-admindirectorydistricts) | Create a district | `ManageDirectory` |
-| `GET` | [`/admin/directory/districts/{districtId}`](#get-admindirectorydistrictsdistrictid) | Get a district | `ManageDirectory` |
-| `PUT` | [`/admin/directory/districts/{districtId}`](#put-admindirectorydistrictsdistrictid) | Replace a district | `ManageDirectory` |
-| `DELETE` | [`/admin/directory/districts/{districtId}`](#delete-admindirectorydistrictsdistrictid) | Delete a district | `ManageDirectory` |
-| `GET` | [`/admin/directory/districts/{districtId}/cities`](#get-admindirectorydistrictsdistrictidcities) | List the cities of a district | `ManageDirectory` |
-| `POST` | [`/admin/directory/districts/{districtId}/cities`](#post-admindirectorydistrictsdistrictidcities) | Create a city in a district | `ManageDirectory` |
-| `GET` | [`/admin/directory/cities/{cityId}`](#get-admindirectorycitiescityid) | Get a city | `ManageDirectory` |
-| `PUT` | [`/admin/directory/cities/{cityId}`](#put-admindirectorycitiescityid) | Replace a city | `ManageDirectory` |
-| `DELETE` | [`/admin/directory/cities/{cityId}`](#delete-admindirectorycitiescityid) | Delete a city | `ManageDirectory` |
+| Method   | Path                                                                                              | What it does                  | Permission        |
+| -------- | ------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------- |
+| `GET`    | [`/admin/directory/districts`](#get-admindirectorydistricts)                                      | List districts                | `ManageDirectory` |
+| `POST`   | [`/admin/directory/districts`](#post-admindirectorydistricts)                                     | Create a district             | `ManageDirectory` |
+| `GET`    | [`/admin/directory/districts/{districtId}`](#get-admindirectorydistrictsdistrictid)               | Get a district                | `ManageDirectory` |
+| `PUT`    | [`/admin/directory/districts/{districtId}`](#put-admindirectorydistrictsdistrictid)               | Replace a district            | `ManageDirectory` |
+| `DELETE` | [`/admin/directory/districts/{districtId}`](#delete-admindirectorydistrictsdistrictid)            | Delete a district             | `ManageDirectory` |
+| `GET`    | [`/admin/directory/districts/{districtId}/cities`](#get-admindirectorydistrictsdistrictidcities)  | List the cities of a district | `ManageDirectory` |
+| `POST`   | [`/admin/directory/districts/{districtId}/cities`](#post-admindirectorydistrictsdistrictidcities) | Create a city in a district   | `ManageDirectory` |
+| `GET`    | [`/admin/directory/cities/{cityId}`](#get-admindirectorycitiescityid)                             | Get a city                    | `ManageDirectory` |
+| `PUT`    | [`/admin/directory/cities/{cityId}`](#put-admindirectorycitiescityid)                             | Replace a city                | `ManageDirectory` |
+| `DELETE` | [`/admin/directory/cities/{cityId}`](#delete-admindirectorycitiescityid)                          | Delete a city                 | `ManageDirectory` |
 
 ### GET /admin/directory/districts
 
@@ -27,12 +27,12 @@ A page of districts, published or not, in display order then by name, with their
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `q` | query | string | no |  | Part of the name. |
-| `published` | query | enum | no | one of `true`, `false` |  |
+| Name         | In    | Type   | Required | Rules                         | Description       |
+| ------------ | ----- | ------ | -------- | ----------------------------- | ----------------- |
+| `pageNumber` | query | number | no       | min 1; max 10000; default `1` |                   |
+| `pageSize`   | query | number | no       | min 1; max 100; default `20`  |                   |
+| `q`          | query | string | no       |                               | Part of the name. |
+| `published`  | query | enum   | no       | one of `true`, `false`        |                   |
 
 **Responses**
 
@@ -60,27 +60,27 @@ A page of districts, published or not, in display order then by name, with their
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.items` | object[] |  |  |
-| `data.items[].districtId` | number |  |  |
-| `data.items[].name` | string |  |  |
-| `data.items[].published` | boolean |  |  |
-| `data.items[].displayOrder` | number |  |  |
-| `data.items[].cityCount` | number |  | Cities of the district, published or not. |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
+| Field                       | Type     | Rules | Description                               |
+| --------------------------- | -------- | ----- | ----------------------------------------- |
+| `data.items`                | object[] |       |                                           |
+| `data.items[].districtId`   | number   |       |                                           |
+| `data.items[].name`         | string   |       |                                           |
+| `data.items[].published`    | boolean  |       |                                           |
+| `data.items[].displayOrder` | number   |       |                                           |
+| `data.items[].cityCount`    | number   |       | Cities of the district, published or not. |
+| `data.pageNumber`           | number   |       |                                           |
+| `data.pageSize`             | number   |       |                                           |
+| `data.totalCount`           | number   |       |                                           |
+| `data.totalPages`           | number   |       |                                           |
 
 </details>
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageDirectory` permission.
-
 
 ---
 
@@ -92,11 +92,11 @@ Permission: `ManageDirectory`.
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 100 | Unique among districts, or among the cities of the district, ignoring case. |
-| `published` | boolean | no | default `true` | Unpublished places are hidden from customers and cannot be chosen for an address or a shipping rate. |
-| `displayOrder` | number | no | default `0` | Lowest first. |
+| Field          | Type    | Required | Rules          | Description                                                                                          |
+| -------------- | ------- | -------- | -------------- | ---------------------------------------------------------------------------------------------------- |
+| `name`         | string  | yes      | max length 100 | Unique among districts, or among the cities of the district, ignoring case.                          |
+| `published`    | boolean | no       | default `true` | Unpublished places are hidden from customers and cannot be chosen for an address or a shipping rate. |
+| `displayOrder` | number  | no       | default `0`    | Lowest first.                                                                                        |
 
 Example:
 
@@ -107,6 +107,7 @@ Example:
   "displayOrder": 0
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -134,21 +135,22 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.districtId` | number |  |  |
-| `data.name` | string |  |  |
-| `data.published` | boolean |  |  |
-| `data.displayOrder` | number |  |  |
-| `data.cityCount` | number |  | Cities of the district, published or not. |
-| `data.cities` | object[] |  | Every city of the district, published or not. |
-| `data.cities[].cityId` | number |  |  |
-| `data.cities[].districtId` | number |  |  |
-| `data.cities[].name` | string |  |  |
-| `data.cities[].published` | boolean |  |  |
-| `data.cities[].displayOrder` | number |  |  |
+| Field                        | Type     | Rules | Description                                   |
+| ---------------------------- | -------- | ----- | --------------------------------------------- |
+| `data.districtId`            | number   |       |                                               |
+| `data.name`                  | string   |       |                                               |
+| `data.published`             | boolean  |       |                                               |
+| `data.displayOrder`          | number   |       |                                               |
+| `data.cityCount`             | number   |       | Cities of the district, published or not.     |
+| `data.cities`                | object[] |       | Every city of the district, published or not. |
+| `data.cities[].cityId`       | number   |       |                                               |
+| `data.cities[].districtId`   | number   |       |                                               |
+| `data.cities[].name`         | string   |       |                                               |
+| `data.cities[].published`    | boolean  |       |                                               |
+| `data.cities[].displayOrder` | number   |       |                                               |
 
 </details>
 
@@ -156,7 +158,6 @@ Example:
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageDirectory` permission.
 - **409** Another district, or another city of the district, has the name (ignoring case).
-
 
 ---
 
@@ -170,9 +171,9 @@ With every city, published or not.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `districtId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `districtId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -201,13 +202,13 @@ With every city, published or not.
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/directory/districts](#post-admindirectorydistricts).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageDirectory` permission.
 - **404** There is no such district.
-
 
 ---
 
@@ -221,17 +222,17 @@ Anything left out takes its default. Unpublishing a district hides it, but not i
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `districtId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `districtId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 100 | Unique among districts, or among the cities of the district, ignoring case. |
-| `published` | boolean | no | default `true` | Unpublished places are hidden from customers and cannot be chosen for an address or a shipping rate. |
-| `displayOrder` | number | no | default `0` | Lowest first. |
+| Field          | Type    | Required | Rules          | Description                                                                                          |
+| -------------- | ------- | -------- | -------------- | ---------------------------------------------------------------------------------------------------- |
+| `name`         | string  | yes      | max length 100 | Unique among districts, or among the cities of the district, ignoring case.                          |
+| `published`    | boolean | no       | default `true` | Unpublished places are hidden from customers and cannot be chosen for an address or a shipping rate. |
+| `displayOrder` | number  | no       | default `0`    | Lowest first.                                                                                        |
 
 Example:
 
@@ -242,6 +243,7 @@ Example:
   "displayOrder": 0
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -269,6 +271,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/directory/districts](#post-admindirectorydistricts).
 
 - **400** The headers or the body are invalid. `errors` lists every problem.
@@ -276,7 +279,6 @@ Fields of `data`: same as in [POST /admin/directory/districts](#post-admindirect
 - **403** The customer's roles do not grant the `ManageDirectory` permission.
 - **404** There is no such district.
 - **409** Another district, or another city of the district, has the name (ignoring case).
-
 
 ---
 
@@ -290,9 +292,9 @@ Only an unpublished place can be deleted, and only once no shipping rate, custom
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `districtId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `districtId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -306,12 +308,12 @@ Only an unpublished place can be deleted, and only once no shipping rate, custom
   "data": null
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageDirectory` permission.
 - **404** There is no such district.
 - **409** The place is published or in use; `errors` says what uses it. Nothing was deleted.
-
 
 ---
 
@@ -325,9 +327,9 @@ Every city, published or not, in display order then by name.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `districtId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `districtId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -349,11 +351,11 @@ Every city, published or not, in display order then by name.
   ]
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageDirectory` permission.
 - **404** There is no such district.
-
 
 ---
 
@@ -365,17 +367,17 @@ Permission: `ManageDirectory`.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `districtId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `districtId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 100 | Unique among districts, or among the cities of the district, ignoring case. |
-| `published` | boolean | no | default `true` | Unpublished places are hidden from customers and cannot be chosen for an address or a shipping rate. |
-| `displayOrder` | number | no | default `0` | Lowest first. |
+| Field          | Type    | Required | Rules          | Description                                                                                          |
+| -------------- | ------- | -------- | -------------- | ---------------------------------------------------------------------------------------------------- |
+| `name`         | string  | yes      | max length 100 | Unique among districts, or among the cities of the district, ignoring case.                          |
+| `published`    | boolean | no       | default `true` | Unpublished places are hidden from customers and cannot be chosen for an address or a shipping rate. |
+| `displayOrder` | number  | no       | default `0`    | Lowest first.                                                                                        |
 
 Example:
 
@@ -386,6 +388,7 @@ Example:
   "displayOrder": 0
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -404,15 +407,16 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.cityId` | number |  |  |
-| `data.districtId` | number |  |  |
-| `data.name` | string |  |  |
-| `data.published` | boolean |  |  |
-| `data.displayOrder` | number |  |  |
+| Field               | Type    | Rules | Description |
+| ------------------- | ------- | ----- | ----------- |
+| `data.cityId`       | number  |       |             |
+| `data.districtId`   | number  |       |             |
+| `data.name`         | string  |       |             |
+| `data.published`    | boolean |       |             |
+| `data.displayOrder` | number  |       |             |
 
 </details>
 
@@ -421,7 +425,6 @@ Example:
 - **403** The customer's roles do not grant the `ManageDirectory` permission.
 - **404** There is no such district.
 - **409** Another district, or another city of the district, has the name (ignoring case).
-
 
 ---
 
@@ -433,9 +436,9 @@ Permission: `ManageDirectory`.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `cityId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name     | In   | Type    | Required | Rules                 | Description |
+| -------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `cityId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -455,13 +458,13 @@ Permission: `ManageDirectory`.
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/directory/districts/{districtId}/cities](#post-admindirectorydistrictsdistrictidcities).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageDirectory` permission.
 - **404** There is no such city.
-
 
 ---
 
@@ -475,17 +478,17 @@ Anything left out takes its default; a city stays in its district.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `cityId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name     | In   | Type    | Required | Rules                 | Description |
+| -------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `cityId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 100 | Unique among districts, or among the cities of the district, ignoring case. |
-| `published` | boolean | no | default `true` | Unpublished places are hidden from customers and cannot be chosen for an address or a shipping rate. |
-| `displayOrder` | number | no | default `0` | Lowest first. |
+| Field          | Type    | Required | Rules          | Description                                                                                          |
+| -------------- | ------- | -------- | -------------- | ---------------------------------------------------------------------------------------------------- |
+| `name`         | string  | yes      | max length 100 | Unique among districts, or among the cities of the district, ignoring case.                          |
+| `published`    | boolean | no       | default `true` | Unpublished places are hidden from customers and cannot be chosen for an address or a shipping rate. |
+| `displayOrder` | number  | no       | default `0`    | Lowest first.                                                                                        |
 
 Example:
 
@@ -496,6 +499,7 @@ Example:
   "displayOrder": 0
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -514,6 +518,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/directory/districts/{districtId}/cities](#post-admindirectorydistrictsdistrictidcities).
 
 - **400** The headers or the body are invalid. `errors` lists every problem.
@@ -521,7 +526,6 @@ Fields of `data`: same as in [POST /admin/directory/districts/{districtId}/citie
 - **403** The customer's roles do not grant the `ManageDirectory` permission.
 - **404** There is no such city.
 - **409** Another district, or another city of the district, has the name (ignoring case).
-
 
 ---
 
@@ -535,9 +539,9 @@ Only an unpublished place can be deleted, and only once no shipping rate, custom
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `cityId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name     | In   | Type    | Required | Rules                 | Description |
+| -------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `cityId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -551,9 +555,9 @@ Only an unpublished place can be deleted, and only once no shipping rate, custom
   "data": null
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageDirectory` permission.
 - **404** There is no such city.
 - **409** The place is published or in use; `errors` says what uses it. Nothing was deleted.
-

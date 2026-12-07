@@ -4,13 +4,13 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/message-templates`](#get-adminmessage-templates) | List message templates | `ManageMessageTemplates` |
-| `GET` | [`/admin/message-templates/{name}`](#get-adminmessage-templatesname) | Get a message template | `ManageMessageTemplates` |
-| `PUT` | [`/admin/message-templates/{name}`](#put-adminmessage-templatesname) | Save a message template | `ManageMessageTemplates` |
-| `DELETE` | [`/admin/message-templates/{name}`](#delete-adminmessage-templatesname) | Revert a message template | `ManageMessageTemplates` |
-| `POST` | [`/admin/message-templates/{name}/preview`](#post-adminmessage-templatesnamepreview) | Preview a message template | `ManageMessageTemplates` |
+| Method   | Path                                                                                 | What it does               | Permission               |
+| -------- | ------------------------------------------------------------------------------------ | -------------------------- | ------------------------ |
+| `GET`    | [`/admin/message-templates`](#get-adminmessage-templates)                            | List message templates     | `ManageMessageTemplates` |
+| `GET`    | [`/admin/message-templates/{name}`](#get-adminmessage-templatesname)                 | Get a message template     | `ManageMessageTemplates` |
+| `PUT`    | [`/admin/message-templates/{name}`](#put-adminmessage-templatesname)                 | Save a message template    | `ManageMessageTemplates` |
+| `DELETE` | [`/admin/message-templates/{name}`](#delete-adminmessage-templatesname)              | Revert a message template  | `ManageMessageTemplates` |
+| `POST`   | [`/admin/message-templates/{name}/preview`](#post-adminmessage-templatesnamepreview) | Preview a message template | `ManageMessageTemplates` |
 
 ### GET /admin/message-templates
 
@@ -41,10 +41,10 @@ Every email the store sends, and whether a saved, active template words it. With
   ]
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageMessageTemplates` permission.
-
 
 ---
 
@@ -58,9 +58,9 @@ The saved template, if any; the starter (the coded email written with tokens); a
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `name` | path | enum | yes | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |  |
+| Name   | In   | Type | Required | Rules                                                                                                                                                                                                                                                                                                         | Description |
+| ------ | ---- | ---- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `name` | path | enum | yes      | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |             |
 
 **Responses**
 
@@ -96,26 +96,27 @@ The saved template, if any; the starter (the coded email written with tokens); a
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.name` | enum | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |  |
-| `data.description` | string |  |  |
-| `data.template` | object or null |  | Null when none is saved: the coded email is sent. |
-| `data.template.subject` | string |  |  |
-| `data.template.body` | string |  |  |
-| `data.template.isActive` | boolean |  | Off: the coded email is sent. |
-| `data.template.updatedAt` | string (date-time) or null |  |  |
-| `data.default` | object |  | The coded email written with tokens, to start a template from. |
-| `data.default.subject` | string |  |  |
-| `data.default.body` | string |  |  |
-| `data.tokens` | object[] |  |  |
-| `data.tokens[].token` | string |  |  |
-| `data.tokens[].description` | string |  |  |
-| `data.tokens[].example` | string |  | What the preview shows, as plain text. |
-| `data.tokens[].bodyOnly` | boolean |  | Only for the body: an HTML table, or a secret such as the recovery link. |
-| `data.tokens[].required` | boolean |  | The body must show it. |
+| Field                       | Type                       | Rules                                                                                                                                                                                                                                                                                                         | Description                                                              |
+| --------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `data.name`                 | enum                       | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |                                                                          |
+| `data.description`          | string                     |                                                                                                                                                                                                                                                                                                               |                                                                          |
+| `data.template`             | object or null             |                                                                                                                                                                                                                                                                                                               | Null when none is saved: the coded email is sent.                        |
+| `data.template.subject`     | string                     |                                                                                                                                                                                                                                                                                                               |                                                                          |
+| `data.template.body`        | string                     |                                                                                                                                                                                                                                                                                                               |                                                                          |
+| `data.template.isActive`    | boolean                    |                                                                                                                                                                                                                                                                                                               | Off: the coded email is sent.                                            |
+| `data.template.updatedAt`   | string (date-time) or null |                                                                                                                                                                                                                                                                                                               |                                                                          |
+| `data.default`              | object                     |                                                                                                                                                                                                                                                                                                               | The coded email written with tokens, to start a template from.           |
+| `data.default.subject`      | string                     |                                                                                                                                                                                                                                                                                                               |                                                                          |
+| `data.default.body`         | string                     |                                                                                                                                                                                                                                                                                                               |                                                                          |
+| `data.tokens`               | object[]                   |                                                                                                                                                                                                                                                                                                               |                                                                          |
+| `data.tokens[].token`       | string                     |                                                                                                                                                                                                                                                                                                               |                                                                          |
+| `data.tokens[].description` | string                     |                                                                                                                                                                                                                                                                                                               |                                                                          |
+| `data.tokens[].example`     | string                     |                                                                                                                                                                                                                                                                                                               | What the preview shows, as plain text.                                   |
+| `data.tokens[].bodyOnly`    | boolean                    |                                                                                                                                                                                                                                                                                                               | Only for the body: an HTML table, or a secret such as the recovery link. |
+| `data.tokens[].required`    | boolean                    |                                                                                                                                                                                                                                                                                                               | The body must show it.                                                   |
 
 </details>
 
@@ -123,7 +124,6 @@ The saved template, if any; the starter (the coded email written with tokens); a
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageMessageTemplates` permission.
 - **404** The store sends no email of that name.
-
 
 ---
 
@@ -137,17 +137,17 @@ Words the email from now on, while `isActive`. The body is sanitized and put ins
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `name` | path | enum | yes | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |  |
+| Name   | In   | Type | Required | Rules                                                                                                                                                                                                                                                                                                         | Description |
+| ------ | ---- | ---- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `name` | path | enum | yes      | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `subject` | string | yes | max length 200 | Plain text on one line, with the email's tokens. Body-only tokens (tables, secrets such as the recovery link) are not allowed. |
-| `body` | string | yes | max length 50000 | HTML with the email's tokens, put inside the store's layout and signature. Saved sanitized: formatting, tables, inline styles, links (http, https, mailto, tel) and https pictures are kept; scripts, style sheets, event handlers, frames and forms are removed. The plain-text part is made from it. |
-| `isActive` | boolean | no | default `true` | Off: the coded email is sent, and the template is kept. |
+| Field      | Type    | Required | Rules            | Description                                                                                                                                                                                                                                                                                            |
+| ---------- | ------- | -------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `subject`  | string  | yes      | max length 200   | Plain text on one line, with the email's tokens. Body-only tokens (tables, secrets such as the recovery link) are not allowed.                                                                                                                                                                         |
+| `body`     | string  | yes      | max length 50000 | HTML with the email's tokens, put inside the store's layout and signature. Saved sanitized: formatting, tables, inline styles, links (http, https, mailto, tel) and https pictures are kept; scripts, style sheets, event handlers, frames and forms are removed. The plain-text part is made from it. |
+| `isActive` | boolean | no       | default `true`   | Off: the coded email is sent, and the template is kept.                                                                                                                                                                                                                                                |
 
 Example:
 
@@ -158,6 +158,7 @@ Example:
   "isActive": true
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -192,13 +193,13 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/message-templates/{name}](#get-adminmessage-templatesname).
 
 - **400** The headers or the body are invalid, a token is not one of the email, a body-only token is in the subject, a required token is missing from the body, or nothing is left of the body once sanitized. `errors` lists every problem.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageMessageTemplates` permission.
 - **404** The store sends no email of that name.
-
 
 ---
 
@@ -212,9 +213,9 @@ Deletes the saved template, so the coded email is sent again. Reverting an email
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `name` | path | enum | yes | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |  |
+| Name   | In   | Type | Required | Rules                                                                                                                                                                                                                                                                                                         | Description |
+| ------ | ---- | ---- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `name` | path | enum | yes      | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |             |
 
 **Responses**
 
@@ -250,13 +251,13 @@ Deletes the saved template, so the coded email is sent again. Reverting an email
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/message-templates/{name}](#get-adminmessage-templatesname).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageMessageTemplates` permission.
 - **404** The store sends no email of that name.
-
 
 ---
 
@@ -270,16 +271,16 @@ The email a template would make, filled in with the tokens' examples and the sto
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `name` | path | enum | yes | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |  |
+| Name   | In   | Type | Required | Rules                                                                                                                                                                                                                                                                                                         | Description |
+| ------ | ---- | ---- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `name` | path | enum | yes      | one of `OrderPlaced.CustomerNotification`, `OrderPlaced.StoreOwnerNotification`, `ShipmentSent.CustomerNotification`, `ShipmentDelivered.CustomerNotification`, `OrderCancelled.CustomerNotification`, `OrderReturned.CustomerNotification`, `Customer.PasswordRecovery`, `Customer.EmailChangedNotification` |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `subject` | string | yes | max length 200 | Plain text on one line, with the email's tokens. Body-only tokens (tables, secrets such as the recovery link) are not allowed. |
-| `body` | string | yes | max length 50000 | HTML with the email's tokens, put inside the store's layout and signature. Saved sanitized: formatting, tables, inline styles, links (http, https, mailto, tel) and https pictures are kept; scripts, style sheets, event handlers, frames and forms are removed. The plain-text part is made from it. |
+| Field     | Type   | Required | Rules            | Description                                                                                                                                                                                                                                                                                            |
+| --------- | ------ | -------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `subject` | string | yes      | max length 200   | Plain text on one line, with the email's tokens. Body-only tokens (tables, secrets such as the recovery link) are not allowed.                                                                                                                                                                         |
+| `body`    | string | yes      | max length 50000 | HTML with the email's tokens, put inside the store's layout and signature. Saved sanitized: formatting, tables, inline styles, links (http, https, mailto, tel) and https pictures are kept; scripts, style sheets, event handlers, frames and forms are removed. The plain-text part is made from it. |
 
 Example:
 
@@ -289,6 +290,7 @@ Example:
   "body": "<h1>Thank you, %Order.CustomerFirstName%</h1>\n<p>We have your order %Order.OrderNumber%.</p>\n%Order.Products%"
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -305,13 +307,14 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.subject` | string |  |  |
-| `data.html` | string |  | The whole HTML email. Show it in a sandboxed frame without scripts. |
-| `data.text` | string |  | The plain-text part. |
+| Field          | Type   | Rules | Description                                                         |
+| -------------- | ------ | ----- | ------------------------------------------------------------------- |
+| `data.subject` | string |       |                                                                     |
+| `data.html`    | string |       | The whole HTML email. Show it in a sandboxed frame without scripts. |
+| `data.text`    | string |       | The plain-text part.                                                |
 
 </details>
 
@@ -319,4 +322,3 @@ Example:
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageMessageTemplates` permission.
 - **404** The store sends no email of that name.
-

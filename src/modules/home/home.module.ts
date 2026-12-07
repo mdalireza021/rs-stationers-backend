@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
+import { ShoppingCartModule } from '../shopping-cart/shopping-cart.module.js';
 import { TopicModule } from '../topic/topic.module.js';
 import { AdminHomeSliderController } from './admin-home-slider.controller.js';
 import { HomeController } from './home.controller.js';
@@ -24,6 +25,8 @@ import { SliderLinkResolver } from './slider-link-resolver.js';
     CatalogModule,
     // The landing settings, the slider's among them.
     SettingsModule,
+    // The caller's cart and wishlist counts.
+    ShoppingCartModule,
     // Slides may lead to a topic.
     TopicModule,
   ],

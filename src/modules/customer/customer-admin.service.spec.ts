@@ -1,3 +1,4 @@
+import { DeviceAssociationService } from '../mobile-api/device-association.service.js';
 import {
   BadRequestException,
   ConflictException,
@@ -50,6 +51,12 @@ const jane: Customer = {
   updatedAt: createdAt,
 };
 
+const devices = {
+  signedIn: vi.fn(),
+  signedOut: vi.fn(),
+  signedOutEverywhere: vi.fn(),
+};
+
 describe('CustomerAdminService', () => {
   let service: CustomerAdminService;
   const customers = {
@@ -94,6 +101,7 @@ describe('CustomerAdminService', () => {
         { provide: PasswordRecoveryService, useValue: recovery },
         { provide: EmailOutbox, useValue: outbox },
         { provide: CartCleanupService, useValue: carts },
+        { provide: DeviceAssociationService, useValue: devices },
       ],
     }).compile();
     service = moduleRef.get(CustomerAdminService);

@@ -4,9 +4,9 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/activity-log`](#get-adminactivity-log) | List the activity log | `ManageActivityLog` |
+| Method | Path                                            | What it does          | Permission          |
+| ------ | ----------------------------------------------- | --------------------- | ------------------- |
+| `GET`  | [`/admin/activity-log`](#get-adminactivity-log) | List the activity log | `ManageActivityLog` |
 
 ### GET /admin/activity-log
 
@@ -18,15 +18,15 @@ Every successful change made through the admin API, newest first: who made it, t
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `customerId` | query | number | no | min 1; max 2147483647 | The administrator. |
-| `permission` | query | enum | no | one of `AccessAdminPanel`, `ManageCatalog`, `ManageOrders`, `ManageCustomers`, `ManageDiscounts`, `ManageShipping`, `ManageSettings`, `ManageMessageQueue`, `ManageActivityLog`, `ManageDirectory`, `ManageCurrentCarts`, `ManageMaintenance`, `ViewReports`, `ManageContent`, `ManageMessageTemplates` |  |
-| `createdFrom` | query | string | no |  | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `createdTo` | query | string | no |  | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `q` | query | string | no |  | Part of the summary or the route. |
+| Name          | In    | Type   | Required | Rules                                                                                                                                                                                                                                                                                                                                                                                          | Description                                                                |
+| ------------- | ----- | ------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `pageNumber`  | query | number | no       | min 1; max 10000; default `1`                                                                                                                                                                                                                                                                                                                                                                  |                                                                            |
+| `pageSize`    | query | number | no       | min 1; max 100; default `20`                                                                                                                                                                                                                                                                                                                                                                   |                                                                            |
+| `customerId`  | query | number | no       | min 1; max 2147483647                                                                                                                                                                                                                                                                                                                                                                          | The administrator.                                                         |
+| `permission`  | query | enum   | no       | one of `AccessAdminPanel`, `ManageCatalog`, `ManageOrders`, `ManageCustomers`, `ManageDiscounts`, `ManageShipping`, `ManageSettings`, `ManageMessageQueue`, `ManageActivityLog`, `ManageDirectory`, `ManageCurrentCarts`, `ManageMaintenance`, `ViewReports`, `ManageContent`, `ManageMessageTemplates`, `ManageMobileApiConfiguration`, `ManageMobileDevices`, `ManageFirebaseServiceAccount` |                                                                            |
+| `createdFrom` | query | string | no       |                                                                                                                                                                                                                                                                                                                                                                                                | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`   | query | string | no       |                                                                                                                                                                                                                                                                                                                                                                                                | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `q`           | query | string | no       |                                                                                                                                                                                                                                                                                                                                                                                                | Part of the summary or the route.                                          |
 
 **Responses**
 
@@ -63,29 +63,29 @@ Every successful change made through the admin API, newest first: who made it, t
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.items` | object[] |  |  |
-| `data.items[].activityLogId` | number |  |  |
-| `data.items[].customerId` | number |  | The administrator. |
-| `data.items[].permission` | enum | one of `AccessAdminPanel`, `ManageCatalog`, `ManageOrders`, `ManageCustomers`, `ManageDiscounts`, `ManageShipping`, `ManageSettings`, `ManageMessageQueue`, `ManageActivityLog`, `ManageDirectory`, `ManageCurrentCarts`, `ManageMaintenance`, `ViewReports`, `ManageContent`, `ManageMessageTemplates` |  |
-| `data.items[].summary` | string or null |  |  |
-| `data.items[].method` | string |  |  |
-| `data.items[].route` | string |  |  |
-| `data.items[].params` | object |  |  |
-| `data.items[].query` | object |  | The query string of a logged read, such as an export. |
-| `data.items[].ipAddress` | string or null |  |  |
-| `data.items[].createdAt` | string (date-time) |  |  |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
+| Field                        | Type               | Rules                                                                                                                                                                                                                                                                                                                                                                                          | Description                                           |
+| ---------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `data.items`                 | object[]           |                                                                                                                                                                                                                                                                                                                                                                                                |                                                       |
+| `data.items[].activityLogId` | number             |                                                                                                                                                                                                                                                                                                                                                                                                |                                                       |
+| `data.items[].customerId`    | number             |                                                                                                                                                                                                                                                                                                                                                                                                | The administrator.                                    |
+| `data.items[].permission`    | enum               | one of `AccessAdminPanel`, `ManageCatalog`, `ManageOrders`, `ManageCustomers`, `ManageDiscounts`, `ManageShipping`, `ManageSettings`, `ManageMessageQueue`, `ManageActivityLog`, `ManageDirectory`, `ManageCurrentCarts`, `ManageMaintenance`, `ViewReports`, `ManageContent`, `ManageMessageTemplates`, `ManageMobileApiConfiguration`, `ManageMobileDevices`, `ManageFirebaseServiceAccount` |                                                       |
+| `data.items[].summary`       | string or null     |                                                                                                                                                                                                                                                                                                                                                                                                |                                                       |
+| `data.items[].method`        | string             |                                                                                                                                                                                                                                                                                                                                                                                                |                                                       |
+| `data.items[].route`         | string             |                                                                                                                                                                                                                                                                                                                                                                                                |                                                       |
+| `data.items[].params`        | object             |                                                                                                                                                                                                                                                                                                                                                                                                |                                                       |
+| `data.items[].query`         | object             |                                                                                                                                                                                                                                                                                                                                                                                                | The query string of a logged read, such as an export. |
+| `data.items[].ipAddress`     | string or null     |                                                                                                                                                                                                                                                                                                                                                                                                |                                                       |
+| `data.items[].createdAt`     | string (date-time) |                                                                                                                                                                                                                                                                                                                                                                                                |                                                       |
+| `data.pageNumber`            | number             |                                                                                                                                                                                                                                                                                                                                                                                                |                                                       |
+| `data.pageSize`              | number             |                                                                                                                                                                                                                                                                                                                                                                                                |                                                       |
+| `data.totalCount`            | number             |                                                                                                                                                                                                                                                                                                                                                                                                |                                                       |
+| `data.totalPages`            | number             |                                                                                                                                                                                                                                                                                                                                                                                                |                                                       |
 
 </details>
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageActivityLog` permission.
-

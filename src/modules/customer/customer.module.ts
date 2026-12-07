@@ -5,6 +5,7 @@ import { TransactionRunner } from '../../database/transaction-runner.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { DirectoryModule } from '../directory/directory.module.js';
 import { EmailModule } from '../email/email.module.js';
+import { MobileDeviceDataModule } from '../mobile-api/mobile-device-data.module.js';
 import { ShoppingCartDataModule } from '../shopping-cart/shopping-cart-data.module.js';
 import { AdminCustomerAddressController } from './admin-customer-address.controller.js';
 import { AdminCustomerController } from './admin-customer.controller.js';
@@ -37,6 +38,8 @@ import { Customer, CustomerSchema } from './schemas/customer.schema.js';
     AuthModule,
     // Password recovery emails its link.
     EmailModule,
+    // Registered phones follow sign-ins and sign-outs.
+    MobileDeviceDataModule,
   ],
   controllers: [
     CustomerController,

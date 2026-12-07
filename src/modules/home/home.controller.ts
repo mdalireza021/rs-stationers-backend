@@ -1,12 +1,17 @@
 import { Controller, Get, UseFilters } from '@nestjs/common';
-import { Authenticate } from '@nestjs/authentication';
+import { Authenticate, CurrentSession } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ApiClientHeaders } from '../../common/decorators/client-headers.decorators.js';
+import {
+  ApiClientHeaders,
+  Client,
+} from '../../common/decorators/client-headers.decorators.js';
 import { SkipResponseWrap } from '../../common/decorators/response.decorators.js';
 import { MobileErrorResponseDto } from '../../common/dto/api-response.dto.js';
 import { MobileEnvelopeExceptionFilter } from '../../common/filters/mobile-envelope-exception.filter.js';
+import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
+import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
 import { ProductOverviewListResponseDto } from '../catalog/dto/product-overview.dto.js';
 import { AppLandingSettingsResponseDto } from './dto/app-landing-settings.dto.js';
 import { HomeSlidersResponseDto } from './dto/home-slider.dto.js';
@@ -33,14 +38,17 @@ export class HomeController {
   @ApiOperation({
     summary: 'Get application landing page settings',
     description:
-      'Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Returns the settings the mobile app needs on launch: homepage sections, app versions and force-update flags, store features, and the available currencies and languages. Every property may be null.',
+      "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Returns the settings the mobile app needs on launch: homepage sections, app versions and force-update flags, country code, store features, the number of items in the caller's shopping cart and wishlist (the customer's with a `Token`, otherwise the guest's of the `deviceId`), and the available currencies and languages. Every property may be null.",
   })
   @ApiOkResponse({
     description: 'The application landing page settings.',
     type: AppLandingSettingsResponseDto,
   })
-  getAppLandingSettings(): Promise<AppLandingSettingsResponseDto> {
-    return this.homeService.getAppLandingSettings();
+  getAppLandingSettings(
+    @CurrentSession() session: CustomerTokenClaims | null,
+    @Client() client: ClientInfo | undefined,
+  ): Promise<AppLandingSettingsResponseDto> {
+    return this.homeService.getAppLandingSettings(session, client);
   }
 
   @Get('featuredproducts')

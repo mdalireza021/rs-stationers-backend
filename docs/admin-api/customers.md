@@ -4,26 +4,26 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/customers`](#get-admincustomers) | List customers | `ManageCustomers` |
-| `POST` | [`/admin/customers`](#post-admincustomers) | Create a customer | `ManageCustomers` |
-| `GET` | [`/admin/customers/export`](#get-admincustomersexport) | Export customers | `ManageCustomers` |
-| `GET` | [`/admin/customers/{customerId}`](#get-admincustomerscustomerid) | Get a customer | `ManageCustomers` |
-| `PUT` | [`/admin/customers/{customerId}`](#put-admincustomerscustomerid) | Replace a customer's profile | `ManageCustomers` |
-| `DELETE` | [`/admin/customers/{customerId}`](#delete-admincustomerscustomerid) | Delete a customer | `ManageCustomers` |
-| `PUT` | [`/admin/customers/{customerId}/password`](#put-admincustomerscustomeridpassword) | Set a customer's password | `ManageCustomers` |
-| `POST` | [`/admin/customers/{customerId}/password-recovery`](#post-admincustomerscustomeridpassword-recovery) | Send a password recovery link | `ManageCustomers` |
-| `PUT` | [`/admin/customers/{customerId}/roles`](#put-admincustomerscustomeridroles) | Set a customer's roles | `ManageCustomers` |
-| `PUT` | [`/admin/customers/{customerId}/active`](#put-admincustomerscustomeridactive) | Activate or deactivate a customer | `ManageCustomers` |
-| `POST` | [`/admin/customers/{customerId}/unlock`](#post-admincustomerscustomeridunlock) | Unlock sign-in | `ManageCustomers` |
-| `GET` | [`/admin/customers/{customerId}/addresses`](#get-admincustomerscustomeridaddresses) | List a customer's addresses | `ManageCustomers` |
-| `POST` | [`/admin/customers/{customerId}/addresses`](#post-admincustomerscustomeridaddresses) | Add an address to a customer's address book | `ManageCustomers` |
-| `GET` | [`/admin/customers/{customerId}/addresses/{addressId}`](#get-admincustomerscustomeridaddressesaddressid) | Get one of a customer's addresses | `ManageCustomers` |
-| `PUT` | [`/admin/customers/{customerId}/addresses/{addressId}`](#put-admincustomerscustomeridaddressesaddressid) | Replace one of a customer's addresses | `ManageCustomers` |
-| `DELETE` | [`/admin/customers/{customerId}/addresses/{addressId}`](#delete-admincustomerscustomeridaddressesaddressid) | Delete one of a customer's addresses | `ManageCustomers` |
-| `GET` | [`/admin/customers/{customerId}/cart`](#get-admincustomerscustomeridcart) | Get a customer's shopping cart | `ManageCustomers` |
-| `GET` | [`/admin/customers/{customerId}/wishlist`](#get-admincustomerscustomeridwishlist) | Get a customer's wishlist | `ManageCustomers` |
+| Method   | Path                                                                                                        | What it does                                | Permission        |
+| -------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ----------------- |
+| `GET`    | [`/admin/customers`](#get-admincustomers)                                                                   | List customers                              | `ManageCustomers` |
+| `POST`   | [`/admin/customers`](#post-admincustomers)                                                                  | Create a customer                           | `ManageCustomers` |
+| `GET`    | [`/admin/customers/export`](#get-admincustomersexport)                                                      | Export customers                            | `ManageCustomers` |
+| `GET`    | [`/admin/customers/{customerId}`](#get-admincustomerscustomerid)                                            | Get a customer                              | `ManageCustomers` |
+| `PUT`    | [`/admin/customers/{customerId}`](#put-admincustomerscustomerid)                                            | Replace a customer's profile                | `ManageCustomers` |
+| `DELETE` | [`/admin/customers/{customerId}`](#delete-admincustomerscustomerid)                                         | Delete a customer                           | `ManageCustomers` |
+| `PUT`    | [`/admin/customers/{customerId}/password`](#put-admincustomerscustomeridpassword)                           | Set a customer's password                   | `ManageCustomers` |
+| `POST`   | [`/admin/customers/{customerId}/password-recovery`](#post-admincustomerscustomeridpassword-recovery)        | Send a password recovery link               | `ManageCustomers` |
+| `PUT`    | [`/admin/customers/{customerId}/roles`](#put-admincustomerscustomeridroles)                                 | Set a customer's roles                      | `ManageCustomers` |
+| `PUT`    | [`/admin/customers/{customerId}/active`](#put-admincustomerscustomeridactive)                               | Activate or deactivate a customer           | `ManageCustomers` |
+| `POST`   | [`/admin/customers/{customerId}/unlock`](#post-admincustomerscustomeridunlock)                              | Unlock sign-in                              | `ManageCustomers` |
+| `GET`    | [`/admin/customers/{customerId}/addresses`](#get-admincustomerscustomeridaddresses)                         | List a customer's addresses                 | `ManageCustomers` |
+| `POST`   | [`/admin/customers/{customerId}/addresses`](#post-admincustomerscustomeridaddresses)                        | Add an address to a customer's address book | `ManageCustomers` |
+| `GET`    | [`/admin/customers/{customerId}/addresses/{addressId}`](#get-admincustomerscustomeridaddressesaddressid)    | Get one of a customer's addresses           | `ManageCustomers` |
+| `PUT`    | [`/admin/customers/{customerId}/addresses/{addressId}`](#put-admincustomerscustomeridaddressesaddressid)    | Replace one of a customer's addresses       | `ManageCustomers` |
+| `DELETE` | [`/admin/customers/{customerId}/addresses/{addressId}`](#delete-admincustomerscustomeridaddressesaddressid) | Delete one of a customer's addresses        | `ManageCustomers` |
+| `GET`    | [`/admin/customers/{customerId}/cart`](#get-admincustomerscustomeridcart)                                   | Get a customer's shopping cart              | `ManageCustomers` |
+| `GET`    | [`/admin/customers/{customerId}/wishlist`](#get-admincustomerscustomeridwishlist)                           | Get a customer's wishlist                   | `ManageCustomers` |
 
 ### GET /admin/customers
 
@@ -35,14 +35,14 @@ Returns a page of customers, newest first. Search by part of the email, name or 
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `q` | query | string | no |  | Part of the email, first or last name or phone, ignoring case; or a customer id. With an @ after its first character (`jane@`, `jane.doe@ex`), the start of the email. |
-| `role` | query | enum | no | one of `Administrators`, `Registered` |  |
-| `active` | query | enum | no | one of `true`, `false` |  |
-| `deleted` | query | enum | no | one of `true`, `false`; default `"false"` | true lists only deleted customers; otherwise they are left out. Search them by id or name: their email and phone are cleared. |
+| Name         | In    | Type   | Required | Rules                                     | Description                                                                                                                                                            |
+| ------------ | ----- | ------ | -------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pageNumber` | query | number | no       | min 1; max 10000; default `1`             |                                                                                                                                                                        |
+| `pageSize`   | query | number | no       | min 1; max 100; default `20`              |                                                                                                                                                                        |
+| `q`          | query | string | no       |                                           | Part of the email, first or last name or phone, ignoring case; or a customer id. With an @ after its first character (`jane@`, `jane.doe@ex`), the start of the email. |
+| `role`       | query | enum   | no       | one of `Administrators`, `Registered`     |                                                                                                                                                                        |
+| `active`     | query | enum   | no       | one of `true`, `false`                    |                                                                                                                                                                        |
+| `deleted`    | query | enum   | no       | one of `true`, `false`; default `"false"` | true lists only deleted customers; otherwise they are left out. Search them by id or name: their email and phone are cleared.                                          |
 
 **Responses**
 
@@ -61,9 +61,7 @@ Returns a page of customers, newest first. Search by part of the email, name or 
         "firstName": "Jane",
         "lastName": "Doe",
         "phone": "+8801700000000",
-        "roles": [
-          "Registered"
-        ],
+        "roles": ["Registered"],
         "active": true,
         "lockedOut": false,
         "deleted": false,
@@ -77,32 +75,32 @@ Returns a page of customers, newest first. Search by part of the email, name or 
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.items` | object[] |  |  |
-| `data.items[].customerId` | number |  |  |
-| `data.items[].email` | string or null |  |  |
-| `data.items[].firstName` | string or null |  |  |
-| `data.items[].lastName` | string or null |  |  |
-| `data.items[].phone` | string or null |  |  |
-| `data.items[].roles` | string[] |  |  |
-| `data.items[].active` | boolean |  | False when the account was deactivated. |
-| `data.items[].lockedOut` | boolean |  | Whether sign-in is locked now after too many wrong passwords. |
-| `data.items[].deleted` | boolean |  | True once an administrator deleted the account. The record stays for its orders; it cannot sign in or be changed. |
-| `data.items[].createdAt` | string (date-time) |  |  |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
+| Field                     | Type               | Rules | Description                                                                                                       |
+| ------------------------- | ------------------ | ----- | ----------------------------------------------------------------------------------------------------------------- |
+| `data.items`              | object[]           |       |                                                                                                                   |
+| `data.items[].customerId` | number             |       |                                                                                                                   |
+| `data.items[].email`      | string or null     |       |                                                                                                                   |
+| `data.items[].firstName`  | string or null     |       |                                                                                                                   |
+| `data.items[].lastName`   | string or null     |       |                                                                                                                   |
+| `data.items[].phone`      | string or null     |       |                                                                                                                   |
+| `data.items[].roles`      | string[]           |       |                                                                                                                   |
+| `data.items[].active`     | boolean            |       | False when the account was deactivated.                                                                           |
+| `data.items[].lockedOut`  | boolean            |       | Whether sign-in is locked now after too many wrong passwords.                                                     |
+| `data.items[].deleted`    | boolean            |       | True once an administrator deleted the account. The record stays for its orders; it cannot sign in or be changed. |
+| `data.items[].createdAt`  | string (date-time) |       |                                                                                                                   |
+| `data.pageNumber`         | number             |       |                                                                                                                   |
+| `data.pageSize`           | number             |       |                                                                                                                   |
+| `data.totalCount`         | number             |       |                                                                                                                   |
+| `data.totalPages`         | number             |       |                                                                                                                   |
 
 </details>
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
-
 
 ---
 
@@ -116,23 +114,23 @@ The profile follows the rules of the app's profile form: the email is required a
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `email` | string | yes | max length 254 | The email the customer signs in with; unique among customers. Changing it drops a pending recovery link and tells the old address. |
-| `gender` | string or null | no |  |  |
-| `firstName` | string or null | no |  |  |
-| `lastName` | string or null | no |  |  |
-| `dateOfBirth` | string or null | no |  | ISO 8601, not in the future. |
-| `phone` | string or null | no |  | Unique among customers. Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +. |
-| `streetAddress` | string or null | no |  |  |
-| `zipPostalCode` | string or null | no |  |  |
-| `area` | string or null | no |  |  |
-| `districtId` | number or null | no |  | A published district, when the store shows the field. |
-| `cityId` | number or null | no |  | A published city of the district, when the store shows the field. |
-| `newsletter` | boolean or null | no |  |  |
-| `password` | string (password) | no | min length 6; max length 128 | Leave out to let the customer choose one: send them a password recovery link once the account exists. Never returned. |
-| `roles` | enum[] | no | default `["Registered"]`; items: `Administrators`, `Registered` | Must include Registered. |
-| `active` | boolean | no | default `true` | An inactive customer cannot sign in. |
+| Field           | Type              | Required | Rules                                                           | Description                                                                                                                        |
+| --------------- | ----------------- | -------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `email`         | string            | yes      | max length 254                                                  | The email the customer signs in with; unique among customers. Changing it drops a pending recovery link and tells the old address. |
+| `gender`        | string or null    | no       |                                                                 |                                                                                                                                    |
+| `firstName`     | string or null    | no       |                                                                 |                                                                                                                                    |
+| `lastName`      | string or null    | no       |                                                                 |                                                                                                                                    |
+| `dateOfBirth`   | string or null    | no       |                                                                 | ISO 8601, not in the future.                                                                                                       |
+| `phone`         | string or null    | no       |                                                                 | Unique among customers. Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +.                |
+| `streetAddress` | string or null    | no       |                                                                 |                                                                                                                                    |
+| `zipPostalCode` | string or null    | no       |                                                                 |                                                                                                                                    |
+| `area`          | string or null    | no       |                                                                 |                                                                                                                                    |
+| `districtId`    | number or null    | no       |                                                                 | A published district, when the store shows the field.                                                                              |
+| `cityId`        | number or null    | no       |                                                                 | A published city of the district, when the store shows the field.                                                                  |
+| `newsletter`    | boolean or null   | no       |                                                                 |                                                                                                                                    |
+| `password`      | string (password) | no       | min length 6; max length 128                                    | Leave out to let the customer choose one: send them a password recovery link once the account exists. Never returned.              |
+| `roles`         | enum[]            | no       | default `["Registered"]`; items: `Administrators`, `Registered` | Must include Registered.                                                                                                           |
+| `active`        | boolean           | no       | default `true`                                                  | An inactive customer cannot sign in.                                                                                               |
 
 Example:
 
@@ -151,12 +149,11 @@ Example:
   "cityId": null,
   "newsletter": false,
   "password": "string",
-  "roles": [
-    "Registered"
-  ],
+  "roles": ["Registered"],
   "active": true
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -172,9 +169,7 @@ Example:
     "firstName": "Jane",
     "lastName": "Doe",
     "phone": "+8801700000000",
-    "roles": [
-      "Registered"
-    ],
+    "roles": ["Registered"],
     "active": true,
     "lockedOut": false,
     "deleted": false,
@@ -212,47 +207,48 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.customerId` | number |  |  |
-| `data.email` | string or null |  |  |
-| `data.firstName` | string or null |  |  |
-| `data.lastName` | string or null |  |  |
-| `data.phone` | string or null |  |  |
-| `data.roles` | string[] |  |  |
-| `data.active` | boolean |  | False when the account was deactivated. |
-| `data.lockedOut` | boolean |  | Whether sign-in is locked now after too many wrong passwords. |
-| `data.deleted` | boolean |  | True once an administrator deleted the account. The record stays for its orders; it cannot sign in or be changed. |
-| `data.createdAt` | string (date-time) |  |  |
-| `data.gender` | string or null |  |  |
-| `data.dateOfBirth` | string or null |  |  |
-| `data.streetAddress` | string or null |  |  |
-| `data.zipPostalCode` | string or null |  |  |
-| `data.area` | string or null |  |  |
-| `data.districtId` | number or null |  |  |
-| `data.cityId` | number or null |  |  |
-| `data.newsletter` | boolean or null |  |  |
-| `data.failedLoginAttempts` | number |  | Wrong passwords since the last sign-in or lockout. |
-| `data.lockedUntil` | string (date-time) or null |  | Sign-in is refused until then. |
-| `data.passwordChangedAt` | string (date-time) or null |  |  |
-| `data.updatedAt` | string (date-time) |  |  |
-| `data.deletedAt` | string (date-time) or null |  |  |
-| `data.deletedEmail` | string or null |  | The email the account had when it was deleted; `email` is then null, so a new account may use it. |
-| `data.deletedPhone` | string or null |  | The phone the account had when it was deleted. |
-| `data.addresses` | object[] |  |  |
-| `data.addresses[].addressId` | number |  |  |
-| `data.addresses[].firstName` | string |  |  |
-| `data.addresses[].lastName` | string |  |  |
-| `data.addresses[].email` | string or null |  |  |
-| `data.addresses[].phone` | string |  |  |
-| `data.addresses[].districtId` | number |  |  |
-| `data.addresses[].cityId` | number or null |  |  |
-| `data.addresses[].area` | string or null |  |  |
-| `data.addresses[].streetAddress` | string |  |  |
-| `data.addresses[].zipPostalCode` | string or null |  |  |
-| `data.addresses[].createdAt` | string (date-time) |  |  |
+| Field                            | Type                       | Rules | Description                                                                                                       |
+| -------------------------------- | -------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------- |
+| `data.customerId`                | number                     |       |                                                                                                                   |
+| `data.email`                     | string or null             |       |                                                                                                                   |
+| `data.firstName`                 | string or null             |       |                                                                                                                   |
+| `data.lastName`                  | string or null             |       |                                                                                                                   |
+| `data.phone`                     | string or null             |       |                                                                                                                   |
+| `data.roles`                     | string[]                   |       |                                                                                                                   |
+| `data.active`                    | boolean                    |       | False when the account was deactivated.                                                                           |
+| `data.lockedOut`                 | boolean                    |       | Whether sign-in is locked now after too many wrong passwords.                                                     |
+| `data.deleted`                   | boolean                    |       | True once an administrator deleted the account. The record stays for its orders; it cannot sign in or be changed. |
+| `data.createdAt`                 | string (date-time)         |       |                                                                                                                   |
+| `data.gender`                    | string or null             |       |                                                                                                                   |
+| `data.dateOfBirth`               | string or null             |       |                                                                                                                   |
+| `data.streetAddress`             | string or null             |       |                                                                                                                   |
+| `data.zipPostalCode`             | string or null             |       |                                                                                                                   |
+| `data.area`                      | string or null             |       |                                                                                                                   |
+| `data.districtId`                | number or null             |       |                                                                                                                   |
+| `data.cityId`                    | number or null             |       |                                                                                                                   |
+| `data.newsletter`                | boolean or null            |       |                                                                                                                   |
+| `data.failedLoginAttempts`       | number                     |       | Wrong passwords since the last sign-in or lockout.                                                                |
+| `data.lockedUntil`               | string (date-time) or null |       | Sign-in is refused until then.                                                                                    |
+| `data.passwordChangedAt`         | string (date-time) or null |       |                                                                                                                   |
+| `data.updatedAt`                 | string (date-time)         |       |                                                                                                                   |
+| `data.deletedAt`                 | string (date-time) or null |       |                                                                                                                   |
+| `data.deletedEmail`              | string or null             |       | The email the account had when it was deleted; `email` is then null, so a new account may use it.                 |
+| `data.deletedPhone`              | string or null             |       | The phone the account had when it was deleted.                                                                    |
+| `data.addresses`                 | object[]                   |       |                                                                                                                   |
+| `data.addresses[].addressId`     | number                     |       |                                                                                                                   |
+| `data.addresses[].firstName`     | string                     |       |                                                                                                                   |
+| `data.addresses[].lastName`      | string                     |       |                                                                                                                   |
+| `data.addresses[].email`         | string or null             |       |                                                                                                                   |
+| `data.addresses[].phone`         | string                     |       |                                                                                                                   |
+| `data.addresses[].districtId`    | number                     |       |                                                                                                                   |
+| `data.addresses[].cityId`        | number or null             |       |                                                                                                                   |
+| `data.addresses[].area`          | string or null             |       |                                                                                                                   |
+| `data.addresses[].streetAddress` | string                     |       |                                                                                                                   |
+| `data.addresses[].zipPostalCode` | string or null             |       |                                                                                                                   |
+| `data.addresses[].createdAt`     | string (date-time)         |       |                                                                                                                   |
 
 </details>
 
@@ -260,7 +256,6 @@ Example:
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **409** Another customer has the email or phone.
-
 
 ---
 
@@ -274,12 +269,12 @@ The customers that pass the list's filters, newest first, one line each with the
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `q` | query | string | no |  | Part of the email, first or last name or phone, ignoring case; or a customer id. With an @ after its first character (`jane@`, `jane.doe@ex`), the start of the email. |
-| `role` | query | enum | no | one of `Administrators`, `Registered` |  |
-| `active` | query | enum | no | one of `true`, `false` |  |
-| `deleted` | query | enum | no | one of `true`, `false`; default `"false"` | true lists only deleted customers; otherwise they are left out. Search them by id or name: their email and phone are cleared. |
+| Name      | In    | Type   | Required | Rules                                     | Description                                                                                                                                                            |
+| --------- | ----- | ------ | -------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `q`       | query | string | no       |                                           | Part of the email, first or last name or phone, ignoring case; or a customer id. With an @ after its first character (`jane@`, `jane.doe@ex`), the start of the email. |
+| `role`    | query | enum   | no       | one of `Administrators`, `Registered`     |                                                                                                                                                                        |
+| `active`  | query | enum   | no       | one of `true`, `false`                    |                                                                                                                                                                        |
+| `deleted` | query | enum   | no       | one of `true`, `false`; default `"false"` | true lists only deleted customers; otherwise they are left out. Search them by id or name: their email and phone are cleared.                                          |
 
 **Responses**
 
@@ -288,7 +283,6 @@ The customers that pass the list's filters, newest first, one line each with the
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **413** More rows or bytes than an export allows.
-
 
 ---
 
@@ -302,9 +296,9 @@ Returns the profile, roles, sign-in state and address book, also of a deleted cu
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -321,9 +315,7 @@ Returns the profile, roles, sign-in state and address book, also of a deleted cu
     "firstName": "Jane",
     "lastName": "Doe",
     "phone": "+8801700000000",
-    "roles": [
-      "Registered"
-    ],
+    "roles": ["Registered"],
     "active": true,
     "lockedOut": false,
     "deleted": false,
@@ -361,13 +353,13 @@ Returns the profile, roles, sign-in state and address book, also of a deleted cu
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/customers](#post-admincustomers).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer.
-
 
 ---
 
@@ -381,26 +373,26 @@ The profile follows the rules of the app's profile form: the email is required a
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `email` | string | yes | max length 254 | The email the customer signs in with; unique among customers. Changing it drops a pending recovery link and tells the old address. |
-| `gender` | string or null | no |  |  |
-| `firstName` | string or null | no |  |  |
-| `lastName` | string or null | no |  |  |
-| `dateOfBirth` | string or null | no |  | ISO 8601, not in the future. |
-| `phone` | string or null | no |  | Unique among customers. Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +. |
-| `streetAddress` | string or null | no |  |  |
-| `zipPostalCode` | string or null | no |  |  |
-| `area` | string or null | no |  |  |
-| `districtId` | number or null | no |  | A published district, when the store shows the field. |
-| `cityId` | number or null | no |  | A published city of the district, when the store shows the field. |
-| `newsletter` | boolean or null | no |  |  |
+| Field           | Type            | Required | Rules          | Description                                                                                                                        |
+| --------------- | --------------- | -------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `email`         | string          | yes      | max length 254 | The email the customer signs in with; unique among customers. Changing it drops a pending recovery link and tells the old address. |
+| `gender`        | string or null  | no       |                |                                                                                                                                    |
+| `firstName`     | string or null  | no       |                |                                                                                                                                    |
+| `lastName`      | string or null  | no       |                |                                                                                                                                    |
+| `dateOfBirth`   | string or null  | no       |                | ISO 8601, not in the future.                                                                                                       |
+| `phone`         | string or null  | no       |                | Unique among customers. Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +.                |
+| `streetAddress` | string or null  | no       |                |                                                                                                                                    |
+| `zipPostalCode` | string or null  | no       |                |                                                                                                                                    |
+| `area`          | string or null  | no       |                |                                                                                                                                    |
+| `districtId`    | number or null  | no       |                | A published district, when the store shows the field.                                                                              |
+| `cityId`        | number or null  | no       |                | A published city of the district, when the store shows the field.                                                                  |
+| `newsletter`    | boolean or null | no       |                |                                                                                                                                    |
 
 Example:
 
@@ -420,6 +412,7 @@ Example:
   "newsletter": false
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -435,9 +428,7 @@ Example:
     "firstName": "Jane",
     "lastName": "Doe",
     "phone": "+8801700000000",
-    "roles": [
-      "Registered"
-    ],
+    "roles": ["Registered"],
     "active": true,
     "lockedOut": false,
     "deleted": false,
@@ -475,6 +466,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/customers](#post-admincustomers).
 
 - **400** The headers or the body are invalid, or the profile breaks a rule, or it changes your own email. `errors` lists every problem.
@@ -482,7 +474,6 @@ Fields of `data`: same as in [POST /admin/customers](#post-admincustomers).
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer.
 - **409** Another customer has the email or phone, or the customer was deleted.
-
 
 ---
 
@@ -496,9 +487,9 @@ Keeps the record, as nopCommerce does, for the orders and reports that refer to 
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -512,12 +503,12 @@ Keeps the record, as nopCommerce does, for the orders and reports that refer to 
   "data": null
 }
 ```
+
 - **400** The headers or the body are invalid, or you tried to delete yourself. `errors` lists every problem.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer.
 - **409** The customer was deleted, or the change would leave no other active customer with the `ManageCustomers` permission, e.g. two administrators taking it from each other at once.
-
 
 ---
 
@@ -531,15 +522,15 @@ Signs the customer out on every device and lifts any sign-in lockout; a pending 
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `password` | string (password) | yes | min length 6; max length 128 | The new password. Never returned. |
+| Field      | Type              | Required | Rules                        | Description                       |
+| ---------- | ----------------- | -------- | ---------------------------- | --------------------------------- |
+| `password` | string (password) | yes      | min length 6; max length 128 | The new password. Never returned. |
 
 Example:
 
@@ -548,6 +539,7 @@ Example:
   "password": "string"
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -563,9 +555,7 @@ Example:
     "firstName": "Jane",
     "lastName": "Doe",
     "phone": "+8801700000000",
-    "roles": [
-      "Registered"
-    ],
+    "roles": ["Registered"],
     "active": true,
     "lockedOut": false,
     "deleted": false,
@@ -603,6 +593,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/customers](#post-admincustomers).
 
 - **400** The headers or the body are invalid, or it is your own account. `errors` lists every problem.
@@ -610,7 +601,6 @@ Fields of `data`: same as in [POST /admin/customers](#post-admincustomers).
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer.
 - **409** The customer was deleted; a deleted customer cannot change.
-
 
 ---
 
@@ -624,9 +614,9 @@ Emails the customer the storefront's link to set a new password, valid for an ho
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -642,11 +632,12 @@ Emails the customer the storefront's link to set a new password, valid for an ho
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.sentTo` | string |  | The address the link went to. |
+| Field         | Type   | Rules | Description                   |
+| ------------- | ------ | ----- | ----------------------------- |
+| `data.sentTo` | string |       | The address the link went to. |
 
 </details>
 
@@ -657,7 +648,6 @@ Emails the customer the storefront's link to set a new password, valid for an ho
 - **409** The customer was deleted, is deactivated or has no email.
 - **429** A link was sent in the last 2 minutes; `Retry-After` says when to try again.
 - **503** Email is not configured, or `WEBSITE_URL` is not set.
-
 
 ---
 
@@ -671,26 +661,24 @@ Replaces the roles; they apply on the customer's next request. `Registered` must
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `roles` | enum[] | yes | items: `Administrators`, `Registered` | Every role the customer should have. Must include Registered. |
+| Field   | Type   | Required | Rules                                 | Description                                                   |
+| ------- | ------ | -------- | ------------------------------------- | ------------------------------------------------------------- |
+| `roles` | enum[] | yes      | items: `Administrators`, `Registered` | Every role the customer should have. Must include Registered. |
 
 Example:
 
 ```json
 {
-  "roles": [
-    "Registered",
-    "Administrators"
-  ]
+  "roles": ["Registered", "Administrators"]
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -706,9 +694,7 @@ Example:
     "firstName": "Jane",
     "lastName": "Doe",
     "phone": "+8801700000000",
-    "roles": [
-      "Registered"
-    ],
+    "roles": ["Registered"],
     "active": true,
     "lockedOut": false,
     "deleted": false,
@@ -746,6 +732,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/customers](#post-admincustomers).
 
 - **400** The headers or the body are invalid, or the roles leave out Registered or remove your own access. `errors` lists every problem.
@@ -753,7 +740,6 @@ Fields of `data`: same as in [POST /admin/customers](#post-admincustomers).
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer.
 - **409** The customer was deleted, or the change would leave no other active customer with the `ManageCustomers` permission, e.g. two administrators taking it from each other at once.
-
 
 ---
 
@@ -767,15 +753,15 @@ A deactivated customer cannot sign in, and their tokens are rejected at once, al
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `active` | boolean | yes |  |  |
+| Field    | Type    | Required | Rules | Description |
+| -------- | ------- | -------- | ----- | ----------- |
+| `active` | boolean | yes      |       |             |
 
 Example:
 
@@ -784,6 +770,7 @@ Example:
   "active": false
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -799,9 +786,7 @@ Example:
     "firstName": "Jane",
     "lastName": "Doe",
     "phone": "+8801700000000",
-    "roles": [
-      "Registered"
-    ],
+    "roles": ["Registered"],
     "active": true,
     "lockedOut": false,
     "deleted": false,
@@ -839,6 +824,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/customers](#post-admincustomers).
 
 - **400** The headers or the body are invalid, or you tried to deactivate yourself. `errors` lists every problem.
@@ -846,7 +832,6 @@ Fields of `data`: same as in [POST /admin/customers](#post-admincustomers).
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer.
 - **409** The customer was deleted, or the change would leave no other active customer with the `ManageCustomers` permission, e.g. two administrators taking it from each other at once.
-
 
 ---
 
@@ -860,9 +845,9 @@ Lifts the 15-minute sign-in lockout that follows 5 wrong passwords, and clears t
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -879,9 +864,7 @@ Lifts the 15-minute sign-in lockout that follows 5 wrong passwords, and clears t
     "firstName": "Jane",
     "lastName": "Doe",
     "phone": "+8801700000000",
-    "roles": [
-      "Registered"
-    ],
+    "roles": ["Registered"],
     "active": true,
     "lockedOut": false,
     "deleted": false,
@@ -919,6 +902,7 @@ Lifts the 15-minute sign-in lockout that follows 5 wrong passwords, and clears t
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/customers](#post-admincustomers).
 
 - **400** The `deviceId` header is missing or invalid.
@@ -926,7 +910,6 @@ Fields of `data`: same as in [POST /admin/customers](#post-admincustomers).
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer.
 - **409** The customer was deleted; a deleted customer cannot change.
-
 
 ---
 
@@ -940,9 +923,9 @@ The address book, oldest first.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -970,11 +953,11 @@ The address book, oldest first.
   ]
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer, or no such address.
-
 
 ---
 
@@ -988,23 +971,23 @@ The same rules as the customer's own address book: names, phone, district and st
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `firstName` | string | yes |  |  |
-| `lastName` | string | yes |  |  |
-| `email` | string or null | no |  |  |
-| `phone` | string | yes |  | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +. |
-| `districtId` | number | yes |  | A published district. |
-| `cityId` | number or null | no |  | A published city of the district; required when the district has any. |
-| `area` | string or null | no |  |  |
-| `streetAddress` | string | yes |  |  |
-| `zipPostalCode` | string or null | no |  |  |
+| Field           | Type           | Required | Rules | Description                                                                                 |
+| --------------- | -------------- | -------- | ----- | ------------------------------------------------------------------------------------------- |
+| `firstName`     | string         | yes      |       |                                                                                             |
+| `lastName`      | string         | yes      |       |                                                                                             |
+| `email`         | string or null | no       |       |                                                                                             |
+| `phone`         | string         | yes      |       | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +. |
+| `districtId`    | number         | yes      |       | A published district.                                                                       |
+| `cityId`        | number or null | no       |       | A published city of the district; required when the district has any.                       |
+| `area`          | string or null | no       |       |                                                                                             |
+| `streetAddress` | string         | yes      |       |                                                                                             |
+| `zipPostalCode` | string or null | no       |       |                                                                                             |
 
 Example:
 
@@ -1021,6 +1004,7 @@ Example:
   "zipPostalCode": "1216"
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -1045,21 +1029,22 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.addressId` | number |  |  |
-| `data.firstName` | string |  |  |
-| `data.lastName` | string |  |  |
-| `data.email` | string or null |  |  |
-| `data.phone` | string |  |  |
-| `data.districtId` | number |  |  |
-| `data.cityId` | number or null |  |  |
-| `data.area` | string or null |  |  |
-| `data.streetAddress` | string |  |  |
-| `data.zipPostalCode` | string or null |  |  |
-| `data.createdAt` | string (date-time) |  |  |
+| Field                | Type               | Rules | Description |
+| -------------------- | ------------------ | ----- | ----------- |
+| `data.addressId`     | number             |       |             |
+| `data.firstName`     | string             |       |             |
+| `data.lastName`      | string             |       |             |
+| `data.email`         | string or null     |       |             |
+| `data.phone`         | string             |       |             |
+| `data.districtId`    | number             |       |             |
+| `data.cityId`        | number or null     |       |             |
+| `data.area`          | string or null     |       |             |
+| `data.streetAddress` | string             |       |             |
+| `data.zipPostalCode` | string or null     |       |             |
+| `data.createdAt`     | string (date-time) |       |             |
 
 </details>
 
@@ -1068,7 +1053,6 @@ Example:
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer, or no such address.
 - **409** The address book is full, or the customer was deleted.
-
 
 ---
 
@@ -1080,10 +1064,10 @@ Permission: `ManageCustomers`.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
-| `addressId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
+| `addressId`  | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -1109,13 +1093,13 @@ Permission: `ManageCustomers`.
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/customers/{customerId}/addresses](#post-admincustomerscustomeridaddresses).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer, or no such address.
-
 
 ---
 
@@ -1129,24 +1113,24 @@ The same rules as the customer's own address book: names, phone, district and st
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
-| `addressId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
+| `addressId`  | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `firstName` | string | yes |  |  |
-| `lastName` | string | yes |  |  |
-| `email` | string or null | no |  |  |
-| `phone` | string | yes |  | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +. |
-| `districtId` | number | yes |  | A published district. |
-| `cityId` | number or null | no |  | A published city of the district; required when the district has any. |
-| `area` | string or null | no |  |  |
-| `streetAddress` | string | yes |  |  |
-| `zipPostalCode` | string or null | no |  |  |
+| Field           | Type           | Required | Rules | Description                                                                                 |
+| --------------- | -------------- | -------- | ----- | ------------------------------------------------------------------------------------------- |
+| `firstName`     | string         | yes      |       |                                                                                             |
+| `lastName`      | string         | yes      |       |                                                                                             |
+| `email`         | string or null | no       |       |                                                                                             |
+| `phone`         | string         | yes      |       | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +. |
+| `districtId`    | number         | yes      |       | A published district.                                                                       |
+| `cityId`        | number or null | no       |       | A published city of the district; required when the district has any.                       |
+| `area`          | string or null | no       |       |                                                                                             |
+| `streetAddress` | string         | yes      |       |                                                                                             |
+| `zipPostalCode` | string or null | no       |       |                                                                                             |
 
 Example:
 
@@ -1163,6 +1147,7 @@ Example:
   "zipPostalCode": "1216"
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -1187,6 +1172,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/customers/{customerId}/addresses](#post-admincustomerscustomeridaddresses).
 
 - **400** The headers or the body are invalid, or the address breaks a rule. `errors` lists every problem.
@@ -1194,7 +1180,6 @@ Fields of `data`: same as in [POST /admin/customers/{customerId}/addresses](#pos
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer, or no such address.
 - **409** The customer was deleted; a deleted customer cannot change.
-
 
 ---
 
@@ -1208,10 +1193,10 @@ Orders keep their own copy of the address.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
-| `addressId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
+| `addressId`  | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -1225,12 +1210,12 @@ Orders keep their own copy of the address.
   "data": null
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer, or no such address.
 - **409** The customer was deleted; a deleted customer cannot change.
-
 
 ---
 
@@ -1244,9 +1229,9 @@ Priced at today's prices, before discounts.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -1285,31 +1270,32 @@ Priced at today's prices, before discounts.
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.ownerType` | enum | one of `customer`, `guest` |  |
-| `data.customerId` | number or null |  |  |
-| `data.customerEmail` | string or null |  |  |
-| `data.customerName` | string or null |  |  |
-| `data.deviceIdHint` | string or null |  | A guest's device id, shortened: the full id opens the guest's cart, so it is never shown. |
-| `data.lineCount` | number |  | Lines in the list. |
-| `data.totalQuantity` | number |  | Items in the list. |
-| `data.subTotal` | number |  | The lines shown at today's prices, before discounts; lines that cannot be bought now count 0. |
-| `data.updatedAt` | string (date-time) or null |  | When a line last changed; null for an empty list. |
-| `data.lines` | object[] |  | The 50 lines changed last, newest first. |
-| `data.lines[].lineId` | string |  |  |
-| `data.lines[].productId` | number |  |  |
-| `data.lines[].productName` | string or null |  | Null when the product is no longer sold. |
-| `data.lines[].sku` | string or null |  |  |
-| `data.lines[].attributeInfo` | string |  |  |
-| `data.lines[].quantity` | number |  |  |
-| `data.lines[].unitPrice` | number or null |  | Today's price of one item, before discounts; null when it cannot be bought now. |
-| `data.lines[].subTotal` | number or null |  |  |
-| `data.lines[].warnings` | string[] |  | What would stop the line being ordered now. |
-| `data.lines[].createdAt` | string (date-time) |  |  |
-| `data.lines[].updatedAt` | string (date-time) |  |  |
+| Field                        | Type                       | Rules                      | Description                                                                                   |
+| ---------------------------- | -------------------------- | -------------------------- | --------------------------------------------------------------------------------------------- |
+| `data.ownerType`             | enum                       | one of `customer`, `guest` |                                                                                               |
+| `data.customerId`            | number or null             |                            |                                                                                               |
+| `data.customerEmail`         | string or null             |                            |                                                                                               |
+| `data.customerName`          | string or null             |                            |                                                                                               |
+| `data.deviceIdHint`          | string or null             |                            | A guest's device id, shortened: the full id opens the guest's cart, so it is never shown.     |
+| `data.lineCount`             | number                     |                            | Lines in the list.                                                                            |
+| `data.totalQuantity`         | number                     |                            | Items in the list.                                                                            |
+| `data.subTotal`              | number                     |                            | The lines shown at today's prices, before discounts; lines that cannot be bought now count 0. |
+| `data.updatedAt`             | string (date-time) or null |                            | When a line last changed; null for an empty list.                                             |
+| `data.lines`                 | object[]                   |                            | The 50 lines changed last, newest first.                                                      |
+| `data.lines[].lineId`        | string                     |                            |                                                                                               |
+| `data.lines[].productId`     | number                     |                            |                                                                                               |
+| `data.lines[].productName`   | string or null             |                            | Null when the product is no longer sold.                                                      |
+| `data.lines[].sku`           | string or null             |                            |                                                                                               |
+| `data.lines[].attributeInfo` | string                     |                            |                                                                                               |
+| `data.lines[].quantity`      | number                     |                            |                                                                                               |
+| `data.lines[].unitPrice`     | number or null             |                            | Today's price of one item, before discounts; null when it cannot be bought now.               |
+| `data.lines[].subTotal`      | number or null             |                            |                                                                                               |
+| `data.lines[].warnings`      | string[]                   |                            | What would stop the line being ordered now.                                                   |
+| `data.lines[].createdAt`     | string (date-time)         |                            |                                                                                               |
+| `data.lines[].updatedAt`     | string (date-time)         |                            |                                                                                               |
 
 </details>
 
@@ -1317,7 +1303,6 @@ Priced at today's prices, before discounts.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer.
-
 
 ---
 
@@ -1331,9 +1316,9 @@ Priced at today's prices, before discounts.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `customerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `customerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -1372,10 +1357,10 @@ Priced at today's prices, before discounts.
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/customers/{customerId}/cart](#get-admincustomerscustomeridcart).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCustomers` permission.
 - **404** There is no such customer.
-

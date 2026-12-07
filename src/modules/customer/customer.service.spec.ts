@@ -1,3 +1,4 @@
+import { DeviceAssociationService } from '../mobile-api/device-association.service.js';
 import {
   BadRequestException,
   ConflictException,
@@ -108,6 +109,12 @@ const loginForm = (change: Partial<CustomerLoginFormDto> = {}) => ({
   },
 });
 
+const devices = {
+  signedIn: vi.fn(),
+  signedOut: vi.fn(),
+  signedOutEverywhere: vi.fn(),
+};
+
 describe('CustomerService', () => {
   let service: CustomerService;
   const repository = {
@@ -152,6 +159,7 @@ describe('CustomerService', () => {
         { provide: PasswordHasher, useValue: passwords },
         { provide: DirectoryService, useValue: directory },
         { provide: CartMigrationService, useValue: cartMigration },
+        { provide: DeviceAssociationService, useValue: devices },
         { provide: EmailOutbox, useValue: outbox },
         CustomerSessionService,
       ],

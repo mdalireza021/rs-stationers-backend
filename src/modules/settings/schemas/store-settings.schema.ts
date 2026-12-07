@@ -91,6 +91,9 @@ export class StoreSettingsRecord implements Partial<SettingValues> {
 
   @Prop({ type: String })
   logoUrl?: string;
+
+  @Prop({ type: String })
+  countryCode?: string;
 }
 
 export const StoreSettingsRecordSchema =

@@ -4,20 +4,20 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/orders`](#get-adminorders) | List orders | `ManageOrders` |
-| `GET` | [`/admin/orders/export`](#get-adminordersexport) | Export orders | `ManageOrders` |
-| `GET` | [`/admin/orders/{orderId}`](#get-adminordersorderid) | Get an order | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/process`](#post-adminordersorderidprocess) | Start processing an order | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/ship`](#post-adminordersorderidship) | Mark an order shipped | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/deliver`](#post-adminordersorderiddeliver) | Mark an order delivered | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/markpaid`](#post-adminordersorderidmarkpaid) | Mark an order paid | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/cancel`](#post-adminordersorderidcancel) | Cancel an order | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/return`](#post-adminordersorderidreturn) | Record a returned order | `ManageOrders` |
-| `POST` | [`/admin/orders/{orderId}/notes`](#post-adminordersorderidnotes) | Add a note to an order | `ManageOrders` |
-| `PUT` | [`/admin/orders/{orderId}/items`](#put-adminordersorderiditems) | Edit an order's items | `ManageOrders` |
-| `PUT` | [`/admin/orders/{orderId}/addresses`](#put-adminordersorderidaddresses) | Edit an order's addresses | `ManageOrders` |
+| Method | Path                                                                    | What it does              | Permission     |
+| ------ | ----------------------------------------------------------------------- | ------------------------- | -------------- |
+| `GET`  | [`/admin/orders`](#get-adminorders)                                     | List orders               | `ManageOrders` |
+| `GET`  | [`/admin/orders/export`](#get-adminordersexport)                        | Export orders             | `ManageOrders` |
+| `GET`  | [`/admin/orders/{orderId}`](#get-adminordersorderid)                    | Get an order              | `ManageOrders` |
+| `POST` | [`/admin/orders/{orderId}/process`](#post-adminordersorderidprocess)    | Start processing an order | `ManageOrders` |
+| `POST` | [`/admin/orders/{orderId}/ship`](#post-adminordersorderidship)          | Mark an order shipped     | `ManageOrders` |
+| `POST` | [`/admin/orders/{orderId}/deliver`](#post-adminordersorderiddeliver)    | Mark an order delivered   | `ManageOrders` |
+| `POST` | [`/admin/orders/{orderId}/markpaid`](#post-adminordersorderidmarkpaid)  | Mark an order paid        | `ManageOrders` |
+| `POST` | [`/admin/orders/{orderId}/cancel`](#post-adminordersorderidcancel)      | Cancel an order           | `ManageOrders` |
+| `POST` | [`/admin/orders/{orderId}/return`](#post-adminordersorderidreturn)      | Record a returned order   | `ManageOrders` |
+| `POST` | [`/admin/orders/{orderId}/notes`](#post-adminordersorderidnotes)        | Add a note to an order    | `ManageOrders` |
+| `PUT`  | [`/admin/orders/{orderId}/items`](#put-adminordersorderiditems)         | Edit an order's items     | `ManageOrders` |
+| `PUT`  | [`/admin/orders/{orderId}/addresses`](#put-adminordersorderidaddresses) | Edit an order's addresses | `ManageOrders` |
 
 ### GET /admin/orders
 
@@ -29,17 +29,17 @@ A page of orders, newest first. Filter by status, customer, date placed, or `q`:
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `orderStatus` | query | enum | no | one of `Pending`, `Processing`, `Complete`, `Cancelled` |  |
-| `paymentStatus` | query | enum | no | one of `Pending`, `Paid`, `Voided` |  |
-| `shippingStatus` | query | enum | no | one of `NotYetShipped`, `Shipped`, `Delivered` |  |
-| `customerId` | query | number | no | min 1; max 2147483647 | A customer's orders. |
-| `createdFrom` | query | string | no |  | Placed at or after. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `createdTo` | query | string | no |  | Placed at or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `q` | query | string | no |  | Part of the order number, the customer's email or the delivery phone. |
+| Name             | In    | Type   | Required | Rules                                                   | Description                                                                       |
+| ---------------- | ----- | ------ | -------- | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `pageNumber`     | query | number | no       | min 1; max 10000; default `1`                           |                                                                                   |
+| `pageSize`       | query | number | no       | min 1; max 100; default `20`                            |                                                                                   |
+| `orderStatus`    | query | enum   | no       | one of `Pending`, `Processing`, `Complete`, `Cancelled` |                                                                                   |
+| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                      |                                                                                   |
+| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                                   |
+| `customerId`     | query | number | no       | min 1; max 2147483647                                   | A customer's orders.                                                              |
+| `createdFrom`    | query | string | no       |                                                         | Placed at or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`      | query | string | no       |                                                         | Placed at or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `q`              | query | string | no       |                                                         | Part of the order number, the customer's email or the delivery phone.             |
 
 **Responses**
 
@@ -74,34 +74,34 @@ A page of orders, newest first. Filter by status, customer, date placed, or `q`:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.items` | object[] |  |  |
-| `data.items[].orderId` | number |  |  |
-| `data.items[].customOrderNumber` | string |  |  |
-| `data.items[].customerId` | number or null |  |  |
-| `data.items[].customerName` | string |  | The name on the delivery address. |
-| `data.items[].customerEmail` | string or null |  |  |
-| `data.items[].phone` | string |  | The delivery phone. |
-| `data.items[].orderStatus` | enum | one of `Pending`, `Processing`, `Complete`, `Cancelled` |  |
-| `data.items[].paymentStatus` | enum | one of `Pending`, `Paid`, `Voided` |  |
-| `data.items[].shippingStatus` | enum | one of `NotYetShipped`, `Shipped`, `Delivered` |  |
-| `data.items[].itemCount` | number |  |  |
-| `data.items[].orderTotal` | number |  |  |
-| `data.items[].createdAt` | string (date-time) or null |  |  |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
+| Field                            | Type                       | Rules                                                   | Description                       |
+| -------------------------------- | -------------------------- | ------------------------------------------------------- | --------------------------------- |
+| `data.items`                     | object[]                   |                                                         |                                   |
+| `data.items[].orderId`           | number                     |                                                         |                                   |
+| `data.items[].customOrderNumber` | string                     |                                                         |                                   |
+| `data.items[].customerId`        | number or null             |                                                         |                                   |
+| `data.items[].customerName`      | string                     |                                                         | The name on the delivery address. |
+| `data.items[].customerEmail`     | string or null             |                                                         |                                   |
+| `data.items[].phone`             | string                     |                                                         | The delivery phone.               |
+| `data.items[].orderStatus`       | enum                       | one of `Pending`, `Processing`, `Complete`, `Cancelled` |                                   |
+| `data.items[].paymentStatus`     | enum                       | one of `Pending`, `Paid`, `Voided`                      |                                   |
+| `data.items[].shippingStatus`    | enum                       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                   |
+| `data.items[].itemCount`         | number                     |                                                         |                                   |
+| `data.items[].orderTotal`        | number                     |                                                         |                                   |
+| `data.items[].createdAt`         | string (date-time) or null |                                                         |                                   |
+| `data.pageNumber`                | number                     |                                                         |                                   |
+| `data.pageSize`                  | number                     |                                                         |                                   |
+| `data.totalCount`                | number                     |                                                         |                                   |
+| `data.totalPages`                | number                     |                                                         |                                   |
 
 </details>
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageOrders` permission.
-
 
 ---
 
@@ -115,15 +115,15 @@ The orders that pass the list's filters, newest first, one line each with its it
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `orderStatus` | query | enum | no | one of `Pending`, `Processing`, `Complete`, `Cancelled` |  |
-| `paymentStatus` | query | enum | no | one of `Pending`, `Paid`, `Voided` |  |
-| `shippingStatus` | query | enum | no | one of `NotYetShipped`, `Shipped`, `Delivered` |  |
-| `customerId` | query | number | no | min 1; max 2147483647 | A customer's orders. |
-| `createdFrom` | query | string | no |  | Placed at or after. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `createdTo` | query | string | no |  | Placed at or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `q` | query | string | no |  | Part of the order number, the customer's email or the delivery phone. |
+| Name             | In    | Type   | Required | Rules                                                   | Description                                                                       |
+| ---------------- | ----- | ------ | -------- | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `orderStatus`    | query | enum   | no       | one of `Pending`, `Processing`, `Complete`, `Cancelled` |                                                                                   |
+| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                      |                                                                                   |
+| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                                   |
+| `customerId`     | query | number | no       | min 1; max 2147483647                                   | A customer's orders.                                                              |
+| `createdFrom`    | query | string | no       |                                                         | Placed at or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`      | query | string | no       |                                                         | Placed at or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `q`              | query | string | no       |                                                         | Part of the order number, the customer's email or the delivery phone.             |
 
 **Responses**
 
@@ -132,7 +132,6 @@ The orders that pass the list's filters, newest first, one line each with its it
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageOrders` permission.
 - **413** More rows or bytes than an export allows.
-
 
 ---
 
@@ -146,9 +145,9 @@ The whole order with its history (every note).
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `orderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -206,9 +205,7 @@ The whole order with its history (every note).
         "attributes": [
           {
             "attributeId": 1,
-            "valueIds": [
-              12
-            ]
+            "valueIds": [12]
           }
         ],
         "quantity": 2,
@@ -251,82 +248,83 @@ The whole order with its history (every note).
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.orderId` | number |  |  |
-| `data.customOrderNumber` | string |  |  |
-| `data.customerId` | number or null |  | Null for a guest's order. |
-| `data.customerEmail` | string or null |  |  |
-| `data.orderStatus` | enum | one of `Pending`, `Processing`, `Complete`, `Cancelled` |  |
-| `data.paymentStatus` | enum | one of `Pending`, `Paid`, `Voided` |  |
-| `data.shippingStatus` | enum | one of `NotYetShipped`, `Shipped`, `Delivered` |  |
-| `data.paymentMethodSystemName` | string |  |  |
-| `data.paymentMethodName` | string |  |  |
-| `data.shippingMethodId` | number |  |  |
-| `data.shippingMethodName` | string |  |  |
-| `data.shippingAddress` | object |  |  |
-| `data.shippingAddress.firstName` | string |  |  |
-| `data.shippingAddress.lastName` | string |  |  |
-| `data.shippingAddress.email` | string or null |  |  |
-| `data.shippingAddress.phone` | string |  |  |
-| `data.shippingAddress.districtId` | number |  |  |
-| `data.shippingAddress.districtName` | string or null |  |  |
-| `data.shippingAddress.cityId` | number or null |  |  |
-| `data.shippingAddress.cityName` | string or null |  |  |
-| `data.shippingAddress.area` | string or null |  |  |
-| `data.shippingAddress.streetAddress` | string |  |  |
-| `data.shippingAddress.zipPostalCode` | string or null |  |  |
-| `data.billingAddress` | object |  |  |
-| `data.billingAddress.firstName` | string |  |  |
-| `data.billingAddress.lastName` | string |  |  |
-| `data.billingAddress.email` | string or null |  |  |
-| `data.billingAddress.phone` | string |  |  |
-| `data.billingAddress.districtId` | number |  |  |
-| `data.billingAddress.districtName` | string or null |  |  |
-| `data.billingAddress.cityId` | number or null |  |  |
-| `data.billingAddress.cityName` | string or null |  |  |
-| `data.billingAddress.area` | string or null |  |  |
-| `data.billingAddress.streetAddress` | string |  |  |
-| `data.billingAddress.zipPostalCode` | string or null |  |  |
-| `data.items` | object[] |  |  |
-| `data.items[].productId` | number |  |  |
-| `data.items[].productName` | string |  |  |
-| `data.items[].sku` | string or null |  |  |
-| `data.items[].attributeInfo` | string |  |  |
-| `data.items[].attributes` | object[] |  |  |
-| `data.items[].attributes[].attributeId` | number |  |  |
-| `data.items[].attributes[].valueIds` | number[] |  |  |
-| `data.items[].quantity` | number |  |  |
-| `data.items[].unitPrice` | number |  | After product discounts. |
-| `data.items[].subTotal` | number |  |  |
-| `data.items[].discount` | number |  | What product discounts took off the line. |
-| `data.orderSubtotal` | number |  | After product discounts. |
-| `data.orderSubTotalDiscount` | number |  |  |
-| `data.orderShipping` | number |  | After shipping discounts. |
-| `data.paymentMethodAdditionalFee` | number |  |  |
-| `data.orderDiscount` | number |  |  |
-| `data.orderTotal` | number |  |  |
-| `data.discounts` | object[] |  |  |
-| `data.discounts[].discountId` | number |  |  |
-| `data.discounts[].name` | string |  |  |
-| `data.discounts[].discountType` | enum | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` |  |
-| `data.discounts[].couponCode` | string or null |  |  |
-| `data.discounts[].amount` | number |  | What it took off in all. |
-| `data.customerNote` | string or null |  |  |
-| `data.notes` | object[] |  | The order history, oldest first. |
-| `data.notes[].note` | string |  |  |
-| `data.notes[].displayToCustomer` | boolean |  |  |
-| `data.notes[].createdAt` | string (date-time) |  |  |
-| `data.createdAt` | string (date-time) or null |  |  |
-| `data.paidAt` | string (date-time) or null |  |  |
-| `data.shippedAt` | string (date-time) or null |  |  |
-| `data.deliveredAt` | string (date-time) or null |  |  |
-| `data.cancelledAt` | string (date-time) or null |  |  |
-| `data.returnedAt` | string (date-time) or null |  | When a refused parcel came back (`return`); the order was cancelled then too. |
-| `data.updatedAt` | string (date-time) or null |  | When the order last changed. Send it back with an edit: the edit is refused (409) if the order changed since. |
-| `data.editable` | boolean |  | Whether the items and addresses can be edited: Pending or Processing, not shipped and not paid. |
+| Field                                   | Type                       | Rules                                                                                                                                               | Description                                                                                                   |
+| --------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `data.orderId`                          | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.customOrderNumber`                | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.customerId`                       | number or null             |                                                                                                                                                     | Null for a guest's order.                                                                                     |
+| `data.customerEmail`                    | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.orderStatus`                      | enum                       | one of `Pending`, `Processing`, `Complete`, `Cancelled`                                                                                             |                                                                                                               |
+| `data.paymentStatus`                    | enum                       | one of `Pending`, `Paid`, `Voided`                                                                                                                  |                                                                                                               |
+| `data.shippingStatus`                   | enum                       | one of `NotYetShipped`, `Shipped`, `Delivered`                                                                                                      |                                                                                                               |
+| `data.paymentMethodSystemName`          | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.paymentMethodName`                | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.shippingMethodId`                 | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.shippingMethodName`               | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress`                  | object                     |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.firstName`        | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.lastName`         | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.email`            | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.phone`            | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.districtId`       | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.districtName`     | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.cityId`           | number or null             |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.cityName`         | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.area`             | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.streetAddress`    | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.zipPostalCode`    | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress`                   | object                     |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.firstName`         | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.lastName`          | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.email`             | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.phone`             | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.districtId`        | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.districtName`      | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.cityId`            | number or null             |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.cityName`          | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.area`              | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.streetAddress`     | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.zipPostalCode`     | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.items`                            | object[]                   |                                                                                                                                                     |                                                                                                               |
+| `data.items[].productId`                | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.items[].productName`              | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.items[].sku`                      | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.items[].attributeInfo`            | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.items[].attributes`               | object[]                   |                                                                                                                                                     |                                                                                                               |
+| `data.items[].attributes[].attributeId` | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.items[].attributes[].valueIds`    | number[]                   |                                                                                                                                                     |                                                                                                               |
+| `data.items[].quantity`                 | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.items[].unitPrice`                | number                     |                                                                                                                                                     | After product discounts.                                                                                      |
+| `data.items[].subTotal`                 | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.items[].discount`                 | number                     |                                                                                                                                                     | What product discounts took off the line.                                                                     |
+| `data.orderSubtotal`                    | number                     |                                                                                                                                                     | After product discounts.                                                                                      |
+| `data.orderSubTotalDiscount`            | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.orderShipping`                    | number                     |                                                                                                                                                     | After shipping discounts.                                                                                     |
+| `data.paymentMethodAdditionalFee`       | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.orderDiscount`                    | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.orderTotal`                       | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.discounts`                        | object[]                   |                                                                                                                                                     |                                                                                                               |
+| `data.discounts[].discountId`           | number                     |                                                                                                                                                     |                                                                                                               |
+| `data.discounts[].name`                 | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.discounts[].discountType`         | enum                       | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` |                                                                                                               |
+| `data.discounts[].couponCode`           | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.discounts[].amount`               | number                     |                                                                                                                                                     | What it took off in all.                                                                                      |
+| `data.customerNote`                     | string or null             |                                                                                                                                                     |                                                                                                               |
+| `data.notes`                            | object[]                   |                                                                                                                                                     | The order history, oldest first.                                                                              |
+| `data.notes[].note`                     | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.notes[].displayToCustomer`        | boolean                    |                                                                                                                                                     |                                                                                                               |
+| `data.notes[].createdAt`                | string (date-time)         |                                                                                                                                                     |                                                                                                               |
+| `data.createdAt`                        | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
+| `data.paidAt`                           | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
+| `data.shippedAt`                        | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
+| `data.deliveredAt`                      | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
+| `data.cancelledAt`                      | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
+| `data.returnedAt`                       | string (date-time) or null |                                                                                                                                                     | When a refused parcel came back (`return`); the order was cancelled then too.                                 |
+| `data.updatedAt`                        | string (date-time) or null |                                                                                                                                                     | When the order last changed. Send it back with an edit: the edit is refused (409) if the order changed since. |
+| `data.editable`                         | boolean                    |                                                                                                                                                     | Whether the items and addresses can be edited: Pending or Processing, not shipped and not paid.               |
 
 </details>
 
@@ -334,7 +332,6 @@ The whole order with its history (every note).
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageOrders` permission.
 - **404** There is no such order.
-
 
 ---
 
@@ -348,9 +345,9 @@ Pending → Processing. The customer can no longer cancel it.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `orderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -408,9 +405,7 @@ Pending → Processing. The customer can no longer cancel it.
         "attributes": [
           {
             "attributeId": 1,
-            "valueIds": [
-              12
-            ]
+            "valueIds": [12]
           }
         ],
         "quantity": 2,
@@ -453,6 +448,7 @@ Pending → Processing. The customer can no longer cancel it.
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorderid).
 
 - **400** The `deviceId` header is missing or invalid.
@@ -460,7 +456,6 @@ Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorder
 - **403** The customer's roles do not grant the `ManageOrders` permission.
 - **404** There is no such order.
 - **409** The order's state does not allow it (e.g. it was already shipped, or is cancelled), or someone changed the order first. `errors` says why.
-
 
 ---
 
@@ -474,9 +469,9 @@ Not yet shipped → Shipped; the order becomes Processing.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `orderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -534,9 +529,7 @@ Not yet shipped → Shipped; the order becomes Processing.
         "attributes": [
           {
             "attributeId": 1,
-            "valueIds": [
-              12
-            ]
+            "valueIds": [12]
           }
         ],
         "quantity": 2,
@@ -579,6 +572,7 @@ Not yet shipped → Shipped; the order becomes Processing.
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorderid).
 
 - **400** The `deviceId` header is missing or invalid.
@@ -586,7 +580,6 @@ Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorder
 - **403** The customer's roles do not grant the `ManageOrders` permission.
 - **404** There is no such order.
 - **409** The order's state does not allow it (e.g. it was already shipped, or is cancelled), or someone changed the order first. `errors` says why.
-
 
 ---
 
@@ -600,9 +593,9 @@ Shipped → Delivered. Cash on delivery is paid then too, which completes the or
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `orderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -660,9 +653,7 @@ Shipped → Delivered. Cash on delivery is paid then too, which completes the or
         "attributes": [
           {
             "attributeId": 1,
-            "valueIds": [
-              12
-            ]
+            "valueIds": [12]
           }
         ],
         "quantity": 2,
@@ -705,6 +696,7 @@ Shipped → Delivered. Cash on delivery is paid then too, which completes the or
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorderid).
 
 - **400** The `deviceId` header is missing or invalid.
@@ -712,7 +704,6 @@ Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorder
 - **403** The customer's roles do not grant the `ManageOrders` permission.
 - **404** There is no such order.
 - **409** The order's state does not allow it (e.g. it was already shipped, or is cancelled), or someone changed the order first. `errors` says why.
-
 
 ---
 
@@ -726,9 +717,9 @@ Pending payment → Paid, e.g. paid in advance by bank transfer. A delivered and
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `orderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -786,9 +777,7 @@ Pending payment → Paid, e.g. paid in advance by bank transfer. A delivered and
         "attributes": [
           {
             "attributeId": 1,
-            "valueIds": [
-              12
-            ]
+            "valueIds": [12]
           }
         ],
         "quantity": 2,
@@ -831,6 +820,7 @@ Pending payment → Paid, e.g. paid in advance by bank transfer. A delivered and
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorderid).
 
 - **400** The `deviceId` header is missing or invalid.
@@ -838,7 +828,6 @@ Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorder
 - **403** The customer's roles do not grant the `ManageOrders` permission.
 - **404** There is no such order.
 - **409** The order's state does not allow it (e.g. it was already shipped, or is cancelled), or someone changed the order first. `errors` says why.
-
 
 ---
 
@@ -852,9 +841,9 @@ Only before it ships and is paid. The products go back into stock, the payment i
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `orderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -912,9 +901,7 @@ Only before it ships and is paid. The products go back into stock, the payment i
         "attributes": [
           {
             "attributeId": 1,
-            "valueIds": [
-              12
-            ]
+            "valueIds": [12]
           }
         ],
         "quantity": 2,
@@ -957,6 +944,7 @@ Only before it ships and is paid. The products go back into stock, the payment i
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorderid).
 
 - **400** The `deviceId` header is missing or invalid.
@@ -964,7 +952,6 @@ Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorder
 - **403** The customer's roles do not grant the `ManageOrders` permission.
 - **404** There is no such order.
 - **409** The order's state does not allow it (e.g. it was already shipped, or is cancelled), or someone changed the order first. `errors` says why.
-
 
 ---
 
@@ -978,9 +965,9 @@ For a shipped order that was not accepted on delivery and has come back, still u
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `orderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -1038,9 +1025,7 @@ For a shipped order that was not accepted on delivery and has come back, still u
         "attributes": [
           {
             "attributeId": 1,
-            "valueIds": [
-              12
-            ]
+            "valueIds": [12]
           }
         ],
         "quantity": 2,
@@ -1083,6 +1068,7 @@ For a shipped order that was not accepted on delivery and has come back, still u
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorderid).
 
 - **400** The `deviceId` header is missing or invalid.
@@ -1090,7 +1076,6 @@ Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorder
 - **403** The customer's roles do not grant the `ManageOrders` permission.
 - **404** There is no such order.
 - **409** The order's state does not allow it (e.g. it was already shipped, or is cancelled), or someone changed the order first. `errors` says why.
-
 
 ---
 
@@ -1104,16 +1089,16 @@ Adds a note to the order's history; with `displayToCustomer` the customer sees i
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `orderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `note` | string | yes | max length 2000 |  |
-| `displayToCustomer` | boolean | no | default `false` | Show the note on the customer's order page. |
+| Field               | Type    | Required | Rules           | Description                                 |
+| ------------------- | ------- | -------- | --------------- | ------------------------------------------- |
+| `note`              | string  | yes      | max length 2000 |                                             |
+| `displayToCustomer` | boolean | no       | default `false` | Show the note on the customer's order page. |
 
 Example:
 
@@ -1123,6 +1108,7 @@ Example:
   "displayToCustomer": false
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -1179,9 +1165,7 @@ Example:
         "attributes": [
           {
             "attributeId": 1,
-            "valueIds": [
-              12
-            ]
+            "valueIds": [12]
           }
         ],
         "quantity": 2,
@@ -1224,6 +1208,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorderid).
 
 - **400** The note is missing or too long.
@@ -1231,7 +1216,6 @@ Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorder
 - **403** The customer's roles do not grant the `ManageOrders` permission.
 - **404** There is no such order.
 - **409** The order has 100 notes already.
-
 
 ---
 
@@ -1245,26 +1229,26 @@ Replaces the items with `items`. A line with the product and attribute values of
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `orderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `updatedAt` | string (date-time) | yes |  | The order's `updatedAt` as read. A different one is refused (409). |
-| `recalculateShipping` | boolean | no | default `false` | Price shipping again with the order's shipping method for the address and the edited items. Without it or `orderShipping`, shipping stays as it is. |
-| `orderShipping` | number | no | min 0 | Sets the shipping instead; not with `recalculateShipping`. |
-| `note` | string | no | max length 2000 | Added to the order's history after the note saying what changed. |
-| `displayNoteToCustomer` | boolean | no | default `false` | Show `note` on the customer's order page. |
-| `items` | object[] | yes | min 1 items; max 100 items | Every line the order keeps or gets; items left out are removed. |
-| `items[].productId` | number | yes | min 1; max 2147483647 |  |
-| `items[].attributes` | object[] | no | default `[]` | The attribute values, as the order's items list them. A line with the product and values of an item keeps that item; any other line is new. |
-| `items[].attributes[].attributeId` | number | yes | min 1; max 2147483647 |  |
-| `items[].attributes[].valueIds` | number[] | yes |  |  |
-| `items[].quantity` | number | yes | min 1; max 10000 |  |
-| `items[].unitPrice` | number or null | no | min 0 | Replaces the unit price, after discounts; the line then has no discount. Leave out to keep the price of a kept item, or to price a new one now. |
+| Field                              | Type               | Required | Rules                      | Description                                                                                                                                         |
+| ---------------------------------- | ------------------ | -------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `updatedAt`                        | string (date-time) | yes      |                            | The order's `updatedAt` as read. A different one is refused (409).                                                                                  |
+| `recalculateShipping`              | boolean            | no       | default `false`            | Price shipping again with the order's shipping method for the address and the edited items. Without it or `orderShipping`, shipping stays as it is. |
+| `orderShipping`                    | number             | no       | min 0                      | Sets the shipping instead; not with `recalculateShipping`.                                                                                          |
+| `note`                             | string             | no       | max length 2000            | Added to the order's history after the note saying what changed.                                                                                    |
+| `displayNoteToCustomer`            | boolean            | no       | default `false`            | Show `note` on the customer's order page.                                                                                                           |
+| `items`                            | object[]           | yes      | min 1 items; max 100 items | Every line the order keeps or gets; items left out are removed.                                                                                     |
+| `items[].productId`                | number             | yes      | min 1; max 2147483647      |                                                                                                                                                     |
+| `items[].attributes`               | object[]           | no       | default `[]`               | The attribute values, as the order's items list them. A line with the product and values of an item keeps that item; any other line is new.         |
+| `items[].attributes[].attributeId` | number             | yes      | min 1; max 2147483647      |                                                                                                                                                     |
+| `items[].attributes[].valueIds`    | number[]           | yes      |                            |                                                                                                                                                     |
+| `items[].quantity`                 | number             | yes      | min 1; max 10000           |                                                                                                                                                     |
+| `items[].unitPrice`                | number or null     | no       | min 0                      | Replaces the unit price, after discounts; the line then has no discount. Leave out to keep the price of a kept item, or to price a new one now.     |
 
 Example:
 
@@ -1285,6 +1269,7 @@ Example:
   ]
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -1341,9 +1326,7 @@ Example:
         "attributes": [
           {
             "attributeId": 1,
-            "valueIds": [
-              12
-            ]
+            "valueIds": [12]
           }
         ],
         "quantity": 2,
@@ -1386,6 +1369,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorderid).
 
 - **400** The body is invalid: no lines, a line repeating another, a new product that is not for sale or has no such attribute values, both ways of changing shipping, or a shipping method that does not deliver to the address.
@@ -1393,7 +1377,6 @@ Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorder
 - **403** The customer's roles do not grant the `ManageOrders` permission.
 - **404** There is no such order.
 - **409** The order cannot be edited (shipped, paid, complete or cancelled), it changed since `updatedAt`, or a product does not have the stock. `errors` says why.
-
 
 ---
 
@@ -1407,39 +1390,39 @@ Replaces the delivery address, the billing address or both, with the address boo
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `orderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `updatedAt` | string (date-time) | yes |  | The order's `updatedAt` as read. A different one is refused (409). |
-| `recalculateShipping` | boolean | no | default `false` | Price shipping again with the order's shipping method for the address and the edited items. Without it or `orderShipping`, shipping stays as it is. |
-| `orderShipping` | number | no | min 0 | Sets the shipping instead; not with `recalculateShipping`. |
-| `note` | string | no | max length 2000 | Added to the order's history after the note saying what changed. |
-| `displayNoteToCustomer` | boolean | no | default `false` | Show `note` on the customer's order page. |
-| `shippingAddress` | object | no |  | Replaces the delivery address. Leave out to keep it. |
-| `shippingAddress.firstName` | string | yes |  |  |
-| `shippingAddress.lastName` | string | yes |  |  |
-| `shippingAddress.email` | string or null | no |  |  |
-| `shippingAddress.phone` | string | yes |  | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +. |
-| `shippingAddress.districtId` | number | yes |  | A published district. |
-| `shippingAddress.cityId` | number or null | no |  | A published city of the district; required when the district has any. |
-| `shippingAddress.area` | string or null | no |  |  |
-| `shippingAddress.streetAddress` | string | yes |  |  |
-| `shippingAddress.zipPostalCode` | string or null | no |  |  |
-| `billingAddress` | object | no |  | Replaces the billing address. Leave out to keep it. |
-| `billingAddress.firstName` | string | yes |  |  |
-| `billingAddress.lastName` | string | yes |  |  |
-| `billingAddress.email` | string or null | no |  |  |
-| `billingAddress.phone` | string | yes |  | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +. |
-| `billingAddress.districtId` | number | yes |  | A published district. |
-| `billingAddress.cityId` | number or null | no |  | A published city of the district; required when the district has any. |
-| `billingAddress.area` | string or null | no |  |  |
-| `billingAddress.streetAddress` | string | yes |  |  |
-| `billingAddress.zipPostalCode` | string or null | no |  |  |
+| Field                           | Type               | Required | Rules           | Description                                                                                                                                         |
+| ------------------------------- | ------------------ | -------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `updatedAt`                     | string (date-time) | yes      |                 | The order's `updatedAt` as read. A different one is refused (409).                                                                                  |
+| `recalculateShipping`           | boolean            | no       | default `false` | Price shipping again with the order's shipping method for the address and the edited items. Without it or `orderShipping`, shipping stays as it is. |
+| `orderShipping`                 | number             | no       | min 0           | Sets the shipping instead; not with `recalculateShipping`.                                                                                          |
+| `note`                          | string             | no       | max length 2000 | Added to the order's history after the note saying what changed.                                                                                    |
+| `displayNoteToCustomer`         | boolean            | no       | default `false` | Show `note` on the customer's order page.                                                                                                           |
+| `shippingAddress`               | object             | no       |                 | Replaces the delivery address. Leave out to keep it.                                                                                                |
+| `shippingAddress.firstName`     | string             | yes      |                 |                                                                                                                                                     |
+| `shippingAddress.lastName`      | string             | yes      |                 |                                                                                                                                                     |
+| `shippingAddress.email`         | string or null     | no       |                 |                                                                                                                                                     |
+| `shippingAddress.phone`         | string             | yes      |                 | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +.                                                         |
+| `shippingAddress.districtId`    | number             | yes      |                 | A published district.                                                                                                                               |
+| `shippingAddress.cityId`        | number or null     | no       |                 | A published city of the district; required when the district has any.                                                                               |
+| `shippingAddress.area`          | string or null     | no       |                 |                                                                                                                                                     |
+| `shippingAddress.streetAddress` | string             | yes      |                 |                                                                                                                                                     |
+| `shippingAddress.zipPostalCode` | string or null     | no       |                 |                                                                                                                                                     |
+| `billingAddress`                | object             | no       |                 | Replaces the billing address. Leave out to keep it.                                                                                                 |
+| `billingAddress.firstName`      | string             | yes      |                 |                                                                                                                                                     |
+| `billingAddress.lastName`       | string             | yes      |                 |                                                                                                                                                     |
+| `billingAddress.email`          | string or null     | no       |                 |                                                                                                                                                     |
+| `billingAddress.phone`          | string             | yes      |                 | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +.                                                         |
+| `billingAddress.districtId`     | number             | yes      |                 | A published district.                                                                                                                               |
+| `billingAddress.cityId`         | number or null     | no       |                 | A published city of the district; required when the district has any.                                                                               |
+| `billingAddress.area`           | string or null     | no       |                 |                                                                                                                                                     |
+| `billingAddress.streetAddress`  | string             | yes      |                 |                                                                                                                                                     |
+| `billingAddress.zipPostalCode`  | string or null     | no       |                 |                                                                                                                                                     |
 
 Example:
 
@@ -1474,6 +1457,7 @@ Example:
   }
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -1530,9 +1514,7 @@ Example:
         "attributes": [
           {
             "attributeId": 1,
-            "valueIds": [
-              12
-            ]
+            "valueIds": [12]
           }
         ],
         "quantity": 2,
@@ -1575,6 +1557,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorderid).
 
 - **400** The body is invalid, has no address, an address breaks a rule, or the shipping method does not deliver there. `errors` lists every problem.
@@ -1582,4 +1565,3 @@ Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorder
 - **403** The customer's roles do not grant the `ManageOrders` permission.
 - **404** There is no such order.
 - **409** The order cannot be edited (shipped, paid, complete or cancelled), it changed since `updatedAt`, or a product does not have the stock. `errors` says why.
-

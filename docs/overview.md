@@ -16,11 +16,11 @@ is often the reason, and the code comments say so.
 
 ## Clients
 
-| Client               | Status            | Talks to                                                                   |
-| -------------------- | ----------------- | -------------------------------------------------------------------------- |
-| Flutter shopper app  | existing contract | storefront routes, the legacy `Data`/`Message`/`ErrorList` envelope        |
-| Next.js website      | planned           | storefront routes                                                          |
-| **Admin mobile app** | **next to build** | `/api/v1/admin/*`, the standard envelope: see [api-guide.md](api-guide.md) |
+| Client                 | Status            | Talks to                                                                   |
+| ---------------------- | ----------------- | -------------------------------------------------------------------------- |
+| Flutter storefront app | existing contract | storefront routes, the legacy `Data`/`Message`/`ErrorList` envelope        |
+| Next.js website        | planned           | storefront routes                                                          |
+| **Admin mobile app**   | **next to build** | `/api/v1/admin/*`, the standard envelope: see [api-guide.md](api-guide.md) |
 
 The API is the single source of truth. Clients must not hold business rules (prices, stock,
 discounts, shipping and order state all come from the API).

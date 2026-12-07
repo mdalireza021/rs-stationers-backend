@@ -202,6 +202,18 @@ export class EnvironmentVariables {
   @MinLength(16, { message: 'CRON_SECRET must be at least 16 characters' })
   CRON_SECRET?: string;
 
+  /**
+   * 32 random bytes in base64 that encrypt stored credentials, such as the
+   * Firebase service account. Without it none can be uploaded.
+   */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9+/]{43}=$/, {
+    message:
+      'CREDENTIALS_ENCRYPTION_KEY must be 32 bytes in base64 (openssl rand -base64 32)',
+  })
+  CREDENTIALS_ENCRYPTION_KEY?: string;
+
   /** `cloudinary://<api key>:<api secret>@<cloud name>`, for picture uploads. */
   @Transform(emptyToUndefined)
   @IsOptional()

@@ -4,14 +4,12 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/settings`](#get-adminsettings) | Get store settings | `ManageSettings` |
-| `PUT` | [`/admin/settings`](#put-adminsettings) | Replace store settings | `ManageSettings` |
-| `GET` | [`/admin/settings/storefront`](#get-adminsettingsstorefront) | Get storefront settings | `ManageSettings` |
-| `PUT` | [`/admin/settings/storefront`](#put-adminsettingsstorefront) | Replace storefront settings | `ManageSettings` |
-| `GET` | [`/admin/settings/app-landing`](#get-adminsettingsapp-landing) | Get app landing settings | `ManageSettings` |
-| `PUT` | [`/admin/settings/app-landing`](#put-adminsettingsapp-landing) | Replace app landing settings | `ManageSettings` |
+| Method | Path                                                         | What it does                | Permission       |
+| ------ | ------------------------------------------------------------ | --------------------------- | ---------------- |
+| `GET`  | [`/admin/settings`](#get-adminsettings)                      | Get store settings          | `ManageSettings` |
+| `PUT`  | [`/admin/settings`](#put-adminsettings)                      | Replace store settings      | `ManageSettings` |
+| `GET`  | [`/admin/settings/storefront`](#get-adminsettingsstorefront) | Get storefront settings     | `ManageSettings` |
+| `PUT`  | [`/admin/settings/storefront`](#put-adminsettingsstorefront) | Replace storefront settings | `ManageSettings` |
 
 ### GET /admin/settings
 
@@ -38,21 +36,21 @@ Returns every store setting; settings never saved have their default values.
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.orderMinimumSubtotal` | number | min 0; max 10000000 | Orders below this subtotal cannot be placed, in Taka. 0 means no minimum. |
-| `data.freeShippingOverAmount` | number or null | min 0; max 10000000 | Shipping is free from this order subtotal on (after product and subtotal discounts), in Taka. null turns free shipping off. |
-| `data.anonymousCheckoutAllowed` | boolean |  | Whether guests may check out without registering. |
-| `data.codAdditionalFee` | number | min 0; max 10000000 | Fee added to the order total for cash on delivery, in Taka. 0 means none. |
+| Field                           | Type           | Rules               | Description                                                                                                                 |
+| ------------------------------- | -------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `data.orderMinimumSubtotal`     | number         | min 0; max 10000000 | Orders below this subtotal cannot be placed, in Taka. 0 means no minimum.                                                   |
+| `data.freeShippingOverAmount`   | number or null | min 0; max 10000000 | Shipping is free from this order subtotal on (after product and subtotal discounts), in Taka. null turns free shipping off. |
+| `data.anonymousCheckoutAllowed` | boolean        |                     | Whether guests may check out without registering.                                                                           |
+| `data.codAdditionalFee`         | number         | min 0; max 10000000 | Fee added to the order total for cash on delivery, in Taka. 0 means none.                                                   |
 
 </details>
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageSettings` permission.
-
 
 ---
 
@@ -66,12 +64,12 @@ Send every setting of the group; settings of other groups stay as they are. The 
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `orderMinimumSubtotal` | number | yes | min 0; max 10000000 | Orders below this subtotal cannot be placed, in Taka. 0 means no minimum. |
-| `freeShippingOverAmount` | number or null | yes | min 0; max 10000000 | Shipping is free from this order subtotal on (after product and subtotal discounts), in Taka. null turns free shipping off. |
-| `anonymousCheckoutAllowed` | boolean | yes |  | Whether guests may check out without registering. |
-| `codAdditionalFee` | number | yes | min 0; max 10000000 | Fee added to the order total for cash on delivery, in Taka. 0 means none. |
+| Field                      | Type           | Required | Rules               | Description                                                                                                                 |
+| -------------------------- | -------------- | -------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `orderMinimumSubtotal`     | number         | yes      | min 0; max 10000000 | Orders below this subtotal cannot be placed, in Taka. 0 means no minimum.                                                   |
+| `freeShippingOverAmount`   | number or null | yes      | min 0; max 10000000 | Shipping is free from this order subtotal on (after product and subtotal discounts), in Taka. null turns free shipping off. |
+| `anonymousCheckoutAllowed` | boolean        | yes      |                     | Whether guests may check out without registering.                                                                           |
+| `codAdditionalFee`         | number         | yes      | min 0; max 10000000 | Fee added to the order total for cash on delivery, in Taka. 0 means none.                                                   |
 
 Example:
 
@@ -83,6 +81,7 @@ Example:
   "codAdditionalFee": 0
 }
 ```
+
 **Responses**
 
 - **200** The saved store settings.
@@ -100,12 +99,12 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/settings](#get-adminsettings).
 
 - **400** The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageSettings` permission.
-
 
 ---
 
@@ -134,21 +133,21 @@ Whether the cart and the wishlist are on, the return policy on product pages, an
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.shoppingCartEnabled` | boolean |  | Whether customers can use the shopping cart. Off, nothing can be added to the cart or bought, and product pages disable the buy button. |
-| `data.wishlistEnabled` | boolean |  | Whether customers can add products to their wishlist. |
-| `data.returnPolicy` | string or null | max length 200 | The short return policy shown on every product page. null hides it. |
-| `data.storeClosed` | boolean |  | While true, checkout answers 503 "The store is closed"; browsing, the cart and the wishlist still work. Sent to the apps as `StoreClosed`. |
+| Field                      | Type           | Rules          | Description                                                                                                                                |
+| -------------------------- | -------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `data.shoppingCartEnabled` | boolean        |                | Whether customers can use the shopping cart. Off, nothing can be added to the cart or bought, and product pages disable the buy button.    |
+| `data.wishlistEnabled`     | boolean        |                | Whether customers can add products to their wishlist.                                                                                      |
+| `data.returnPolicy`        | string or null | max length 200 | The short return policy shown on every product page. null hides it.                                                                        |
+| `data.storeClosed`         | boolean        |                | While true, checkout answers 503 "The store is closed"; browsing, the cart and the wishlist still work. Sent to the apps as `StoreClosed`. |
 
 </details>
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageSettings` permission.
-
 
 ---
 
@@ -162,12 +161,12 @@ Send every setting of the group; settings of other groups stay as they are. The 
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `shoppingCartEnabled` | boolean | yes |  | Whether customers can use the shopping cart. Off, nothing can be added to the cart or bought, and product pages disable the buy button. |
-| `wishlistEnabled` | boolean | yes |  | Whether customers can add products to their wishlist. |
-| `returnPolicy` | string or null | yes | max length 200 | The short return policy shown on every product page. null hides it. |
-| `storeClosed` | boolean | yes |  | While true, checkout answers 503 "The store is closed"; browsing, the cart and the wishlist still work. Sent to the apps as `StoreClosed`. |
+| Field                 | Type           | Required | Rules          | Description                                                                                                                                |
+| --------------------- | -------------- | -------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `shoppingCartEnabled` | boolean        | yes      |                | Whether customers can use the shopping cart. Off, nothing can be added to the cart or bought, and product pages disable the buy button.    |
+| `wishlistEnabled`     | boolean        | yes      |                | Whether customers can add products to their wishlist.                                                                                      |
+| `returnPolicy`        | string or null | yes      | max length 200 | The short return policy shown on every product page. null hides it.                                                                        |
+| `storeClosed`         | boolean        | yes      |                | While true, checkout answers 503 "The store is closed"; browsing, the cart and the wishlist still work. Sent to the apps as `StoreClosed`. |
 
 Example:
 
@@ -179,6 +178,7 @@ Example:
   "storeClosed": false
 }
 ```
+
 **Responses**
 
 - **200** The saved storefront settings.
@@ -196,155 +196,9 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [GET /admin/settings/storefront](#get-adminsettingsstorefront).
 
 - **400** The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageSettings` permission.
-
-
----
-
-### GET /admin/settings/app-landing
-
-**Get app landing settings**
-
-Permission: `ManageSettings`.
-
-What the mobile app shows on launch: home page sections, the slider, app versions and store links. Settings never saved have their default values.
-
-**Responses**
-
-- **200** The app landing settings in effect.
-
-```json
-{
-  "success": true,
-  "message": "App landing settings",
-  "timestamp": "2026-01-01T00:00:00.000Z",
-  "data": {
-    "showHomepageSlider": true,
-    "sliderAutoPlay": true,
-    "sliderAutoPlayTimeout": 5,
-    "showFeaturedProducts": true,
-    "showBestsellersOnHomepage": false,
-    "showHomepageCategoryProducts": true,
-    "showManufacturers": true,
-    "androidVersion": "5.0.0",
-    "androidForceUpdate": false,
-    "playStoreUrl": "",
-    "iosVersion": "1.0.0",
-    "iosForceUpdate": true,
-    "appStoreUrl": "",
-    "logoUrl": "https://res.cloudinary.com/rs/image/upload/logo.png"
-  }
-}
-```
-<details><summary>Fields of <code>data</code></summary>
-
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.showHomepageSlider` | boolean |  |  |
-| `data.sliderAutoPlay` | boolean |  |  |
-| `data.sliderAutoPlayTimeout` | number | min 1; max 60 | Seconds between slides. |
-| `data.showFeaturedProducts` | boolean |  |  |
-| `data.showBestsellersOnHomepage` | boolean |  |  |
-| `data.showHomepageCategoryProducts` | boolean |  |  |
-| `data.showManufacturers` | boolean |  |  |
-| `data.androidVersion` | string |  | Latest Android app version: 1 to 4 numbers joined by dots. |
-| `data.androidForceUpdate` | boolean |  | Whether older Android apps must update. Sent to the app as `AndriodForceUpdate`. |
-| `data.playStoreUrl` | string | max length 2000 | An https URL, or '' for none. |
-| `data.iosVersion` | string |  | Latest iOS app version: 1 to 4 numbers joined by dots. |
-| `data.iosForceUpdate` | boolean |  | Whether older iOS apps must update. |
-| `data.appStoreUrl` | string | max length 2000 | An https URL, or '' for none. |
-| `data.logoUrl` | string | max length 2000 | An https URL, e.g. from `POST /admin/pictures`, or '' for the app's built-in logo. |
-
-</details>
-
-- **400** The `deviceId` header is missing or invalid.
-- **401** The `Token` header is missing, invalid or expired.
-- **403** The customer's roles do not grant the `ManageSettings` permission.
-
-
----
-
-### PUT /admin/settings/app-landing
-
-**Replace app landing settings**
-
-Permission: `ManageSettings`.
-
-Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server. Returns the saved settings. `GET /home/applandingsettings` returns them to the app.
-
-**Request body** (`application/json`, required)
-
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `showHomepageSlider` | boolean | yes |  |  |
-| `sliderAutoPlay` | boolean | yes |  |  |
-| `sliderAutoPlayTimeout` | number | yes | min 1; max 60 | Seconds between slides. |
-| `showFeaturedProducts` | boolean | yes |  |  |
-| `showBestsellersOnHomepage` | boolean | yes |  |  |
-| `showHomepageCategoryProducts` | boolean | yes |  |  |
-| `showManufacturers` | boolean | yes |  |  |
-| `androidVersion` | string | yes |  | Latest Android app version: 1 to 4 numbers joined by dots. |
-| `androidForceUpdate` | boolean | yes |  | Whether older Android apps must update. Sent to the app as `AndriodForceUpdate`. |
-| `playStoreUrl` | string | yes | max length 2000 | An https URL, or '' for none. |
-| `iosVersion` | string | yes |  | Latest iOS app version: 1 to 4 numbers joined by dots. |
-| `iosForceUpdate` | boolean | yes |  | Whether older iOS apps must update. |
-| `appStoreUrl` | string | yes | max length 2000 | An https URL, or '' for none. |
-| `logoUrl` | string | yes | max length 2000 | An https URL, e.g. from `POST /admin/pictures`, or '' for the app's built-in logo. |
-
-Example:
-
-```json
-{
-  "showHomepageSlider": true,
-  "sliderAutoPlay": true,
-  "sliderAutoPlayTimeout": 5,
-  "showFeaturedProducts": true,
-  "showBestsellersOnHomepage": false,
-  "showHomepageCategoryProducts": true,
-  "showManufacturers": true,
-  "androidVersion": "5.0.0",
-  "androidForceUpdate": false,
-  "playStoreUrl": "",
-  "iosVersion": "1.0.0",
-  "iosForceUpdate": true,
-  "appStoreUrl": "",
-  "logoUrl": "https://res.cloudinary.com/rs/image/upload/logo.png"
-}
-```
-**Responses**
-
-- **200** The saved app landing settings.
-
-```json
-{
-  "success": true,
-  "message": "App landing settings",
-  "timestamp": "2026-01-01T00:00:00.000Z",
-  "data": {
-    "showHomepageSlider": true,
-    "sliderAutoPlay": true,
-    "sliderAutoPlayTimeout": 5,
-    "showFeaturedProducts": true,
-    "showBestsellersOnHomepage": false,
-    "showHomepageCategoryProducts": true,
-    "showManufacturers": true,
-    "androidVersion": "5.0.0",
-    "androidForceUpdate": false,
-    "playStoreUrl": "",
-    "iosVersion": "1.0.0",
-    "iosForceUpdate": true,
-    "appStoreUrl": "",
-    "logoUrl": "https://res.cloudinary.com/rs/image/upload/logo.png"
-  }
-}
-```
-Fields of `data`: same as in [GET /admin/settings/app-landing](#get-adminsettingsapp-landing).
-
-- **400** The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.
-- **401** The `Token` header is missing, invalid or expired.
-- **403** The customer's roles do not grant the `ManageSettings` permission.
-

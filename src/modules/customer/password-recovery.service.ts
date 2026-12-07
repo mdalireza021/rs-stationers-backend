@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
 import { EmailOutbox } from '../email/email-outbox.service.js';
+import { DeviceAssociationService } from '../mobile-api/device-association.service.js';
 import {
   type CustomerKey,
   CustomerRepository,
@@ -54,6 +55,7 @@ export class PasswordRecoveryService {
     private readonly customers: CustomerRepository,
     private readonly passwords: PasswordHasher,
     private readonly outbox: EmailOutbox,
+    private readonly devices: DeviceAssociationService,
   ) {}
 
   /**
@@ -165,6 +167,7 @@ export class PasswordRecoveryService {
     );
     // Used by a concurrent request in between.
     if (customerId === null) throw invalidLink();
+    await this.devices.signedOutEverywhere(customerId);
     return { Message: PASSWORD_RECOVERED_MESSAGE, ErrorList: [''] };
   }
 

@@ -4,13 +4,13 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/manufacturers`](#get-adminmanufacturers) | List brands | `ManageCatalog` |
-| `POST` | [`/admin/manufacturers`](#post-adminmanufacturers) | Create a brand | `ManageCatalog` |
-| `GET` | [`/admin/manufacturers/{manufacturerId}`](#get-adminmanufacturersmanufacturerid) | Get a brand | `ManageCatalog` |
-| `PUT` | [`/admin/manufacturers/{manufacturerId}`](#put-adminmanufacturersmanufacturerid) | Replace a brand | `ManageCatalog` |
-| `DELETE` | [`/admin/manufacturers/{manufacturerId}`](#delete-adminmanufacturersmanufacturerid) | Delete a brand | `ManageCatalog` |
+| Method   | Path                                                                                | What it does    | Permission      |
+| -------- | ----------------------------------------------------------------------------------- | --------------- | --------------- |
+| `GET`    | [`/admin/manufacturers`](#get-adminmanufacturers)                                   | List brands     | `ManageCatalog` |
+| `POST`   | [`/admin/manufacturers`](#post-adminmanufacturers)                                  | Create a brand  | `ManageCatalog` |
+| `GET`    | [`/admin/manufacturers/{manufacturerId}`](#get-adminmanufacturersmanufacturerid)    | Get a brand     | `ManageCatalog` |
+| `PUT`    | [`/admin/manufacturers/{manufacturerId}`](#put-adminmanufacturersmanufacturerid)    | Replace a brand | `ManageCatalog` |
+| `DELETE` | [`/admin/manufacturers/{manufacturerId}`](#delete-adminmanufacturersmanufacturerid) | Delete a brand  | `ManageCatalog` |
 
 ### GET /admin/manufacturers
 
@@ -44,10 +44,10 @@ Returns every brand that is not deleted, published or not, in display order.
   ]
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
-
 
 ---
 
@@ -61,14 +61,14 @@ The seName is made from the name when left out.
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 400 |  |
-| `seName` | string or null | no | max length 400 | URL slug, unique across products, categories and brands, deleted ones included. Made from the name when null or left out, with `-2`, `-3`, ... added when another item uses it; one given that another item uses is a 409. |
-| `description` | string or null | no |  | HTML. |
-| `pictureUrl` | string or null | no |  |  |
-| `published` | boolean | no | default `true` |  |
-| `displayOrder` | number | no | default `0` | Lowest first. |
+| Field          | Type           | Required | Rules          | Description                                                                                                                                                                                                                |
+| -------------- | -------------- | -------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`         | string         | yes      | max length 400 |                                                                                                                                                                                                                            |
+| `seName`       | string or null | no       | max length 400 | URL slug, unique across products, categories and brands, deleted ones included. Made from the name when null or left out, with `-2`, `-3`, ... added when another item uses it; one given that another item uses is a 409. |
+| `description`  | string or null | no       |                | HTML.                                                                                                                                                                                                                      |
+| `pictureUrl`   | string or null | no       |                |                                                                                                                                                                                                                            |
+| `published`    | boolean        | no       | default `true` |                                                                                                                                                                                                                            |
+| `displayOrder` | number         | no       | default `0`    | Lowest first.                                                                                                                                                                                                              |
 
 Example:
 
@@ -82,6 +82,7 @@ Example:
   "displayOrder": 0
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -104,19 +105,20 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.manufacturerId` | number |  |  |
-| `data.name` | string |  |  |
-| `data.seName` | string |  |  |
-| `data.description` | string or null |  |  |
-| `data.pictureUrl` | string or null |  |  |
-| `data.published` | boolean |  |  |
-| `data.displayOrder` | number |  |  |
-| `data.createdAt` | string (date-time) or null |  |  |
-| `data.updatedAt` | string (date-time) or null |  |  |
+| Field                 | Type                       | Rules | Description |
+| --------------------- | -------------------------- | ----- | ----------- |
+| `data.manufacturerId` | number                     |       |             |
+| `data.name`           | string                     |       |             |
+| `data.seName`         | string                     |       |             |
+| `data.description`    | string or null             |       |             |
+| `data.pictureUrl`     | string or null             |       |             |
+| `data.published`      | boolean                    |       |             |
+| `data.displayOrder`   | number                     |       |             |
+| `data.createdAt`      | string (date-time) or null |       |             |
+| `data.updatedAt`      | string (date-time) or null |       |             |
 
 </details>
 
@@ -124,7 +126,6 @@ Example:
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **409** Another product, category or brand uses the seName sent.
-
 
 ---
 
@@ -136,9 +137,9 @@ Permission: `ManageCatalog`.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `manufacturerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name             | In   | Type    | Required | Rules                 | Description |
+| ---------------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `manufacturerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -162,13 +163,13 @@ Permission: `ManageCatalog`.
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/manufacturers](#post-adminmanufacturers).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **404** There is no such brand, or it was deleted.
-
 
 ---
 
@@ -182,20 +183,20 @@ Anything left out takes its default.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `manufacturerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name             | In   | Type    | Required | Rules                 | Description |
+| ---------------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `manufacturerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 400 |  |
-| `seName` | string or null | no | max length 400 | URL slug, unique across products, categories and brands, deleted ones included. Made from the name when null or left out, with `-2`, `-3`, ... added when another item uses it; one given that another item uses is a 409. |
-| `description` | string or null | no |  | HTML. |
-| `pictureUrl` | string or null | no |  |  |
-| `published` | boolean | no | default `true` |  |
-| `displayOrder` | number | no | default `0` | Lowest first. |
+| Field          | Type           | Required | Rules          | Description                                                                                                                                                                                                                |
+| -------------- | -------------- | -------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`         | string         | yes      | max length 400 |                                                                                                                                                                                                                            |
+| `seName`       | string or null | no       | max length 400 | URL slug, unique across products, categories and brands, deleted ones included. Made from the name when null or left out, with `-2`, `-3`, ... added when another item uses it; one given that another item uses is a 409. |
+| `description`  | string or null | no       |                | HTML.                                                                                                                                                                                                                      |
+| `pictureUrl`   | string or null | no       |                |                                                                                                                                                                                                                            |
+| `published`    | boolean        | no       | default `true` |                                                                                                                                                                                                                            |
+| `displayOrder` | number         | no       | default `0`    | Lowest first.                                                                                                                                                                                                              |
 
 Example:
 
@@ -209,6 +210,7 @@ Example:
   "displayOrder": 0
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -231,6 +233,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/manufacturers](#post-adminmanufacturers).
 
 - **400** The headers or the body are invalid, or the brand breaks a rule. `errors` lists every problem.
@@ -238,7 +241,6 @@ Fields of `data`: same as in [POST /admin/manufacturers](#post-adminmanufacturer
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **404** There is no such brand, or it was deleted.
 - **409** Another product, category or brand uses the seName sent.
-
 
 ---
 
@@ -252,9 +254,9 @@ A soft delete: the brand leaves the store and the admin lists, and products no l
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `manufacturerId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name             | In   | Type    | Required | Rules                 | Description |
+| ---------------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `manufacturerId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -268,8 +270,8 @@ A soft delete: the brand leaves the store and the admin lists, and products no l
   "data": null
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **404** There is no such brand, or it was deleted.
-

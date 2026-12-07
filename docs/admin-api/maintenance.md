@@ -4,10 +4,10 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
+| Method | Path                                                                                | What it does                           | Permission          |
+| ------ | ----------------------------------------------------------------------------------- | -------------------------------------- | ------------------- |
 | `POST` | [`/admin/maintenance/delete-guest-carts`](#post-adminmaintenancedelete-guest-carts) | Delete guests' old carts and wishlists | `ManageMaintenance` |
-| `GET` | [`/admin/maintenance/system-info`](#get-adminmaintenancesystem-info) | Get system information | `ManageMaintenance` |
+| `GET`  | [`/admin/maintenance/system-info`](#get-adminmaintenancesystem-info)                | Get system information                 | `ManageMaintenance` |
 
 ### POST /admin/maintenance/delete-guest-carts
 
@@ -19,10 +19,10 @@ Deletes the lines of guests' carts or wishlists (or both) not changed for `older
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `olderThanDays` | number | yes | min 1; max 30 | Delete guests' lists not changed for this many days. Guest lists expire by themselves after 30. |
-| `shoppingCartType` | enum | no | one of `ShoppingCart`, `Wishlist` | Only carts or only wishlists; both when left out. Guests' coupon codes go with their carts. |
+| Field              | Type   | Required | Rules                             | Description                                                                                     |
+| ------------------ | ------ | -------- | --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `olderThanDays`    | number | yes      | min 1; max 30                     | Delete guests' lists not changed for this many days. Guest lists expire by themselves after 30. |
+| `shoppingCartType` | enum   | no       | one of `ShoppingCart`, `Wishlist` | Only carts or only wishlists; both when left out. Guests' coupon codes go with their carts.     |
 
 Example:
 
@@ -32,6 +32,7 @@ Example:
   "shoppingCartType": "ShoppingCart"
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -47,19 +48,19 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.deletedLines` | number |  | Cart and wishlist lines deleted. |
-| `data.deletedCartStates` | number |  | Guests' applied coupon codes deleted with their carts. |
+| Field                    | Type   | Rules | Description                                            |
+| ------------------------ | ------ | ----- | ------------------------------------------------------ |
+| `data.deletedLines`      | number |       | Cart and wishlist lines deleted.                       |
+| `data.deletedCartStates` | number |       | Guests' applied coupon codes deleted with their carts. |
 
 </details>
 
 - **400** The headers or the body are invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageMaintenance` permission.
-
 
 ---
 
@@ -115,36 +116,37 @@ Versions, the instance's uptime and memory, server time in UTC and Dhaka, MongoD
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.application` | string |  |  |
-| `data.environment` | string |  |  |
-| `data.vercelEnv` | string or null |  | Vercel's environment; null off Vercel. |
-| `data.region` | string or null |  |  |
-| `data.commit` | string or null |  | The deployed commit, on Vercel. |
-| `data.nodeVersion` | string |  |  |
-| `data.mongooseVersion` | string |  |  |
-| `data.platform` | string |  |  |
-| `data.uptimeSeconds` | number |  | Seconds this instance has run; serverless instances come and go. |
-| `data.memoryMb` | number |  | Memory this instance uses. |
-| `data.serverTimeUtc` | string (date-time) |  |  |
-| `data.serverTimeDhaka` | string |  | The same time in Dhaka, where dates in filters and reports fall. |
-| `data.database` | object |  |  |
-| `data.database.mongoVersion` | string |  |  |
-| `data.database.replicaSet` | boolean |  | Whether MongoDB runs as a replica set, which orders need. |
-| `data.database.collections` | object[] |  |  |
-| `data.database.collections[].name` | string |  |  |
-| `data.database.collections[].documents` | number |  | Estimated. |
-| `data.features` | object |  |  |
-| `data.features.email` | boolean |  | SMTP is set: emails are sent. |
-| `data.features.websiteUrl` | boolean |  | WEBSITE_URL is set: password recovery links work. |
-| `data.features.storeOwnerEmail` | boolean |  |  |
-| `data.features.cronJobs` | boolean |  | CRON_SECRET is set: scheduled jobs run. |
-| `data.features.pictureUploads` | boolean |  | CLOUDINARY_URL is set. |
-| `data.features.swagger` | boolean |  |  |
-| `data.features.rateLimit` | boolean |  |  |
+| Field                                   | Type               | Rules | Description                                                      |
+| --------------------------------------- | ------------------ | ----- | ---------------------------------------------------------------- |
+| `data.application`                      | string             |       |                                                                  |
+| `data.environment`                      | string             |       |                                                                  |
+| `data.vercelEnv`                        | string or null     |       | Vercel's environment; null off Vercel.                           |
+| `data.region`                           | string or null     |       |                                                                  |
+| `data.commit`                           | string or null     |       | The deployed commit, on Vercel.                                  |
+| `data.nodeVersion`                      | string             |       |                                                                  |
+| `data.mongooseVersion`                  | string             |       |                                                                  |
+| `data.platform`                         | string             |       |                                                                  |
+| `data.uptimeSeconds`                    | number             |       | Seconds this instance has run; serverless instances come and go. |
+| `data.memoryMb`                         | number             |       | Memory this instance uses.                                       |
+| `data.serverTimeUtc`                    | string (date-time) |       |                                                                  |
+| `data.serverTimeDhaka`                  | string             |       | The same time in Dhaka, where dates in filters and reports fall. |
+| `data.database`                         | object             |       |                                                                  |
+| `data.database.mongoVersion`            | string             |       |                                                                  |
+| `data.database.replicaSet`              | boolean            |       | Whether MongoDB runs as a replica set, which orders need.        |
+| `data.database.collections`             | object[]           |       |                                                                  |
+| `data.database.collections[].name`      | string             |       |                                                                  |
+| `data.database.collections[].documents` | number             |       | Estimated.                                                       |
+| `data.features`                         | object             |       |                                                                  |
+| `data.features.email`                   | boolean            |       | SMTP is set: emails are sent.                                    |
+| `data.features.websiteUrl`              | boolean            |       | WEBSITE_URL is set: password recovery links work.                |
+| `data.features.storeOwnerEmail`         | boolean            |       |                                                                  |
+| `data.features.cronJobs`                | boolean            |       | CRON_SECRET is set: scheduled jobs run.                          |
+| `data.features.pictureUploads`          | boolean            |       | CLOUDINARY_URL is set.                                           |
+| `data.features.swagger`                 | boolean            |       |                                                                  |
+| `data.features.rateLimit`               | boolean            |       |                                                                  |
 
 </details>
 
@@ -152,4 +154,3 @@ Versions, the instance's uptime and memory, server time in UTC and Dhaka, MongoD
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageMaintenance` permission.
 - **503** The database is not connected.
-

@@ -1,20 +1,28 @@
 #!/usr/bin/env node
 // Generates docs/admin-api/ (Markdown reference + filtered OpenAPI) from the API's OpenAPI document.
 //
-//   node scripts/generate-admin-api-docs.mjs [source]
+//   node scripts/generate-admin-api-docs.mjs [--scope=admin|storefront] [source]
 //
+// `--scope=admin` (default) writes docs/admin-api/, `--scope=storefront` writes docs/storefront-api/
+// (the storefront app's routes; the hand-written developer-guide.md there is kept).
 // `source` is a file path or URL of the OpenAPI JSON. Default: the live API,
 // https://rs-stationers-api.vercel.app/api/docs-json. The generated files are not edited by hand:
 // change the DTO decorators or this script and regenerate.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const DEFAULT_SOURCE = 'https://rs-stationers-api.vercel.app/api/docs-json';
-const OUT = join(import.meta.dirname, '..', 'docs', 'admin-api');
 const BASE_URL = 'https://rs-stationers-api.vercel.app';
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 
-const source = process.argv[2] ?? DEFAULT_SOURCE;
+const args = process.argv.slice(2);
+const scope = (args.find((a) => a.startsWith('--scope=')) ?? '--scope=admin').slice(8);
+if (!['admin', 'storefront'].includes(scope)) throw new Error(`unknown scope: ${scope}`);
+const STORE = scope === 'storefront';
+const OUT = join(import.meta.dirname, '..', 'docs', STORE ? 'storefront-api' : 'admin-api');
+const NPM_SCRIPT = STORE ? 'docs:storefront-api' : 'docs:admin-api';
+const OPENAPI_FILE = STORE ? 'openapi-storefront.json' : 'openapi-admin.json';
+const source = args.find((a) => !a.startsWith('--')) ?? DEFAULT_SOURCE;
 const spec = JSON.parse(
   /^https?:/.test(source)
     ? await (await fetch(source)).text()
@@ -154,17 +162,28 @@ const json = (v) => '```json\n' + JSON.stringify(v, null, 2) + '\n```\n';
 
 // ---------------------------------------------------------------- collect operations
 
+/** `Token` required, optional or not used, from the OpenAPI security alternatives. */
+function tokenUse(op) {
+  const alts = op.security ?? [];
+  const withToken = alts.filter((a) => 'token' in a).length;
+  if (withToken === 0) return 'none';
+  return withToken === alts.length ? 'required' : 'optional';
+}
+
 const operations = [];
 for (const [path, item] of Object.entries(spec.paths)) {
-  if (!path.includes('/admin/')) continue;
+  const isAdmin = path.includes('/admin/');
+  if (STORE ? isAdmin || /\/(internal|health)(\/|$)/.test(path) : !isAdmin) continue;
   for (const method of METHODS) {
     const op = item[method];
     if (!op) continue;
     const tag = (op.tags?.[0] ?? 'Admin').replace(/^Admin - /, '');
-    const permission =
-      /`(\w+)` permission/.exec(op.responses?.['403']?.description ?? '')?.[1] ??
-      /`(\w+)` permission/.exec(op.description ?? '')?.[1] ??
-      '';
+    // Admin: the permission the route needs. Storefront: how the Token is used.
+    const permission = STORE
+      ? tokenUse(op)
+      : (/`(\w+)` permission/.exec(op.responses?.['403']?.description ?? '')?.[1] ??
+        /`(\w+)` permission/.exec(op.description ?? '')?.[1] ??
+        '');
     operations.push({ method: method.toUpperCase(), path, op, tag, permission });
   }
 }
@@ -176,7 +195,8 @@ for (const o of operations) {
   groups.get(o.tag).push(o);
 }
 // Keep the order of the first appearance but put reports first (the dashboard is the first screen).
-const tags = [...groups.keys()].sort((a, b) => (a === 'Reports' ? -1 : b === 'Reports' ? 1 : 0));
+const FIRST = STORE ? 'Home' : 'Reports';
+const tags = [...groups.keys()].sort((a, b) => (a === FIRST ? -1 : b === FIRST ? 1 : 0));
 
 // GitHub's heading anchor: lowercase, drop punctuation except `-` and `_`, spaces become `-`.
 const anchorOf = (o) =>
@@ -252,7 +272,9 @@ function operationMarkdown(o) {
     '',
     `**${esc(o.op.summary)}**`,
     '',
-    `Permission: ${o.permission ? `\`${o.permission}\`` : 'none beyond a valid administrator `Token`'}.`,
+    STORE
+      ? `Token: ${{ required: '**required** (signed-in customer)', optional: 'optional (guest or signed-in customer; one that is sent must be valid)', none: 'not used' }[o.permission]}.`
+      : `Permission: ${o.permission ? `\`${o.permission}\`` : 'none beyond a valid administrator `Token`'}.`,
     '',
   ];
   const desc = (o.op.description ?? '')
@@ -264,8 +286,16 @@ function operationMarkdown(o) {
 
 // ---------------------------------------------------------------- write files
 
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
+// Each scope clears only what it generates: the storefront folder keeps its hand-written guide.
+if (STORE) {
+  mkdirSync(OUT, { recursive: true });
+  for (const f of readdirSync(OUT)) {
+    if (f !== 'developer-guide.md') rmSync(join(OUT, f), { recursive: true, force: true });
+  }
+} else {
+  rmSync(OUT, { recursive: true, force: true });
+  mkdirSync(OUT, { recursive: true });
+}
 
 const banner = (what) =>
   `<!-- Generated by scripts/generate-admin-api-docs.mjs from the OpenAPI document. Do not edit by hand: ${what}. -->\n\n`;
@@ -277,10 +307,10 @@ for (const tag of tags) {
     .join('\n');
   fieldTablesShown = new Map();
   const md =
-    banner('change the DTO decorators or the script, then run `npm run docs:admin-api`') +
-    `# Admin API: ${tag}\n\n` +
-    `Back to the [admin API overview](README.md). Base URL \`${BASE_URL}/api/v1\`. Every request needs the headers described in the overview.\n\n` +
-    `| Method | Path | What it does | Permission |\n| --- | --- | --- | --- |\n${index}\n\n` +
+    banner(`change the DTO decorators or the script, then run \`npm run ${NPM_SCRIPT}\``) +
+    `# ${STORE ? 'Storefront' : 'Admin'} API: ${tag}\n\n` +
+    `Back to the [${STORE ? 'storefront' : 'admin'} API overview](README.md). Base URL \`${BASE_URL}/api/v1\`. Every request needs the headers described in the overview.\n\n` +
+    `| Method | Path | What it does | ${STORE ? 'Token' : 'Permission'} |\n| --- | --- | --- | --- |\n${index}\n\n` +
     ops.map(operationMarkdown).join('\n---\n\n');
   writeFileSync(join(OUT, `${slug(tag)}.md`), md);
 }
@@ -309,12 +339,14 @@ collect(paths);
 const filtered = {
   openapi: spec.openapi,
   info: {
-    title: 'Rs Stationers admin API',
-    description: 'Admin endpoints of the Rs Stationers API. Every request needs the `deviceId` header and the `Token` of an administrator.',
+    title: STORE ? 'Rs Stationers storefront API' : 'Rs Stationers admin API',
+    description: STORE
+      ? 'Storefront endpoints of the Rs Stationers API. Every request needs the `deviceId` header; `Token` is the signed-in customer.'
+      : 'Admin endpoints of the Rs Stationers API. Every request needs the `deviceId` header and the `Token` of an administrator.',
     version: spec.info.version,
   },
   servers: [{ url: BASE_URL }],
-  tags: tags.map((t) => ({ name: `Admin - ${t}` })),
+  tags: tags.map((t) => ({ name: STORE ? t : `Admin - ${t}` })),
   paths,
   components: {
     securitySchemes: {
@@ -324,7 +356,7 @@ const filtered = {
     schemas: Object.fromEntries([...keep].sort().map((n) => [n, schemas[n]])),
   },
 };
-writeFileSync(join(OUT, 'openapi-admin.json'), JSON.stringify(filtered, null, 2) + '\n');
+writeFileSync(join(OUT, OPENAPI_FILE), JSON.stringify(filtered, null, 2) + '\n');
 
 // Overview.
 const all = tags
@@ -336,7 +368,75 @@ const files = tags
   .join('\n');
 const errorExample = example({ $ref: '#/components/schemas/ApiErrorResponseDto' });
 
-const readme = `${banner('run `npm run docs:admin-api`')}# Admin API reference
+const storefrontReadme = () => `${banner(`run \`npm run ${NPM_SCRIPT}\``)}# Storefront API reference
+
+For the storefront mobile app team. Every storefront endpoint with its HTTP method, path, parameters,
+request body and response JSON. ${operations.length} endpoints in ${tags.length} areas.
+
+Start with the [developer guide](developer-guide.md): the flows, the order to build the screens in
+and the rules that cause most bugs. This reference is the field-level detail.
+
+Also available:
+
+- [\`${OPENAPI_FILE}\`](${OPENAPI_FILE}): the same endpoints as an OpenAPI 3 file. Import it into
+  Postman or Insomnia, or feed it to a code generator (Dart, Kotlin, Swift...).
+- Live Swagger UI: <${BASE_URL}/api/docs> (try requests in the browser).
+
+## Base URL and headers
+
+Base URL: \`${BASE_URL}/api/v1\`. All paths below are relative to it.
+
+| Header | Value |
+| --- | --- |
+| \`deviceId\` | A stable id the app makes up once per install (1-128 characters: letters, digits, \`.\`, \`_\`, \`:\`, \`-\`). **Required on every request.** A guest's cart and wishlist belong to it. |
+| \`Token\` | The customer JWT from sign-in (\`POST /customer/login\`, valid 30 days). The raw token, **no \`Bearer\` prefix**. Required, optional or unused per endpoint (the Token column). A \`Token\` that is sent must be valid, even where it is optional. |
+| \`Idempotency-Key\` | \`POST /checkout/confirm\` only: a new UUID for each "Place order", reused on retries of that order. |
+| \`Content-Type\` | \`application/json\` for bodies. |
+
+## Response envelope
+
+Every response, success or error, has the same three properties:
+
+\`\`\`json
+{ "Data": {}, "Message": "", "ErrorList": [] }
+\`\`\`
+
+On an error \`Data\` is usually null and \`ErrorList\` holds one message per problem (a field-level
+message for a bad input). Show \`ErrorList\` to the user where it is meant for them; do not parse it.
+
+${json(example({ $ref: '#/components/schemas/MobileErrorResponseDto' }))}
+| Status | Meaning |
+| --- | --- |
+| 400 | Bad input, an unknown body property, or a missing or invalid \`deviceId\`. \`ErrorList\` says why |
+| 401 | \`Token\` invalid, expired or signed out, or an endpoint that needs one got none. Sign in again |
+| 403 | The account is inactive or not allowed |
+| 404 | The record does not exist, is not published, or belongs to someone else |
+| 409 | Not allowed now: a value already exists, stock ran out, the order cannot be cancelled any more, or at checkout the total changed since the customer saw it (\`Data\` then holds the new summary) |
+| 422 | \`Idempotency-Key\` already used with a different checkout body: use a new key |
+| 429 | Too many requests or sign-in attempts. Wait \`Retry-After\` seconds |
+| 503 | A dependency is not configured or the store is busy (email, database). Retry later; honour \`Retry-After\` when sent |
+
+## Conventions
+
+- **Ids** are numbers (\`productId\`, \`orderId\`...), never MongoDB ids. Cart and wishlist line ids are
+  24-character strings.
+- **Property names** are PascalCase (\`FirstName\`, \`PageNumber\`) in bodies, query strings and responses.
+- **Unknown properties** in a JSON body are a 400. Send only documented fields.
+- **Paging:** \`PageNumber\` (from 1), \`PageSize\` (1-100, default 20), \`OrderBy\`.
+- **Dates:** responses are UTC ISO 8601.
+
+## Areas
+
+${files}
+
+## All endpoints
+
+| Method | Path | What it does | Token |
+| --- | --- | --- | --- |
+${all}
+`;
+
+const readme = STORE ? storefrontReadme() : `${banner('run `npm run docs:admin-api`')}# Admin API reference
 
 For the mobile app team. Every admin endpoint with its HTTP method, path, permission, parameters,
 request body and response JSON. ${operations.length} endpoints in ${tags.length} areas.

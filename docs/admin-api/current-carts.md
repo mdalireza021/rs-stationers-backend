@@ -4,9 +4,9 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/shopping-carts`](#get-adminshopping-carts) | List current shopping carts or wishlists | `ManageCurrentCarts` |
+| Method | Path                                                | What it does                             | Permission           |
+| ------ | --------------------------------------------------- | ---------------------------------------- | -------------------- |
+| `GET`  | [`/admin/shopping-carts`](#get-adminshopping-carts) | List current shopping carts or wishlists | `ManageCurrentCarts` |
 
 ### GET /admin/shopping-carts
 
@@ -18,16 +18,16 @@ One entry per customer or guest, most recently changed first, with the 50 lines 
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `shoppingCartType` | query | enum | yes | one of `ShoppingCart`, `Wishlist` |  |
-| `ownerType` | query | enum | no | one of `customer`, `guest` | Only customers' lists, or only guests'. |
-| `customerId` | query | number | no |  | One customer’s list. |
-| `productId` | query | number | no |  | Lists holding this product. |
-| `updatedFrom` | query | string | no |  | Lists last changed at or after. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `updatedTo` | query | string | no |  | Lists last changed at or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| Name               | In    | Type   | Required | Rules                             | Description                                                                                   |
+| ------------------ | ----- | ------ | -------- | --------------------------------- | --------------------------------------------------------------------------------------------- |
+| `pageNumber`       | query | number | no       | min 1; max 10000; default `1`     |                                                                                               |
+| `pageSize`         | query | number | no       | min 1; max 100; default `20`      |                                                                                               |
+| `shoppingCartType` | query | enum   | yes      | one of `ShoppingCart`, `Wishlist` |                                                                                               |
+| `ownerType`        | query | enum   | no       | one of `customer`, `guest`        | Only customers' lists, or only guests'.                                                       |
+| `customerId`       | query | number | no       |                                   | One customer’s list.                                                                          |
+| `productId`        | query | number | no       |                                   | Lists holding this product.                                                                   |
+| `updatedFrom`      | query | string | no       |                                   | Lists last changed at or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `updatedTo`        | query | string | no       |                                   | Lists last changed at or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
 
 **Responses**
 
@@ -74,40 +74,40 @@ One entry per customer or guest, most recently changed first, with the 50 lines 
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.items` | object[] |  |  |
-| `data.items[].ownerType` | enum | one of `customer`, `guest` |  |
-| `data.items[].customerId` | number or null |  |  |
-| `data.items[].customerEmail` | string or null |  |  |
-| `data.items[].customerName` | string or null |  |  |
-| `data.items[].deviceIdHint` | string or null |  | A guest's device id, shortened: the full id opens the guest's cart, so it is never shown. |
-| `data.items[].lineCount` | number |  | Lines in the list. |
-| `data.items[].totalQuantity` | number |  | Items in the list. |
-| `data.items[].subTotal` | number |  | The lines shown at today's prices, before discounts; lines that cannot be bought now count 0. |
-| `data.items[].updatedAt` | string (date-time) or null |  | When a line last changed; null for an empty list. |
-| `data.items[].lines` | object[] |  | The 50 lines changed last, newest first. |
-| `data.items[].lines[].lineId` | string |  |  |
-| `data.items[].lines[].productId` | number |  |  |
-| `data.items[].lines[].productName` | string or null |  | Null when the product is no longer sold. |
-| `data.items[].lines[].sku` | string or null |  |  |
-| `data.items[].lines[].attributeInfo` | string |  |  |
-| `data.items[].lines[].quantity` | number |  |  |
-| `data.items[].lines[].unitPrice` | number or null |  | Today's price of one item, before discounts; null when it cannot be bought now. |
-| `data.items[].lines[].subTotal` | number or null |  |  |
-| `data.items[].lines[].warnings` | string[] |  | What would stop the line being ordered now. |
-| `data.items[].lines[].createdAt` | string (date-time) |  |  |
-| `data.items[].lines[].updatedAt` | string (date-time) |  |  |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
+| Field                                | Type                       | Rules                      | Description                                                                                   |
+| ------------------------------------ | -------------------------- | -------------------------- | --------------------------------------------------------------------------------------------- |
+| `data.items`                         | object[]                   |                            |                                                                                               |
+| `data.items[].ownerType`             | enum                       | one of `customer`, `guest` |                                                                                               |
+| `data.items[].customerId`            | number or null             |                            |                                                                                               |
+| `data.items[].customerEmail`         | string or null             |                            |                                                                                               |
+| `data.items[].customerName`          | string or null             |                            |                                                                                               |
+| `data.items[].deviceIdHint`          | string or null             |                            | A guest's device id, shortened: the full id opens the guest's cart, so it is never shown.     |
+| `data.items[].lineCount`             | number                     |                            | Lines in the list.                                                                            |
+| `data.items[].totalQuantity`         | number                     |                            | Items in the list.                                                                            |
+| `data.items[].subTotal`              | number                     |                            | The lines shown at today's prices, before discounts; lines that cannot be bought now count 0. |
+| `data.items[].updatedAt`             | string (date-time) or null |                            | When a line last changed; null for an empty list.                                             |
+| `data.items[].lines`                 | object[]                   |                            | The 50 lines changed last, newest first.                                                      |
+| `data.items[].lines[].lineId`        | string                     |                            |                                                                                               |
+| `data.items[].lines[].productId`     | number                     |                            |                                                                                               |
+| `data.items[].lines[].productName`   | string or null             |                            | Null when the product is no longer sold.                                                      |
+| `data.items[].lines[].sku`           | string or null             |                            |                                                                                               |
+| `data.items[].lines[].attributeInfo` | string                     |                            |                                                                                               |
+| `data.items[].lines[].quantity`      | number                     |                            |                                                                                               |
+| `data.items[].lines[].unitPrice`     | number or null             |                            | Today's price of one item, before discounts; null when it cannot be bought now.               |
+| `data.items[].lines[].subTotal`      | number or null             |                            |                                                                                               |
+| `data.items[].lines[].warnings`      | string[]                   |                            | What would stop the line being ordered now.                                                   |
+| `data.items[].lines[].createdAt`     | string (date-time)         |                            |                                                                                               |
+| `data.items[].lines[].updatedAt`     | string (date-time)         |                            |                                                                                               |
+| `data.pageNumber`                    | number                     |                            |                                                                                               |
+| `data.pageSize`                      | number                     |                            |                                                                                               |
+| `data.totalCount`                    | number                     |                            |                                                                                               |
+| `data.totalPages`                    | number                     |                            |                                                                                               |
 
 </details>
 
 - **400** The headers or the query are invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCurrentCarts` permission.
-

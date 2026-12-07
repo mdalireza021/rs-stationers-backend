@@ -5,7 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import * as helmetModule from 'helmet';
 import { requestLogger } from './common/middleware/request-logger.middleware.js';
 import type { AppConfig } from './config/configuration.js';
-import { setupSwagger } from './config/swagger.setup.js';
+import { SWAGGER_UI_CDN_ORIGIN, setupSwagger } from './config/swagger.setup.js';
 import {
   corsOriginsWarning,
   jwtSecretWarning,
@@ -18,11 +18,9 @@ const DEVELOPMENT_LOG_LEVELS: LogLevel[] = [
   'verbose',
 ];
 
-type HelmetFactory = () => (
-  req: IncomingMessage,
-  res: ServerResponse,
-  next: () => void,
-) => void;
+type HelmetFactory = (
+  options?: Record<string, unknown>,
+) => (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
 
 /**
  * helmet only declares a default export, and how that reads depends on how the
@@ -31,7 +29,9 @@ type HelmetFactory = () => (
  * is the function. Following `default` until a function turns up works for
  * both, and for helmet's ES and CommonJS builds at run time.
  */
-function helmetMiddleware(): ReturnType<HelmetFactory> {
+function helmetMiddleware(
+  options?: Record<string, unknown>,
+): ReturnType<HelmetFactory> {
   let candidate: unknown = helmetModule;
   while (
     typeof candidate === 'object' &&
@@ -43,7 +43,7 @@ function helmetMiddleware(): ReturnType<HelmetFactory> {
   if (typeof candidate !== 'function') {
     throw new Error('helmet did not export a function');
   }
-  return (candidate as HelmetFactory)();
+  return (candidate as HelmetFactory)(options);
 }
 
 /**
@@ -76,7 +76,18 @@ export function configureApp(app: NestExpressApplication): AppConfig['app'] {
 
   // Hops of X-Forwarded-For to trust, for a correct req.ip (TRUST_PROXY_HOPS).
   app.set('trust proxy', appConfig.trustProxyHops);
-  app.use(helmetMiddleware());
+  // Swagger UI loads its scripts from a CDN (see swagger.setup.ts).
+  app.use(
+    helmetMiddleware(
+      swaggerConfig.enabled
+        ? {
+            contentSecurityPolicy: {
+              directives: { 'script-src': ["'self'", SWAGGER_UI_CDN_ORIGIN] },
+            },
+          }
+        : undefined,
+    ),
+  );
   app.enableCors({
     origin: appConfig.corsOrigins,
     credentials: true,

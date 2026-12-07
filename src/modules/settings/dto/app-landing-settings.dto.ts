@@ -15,6 +15,7 @@ import type { AppLandingSettings } from '../setting-groups.js';
 
 const MAX_URL_LENGTH = 2000;
 const VERSION = /^\d{1,4}(\.\d{1,4}){0,3}$/;
+const COUNTRY_CODE = /^(|\+\d{1,4}|[A-Z]{2})$/;
 const HTTPS_URL = { protocols: ['https'], require_protocol: true };
 
 /** An https URL, or '' for none. */
@@ -127,6 +128,17 @@ export class AdminAppLandingSettingsDto implements AppLandingSettings {
   })
   @OptionalHttpsUrl()
   logoUrl: string;
+
+  @ApiProperty({
+    example: '+880',
+    description:
+      "A dial code like `+880`, two capital letters like `BD`, or '' for none.",
+  })
+  @IsString()
+  @Matches(COUNTRY_CODE, {
+    message: "countryCode must look like +880 or BD, or be ''",
+  })
+  countryCode: string;
 }
 
 export class AdminAppLandingSettingsResponseDto extends ApiSuccessResponseDto<AdminAppLandingSettingsDto> {

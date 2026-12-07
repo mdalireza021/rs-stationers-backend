@@ -8,9 +8,11 @@ update it when something here changes. Last verified against commit `828d2a4` (2
 - Complete storefront API for the Flutter app and the planned website: catalog and search, product
   page, cart, wishlist, coupons, shipping estimate, cash-on-delivery checkout, order history,
   customer account, address book, password recovery.
-- Complete admin API (113 endpoints, [reference](admin-api/README.md)): catalog, orders and their state machine, customers, discounts,
+- Complete admin API (117 endpoints, [reference](admin-api/README.md)): catalog, orders and their state machine, customers, discounts,
   shipping, directory, settings, topics, home slider, email queue and templates, activity log,
   reports and dashboard, CSV exports, picture upload, maintenance.
+- Mobile API: device registration (`POST /appstart`), admin device list, Firebase service account
+  storage. Not deployed yet.
 - Roles and permissions, rate limiting, activity log, email outbox and retry job.
 - Test suites (unit, e2e, integration) and CI.
 - **Deployed:** https://rs-stationers-api.vercel.app on Vercel with MongoDB Atlas, Swagger public
@@ -23,6 +25,7 @@ update it when something here changes. Last verified against commit `828d2a4` (2
 | No administrator account yet                               | The admin app cannot sign in as an admin                                          | Register a customer, then `npm run admin:grant` ([deployment.md](deployment.md#make-an-administrator))                                  |
 | SMTP not configured                                        | No order emails; password recovery answers 503                                    | Set `SMTP_HOST`, `EMAIL_FROM`, ... on Vercel; set `CRON_SECRET` in GitHub for the 5-minute job                                          |
 | Cloudinary not configured                                  | `POST /admin/pictures` answers 503; products have no pictures                     | Set `CLOUDINARY_URL`                                                                                                                    |
+| Mobile API not deployed; apps do not call it yet           | No devices are registered                                                         | Set `CREDENTIALS_ENCRYPTION_KEY`, redeploy, run `db:indexes`; add FCM and `appstart` to the storefront app and screens to the admin app |
 | `WEBSITE_URL` not set                                      | Product share links are null                                                      | Set it when the website exists                                                                                                          |
 | Demo catalog in the live database                          | Sample products 1001-1003, coupons `WELCOME100`, `FREESHIP`                       | Replace through the admin API before trading                                                                                            |
 | Work is on `feat/admin-nop-parity`, not merged to `main`   | CI only runs on `main` and pull requests                                          | Open a pull request and merge                                                                                                           |
@@ -53,7 +56,7 @@ Suggested first milestones, in order (each maps to existing routes):
 Server-side items the app may prompt, to decide when they appear:
 
 - A "who am I / my permissions" endpoint (today the app probes an admin route).
-- Push notifications for new orders (not built; email to `STORE_OWNER_EMAIL` exists once SMTP is on).
+- Push notifications for new orders (devices and the Firebase key can be stored; sending is not built; email to `STORE_OWNER_EMAIL` exists once SMTP is on).
 - A smaller order-list payload for mobile if the list response proves heavy.
 
 ## Where the full history is

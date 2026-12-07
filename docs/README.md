@@ -10,24 +10,29 @@ _Last verified against commit `828d2a4` (2026-12-06)._
 
 A REST API for **Rs Stationers**, a stationery and office-supplies shop in Bangladesh. One NestJS 12
 service (TypeScript, ESM) on MongoDB holds all business logic. The Next.js website, the Flutter
-shopper app and the planned admin mobile app are clients only.
+storefront app and the planned admin mobile app are clients only.
 
 Live: <https://rs-stationers-api.vercel.app> (API base `/api/v1`, Swagger UI `/api/docs`, health
 `/api/v1/health`).
 
 ## Read in this order
 
-| #   | Doc                                            | Read it to learn                                                                                                   |
-| --- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| 1   | [overview.md](overview.md)                     | What the system is, scope, clients, tech stack, vocabulary                                                         |
-| 2   | [architecture.md](architecture.md)             | How a request flows, the module map, the cross-cutting mechanisms                                                  |
-| 3   | [data-model.md](data-model.md)                 | The MongoDB collections, their indexes and who owns them                                                           |
-| 4   | [api-guide.md](api-guide.md)                   | How to call the API (headers, sign-in, envelopes) and the admin route map: **start here for the admin mobile app** |
-| 4b  | [admin-api/README.md](admin-api/README.md)     | Every admin endpoint: method, path, permission, request body, response JSON (generated)                            |
-| 5   | [deployment.md](deployment.md)                 | The live Vercel and Atlas setup, and the runbook (redeploy, seed, make an admin)                                   |
-| 6   | [gotchas.md](gotchas.md)                       | Traps and decisions, above all the Vercel and ES-module rules. **Read before changing dependencies or `main.ts`**  |
-| 7   | [testing.md](testing.md)                       | The test suites, CI and how to add tests                                                                           |
-| 8   | [status-and-roadmap.md](status-and-roadmap.md) | What is done, known gaps, what comes next                                                                          |
+| #   | Doc                                                                    | Read it to learn                                                                                                                                      |
+| --- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | [overview.md](overview.md)                                             | What the system is, scope, clients, tech stack, vocabulary                                                                                            |
+| 2   | [architecture.md](architecture.md)                                     | How a request flows, the module map, the cross-cutting mechanisms                                                                                     |
+| 3   | [data-model.md](data-model.md)                                         | The MongoDB collections, their indexes and who owns them                                                                                              |
+| 4   | [api-guide.md](api-guide.md)                                           | How to call the API (headers, sign-in, envelopes) and the admin route map: **start here for the admin mobile app**                                    |
+| 4a  | [mobile-app-integration.md](mobile-app-integration.md)                 | Storefront app: push device registration (`POST /appstart`), to hand to the mobile team                                                               |
+| 4b  | [admin-app-integration.md](admin-app-integration.md)                   | Admin app: Mobile API screens, to hand to the mobile team                                                                                             |
+| 4c  | [admin-api/README.md](admin-api/README.md)                             | Every admin endpoint: method, path, permission, request body, response JSON (generated)                                                               |
+| 4d  | [storefront-api/developer-guide.md](storefront-api/developer-guide.md) | How to build the storefront app: setup, guest vs signed-in, screens and calls, checkout and idempotency. **Start here for the storefront mobile app** |
+| 4e  | [storefront-api/README.md](storefront-api/README.md)                   | Every storefront endpoint: method, path, request body, response JSON (generated)                                                                      |
+| 5   | [deployment.md](deployment.md)                                         | The live Vercel and Atlas setup, and the runbook (redeploy, seed, make an admin)                                                                      |
+| 5a  | [deployment-log.md](deployment-log.md)                                 | What each production deployment shipped and how it was checked                                                                                        |
+| 6   | [gotchas.md](gotchas.md)                                               | Traps and decisions, above all the Vercel and ES-module rules. **Read before changing dependencies or `main.ts`**                                     |
+| 7   | [testing.md](testing.md)                                               | The test suites, CI and how to add tests                                                                                                              |
+| 8   | [status-and-roadmap.md](status-and-roadmap.md)                         | What is done, known gaps, what comes next                                                                                                             |
 
 ## Where things are
 

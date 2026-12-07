@@ -4,18 +4,18 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/reports/dashboard`](#get-adminreportsdashboard) | Today at a glance | `ViewReports` |
-| `GET` | [`/admin/reports/orders/by-status`](#get-adminreportsordersby-status) | Order totals by status | `ViewReports` |
-| `GET` | [`/admin/reports/orders/over-time`](#get-adminreportsordersover-time) | Orders per day, week, month or year | `ViewReports` |
-| `GET` | [`/admin/reports/orders/incomplete`](#get-adminreportsordersincomplete) | Orders still to finish | `ViewReports` |
-| `GET` | [`/admin/reports/customers/over-time`](#get-adminreportscustomersover-time) | Registrations per day, week, month or year | `ViewReports` |
-| `GET` | [`/admin/reports/bestsellers`](#get-adminreportsbestsellers) | Bestsellers by quantity or amount | `ViewReports` |
-| `GET` | [`/admin/reports/products/low-stock`](#get-adminreportsproductslow-stock) | Products running out | `ViewReports` |
-| `GET` | [`/admin/reports/products/never-purchased`](#get-adminreportsproductsnever-purchased) | Products nobody ordered | `ViewReports` |
-| `GET` | [`/admin/reports/sales-by-district`](#get-adminreportssales-by-district) | Sales by delivery district | `ViewReports` |
-| `GET` | [`/admin/reports/top-customers`](#get-adminreportstop-customers) | Customers by order total or number of orders | `ViewReports` |
+| Method | Path                                                                                  | What it does                                 | Permission    |
+| ------ | ------------------------------------------------------------------------------------- | -------------------------------------------- | ------------- |
+| `GET`  | [`/admin/reports/dashboard`](#get-adminreportsdashboard)                              | Today at a glance                            | `ViewReports` |
+| `GET`  | [`/admin/reports/orders/by-status`](#get-adminreportsordersby-status)                 | Order totals by status                       | `ViewReports` |
+| `GET`  | [`/admin/reports/orders/over-time`](#get-adminreportsordersover-time)                 | Orders per day, week, month or year          | `ViewReports` |
+| `GET`  | [`/admin/reports/orders/incomplete`](#get-adminreportsordersincomplete)               | Orders still to finish                       | `ViewReports` |
+| `GET`  | [`/admin/reports/customers/over-time`](#get-adminreportscustomersover-time)           | Registrations per day, week, month or year   | `ViewReports` |
+| `GET`  | [`/admin/reports/bestsellers`](#get-adminreportsbestsellers)                          | Bestsellers by quantity or amount            | `ViewReports` |
+| `GET`  | [`/admin/reports/products/low-stock`](#get-adminreportsproductslow-stock)             | Products running out                         | `ViewReports` |
+| `GET`  | [`/admin/reports/products/never-purchased`](#get-adminreportsproductsnever-purchased) | Products nobody ordered                      | `ViewReports` |
+| `GET`  | [`/admin/reports/sales-by-district`](#get-adminreportssales-by-district)              | Sales by delivery district                   | `ViewReports` |
+| `GET`  | [`/admin/reports/top-customers`](#get-adminreportstop-customers)                      | Customers by order total or number of orders | `ViewReports` |
 
 ### GET /admin/reports/dashboard
 
@@ -64,32 +64,33 @@ Orders placed today (Dhaka time, cancelled ones left out), pending, unpaid and u
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.today` | object |  | Orders placed today in Dhaka, cancelled ones left out. |
-| `data.today.orderCount` | number |  |  |
-| `data.today.orderTotal` | number |  |  |
-| `data.pendingOrders` | number |  | Order status Pending. |
-| `data.unpaidOrders` | number |  | Payment pending, cancelled orders left out. |
-| `data.notYetShippedOrders` | number |  | Not yet shipped, cancelled orders left out. |
-| `data.newCustomersToday` | number |  | Accounts created today in Dhaka. |
-| `data.lowStockProducts` | number |  | Products and combinations with at most `lowStockThreshold` in stock. |
-| `data.lowStockThreshold` | number |  |  |
-| `data.latestOrders` | object[] |  | The 5 latest orders, any status. |
-| `data.latestOrders[].orderId` | number |  |  |
-| `data.latestOrders[].customOrderNumber` | string |  |  |
-| `data.latestOrders[].customerId` | number or null |  |  |
-| `data.latestOrders[].customerName` | string |  | The name on the delivery address. |
-| `data.latestOrders[].customerEmail` | string or null |  |  |
-| `data.latestOrders[].phone` | string |  | The delivery phone. |
-| `data.latestOrders[].orderStatus` | enum | one of `Pending`, `Processing`, `Complete`, `Cancelled` |  |
-| `data.latestOrders[].paymentStatus` | enum | one of `Pending`, `Paid`, `Voided` |  |
-| `data.latestOrders[].shippingStatus` | enum | one of `NotYetShipped`, `Shipped`, `Delivered` |  |
-| `data.latestOrders[].itemCount` | number |  |  |
-| `data.latestOrders[].orderTotal` | number |  |  |
-| `data.latestOrders[].createdAt` | string (date-time) or null |  |  |
+| Field                                   | Type                       | Rules                                                   | Description                                                          |
+| --------------------------------------- | -------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- |
+| `data.today`                            | object                     |                                                         | Orders placed today in Dhaka, cancelled ones left out.               |
+| `data.today.orderCount`                 | number                     |                                                         |                                                                      |
+| `data.today.orderTotal`                 | number                     |                                                         |                                                                      |
+| `data.pendingOrders`                    | number                     |                                                         | Order status Pending.                                                |
+| `data.unpaidOrders`                     | number                     |                                                         | Payment pending, cancelled orders left out.                          |
+| `data.notYetShippedOrders`              | number                     |                                                         | Not yet shipped, cancelled orders left out.                          |
+| `data.newCustomersToday`                | number                     |                                                         | Accounts created today in Dhaka.                                     |
+| `data.lowStockProducts`                 | number                     |                                                         | Products and combinations with at most `lowStockThreshold` in stock. |
+| `data.lowStockThreshold`                | number                     |                                                         |                                                                      |
+| `data.latestOrders`                     | object[]                   |                                                         | The 5 latest orders, any status.                                     |
+| `data.latestOrders[].orderId`           | number                     |                                                         |                                                                      |
+| `data.latestOrders[].customOrderNumber` | string                     |                                                         |                                                                      |
+| `data.latestOrders[].customerId`        | number or null             |                                                         |                                                                      |
+| `data.latestOrders[].customerName`      | string                     |                                                         | The name on the delivery address.                                    |
+| `data.latestOrders[].customerEmail`     | string or null             |                                                         |                                                                      |
+| `data.latestOrders[].phone`             | string                     |                                                         | The delivery phone.                                                  |
+| `data.latestOrders[].orderStatus`       | enum                       | one of `Pending`, `Processing`, `Complete`, `Cancelled` |                                                                      |
+| `data.latestOrders[].paymentStatus`     | enum                       | one of `Pending`, `Paid`, `Voided`                      |                                                                      |
+| `data.latestOrders[].shippingStatus`    | enum                       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                      |
+| `data.latestOrders[].itemCount`         | number                     |                                                         |                                                                      |
+| `data.latestOrders[].orderTotal`        | number                     |                                                         |                                                                      |
+| `data.latestOrders[].createdAt`         | string (date-time) or null |                                                         |                                                                      |
 
 </details>
 
@@ -97,7 +98,6 @@ Orders placed today (Dhaka time, cancelled ones left out), pending, unpaid and u
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ViewReports` permission.
 - **503** The report ran past its 10-second limit. Narrow the date range or the filters.
-
 
 ---
 
@@ -169,43 +169,44 @@ How many orders of each status were placed today, this week (from Saturday), thi
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.statuses` | object[] |  | Every status, in the order of their life. |
-| `data.statuses[].today` | object |  |  |
-| `data.statuses[].today.orderCount` | number |  |  |
-| `data.statuses[].today.orderTotal` | number |  |  |
-| `data.statuses[].thisWeek` | object |  | Since Saturday. |
-| `data.statuses[].thisWeek.orderCount` | number |  |  |
-| `data.statuses[].thisWeek.orderTotal` | number |  |  |
-| `data.statuses[].thisMonth` | object |  |  |
-| `data.statuses[].thisMonth.orderCount` | number |  |  |
-| `data.statuses[].thisMonth.orderTotal` | number |  |  |
-| `data.statuses[].thisYear` | object |  |  |
-| `data.statuses[].thisYear.orderCount` | number |  |  |
-| `data.statuses[].thisYear.orderTotal` | number |  |  |
-| `data.statuses[].allTime` | object |  |  |
-| `data.statuses[].allTime.orderCount` | number |  |  |
-| `data.statuses[].allTime.orderTotal` | number |  |  |
-| `data.statuses[].orderStatus` | enum | one of `Pending`, `Processing`, `Complete`, `Cancelled` |  |
-| `data.sales` | object |  | Every status but Cancelled. |
-| `data.sales.today` | object |  |  |
-| `data.sales.today.orderCount` | number |  |  |
-| `data.sales.today.orderTotal` | number |  |  |
-| `data.sales.thisWeek` | object |  | Since Saturday. |
-| `data.sales.thisWeek.orderCount` | number |  |  |
-| `data.sales.thisWeek.orderTotal` | number |  |  |
-| `data.sales.thisMonth` | object |  |  |
-| `data.sales.thisMonth.orderCount` | number |  |  |
-| `data.sales.thisMonth.orderTotal` | number |  |  |
-| `data.sales.thisYear` | object |  |  |
-| `data.sales.thisYear.orderCount` | number |  |  |
-| `data.sales.thisYear.orderTotal` | number |  |  |
-| `data.sales.allTime` | object |  |  |
-| `data.sales.allTime.orderCount` | number |  |  |
-| `data.sales.allTime.orderTotal` | number |  |  |
+| Field                                  | Type     | Rules                                                   | Description                               |
+| -------------------------------------- | -------- | ------------------------------------------------------- | ----------------------------------------- |
+| `data.statuses`                        | object[] |                                                         | Every status, in the order of their life. |
+| `data.statuses[].today`                | object   |                                                         |                                           |
+| `data.statuses[].today.orderCount`     | number   |                                                         |                                           |
+| `data.statuses[].today.orderTotal`     | number   |                                                         |                                           |
+| `data.statuses[].thisWeek`             | object   |                                                         | Since Saturday.                           |
+| `data.statuses[].thisWeek.orderCount`  | number   |                                                         |                                           |
+| `data.statuses[].thisWeek.orderTotal`  | number   |                                                         |                                           |
+| `data.statuses[].thisMonth`            | object   |                                                         |                                           |
+| `data.statuses[].thisMonth.orderCount` | number   |                                                         |                                           |
+| `data.statuses[].thisMonth.orderTotal` | number   |                                                         |                                           |
+| `data.statuses[].thisYear`             | object   |                                                         |                                           |
+| `data.statuses[].thisYear.orderCount`  | number   |                                                         |                                           |
+| `data.statuses[].thisYear.orderTotal`  | number   |                                                         |                                           |
+| `data.statuses[].allTime`              | object   |                                                         |                                           |
+| `data.statuses[].allTime.orderCount`   | number   |                                                         |                                           |
+| `data.statuses[].allTime.orderTotal`   | number   |                                                         |                                           |
+| `data.statuses[].orderStatus`          | enum     | one of `Pending`, `Processing`, `Complete`, `Cancelled` |                                           |
+| `data.sales`                           | object   |                                                         | Every status but Cancelled.               |
+| `data.sales.today`                     | object   |                                                         |                                           |
+| `data.sales.today.orderCount`          | number   |                                                         |                                           |
+| `data.sales.today.orderTotal`          | number   |                                                         |                                           |
+| `data.sales.thisWeek`                  | object   |                                                         | Since Saturday.                           |
+| `data.sales.thisWeek.orderCount`       | number   |                                                         |                                           |
+| `data.sales.thisWeek.orderTotal`       | number   |                                                         |                                           |
+| `data.sales.thisMonth`                 | object   |                                                         |                                           |
+| `data.sales.thisMonth.orderCount`      | number   |                                                         |                                           |
+| `data.sales.thisMonth.orderTotal`      | number   |                                                         |                                           |
+| `data.sales.thisYear`                  | object   |                                                         |                                           |
+| `data.sales.thisYear.orderCount`       | number   |                                                         |                                           |
+| `data.sales.thisYear.orderTotal`       | number   |                                                         |                                           |
+| `data.sales.allTime`                   | object   |                                                         |                                           |
+| `data.sales.allTime.orderCount`        | number   |                                                         |                                           |
+| `data.sales.allTime.orderTotal`        | number   |                                                         |                                           |
 
 </details>
 
@@ -213,7 +214,6 @@ How many orders of each status were placed today, this week (from Saturday), thi
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ViewReports` permission.
 - **503** The report ran past its 10-second limit. Narrow the date range or the filters.
-
 
 ---
 
@@ -227,14 +227,14 @@ How many orders were placed in each period and what they total. Cancelled orders
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `createdFrom` | query | string | no |  | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `createdTo` | query | string | no |  | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `orderStatus` | query | enum | no | one of `Pending`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out. |
-| `paymentStatus` | query | enum | no | one of `Pending`, `Paid`, `Voided` |  |
-| `shippingStatus` | query | enum | no | one of `NotYetShipped`, `Shipped`, `Delivered` |  |
-| `period` | query | enum | no | one of `day`, `week`, `month`, `year`; default `"day"` | How long each bucket is. Weeks start on Saturday. |
+| Name             | In    | Type   | Required | Rules                                                   | Description                                                                |
+| ---------------- | ----- | ------ | -------- | ------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `createdFrom`    | query | string | no       |                                                         | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`      | query | string | no       |                                                         | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `orderStatus`    | query | enum   | no       | one of `Pending`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out.               |
+| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                      |                                                                            |
+| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                            |
+| `period`         | query | enum   | no       | one of `day`, `week`, `month`, `year`; default `"day"`  | How long each bucket is. Weeks start on Saturday.                          |
 
 **Responses**
 
@@ -262,20 +262,21 @@ How many orders were placed in each period and what they total. Cancelled orders
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.period` | enum | one of `day`, `week`, `month`, `year`; default `"day"` | How long each bucket is. Weeks start on Saturday. |
-| `data.from` | string (date-time) |  | The start of the range. |
-| `data.to` | string (date-time) |  | The end of the range. |
-| `data.items` | object[] |  | Every period of the range, oldest first, empty ones too. |
-| `data.items[].start` | string (date-time) |  | When the period starts: Dhaka midnight. |
-| `data.items[].label` | string |  | The Dhaka date the period starts on; `2026-12` for a month, `2026` for a year. |
-| `data.items[].orderCount` | number |  |  |
-| `data.items[].orderTotal` | number |  |  |
-| `data.orderCount` | number |  |  |
-| `data.orderTotal` | number |  |  |
+| Field                     | Type               | Rules                                                  | Description                                                                    |
+| ------------------------- | ------------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `data.period`             | enum               | one of `day`, `week`, `month`, `year`; default `"day"` | How long each bucket is. Weeks start on Saturday.                              |
+| `data.from`               | string (date-time) |                                                        | The start of the range.                                                        |
+| `data.to`                 | string (date-time) |                                                        | The end of the range.                                                          |
+| `data.items`              | object[]           |                                                        | Every period of the range, oldest first, empty ones too.                       |
+| `data.items[].start`      | string (date-time) |                                                        | When the period starts: Dhaka midnight.                                        |
+| `data.items[].label`      | string             |                                                        | The Dhaka date the period starts on; `2026-12` for a month, `2026` for a year. |
+| `data.items[].orderCount` | number             |                                                        |                                                                                |
+| `data.items[].orderTotal` | number             |                                                        |                                                                                |
+| `data.orderCount`         | number             |                                                        |                                                                                |
+| `data.orderTotal`         | number             |                                                        |                                                                                |
 
 </details>
 
@@ -283,7 +284,6 @@ How many orders were placed in each period and what they total. Cancelled orders
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ViewReports` permission.
 - **503** The report ran past its 10-second limit. Narrow the date range or the filters.
-
 
 ---
 
@@ -320,19 +320,20 @@ Unpaid, not yet shipped and pending orders, with their totals; cancelled orders 
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.unpaid` | object |  | Payment pending. |
-| `data.unpaid.orderCount` | number |  |  |
-| `data.unpaid.orderTotal` | number |  |  |
-| `data.notYetShipped` | object |  |  |
-| `data.notYetShipped.orderCount` | number |  |  |
-| `data.notYetShipped.orderTotal` | number |  |  |
-| `data.pending` | object |  | Order status Pending: the store has not started on them. |
-| `data.pending.orderCount` | number |  |  |
-| `data.pending.orderTotal` | number |  |  |
+| Field                           | Type   | Rules | Description                                              |
+| ------------------------------- | ------ | ----- | -------------------------------------------------------- |
+| `data.unpaid`                   | object |       | Payment pending.                                         |
+| `data.unpaid.orderCount`        | number |       |                                                          |
+| `data.unpaid.orderTotal`        | number |       |                                                          |
+| `data.notYetShipped`            | object |       |                                                          |
+| `data.notYetShipped.orderCount` | number |       |                                                          |
+| `data.notYetShipped.orderTotal` | number |       |                                                          |
+| `data.pending`                  | object |       | Order status Pending: the store has not started on them. |
+| `data.pending.orderCount`       | number |       |                                                          |
+| `data.pending.orderTotal`       | number |       |                                                          |
 
 </details>
 
@@ -340,7 +341,6 @@ Unpaid, not yet shipped and pending orders, with their totals; cancelled orders 
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ViewReports` permission.
 - **503** The report ran past its 10-second limit. Narrow the date range or the filters.
-
 
 ---
 
@@ -354,11 +354,11 @@ How many accounts were created in each period, deleted ones included. One entry 
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `createdFrom` | query | string | no |  | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `createdTo` | query | string | no |  | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `period` | query | enum | no | one of `day`, `week`, `month`, `year`; default `"day"` | How long each bucket is. Weeks start on Saturday. |
+| Name          | In    | Type   | Required | Rules                                                  | Description                                                                |
+| ------------- | ----- | ------ | -------- | ------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `createdFrom` | query | string | no       |                                                        | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`   | query | string | no       |                                                        | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `period`      | query | enum   | no       | one of `day`, `week`, `month`, `year`; default `"day"` | How long each bucket is. Weeks start on Saturday.                          |
 
 **Responses**
 
@@ -384,18 +384,19 @@ How many accounts were created in each period, deleted ones included. One entry 
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.period` | enum | one of `day`, `week`, `month`, `year`; default `"day"` | How long each bucket is. Weeks start on Saturday. |
-| `data.from` | string (date-time) |  | The start of the range. |
-| `data.to` | string (date-time) |  | The end of the range. |
-| `data.items` | object[] |  | Every period of the range, oldest first, empty ones too. |
-| `data.items[].start` | string (date-time) |  | When the period starts: Dhaka midnight. |
-| `data.items[].label` | string |  | The Dhaka date the period starts on; `2026-12` for a month, `2026` for a year. |
-| `data.items[].customerCount` | number |  |  |
-| `data.customerCount` | number |  |  |
+| Field                        | Type               | Rules                                                  | Description                                                                    |
+| ---------------------------- | ------------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `data.period`                | enum               | one of `day`, `week`, `month`, `year`; default `"day"` | How long each bucket is. Weeks start on Saturday.                              |
+| `data.from`                  | string (date-time) |                                                        | The start of the range.                                                        |
+| `data.to`                    | string (date-time) |                                                        | The end of the range.                                                          |
+| `data.items`                 | object[]           |                                                        | Every period of the range, oldest first, empty ones too.                       |
+| `data.items[].start`         | string (date-time) |                                                        | When the period starts: Dhaka midnight.                                        |
+| `data.items[].label`         | string             |                                                        | The Dhaka date the period starts on; `2026-12` for a month, `2026` for a year. |
+| `data.items[].customerCount` | number             |                                                        |                                                                                |
+| `data.customerCount`         | number             |                                                        |                                                                                |
 
 </details>
 
@@ -403,7 +404,6 @@ How many accounts were created in each period, deleted ones included. One entry 
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ViewReports` permission.
 - **503** The report ran past its 10-second limit. Narrow the date range or the filters.
-
 
 ---
 
@@ -417,16 +417,16 @@ Products by quantity sold or by amount (after product discounts), largest first.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `createdFrom` | query | string | no |  | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `createdTo` | query | string | no |  | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `orderStatus` | query | enum | no | one of `Pending`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out. |
-| `paymentStatus` | query | enum | no | one of `Pending`, `Paid`, `Voided` |  |
-| `shippingStatus` | query | enum | no | one of `NotYetShipped`, `Shipped`, `Delivered` |  |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `orderBy` | query | enum | no | one of `quantity`, `amount`; default `"quantity"` | Largest quantity sold, or largest amount, first. |
+| Name             | In    | Type   | Required | Rules                                                   | Description                                                                |
+| ---------------- | ----- | ------ | -------- | ------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `createdFrom`    | query | string | no       |                                                         | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`      | query | string | no       |                                                         | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `orderStatus`    | query | enum   | no       | one of `Pending`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out.               |
+| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                      |                                                                            |
+| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                            |
+| `pageNumber`     | query | number | no       | min 1; max 10000; default `1`                           |                                                                            |
+| `pageSize`       | query | number | no       | min 1; max 100; default `20`                            |                                                                            |
+| `orderBy`        | query | enum   | no       | one of `quantity`, `amount`; default `"quantity"`       | Largest quantity sold, or largest amount, first.                           |
 
 **Responses**
 
@@ -453,19 +453,20 @@ Products by quantity sold or by amount (after product discounts), largest first.
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
-| `data.items` | object[] |  |  |
-| `data.items[].productId` | number |  |  |
-| `data.items[].productName` | string |  | The name on the latest order. |
-| `data.items[].quantity` | number |  |  |
-| `data.items[].amount` | number |  | What the lines came to, after product discounts. |
+| Field                      | Type     | Rules | Description                                      |
+| -------------------------- | -------- | ----- | ------------------------------------------------ |
+| `data.pageNumber`          | number   |       |                                                  |
+| `data.pageSize`            | number   |       |                                                  |
+| `data.totalCount`          | number   |       |                                                  |
+| `data.totalPages`          | number   |       |                                                  |
+| `data.items`               | object[] |       |                                                  |
+| `data.items[].productId`   | number   |       |                                                  |
+| `data.items[].productName` | string   |       | The name on the latest order.                    |
+| `data.items[].quantity`    | number   |       |                                                  |
+| `data.items[].amount`      | number   |       | What the lines came to, after product discounts. |
 
 </details>
 
@@ -473,7 +474,6 @@ Products by quantity sold or by amount (after product discounts), largest first.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ViewReports` permission.
 - **503** The report ran past its 10-second limit. Narrow the date range or the filters.
-
 
 ---
 
@@ -487,11 +487,11 @@ One entry per product without combinations, and per attribute combination, with 
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `threshold` | query | number | no | min 0; max 100000; default `5` | Products and combinations with at most this many in stock. |
+| Name         | In    | Type   | Required | Rules                          | Description                                                |
+| ------------ | ----- | ------ | -------- | ------------------------------ | ---------------------------------------------------------- |
+| `pageNumber` | query | number | no       | min 1; max 10000; default `1`  |                                                            |
+| `pageSize`   | query | number | no       | min 1; max 100; default `20`   |                                                            |
+| `threshold`  | query | number | no       | min 0; max 100000; default `5` | Products and combinations with at most this many in stock. |
 
 **Responses**
 
@@ -522,23 +522,24 @@ One entry per product without combinations, and per attribute combination, with 
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
-| `data.items` | object[] |  |  |
-| `data.items[].productId` | number |  |  |
-| `data.items[].productName` | string |  |  |
-| `data.items[].sku` | string or null |  |  |
-| `data.items[].attributesKey` | string or null |  | The combination; null for the stock of a product without combinations. |
-| `data.items[].attributeInfo` | string |  |  |
-| `data.items[].stockQuantity` | number |  |  |
-| `data.items[].published` | boolean |  |  |
-| `data.threshold` | number |  |  |
+| Field                        | Type           | Rules | Description                                                            |
+| ---------------------------- | -------------- | ----- | ---------------------------------------------------------------------- |
+| `data.pageNumber`            | number         |       |                                                                        |
+| `data.pageSize`              | number         |       |                                                                        |
+| `data.totalCount`            | number         |       |                                                                        |
+| `data.totalPages`            | number         |       |                                                                        |
+| `data.items`                 | object[]       |       |                                                                        |
+| `data.items[].productId`     | number         |       |                                                                        |
+| `data.items[].productName`   | string         |       |                                                                        |
+| `data.items[].sku`           | string or null |       |                                                                        |
+| `data.items[].attributesKey` | string or null |       | The combination; null for the stock of a product without combinations. |
+| `data.items[].attributeInfo` | string         |       |                                                                        |
+| `data.items[].stockQuantity` | number         |       |                                                                        |
+| `data.items[].published`     | boolean        |       |                                                                        |
+| `data.threshold`             | number         |       |                                                                        |
 
 </details>
 
@@ -546,7 +547,6 @@ One entry per product without combinations, and per attribute combination, with 
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ViewReports` permission.
 - **503** The report ran past its 10-second limit. Narrow the date range or the filters.
-
 
 ---
 
@@ -560,12 +560,12 @@ Products on no order placed in the range (cancelled orders do not count), by id.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `createdFrom` | query | string | no |  | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `createdTo` | query | string | no |  | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
+| Name          | In    | Type   | Required | Rules                         | Description                                                                |
+| ------------- | ----- | ------ | -------- | ----------------------------- | -------------------------------------------------------------------------- |
+| `createdFrom` | query | string | no       |                               | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`   | query | string | no       |                               | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `pageNumber`  | query | number | no       | min 1; max 10000; default `1` |                                                                            |
+| `pageSize`    | query | number | no       | min 1; max 100; default `20`  |                                                                            |
 
 **Responses**
 
@@ -593,20 +593,21 @@ Products on no order placed in the range (cancelled orders do not count), by id.
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
-| `data.items` | object[] |  |  |
-| `data.items[].productId` | number |  |  |
-| `data.items[].productName` | string |  |  |
-| `data.items[].sku` | string or null |  |  |
-| `data.items[].price` | number |  |  |
-| `data.items[].published` | boolean |  |  |
+| Field                      | Type           | Rules | Description |
+| -------------------------- | -------------- | ----- | ----------- |
+| `data.pageNumber`          | number         |       |             |
+| `data.pageSize`            | number         |       |             |
+| `data.totalCount`          | number         |       |             |
+| `data.totalPages`          | number         |       |             |
+| `data.items`               | object[]       |       |             |
+| `data.items[].productId`   | number         |       |             |
+| `data.items[].productName` | string         |       |             |
+| `data.items[].sku`         | string or null |       |             |
+| `data.items[].price`       | number         |       |             |
+| `data.items[].published`   | boolean        |       |             |
 
 </details>
 
@@ -614,7 +615,6 @@ Products on no order placed in the range (cancelled orders do not count), by id.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ViewReports` permission.
 - **503** The report ran past its 10-second limit. Narrow the date range or the filters.
-
 
 ---
 
@@ -628,13 +628,13 @@ Orders and their totals per delivery district, largest total first. Cancelled or
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `createdFrom` | query | string | no |  | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `createdTo` | query | string | no |  | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `orderStatus` | query | enum | no | one of `Pending`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out. |
-| `paymentStatus` | query | enum | no | one of `Pending`, `Paid`, `Voided` |  |
-| `shippingStatus` | query | enum | no | one of `NotYetShipped`, `Shipped`, `Delivered` |  |
+| Name             | In    | Type   | Required | Rules                                                   | Description                                                                |
+| ---------------- | ----- | ------ | -------- | ------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `createdFrom`    | query | string | no       |                                                         | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`      | query | string | no       |                                                         | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `orderStatus`    | query | enum   | no       | one of `Pending`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out.               |
+| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                      |                                                                            |
+| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                            |
 
 **Responses**
 
@@ -655,11 +655,11 @@ Orders and their totals per delivery district, largest total first. Cancelled or
   ]
 }
 ```
+
 - **400** The headers or the query are invalid, or the range ends before it starts. `errors` lists every problem.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ViewReports` permission.
 - **503** The report ran past its 10-second limit. Narrow the date range or the filters.
-
 
 ---
 
@@ -673,16 +673,16 @@ Registered customers by what their orders total or by how many they placed, larg
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `createdFrom` | query | string | no |  | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `createdTo` | query | string | no |  | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `orderStatus` | query | enum | no | one of `Pending`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out. |
-| `paymentStatus` | query | enum | no | one of `Pending`, `Paid`, `Voided` |  |
-| `shippingStatus` | query | enum | no | one of `NotYetShipped`, `Shipped`, `Delivered` |  |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `orderBy` | query | enum | no | one of `total`, `count`; default `"total"` | Largest order total, or most orders, first. |
+| Name             | In    | Type   | Required | Rules                                                   | Description                                                                |
+| ---------------- | ----- | ------ | -------- | ------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `createdFrom`    | query | string | no       |                                                         | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`      | query | string | no       |                                                         | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `orderStatus`    | query | enum   | no       | one of `Pending`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out.               |
+| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                      |                                                                            |
+| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                            |
+| `pageNumber`     | query | number | no       | min 1; max 10000; default `1`                           |                                                                            |
+| `pageSize`       | query | number | no       | min 1; max 100; default `20`                            |                                                                            |
+| `orderBy`        | query | enum   | no       | one of `total`, `count`; default `"total"`              | Largest order total, or most orders, first.                                |
 
 **Responses**
 
@@ -711,21 +711,22 @@ Registered customers by what their orders total or by how many they placed, larg
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
-| `data.items` | object[] |  |  |
-| `data.items[].orderCount` | number |  |  |
-| `data.items[].orderTotal` | number |  |  |
-| `data.items[].customerId` | number |  |  |
-| `data.items[].customerEmail` | string or null |  | The email it had when deleted, for a deleted customer. |
-| `data.items[].customerName` | string or null |  |  |
-| `data.items[].deleted` | boolean |  |  |
+| Field                        | Type           | Rules | Description                                            |
+| ---------------------------- | -------------- | ----- | ------------------------------------------------------ |
+| `data.pageNumber`            | number         |       |                                                        |
+| `data.pageSize`              | number         |       |                                                        |
+| `data.totalCount`            | number         |       |                                                        |
+| `data.totalPages`            | number         |       |                                                        |
+| `data.items`                 | object[]       |       |                                                        |
+| `data.items[].orderCount`    | number         |       |                                                        |
+| `data.items[].orderTotal`    | number         |       |                                                        |
+| `data.items[].customerId`    | number         |       |                                                        |
+| `data.items[].customerEmail` | string or null |       | The email it had when deleted, for a deleted customer. |
+| `data.items[].customerName`  | string or null |       |                                                        |
+| `data.items[].deleted`       | boolean        |       |                                                        |
 
 </details>
 
@@ -733,4 +734,3 @@ Registered customers by what their orders total or by how many they placed, larg
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ViewReports` permission.
 - **503** The report ran past its 10-second limit. Narrow the date range or the filters.
-

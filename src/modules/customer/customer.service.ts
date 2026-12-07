@@ -13,6 +13,7 @@ import type { ClientInfo } from '../../common/interfaces/client-info.interface.j
 import { redactCredentials } from '../../common/utils/redact.util.js';
 import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
 import { CartMigrationService } from '../shopping-cart/cart-migration.service.js';
+import { DeviceAssociationService } from '../mobile-api/device-association.service.js';
 import { cartOwner } from '../shopping-cart/cart-owner.js';
 import { DirectoryService } from '../directory/directory.service.js';
 import { EmailOutbox } from '../email/email-outbox.service.js';
@@ -79,6 +80,7 @@ export class CustomerService {
     private readonly directory: DirectoryService,
     private readonly cartMigration: CartMigrationService,
     private readonly outbox: EmailOutbox,
+    private readonly devices: DeviceAssociationService,
   ) {}
 
   /** Login form defaults in the mobile app's `Data` / `Message` / `ErrorList` envelope. */
@@ -148,6 +150,7 @@ export class CustomerService {
     }
 
     await this.mergeGuestCart(client, customer.customerId);
+    await this.devices.signedIn(client?.deviceId, customer.customerId);
     return this.signedIn(customer);
   }
 
@@ -178,6 +181,7 @@ export class CustomerService {
     );
 
     await this.mergeGuestCart(client, customer.customerId);
+    await this.devices.signedIn(client?.deviceId, customer.customerId);
     return this.signedIn(customer);
   }
 
@@ -272,6 +276,7 @@ export class CustomerService {
     session: CustomerTokenClaims,
     request: CustomerChangePasswordRequestDto,
     now: Date = new Date(),
+    deviceId?: string | null,
   ): Promise<CustomerChangePasswordResponseDto> {
     const { customerId } = await this.sessions.load(session);
     const { OldPassword, NewPassword, ConfirmNewPassword } = request.Data;
@@ -301,6 +306,8 @@ export class CustomerService {
     if (tokenVersion === null) {
       throw new UnauthorizedException(INVALID_TOKEN_MESSAGE);
     }
+    // Every other device was just signed out.
+    await this.devices.signedOutEverywhere(customerId, deviceId);
 
     return {
       Data: { Token: await this.tokens.sign(customerId, tokenVersion) },
@@ -314,9 +321,13 @@ export class CustomerService {
    * token, so the app can always finish signing out, even with an expired
    * token, without one, or when signing out twice.
    */
-  async logout(token: string | undefined): Promise<CustomerLogoutResponseDto> {
+  async logout(
+    token: string | undefined,
+    deviceId?: string | null,
+  ): Promise<CustomerLogoutResponseDto> {
     const trimmed = token?.trim();
     if (trimmed) await this.tokens.revoke(trimmed);
+    await this.devices.signedOut(deviceId);
     return { Message: '', ErrorList: [''] };
   }
 

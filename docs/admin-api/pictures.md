@@ -4,8 +4,8 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
+| Method | Path                                     | What it does     | Permission      |
+| ------ | ---------------------------------------- | ---------------- | --------------- |
 | `POST` | [`/admin/pictures`](#post-adminpictures) | Upload a picture | `ManageCatalog` |
 
 ### POST /admin/pictures
@@ -18,9 +18,9 @@ Send one JPEG, PNG, WebP or GIF picture of at most 4 MB as the multipart field `
 
 **Request body** (`multipart/form-data`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `file` | string (binary) | yes |  |  |
+| Field  | Type            | Required | Rules | Description |
+| ------ | --------------- | -------- | ----- | ----------- |
+| `file` | string (binary) | yes      |       |             |
 
 **Responses**
 
@@ -43,18 +43,19 @@ Send one JPEG, PNG, WebP or GIF picture of at most 4 MB as the multipart field `
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.publicId` | string |  | The picture in Cloudinary. |
-| `data.imageUrl` | string |  | At most 600 × 600, for the product page. |
-| `data.thumbImageUrl` | string |  | At most 150 × 150, for lists and the cart. |
-| `data.fullSizeImageUrl` | string |  | As uploaded. |
-| `data.width` | number |  |  |
-| `data.height` | number |  |  |
-| `data.contentType` | enum | one of `image/jpeg`, `image/png`, `image/webp`, `image/gif` |  |
-| `data.size` | number |  | Bytes uploaded. |
+| Field                   | Type   | Rules                                                       | Description                                |
+| ----------------------- | ------ | ----------------------------------------------------------- | ------------------------------------------ |
+| `data.publicId`         | string |                                                             | The picture in Cloudinary.                 |
+| `data.imageUrl`         | string |                                                             | At most 600 × 600, for the product page.   |
+| `data.thumbImageUrl`    | string |                                                             | At most 150 × 150, for lists and the cart. |
+| `data.fullSizeImageUrl` | string |                                                             | As uploaded.                               |
+| `data.width`            | number |                                                             |                                            |
+| `data.height`           | number |                                                             |                                            |
+| `data.contentType`      | enum   | one of `image/jpeg`, `image/png`, `image/webp`, `image/gif` |                                            |
+| `data.size`             | number |                                                             | Bytes uploaded.                            |
 
 </details>
 
@@ -64,4 +65,3 @@ Send one JPEG, PNG, WebP or GIF picture of at most 4 MB as the multipart field `
 - **413** The file is larger than 4 MB.
 - **502** Cloudinary did not answer, or refused the credentials.
 - **503** CLOUDINARY_URL is not set.
-

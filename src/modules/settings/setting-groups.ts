@@ -95,6 +95,8 @@ export interface AppLandingSettings {
   appStoreUrl: string;
   /** Empty when the app uses its built-in logo. */
   logoUrl: string;
+  /** A dial code like `+880` or a country like `BD`; empty for none. */
+  countryCode: string;
 }
 
 export const APP_LANDING_SETTINGS = settingGroup<AppLandingSettings>({
@@ -112,4 +114,5 @@ export const APP_LANDING_SETTINGS = settingGroup<AppLandingSettings>({
   iosForceUpdate: true,
   appStoreUrl: '',
   logoUrl: '',
+  countryCode: '',
 });

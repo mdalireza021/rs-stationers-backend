@@ -24,6 +24,9 @@ export enum Permission {
   ViewReports = 'ViewReports',
   ManageContent = 'ManageContent',
   ManageMessageTemplates = 'ManageMessageTemplates',
+  ManageMobileApiConfiguration = 'ManageMobileApiConfiguration',
+  ManageMobileDevices = 'ManageMobileDevices',
+  ManageFirebaseServiceAccount = 'ManageFirebaseServiceAccount',
 }
 
 /**

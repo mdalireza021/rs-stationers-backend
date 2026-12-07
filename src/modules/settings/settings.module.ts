@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AdminAppLandingController } from './admin-app-landing.controller.js';
 import { AdminSettingsController } from './admin-settings.controller.js';
 import {
   StoreSettingsRecord,
@@ -15,7 +16,7 @@ import { SettingsService } from './settings.service.js';
       { name: StoreSettingsRecord.name, schema: StoreSettingsRecordSchema },
     ]),
   ],
-  controllers: [AdminSettingsController],
+  controllers: [AdminSettingsController, AdminAppLandingController],
   providers: [SettingsService, SettingsRepository],
   // Shipping and checkout read the settings.
   exports: [SettingsService],

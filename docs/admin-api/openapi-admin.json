@@ -42,13 +42,16 @@
       "name": "Admin - Settings"
     },
     {
-      "name": "Admin - Topics"
+      "name": "Admin - Mobile API"
     },
     {
       "name": "Admin - Current carts"
     },
     {
       "name": "Admin - Shipping"
+    },
+    {
+      "name": "Admin - Topics"
     },
     {
       "name": "Admin - Orders"
@@ -4699,8 +4702,8 @@
     },
     "/api/v1/admin/settings/app-landing": {
       "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. What the mobile app shows on launch: home page sections, the slider, app versions and store links. Settings never saved have their default values.",
-        "operationId": "AdminSettingsController_getAppLanding",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMobileApiConfiguration` permission. What the mobile app shows on launch: home page sections, the slider, app versions and store links. Settings never saved have their default values.",
+        "operationId": "AdminAppLandingController_get",
         "parameters": [],
         "responses": {
           "200": {
@@ -4734,7 +4737,7 @@
             }
           },
           "403": {
-            "description": "The customer's roles do not grant the `ManageSettings` permission.",
+            "description": "The customer's roles do not grant the `ManageMobileApiConfiguration` permission.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4752,12 +4755,12 @@
         ],
         "summary": "Get app landing settings",
         "tags": [
-          "Admin - Settings"
+          "Admin - Mobile API"
         ]
       },
       "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server. Returns the saved settings. `GET /home/applandingsettings` returns them to the app.",
-        "operationId": "AdminSettingsController_updateAppLanding",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMobileApiConfiguration` permission. Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server: `GET /home/applandingsettings` returns them to the app. Returns the saved settings.",
+        "operationId": "AdminAppLandingController_update",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -4801,7 +4804,7 @@
             }
           },
           "403": {
-            "description": "The customer's roles do not grant the `ManageSettings` permission.",
+            "description": "The customer's roles do not grant the `ManageMobileApiConfiguration` permission.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4819,457 +4822,7 @@
         ],
         "summary": "Replace app landing settings",
         "tags": [
-          "Admin - Settings"
-        ]
-      }
-    },
-    "/api/v1/admin/topics": {
-      "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. A page of topics, published or not, in display order then by title, without their bodies. Filter by part of the system name or title, or by published state.",
-        "operationId": "AdminTopicController_list",
-        "parameters": [
-          {
-            "name": "pageNumber",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Part of the system name or title, ignoring case.",
-            "schema": {
-              "example": "about",
-              "type": "string"
-            }
-          },
-          {
-            "name": "published",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "true",
-                "false"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminTopicPageResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageContent` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "List topics",
-        "tags": [
-          "Admin - Topics"
-        ]
-      },
-      "post": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. The body is sanitized. Without a seName, one is made from the title.",
-        "operationId": "AdminTopicController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TopicFormDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminTopicResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The headers or the body are invalid, or the seName has no letter or digit. `errors` lists every problem.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageContent` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Another topic has the system name (ignoring case) or the seName, or the system name of a system topic would change.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Create a topic",
-        "tags": [
-          "Admin - Topics"
-        ]
-      }
-    },
-    "/api/v1/admin/topics/{topicId}": {
-      "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission.",
-        "operationId": "AdminTopicController_get",
-        "parameters": [
-          {
-            "name": "topicId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 2147483647,
-              "example": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminTopicResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageContent` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "There is no such topic.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Get a topic",
-        "tags": [
-          "Admin - Topics"
-        ]
-      },
-      "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. Anything left out takes its default, but the seName: without one, the topic keeps its own, so its URL stays. A system topic keeps its system name.",
-        "operationId": "AdminTopicController_update",
-        "parameters": [
-          {
-            "name": "topicId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 2147483647,
-              "example": 1
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TopicFormDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminTopicResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The headers or the body are invalid, or the seName has no letter or digit. `errors` lists every problem.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageContent` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "There is no such topic.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Another topic has the system name (ignoring case) or the seName, or the system name of a system topic would change.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Replace a topic",
-        "tags": [
-          "Admin - Topics"
-        ]
-      },
-      "delete": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. System topics cannot be deleted; unpublish them instead.",
-        "operationId": "AdminTopicController_delete",
-        "parameters": [
-          {
-            "name": "topicId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 2147483647,
-              "example": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminEmptyResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageContent` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "There is no such topic.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The topic is a system topic.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Delete a topic",
-        "tags": [
-          "Admin - Topics"
+          "Admin - Mobile API"
         ]
       }
     },
@@ -6395,6 +5948,456 @@
         "summary": "Delete a shipping rate",
         "tags": [
           "Admin - Shipping"
+        ]
+      }
+    },
+    "/api/v1/admin/topics": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. A page of topics, published or not, in display order then by title, without their bodies. Filter by part of the system name or title, or by published state.",
+        "operationId": "AdminTopicController_list",
+        "parameters": [
+          {
+            "name": "pageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Part of the system name or title, ignoring case.",
+            "schema": {
+              "example": "about",
+              "type": "string"
+            }
+          },
+          {
+            "name": "published",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTopicPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "List topics",
+        "tags": [
+          "Admin - Topics"
+        ]
+      },
+      "post": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. The body is sanitized. Without a seName, one is made from the title.",
+        "operationId": "AdminTopicController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTopicResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The headers or the body are invalid, or the seName has no letter or digit. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another topic has the system name (ignoring case) or the seName, or the system name of a system topic would change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Create a topic",
+        "tags": [
+          "Admin - Topics"
+        ]
+      }
+    },
+    "/api/v1/admin/topics/{topicId}": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission.",
+        "operationId": "AdminTopicController_get",
+        "parameters": [
+          {
+            "name": "topicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTopicResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such topic.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get a topic",
+        "tags": [
+          "Admin - Topics"
+        ]
+      },
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. Anything left out takes its default, but the seName: without one, the topic keeps its own, so its URL stays. A system topic keeps its system name.",
+        "operationId": "AdminTopicController_update",
+        "parameters": [
+          {
+            "name": "topicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTopicResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The headers or the body are invalid, or the seName has no letter or digit. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such topic.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another topic has the system name (ignoring case) or the seName, or the system name of a system topic would change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Replace a topic",
+        "tags": [
+          "Admin - Topics"
+        ]
+      },
+      "delete": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. System topics cannot be deleted; unpublish them instead.",
+        "operationId": "AdminTopicController_delete",
+        "parameters": [
+          {
+            "name": "topicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEmptyResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such topic.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The topic is a system topic.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Delete a topic",
+        "tags": [
+          "Admin - Topics"
         ]
       }
     },
@@ -10386,6 +10389,355 @@
           "Admin - Reports"
         ]
       }
+    },
+    "/api/v1/admin/mobile-devices": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMobileDevices` permission. The phones registered through `POST /appstart`, last updated first. Filter by platform, or search by the start of the customer's email or of the FCM token.",
+        "operationId": "AdminMobileDeviceController_list",
+        "parameters": [
+          {
+            "name": "pageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "email",
+            "required": false,
+            "in": "query",
+            "description": "The start of the signed-in customer's email, any case. Guests never match.",
+            "schema": {
+              "example": "jane@",
+              "type": "string"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "required": false,
+            "in": "query",
+            "description": "The start of the FCM token, as written.",
+            "schema": {
+              "example": "fGx1c2Vy",
+              "type": "string"
+            }
+          },
+          {
+            "name": "deviceType",
+            "required": false,
+            "in": "query",
+            "description": "5 Android, 10 iOS, 20 others.",
+            "schema": {
+              "type": "number",
+              "enum": [
+                5,
+                10,
+                20
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMobileDevicePageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageMobileDevices` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "List mobile devices",
+        "tags": [
+          "Admin - Mobile API"
+        ]
+      }
+    },
+    "/api/v1/admin/mobile-devices/{mobileDeviceId}": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMobileDevices` permission.",
+        "operationId": "AdminMobileDeviceController_get",
+        "parameters": [
+          {
+            "name": "mobileDeviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMobileDeviceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageMobileDevices` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such device.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get a mobile device",
+        "tags": [
+          "Admin - Mobile API"
+        ]
+      }
+    },
+    "/api/v1/admin/firebase-service-account": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageFirebaseServiceAccount` permission. Whether a key file is stored, for which project, and who uploaded it when. The key itself is never returned.",
+        "operationId": "AdminFirebaseServiceAccountController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirebaseServiceAccountStatusResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageFirebaseServiceAccount` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get the Firebase service account status",
+        "tags": [
+          "Admin - Mobile API"
+        ]
+      },
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageFirebaseServiceAccount` permission. Send the JSON key file from Firebase Console → Project settings → Service accounts → Generate new private key, as the multipart field `file` (at most 32 KB). It replaces the one stored, and is kept encrypted. Returns the status.",
+        "operationId": "AdminFirebaseServiceAccountController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirebaseServiceAccountStatusResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, another field, or not a service account key file. `errors` names each problem without quoting the file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageFirebaseServiceAccount` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than 32 KB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "CREDENTIALS_ENCRYPTION_KEY is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Upload the Firebase service account",
+        "tags": [
+          "Admin - Mobile API"
+        ]
+      }
     }
   },
   "components": {
@@ -10609,6 +10961,11 @@
             "example": "https://res.cloudinary.com/rs/image/upload/logo.png",
             "maxLength": 2000,
             "description": "An https URL, e.g. from `POST /admin/pictures`, or '' for the app's built-in logo."
+          },
+          "countryCode": {
+            "type": "string",
+            "example": "+880",
+            "description": "A dial code like `+880`, two capital letters like `BD`, or '' for none."
           }
         },
         "required": [
@@ -10625,7 +10982,8 @@
           "iosVersion",
           "iosForceUpdate",
           "appStoreUrl",
-          "logoUrl"
+          "logoUrl",
+          "countryCode"
         ]
       },
       "AdminAppLandingSettingsResponseDto": {
@@ -13494,6 +13852,161 @@
           "updatedAt"
         ]
       },
+      "AdminMobileDeviceDto": {
+        "type": "object",
+        "properties": {
+          "mobileDeviceId": {
+            "type": "number",
+            "example": 12
+          },
+          "customerType": {
+            "type": "string",
+            "enum": [
+              "Guest",
+              "Registered"
+            ],
+            "example": "Registered"
+          },
+          "customerId": {
+            "type": "number",
+            "nullable": true,
+            "example": 7
+          },
+          "customerEmail": {
+            "type": "string",
+            "nullable": true,
+            "example": "jane@example.com",
+            "description": "`Guest` for a guest; null for a customer without an email."
+          },
+          "deviceType": {
+            "type": "number",
+            "enum": [
+              5,
+              10,
+              20
+            ],
+            "example": 5
+          },
+          "deviceTypeName": {
+            "type": "string",
+            "example": "Android"
+          },
+          "deviceId": {
+            "type": "string",
+            "example": "4f1c2a7e-9b3d-4c1a-8f2e-6a5b0d9c7e11"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "example": "fGx1c2VyLXRva2Vu:APA91bExampleRegistrationToken"
+          },
+          "createdOn": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedOn": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mobileDeviceId",
+          "customerType",
+          "customerId",
+          "customerEmail",
+          "deviceType",
+          "deviceTypeName",
+          "deviceId",
+          "subscriptionId",
+          "createdOn",
+          "updatedOn"
+        ]
+      },
+      "AdminMobileDevicePageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminMobileDeviceDto"
+            }
+          },
+          "pageNumber": {
+            "type": "number",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "number",
+            "example": 20
+          },
+          "totalCount": {
+            "type": "number",
+            "example": 42
+          },
+          "totalPages": {
+            "type": "number",
+            "example": 3
+          }
+        },
+        "required": [
+          "items",
+          "pageNumber",
+          "pageSize",
+          "totalCount",
+          "totalPages"
+        ]
+      },
+      "AdminMobileDevicePageResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Mobile devices"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminMobileDevicePageDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "AdminMobileDeviceResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Mobile device"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminMobileDeviceDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
       "AdminNeverPurchasedItemDto": {
         "type": "object",
         "properties": {
@@ -16098,6 +16611,81 @@
           "Customer.EmailChangedNotification"
         ]
       },
+      "FirebaseServiceAccountStatusDto": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "example": true
+          },
+          "encryptionAvailable": {
+            "type": "boolean",
+            "example": true,
+            "description": "False until `CREDENTIALS_ENCRYPTION_KEY` is set."
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "example": "rs-stationers"
+          },
+          "clientEmail": {
+            "type": "string",
+            "nullable": true,
+            "example": "firebase-adminsdk@rs-stationers.iam.gserviceaccount.com"
+          },
+          "privateKeyId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1a2b3c4d5e6f",
+            "description": "Names the key in Google Cloud; it is not the key."
+          },
+          "uploadedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "uploadedByCustomerId": {
+            "type": "number",
+            "nullable": true,
+            "example": 1
+          }
+        },
+        "required": [
+          "configured",
+          "encryptionAvailable",
+          "projectId",
+          "clientEmail",
+          "privateKeyId",
+          "uploadedAt",
+          "uploadedByCustomerId"
+        ]
+      },
+      "FirebaseServiceAccountStatusResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Firebase service account"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/FirebaseServiceAccountStatusDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
       "HomeSliderFormDto": {
         "type": "object",
         "properties": {
@@ -16397,7 +16985,10 @@
           "ManageMaintenance",
           "ViewReports",
           "ManageContent",
-          "ManageMessageTemplates"
+          "ManageMessageTemplates",
+          "ManageMobileApiConfiguration",
+          "ManageMobileDevices",
+          "ManageFirebaseServiceAccount"
         ]
       },
       "PictureType": {

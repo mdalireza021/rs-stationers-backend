@@ -4,14 +4,14 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/discounts`](#get-admindiscounts) | List discounts | `ManageDiscounts` |
-| `POST` | [`/admin/discounts`](#post-admindiscounts) | Create a discount | `ManageDiscounts` |
-| `GET` | [`/admin/discounts/{discountId}`](#get-admindiscountsdiscountid) | Get a discount | `ManageDiscounts` |
-| `PUT` | [`/admin/discounts/{discountId}`](#put-admindiscountsdiscountid) | Replace a discount | `ManageDiscounts` |
-| `DELETE` | [`/admin/discounts/{discountId}`](#delete-admindiscountsdiscountid) | Delete a discount | `ManageDiscounts` |
-| `GET` | [`/admin/discounts/{discountId}/usage`](#get-admindiscountsdiscountidusage) | List a discount's usage | `ManageDiscounts` |
+| Method   | Path                                                                        | What it does            | Permission        |
+| -------- | --------------------------------------------------------------------------- | ----------------------- | ----------------- |
+| `GET`    | [`/admin/discounts`](#get-admindiscounts)                                   | List discounts          | `ManageDiscounts` |
+| `POST`   | [`/admin/discounts`](#post-admindiscounts)                                  | Create a discount       | `ManageDiscounts` |
+| `GET`    | [`/admin/discounts/{discountId}`](#get-admindiscountsdiscountid)            | Get a discount          | `ManageDiscounts` |
+| `PUT`    | [`/admin/discounts/{discountId}`](#put-admindiscountsdiscountid)            | Replace a discount      | `ManageDiscounts` |
+| `DELETE` | [`/admin/discounts/{discountId}`](#delete-admindiscountsdiscountid)         | Delete a discount       | `ManageDiscounts` |
+| `GET`    | [`/admin/discounts/{discountId}/usage`](#get-admindiscountsdiscountidusage) | List a discount's usage | `ManageDiscounts` |
 
 ### GET /admin/discounts
 
@@ -23,13 +23,13 @@ A page of discounts, newest first, with how often each was used. Filter by type,
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `discountType` | query | enum | no | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` |  |
-| `active` | query | enum | no | one of `true`, `false` |  |
-| `q` | query | string | no |  | Part of the name or the coupon code. |
+| Name           | In    | Type   | Required | Rules                                                                                                                                               | Description                          |
+| -------------- | ----- | ------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `pageNumber`   | query | number | no       | min 1; max 10000; default `1`                                                                                                                       |                                      |
+| `pageSize`     | query | number | no       | min 1; max 100; default `20`                                                                                                                        |                                      |
+| `discountType` | query | enum   | no       | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` |                                      |
+| `active`       | query | enum   | no       | one of `true`, `false`                                                                                                                              |                                      |
+| `q`            | query | string | no       |                                                                                                                                                     | Part of the name or the coupon code. |
 
 **Responses**
 
@@ -75,45 +75,45 @@ A page of discounts, newest first, with how often each was used. Filter by type,
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.items` | object[] |  |  |
-| `data.items[].discountId` | number |  |  |
-| `data.items[].name` | string |  |  |
-| `data.items[].discountType` | enum | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` |  |
-| `data.items[].usePercentage` | boolean |  |  |
-| `data.items[].discountPercentage` | number |  |  |
-| `data.items[].discountAmount` | number |  |  |
-| `data.items[].maximumDiscountAmount` | number or null |  |  |
-| `data.items[].startDate` | string (date-time) or null |  |  |
-| `data.items[].endDate` | string (date-time) or null |  |  |
-| `data.items[].requiresCouponCode` | boolean |  |  |
-| `data.items[].couponCode` | string or null |  |  |
-| `data.items[].discountLimitation` | enum | one of `Unlimited`, `NTimesOnly`, `NTimesPerCustomer` |  |
-| `data.items[].limitationTimes` | number |  |  |
-| `data.items[].timesUsed` | number |  | Orders that used it and were not cancelled, from its usage history. |
-| `data.items[].isCumulative` | boolean |  |  |
-| `data.items[].productIds` | number[] |  |  |
-| `data.items[].categoryIds` | number[] |  |  |
-| `data.items[].manufacturerIds` | number[] |  |  |
-| `data.items[].minimumSubTotal` | number or null |  |  |
-| `data.items[].customerRoles` | string[] |  |  |
-| `data.items[].active` | boolean |  |  |
-| `data.items[].createdAt` | string (date-time) or null |  |  |
-| `data.items[].updatedAt` | string (date-time) or null |  |  |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
+| Field                                | Type                       | Rules                                                                                                                                               | Description                                                         |
+| ------------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `data.items`                         | object[]                   |                                                                                                                                                     |                                                                     |
+| `data.items[].discountId`            | number                     |                                                                                                                                                     |                                                                     |
+| `data.items[].name`                  | string                     |                                                                                                                                                     |                                                                     |
+| `data.items[].discountType`          | enum                       | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` |                                                                     |
+| `data.items[].usePercentage`         | boolean                    |                                                                                                                                                     |                                                                     |
+| `data.items[].discountPercentage`    | number                     |                                                                                                                                                     |                                                                     |
+| `data.items[].discountAmount`        | number                     |                                                                                                                                                     |                                                                     |
+| `data.items[].maximumDiscountAmount` | number or null             |                                                                                                                                                     |                                                                     |
+| `data.items[].startDate`             | string (date-time) or null |                                                                                                                                                     |                                                                     |
+| `data.items[].endDate`               | string (date-time) or null |                                                                                                                                                     |                                                                     |
+| `data.items[].requiresCouponCode`    | boolean                    |                                                                                                                                                     |                                                                     |
+| `data.items[].couponCode`            | string or null             |                                                                                                                                                     |                                                                     |
+| `data.items[].discountLimitation`    | enum                       | one of `Unlimited`, `NTimesOnly`, `NTimesPerCustomer`                                                                                               |                                                                     |
+| `data.items[].limitationTimes`       | number                     |                                                                                                                                                     |                                                                     |
+| `data.items[].timesUsed`             | number                     |                                                                                                                                                     | Orders that used it and were not cancelled, from its usage history. |
+| `data.items[].isCumulative`          | boolean                    |                                                                                                                                                     |                                                                     |
+| `data.items[].productIds`            | number[]                   |                                                                                                                                                     |                                                                     |
+| `data.items[].categoryIds`           | number[]                   |                                                                                                                                                     |                                                                     |
+| `data.items[].manufacturerIds`       | number[]                   |                                                                                                                                                     |                                                                     |
+| `data.items[].minimumSubTotal`       | number or null             |                                                                                                                                                     |                                                                     |
+| `data.items[].customerRoles`         | string[]                   |                                                                                                                                                     |                                                                     |
+| `data.items[].active`                | boolean                    |                                                                                                                                                     |                                                                     |
+| `data.items[].createdAt`             | string (date-time) or null |                                                                                                                                                     |                                                                     |
+| `data.items[].updatedAt`             | string (date-time) or null |                                                                                                                                                     |                                                                     |
+| `data.pageNumber`                    | number                     |                                                                                                                                                     |                                                                     |
+| `data.pageSize`                      | number                     |                                                                                                                                                     |                                                                     |
+| `data.totalCount`                    | number                     |                                                                                                                                                     |                                                                     |
+| `data.totalPages`                    | number                     |                                                                                                                                                     |                                                                     |
 
 </details>
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageDiscounts` permission.
-
 
 ---
 
@@ -127,27 +127,27 @@ A percentage needs `discountPercentage` above 0 (and may have `maximumDiscountAm
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 200 |  |
-| `discountType` | enum | yes | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` | What it reduces: the products it targets (`AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`), the subtotal, shipping or the order total. |
-| `usePercentage` | boolean | no | default `false` | A percentage (`discountPercentage`), else a fixed amount. |
-| `discountPercentage` | number | no | min 0; max 100; default `0` |  |
-| `discountAmount` | number | no | min 0; max 10000000; default `0` | In Taka. |
-| `maximumDiscountAmount` | number or null | no | min 0; max 10000000 | The most a percentage discount takes off, in Taka; null for no cap. |
-| `startDate` | string or null | no |  | Null: from now on. A date alone (`2026-12-01`) starts at midnight in Dhaka time. |
-| `endDate` | string or null | no |  | Null: without end. A date alone (`2026-12-31`) ends with that day in Dhaka time. |
-| `requiresCouponCode` | boolean | no | default `false` | Only shoppers who apply `couponCode` to their cart get the discount. |
-| `couponCode` | string or null | no |  | 1 to 50 letters, digits, - or _, unique; stored in upper case. Required exactly when `requiresCouponCode` is true. |
-| `discountLimitation` | enum | no | one of `Unlimited`, `NTimesOnly`, `NTimesPerCustomer`; default `"Unlimited"` | `NTimesOnly`: `limitationTimes` orders in all. `NTimesPerCustomer`: `limitationTimes` orders per signed-in customer (guests cannot use it). |
-| `limitationTimes` | number | no | min 1; max 1000000; default `1` |  |
-| `isCumulative` | boolean | no | default `false` | Cumulative discounts of the same level add up; otherwise the shopper gets the single best one. |
-| `productIds` | number[] | no | max 1000 items | The products of an `AssignedToSkus` discount. |
-| `categoryIds` | number[] | no | max 1000 items | The categories of an `AssignedToCategories` discount: products in them (not in their subcategories). |
-| `manufacturerIds` | number[] | no | max 1000 items | The brands of an `AssignedToManufacturers` discount. |
-| `minimumSubTotal` | number or null | no | min 0; max 10000000 | The subtotal the cart must reach, in Taka; null for none. Measured after product discounts, and for shipping and order total discounts after subtotal discounts too. Not for product discounts. |
-| `customerRoles` | string[] | no |  | Only signed-in customers with one of these roles get it; empty for everyone. |
-| `active` | boolean | no | default `true` | Inactive discounts apply to nothing. |
+| Field                   | Type           | Required | Rules                                                                                                                                               | Description                                                                                                                                                                                     |
+| ----------------------- | -------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                  | string         | yes      | max length 200                                                                                                                                      |                                                                                                                                                                                                 |
+| `discountType`          | enum           | yes      | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` | What it reduces: the products it targets (`AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`), the subtotal, shipping or the order total.                                      |
+| `usePercentage`         | boolean        | no       | default `false`                                                                                                                                     | A percentage (`discountPercentage`), else a fixed amount.                                                                                                                                       |
+| `discountPercentage`    | number         | no       | min 0; max 100; default `0`                                                                                                                         |                                                                                                                                                                                                 |
+| `discountAmount`        | number         | no       | min 0; max 10000000; default `0`                                                                                                                    | In Taka.                                                                                                                                                                                        |
+| `maximumDiscountAmount` | number or null | no       | min 0; max 10000000                                                                                                                                 | The most a percentage discount takes off, in Taka; null for no cap.                                                                                                                             |
+| `startDate`             | string or null | no       |                                                                                                                                                     | Null: from now on. A date alone (`2026-12-01`) starts at midnight in Dhaka time.                                                                                                                |
+| `endDate`               | string or null | no       |                                                                                                                                                     | Null: without end. A date alone (`2026-12-31`) ends with that day in Dhaka time.                                                                                                                |
+| `requiresCouponCode`    | boolean        | no       | default `false`                                                                                                                                     | Only shoppers who apply `couponCode` to their cart get the discount.                                                                                                                            |
+| `couponCode`            | string or null | no       |                                                                                                                                                     | 1 to 50 letters, digits, - or _, unique; stored in upper case. Required exactly when `requiresCouponCode` is true.                                                                              |
+| `discountLimitation`    | enum           | no       | one of `Unlimited`, `NTimesOnly`, `NTimesPerCustomer`; default `"Unlimited"`                                                                        | `NTimesOnly`: `limitationTimes` orders in all. `NTimesPerCustomer`: `limitationTimes` orders per signed-in customer (guests cannot use it).                                                     |
+| `limitationTimes`       | number         | no       | min 1; max 1000000; default `1`                                                                                                                     |                                                                                                                                                                                                 |
+| `isCumulative`          | boolean        | no       | default `false`                                                                                                                                     | Cumulative discounts of the same level add up; otherwise the shopper gets the single best one.                                                                                                  |
+| `productIds`            | number[]       | no       | max 1000 items                                                                                                                                      | The products of an `AssignedToSkus` discount.                                                                                                                                                   |
+| `categoryIds`           | number[]       | no       | max 1000 items                                                                                                                                      | The categories of an `AssignedToCategories` discount: products in them (not in their subcategories).                                                                                            |
+| `manufacturerIds`       | number[]       | no       | max 1000 items                                                                                                                                      | The brands of an `AssignedToManufacturers` discount.                                                                                                                                            |
+| `minimumSubTotal`       | number or null | no       | min 0; max 10000000                                                                                                                                 | The subtotal the cart must reach, in Taka; null for none. Measured after product discounts, and for shipping and order total discounts after subtotal discounts too. Not for product discounts. |
+| `customerRoles`         | string[]       | no       |                                                                                                                                                     | Only signed-in customers with one of these roles get it; empty for everyone.                                                                                                                    |
+| `active`                | boolean        | no       | default `true`                                                                                                                                      | Inactive discounts apply to nothing.                                                                                                                                                            |
 
 Example:
 
@@ -174,6 +174,7 @@ Example:
   "active": true
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -210,33 +211,34 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.discountId` | number |  |  |
-| `data.name` | string |  |  |
-| `data.discountType` | enum | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` |  |
-| `data.usePercentage` | boolean |  |  |
-| `data.discountPercentage` | number |  |  |
-| `data.discountAmount` | number |  |  |
-| `data.maximumDiscountAmount` | number or null |  |  |
-| `data.startDate` | string (date-time) or null |  |  |
-| `data.endDate` | string (date-time) or null |  |  |
-| `data.requiresCouponCode` | boolean |  |  |
-| `data.couponCode` | string or null |  |  |
-| `data.discountLimitation` | enum | one of `Unlimited`, `NTimesOnly`, `NTimesPerCustomer` |  |
-| `data.limitationTimes` | number |  |  |
-| `data.timesUsed` | number |  | Orders that used it and were not cancelled, from its usage history. |
-| `data.isCumulative` | boolean |  |  |
-| `data.productIds` | number[] |  |  |
-| `data.categoryIds` | number[] |  |  |
-| `data.manufacturerIds` | number[] |  |  |
-| `data.minimumSubTotal` | number or null |  |  |
-| `data.customerRoles` | string[] |  |  |
-| `data.active` | boolean |  |  |
-| `data.createdAt` | string (date-time) or null |  |  |
-| `data.updatedAt` | string (date-time) or null |  |  |
+| Field                        | Type                       | Rules                                                                                                                                               | Description                                                         |
+| ---------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `data.discountId`            | number                     |                                                                                                                                                     |                                                                     |
+| `data.name`                  | string                     |                                                                                                                                                     |                                                                     |
+| `data.discountType`          | enum                       | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` |                                                                     |
+| `data.usePercentage`         | boolean                    |                                                                                                                                                     |                                                                     |
+| `data.discountPercentage`    | number                     |                                                                                                                                                     |                                                                     |
+| `data.discountAmount`        | number                     |                                                                                                                                                     |                                                                     |
+| `data.maximumDiscountAmount` | number or null             |                                                                                                                                                     |                                                                     |
+| `data.startDate`             | string (date-time) or null |                                                                                                                                                     |                                                                     |
+| `data.endDate`               | string (date-time) or null |                                                                                                                                                     |                                                                     |
+| `data.requiresCouponCode`    | boolean                    |                                                                                                                                                     |                                                                     |
+| `data.couponCode`            | string or null             |                                                                                                                                                     |                                                                     |
+| `data.discountLimitation`    | enum                       | one of `Unlimited`, `NTimesOnly`, `NTimesPerCustomer`                                                                                               |                                                                     |
+| `data.limitationTimes`       | number                     |                                                                                                                                                     |                                                                     |
+| `data.timesUsed`             | number                     |                                                                                                                                                     | Orders that used it and were not cancelled, from its usage history. |
+| `data.isCumulative`          | boolean                    |                                                                                                                                                     |                                                                     |
+| `data.productIds`            | number[]                   |                                                                                                                                                     |                                                                     |
+| `data.categoryIds`           | number[]                   |                                                                                                                                                     |                                                                     |
+| `data.manufacturerIds`       | number[]                   |                                                                                                                                                     |                                                                     |
+| `data.minimumSubTotal`       | number or null             |                                                                                                                                                     |                                                                     |
+| `data.customerRoles`         | string[]                   |                                                                                                                                                     |                                                                     |
+| `data.active`                | boolean                    |                                                                                                                                                     |                                                                     |
+| `data.createdAt`             | string (date-time) or null |                                                                                                                                                     |                                                                     |
+| `data.updatedAt`             | string (date-time) or null |                                                                                                                                                     |                                                                     |
 
 </details>
 
@@ -244,7 +246,6 @@ Example:
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageDiscounts` permission.
 - **409** Another discount has the coupon code.
-
 
 ---
 
@@ -256,9 +257,9 @@ Permission: `ManageDiscounts`.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `discountId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `discountId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -296,13 +297,13 @@ Permission: `ManageDiscounts`.
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/discounts](#post-admindiscounts).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageDiscounts` permission.
 - **404** There is no such discount.
-
 
 ---
 
@@ -316,33 +317,33 @@ Anything left out takes its default; the usage count and history stay. A percent
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `discountId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `discountId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 200 |  |
-| `discountType` | enum | yes | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` | What it reduces: the products it targets (`AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`), the subtotal, shipping or the order total. |
-| `usePercentage` | boolean | no | default `false` | A percentage (`discountPercentage`), else a fixed amount. |
-| `discountPercentage` | number | no | min 0; max 100; default `0` |  |
-| `discountAmount` | number | no | min 0; max 10000000; default `0` | In Taka. |
-| `maximumDiscountAmount` | number or null | no | min 0; max 10000000 | The most a percentage discount takes off, in Taka; null for no cap. |
-| `startDate` | string or null | no |  | Null: from now on. A date alone (`2026-12-01`) starts at midnight in Dhaka time. |
-| `endDate` | string or null | no |  | Null: without end. A date alone (`2026-12-31`) ends with that day in Dhaka time. |
-| `requiresCouponCode` | boolean | no | default `false` | Only shoppers who apply `couponCode` to their cart get the discount. |
-| `couponCode` | string or null | no |  | 1 to 50 letters, digits, - or _, unique; stored in upper case. Required exactly when `requiresCouponCode` is true. |
-| `discountLimitation` | enum | no | one of `Unlimited`, `NTimesOnly`, `NTimesPerCustomer`; default `"Unlimited"` | `NTimesOnly`: `limitationTimes` orders in all. `NTimesPerCustomer`: `limitationTimes` orders per signed-in customer (guests cannot use it). |
-| `limitationTimes` | number | no | min 1; max 1000000; default `1` |  |
-| `isCumulative` | boolean | no | default `false` | Cumulative discounts of the same level add up; otherwise the shopper gets the single best one. |
-| `productIds` | number[] | no | max 1000 items | The products of an `AssignedToSkus` discount. |
-| `categoryIds` | number[] | no | max 1000 items | The categories of an `AssignedToCategories` discount: products in them (not in their subcategories). |
-| `manufacturerIds` | number[] | no | max 1000 items | The brands of an `AssignedToManufacturers` discount. |
-| `minimumSubTotal` | number or null | no | min 0; max 10000000 | The subtotal the cart must reach, in Taka; null for none. Measured after product discounts, and for shipping and order total discounts after subtotal discounts too. Not for product discounts. |
-| `customerRoles` | string[] | no |  | Only signed-in customers with one of these roles get it; empty for everyone. |
-| `active` | boolean | no | default `true` | Inactive discounts apply to nothing. |
+| Field                   | Type           | Required | Rules                                                                                                                                               | Description                                                                                                                                                                                     |
+| ----------------------- | -------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                  | string         | yes      | max length 200                                                                                                                                      |                                                                                                                                                                                                 |
+| `discountType`          | enum           | yes      | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` | What it reduces: the products it targets (`AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`), the subtotal, shipping or the order total.                                      |
+| `usePercentage`         | boolean        | no       | default `false`                                                                                                                                     | A percentage (`discountPercentage`), else a fixed amount.                                                                                                                                       |
+| `discountPercentage`    | number         | no       | min 0; max 100; default `0`                                                                                                                         |                                                                                                                                                                                                 |
+| `discountAmount`        | number         | no       | min 0; max 10000000; default `0`                                                                                                                    | In Taka.                                                                                                                                                                                        |
+| `maximumDiscountAmount` | number or null | no       | min 0; max 10000000                                                                                                                                 | The most a percentage discount takes off, in Taka; null for no cap.                                                                                                                             |
+| `startDate`             | string or null | no       |                                                                                                                                                     | Null: from now on. A date alone (`2026-12-01`) starts at midnight in Dhaka time.                                                                                                                |
+| `endDate`               | string or null | no       |                                                                                                                                                     | Null: without end. A date alone (`2026-12-31`) ends with that day in Dhaka time.                                                                                                                |
+| `requiresCouponCode`    | boolean        | no       | default `false`                                                                                                                                     | Only shoppers who apply `couponCode` to their cart get the discount.                                                                                                                            |
+| `couponCode`            | string or null | no       |                                                                                                                                                     | 1 to 50 letters, digits, - or _, unique; stored in upper case. Required exactly when `requiresCouponCode` is true.                                                                              |
+| `discountLimitation`    | enum           | no       | one of `Unlimited`, `NTimesOnly`, `NTimesPerCustomer`; default `"Unlimited"`                                                                        | `NTimesOnly`: `limitationTimes` orders in all. `NTimesPerCustomer`: `limitationTimes` orders per signed-in customer (guests cannot use it).                                                     |
+| `limitationTimes`       | number         | no       | min 1; max 1000000; default `1`                                                                                                                     |                                                                                                                                                                                                 |
+| `isCumulative`          | boolean        | no       | default `false`                                                                                                                                     | Cumulative discounts of the same level add up; otherwise the shopper gets the single best one.                                                                                                  |
+| `productIds`            | number[]       | no       | max 1000 items                                                                                                                                      | The products of an `AssignedToSkus` discount.                                                                                                                                                   |
+| `categoryIds`           | number[]       | no       | max 1000 items                                                                                                                                      | The categories of an `AssignedToCategories` discount: products in them (not in their subcategories).                                                                                            |
+| `manufacturerIds`       | number[]       | no       | max 1000 items                                                                                                                                      | The brands of an `AssignedToManufacturers` discount.                                                                                                                                            |
+| `minimumSubTotal`       | number or null | no       | min 0; max 10000000                                                                                                                                 | The subtotal the cart must reach, in Taka; null for none. Measured after product discounts, and for shipping and order total discounts after subtotal discounts too. Not for product discounts. |
+| `customerRoles`         | string[]       | no       |                                                                                                                                                     | Only signed-in customers with one of these roles get it; empty for everyone.                                                                                                                    |
+| `active`                | boolean        | no       | default `true`                                                                                                                                      | Inactive discounts apply to nothing.                                                                                                                                                            |
 
 Example:
 
@@ -369,6 +370,7 @@ Example:
   "active": true
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -405,6 +407,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/discounts](#post-admindiscounts).
 
 - **400** The headers or the body are invalid, or the discount breaks a rule. `errors` lists every problem.
@@ -412,7 +415,6 @@ Fields of `data`: same as in [POST /admin/discounts](#post-admindiscounts).
 - **403** The customer's roles do not grant the `ManageDiscounts` permission.
 - **404** There is no such discount.
 - **409** Another discount has the coupon code.
-
 
 ---
 
@@ -426,9 +428,9 @@ Orders keep its name and amount and its usage history stays. To stop it for a wh
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `discountId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `discountId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -442,11 +444,11 @@ Orders keep its name and amount and its usage history stays. To stop it for a wh
   "data": null
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageDiscounts` permission.
 - **404** There is no such discount.
-
 
 ---
 
@@ -460,11 +462,11 @@ The orders that used the discount, newest first, with what it took off each. Can
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `discountId` | path | integer | yes | min 1; max 2147483647 |  |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
+| Name         | In    | Type    | Required | Rules                         | Description |
+| ------------ | ----- | ------- | -------- | ----------------------------- | ----------- |
+| `discountId` | path  | integer | yes      | min 1; max 2147483647         |             |
+| `pageNumber` | query | number  | no       | min 1; max 10000; default `1` |             |
+| `pageSize`   | query | number  | no       | min 1; max 100; default `20`  |             |
 
 **Responses**
 
@@ -492,20 +494,21 @@ The orders that used the discount, newest first, with what it took off each. Can
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.items` | object[] |  |  |
-| `data.items[].orderId` | number |  |  |
-| `data.items[].customOrderNumber` | string |  |  |
-| `data.items[].customerId` | number or null |  | Null for a guest's order. |
-| `data.items[].amount` | number |  | What it took off the order. |
-| `data.items[].createdAt` | string (date-time) |  |  |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
+| Field                            | Type               | Rules | Description                 |
+| -------------------------------- | ------------------ | ----- | --------------------------- |
+| `data.items`                     | object[]           |       |                             |
+| `data.items[].orderId`           | number             |       |                             |
+| `data.items[].customOrderNumber` | string             |       |                             |
+| `data.items[].customerId`        | number or null     |       | Null for a guest's order.   |
+| `data.items[].amount`            | number             |       | What it took off the order. |
+| `data.items[].createdAt`         | string (date-time) |       |                             |
+| `data.pageNumber`                | number             |       |                             |
+| `data.pageSize`                  | number             |       |                             |
+| `data.totalCount`                | number             |       |                             |
+| `data.totalPages`                | number             |       |                             |
 
 </details>
 
@@ -513,4 +516,3 @@ The orders that used the discount, newest first, with what it took off each. Can
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageDiscounts` permission.
 - **404** There is no such discount.
-

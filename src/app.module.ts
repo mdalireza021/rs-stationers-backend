@@ -12,6 +12,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CustomerModule } from './modules/customer/customer.module.js';
 import { DirectoryAdminModule } from './modules/directory/directory-admin.module.js';
+import { MobileApiModule } from './modules/mobile-api/mobile-api.module.js';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
 import { DirectoryModule } from './modules/directory/directory.module.js';
 import { DiscountModule } from './modules/discount/discount.module.js';
@@ -64,6 +65,7 @@ import { TopicModule } from './modules/topic/topic.module.js';
     MaintenanceModule,
     ReportModule,
     TopicModule,
+    MobileApiModule,
   ],
   providers: [
     // Requires the deviceId header on every route without @SkipDeviceId().

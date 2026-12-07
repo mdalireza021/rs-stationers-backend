@@ -574,6 +574,15 @@ export class CustomerRepository {
       .exec();
   }
 
+  /** The ids of the customers whose email starts with `prefix`, any case. */
+  async findIdsByEmailPrefix(prefix: string): Promise<number[]> {
+    const found = await this.customers
+      .find({ email: indexedEmailPrefix(prefix) }, { _id: 0, customerId: 1 })
+      .lean<Pick<Customer, 'customerId'>[]>()
+      .exec();
+    return found.map((customer) => customer.customerId);
+  }
+
   /** A page of customers for the admin list, newest first. */
   async findAdminPage(
     query: AdminCustomerQuery,

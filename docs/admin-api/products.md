@@ -4,16 +4,16 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/products`](#get-adminproducts) | List products | `ManageCatalog` |
-| `POST` | [`/admin/products`](#post-adminproducts) | Create a product | `ManageCatalog` |
-| `GET` | [`/admin/products/export`](#get-adminproductsexport) | Export products | `ManageCatalog` |
-| `GET` | [`/admin/products/{productId}`](#get-adminproductsproductid) | Get a product | `ManageCatalog` |
-| `PUT` | [`/admin/products/{productId}`](#put-adminproductsproductid) | Replace a product | `ManageCatalog` |
-| `DELETE` | [`/admin/products/{productId}`](#delete-adminproductsproductid) | Delete a product | `ManageCatalog` |
-| `PUT` | [`/admin/products/{productId}/published`](#put-adminproductsproductidpublished) | Publish or hide a product | `ManageCatalog` |
-| `PUT` | [`/admin/products/{productId}/stock`](#put-adminproductsproductidstock) | Set the stock of a product or a combination | `ManageCatalog` |
+| Method   | Path                                                                            | What it does                                | Permission      |
+| -------- | ------------------------------------------------------------------------------- | ------------------------------------------- | --------------- |
+| `GET`    | [`/admin/products`](#get-adminproducts)                                         | List products                               | `ManageCatalog` |
+| `POST`   | [`/admin/products`](#post-adminproducts)                                        | Create a product                            | `ManageCatalog` |
+| `GET`    | [`/admin/products/export`](#get-adminproductsexport)                            | Export products                             | `ManageCatalog` |
+| `GET`    | [`/admin/products/{productId}`](#get-adminproductsproductid)                    | Get a product                               | `ManageCatalog` |
+| `PUT`    | [`/admin/products/{productId}`](#put-adminproductsproductid)                    | Replace a product                           | `ManageCatalog` |
+| `DELETE` | [`/admin/products/{productId}`](#delete-adminproductsproductid)                 | Delete a product                            | `ManageCatalog` |
+| `PUT`    | [`/admin/products/{productId}/published`](#put-adminproductsproductidpublished) | Publish or hide a product                   | `ManageCatalog` |
+| `PUT`    | [`/admin/products/{productId}/stock`](#put-adminproductsproductidstock)         | Set the stock of a product or a combination | `ManageCatalog` |
 
 ### GET /admin/products
 
@@ -25,14 +25,14 @@ Returns a page of the products that are not deleted, published or not, newest fi
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `q` | query | string | no |  | Part of the name, SKU or seName, ignoring case. |
-| `categoryId` | query | number | no | min 1 |  |
-| `manufacturerId` | query | number | no | min 1 |  |
-| `published` | query | enum | no | one of `true`, `false` |  |
+| Name             | In    | Type   | Required | Rules                         | Description                                     |
+| ---------------- | ----- | ------ | -------- | ----------------------------- | ----------------------------------------------- |
+| `pageNumber`     | query | number | no       | min 1; max 10000; default `1` |                                                 |
+| `pageSize`       | query | number | no       | min 1; max 100; default `20`  |                                                 |
+| `q`              | query | string | no       |                               | Part of the name, SKU or seName, ignoring case. |
+| `categoryId`     | query | number | no       | min 1                         |                                                 |
+| `manufacturerId` | query | number | no       | min 1                         |                                                 |
+| `published`      | query | enum   | no       | one of `true`, `false`        |                                                 |
 
 **Responses**
 
@@ -54,12 +54,8 @@ Returns a page of the products that are not deleted, published or not, newest fi
         "published": true,
         "stockQuantity": 35,
         "hasCombinations": true,
-        "categoryIds": [
-          2
-        ],
-        "manufacturerIds": [
-          5
-        ],
+        "categoryIds": [2],
+        "manufacturerIds": [5],
         "updatedAt": "2026-01-01T00:00:00.000Z"
       }
     ],
@@ -70,33 +66,33 @@ Returns a page of the products that are not deleted, published or not, newest fi
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.items` | object[] |  |  |
-| `data.items[].productId` | number |  |  |
-| `data.items[].name` | string |  |  |
-| `data.items[].seName` | string |  |  |
-| `data.items[].sku` | string or null |  |  |
-| `data.items[].price` | number |  |  |
-| `data.items[].published` | boolean |  |  |
-| `data.items[].stockQuantity` | number |  | The product's stock, or the total over its combinations. |
-| `data.items[].hasCombinations` | boolean |  |  |
-| `data.items[].categoryIds` | number[] |  |  |
-| `data.items[].manufacturerIds` | number[] |  |  |
-| `data.items[].updatedAt` | string (date-time) or null |  |  |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
+| Field                          | Type                       | Rules | Description                                              |
+| ------------------------------ | -------------------------- | ----- | -------------------------------------------------------- |
+| `data.items`                   | object[]                   |       |                                                          |
+| `data.items[].productId`       | number                     |       |                                                          |
+| `data.items[].name`            | string                     |       |                                                          |
+| `data.items[].seName`          | string                     |       |                                                          |
+| `data.items[].sku`             | string or null             |       |                                                          |
+| `data.items[].price`           | number                     |       |                                                          |
+| `data.items[].published`       | boolean                    |       |                                                          |
+| `data.items[].stockQuantity`   | number                     |       | The product's stock, or the total over its combinations. |
+| `data.items[].hasCombinations` | boolean                    |       |                                                          |
+| `data.items[].categoryIds`     | number[]                   |       |                                                          |
+| `data.items[].manufacturerIds` | number[]                   |       |                                                          |
+| `data.items[].updatedAt`       | string (date-time) or null |       |                                                          |
+| `data.pageNumber`              | number                     |       |                                                          |
+| `data.pageSize`                | number                     |       |                                                          |
+| `data.totalCount`              | number                     |       |                                                          |
+| `data.totalPages`              | number                     |       |                                                          |
 
 </details>
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
-
 
 ---
 
@@ -110,63 +106,63 @@ Send the whole product with its pictures, specifications, attributes and combina
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 400 |  |
-| `seName` | string or null | no |  | URL slug, unique across products, categories and brands, deleted ones included. When null or left out, a new product gets one made from the name (with `-2`, `-3`, ... added when another item uses it) and an edited one keeps its own. One given that another item uses is a 409. |
-| `published` | boolean | no |  | Left out: a new product is published, an edited one keeps its setting. |
-| `shortDescription` | string or null | no |  |  |
-| `fullDescription` | string or null | no |  | HTML. |
-| `sku` | string or null | no |  |  |
-| `price` | number | yes | min 0 | Base price, in Taka. |
-| `oldPrice` | number or null | no |  | The price before the discount, shown struck through. |
-| `stockQuantity` | number | no |  | Stock of a product without combinations. Left out: a new product has none, and an edited one keeps its stock, including what orders took while it was edited. |
-| `orderMinimumQuantity` | number | no | min 1; default `1` |  |
-| `orderMaximumQuantity` | number | no | min 1; default `10000` |  |
-| `disableBuyButton` | boolean | no | default `false` |  |
-| `isFreeShipping` | boolean | no | default `false` |  |
-| `deliveryDate` | string or null | no |  |  |
-| `categoryIds` | number[] | no | default `[]` |  |
-| `manufacturerIds` | number[] | no | default `[]` |  |
-| `tags` | string[] | no | default `[]` |  |
-| `showOnHomepage` | boolean | no | default `false` |  |
-| `markAsNew` | boolean | no | default `false` |  |
-| `displayOrder` | number | no | default `0` | Position in lists, lowest first. |
-| `pictures` | object[] | no | default `[]` |  |
-| `pictures[].pictureId` | number | yes | min 1 | Unique within the product; values and combinations refer to it. |
-| `pictures[].imageUrl` | string | yes |  |  |
-| `pictures[].thumbImageUrl` | string or null | no |  | Falls back to `imageUrl`. |
-| `pictures[].fullSizeImageUrl` | string or null | no |  | Falls back to `imageUrl`. |
-| `pictures[].title` | string or null | no |  |  |
-| `pictures[].alternateText` | string or null | no |  |  |
-| `pictures[].displayOrder` | number | no | default `0` | The first is the main picture. |
-| `specifications` | object[] | no | default `[]` |  |
-| `specifications[].name` | string | yes |  |  |
-| `specifications[].value` | string | yes |  |  |
-| `specifications[].displayOrder` | number | no | default `0` |  |
-| `attributes` | object[] | no | default `[]` |  |
-| `attributes[].attributeId` | number | yes | min 1 | Unique within the product. |
-| `attributes[].name` | string | yes |  |  |
-| `attributes[].controlType` | enum | no | one of `DropdownList`, `RadioList`, `ColorSquares`, `Checkboxes`; default `"DropdownList"` | Only `Checkboxes` allows several values. |
-| `attributes[].isRequired` | boolean | no | default `false` |  |
-| `attributes[].displayOrder` | number | no | default `0` |  |
-| `attributes[].values` | object[] | yes |  |  |
-| `attributes[].values[].valueId` | number | yes | min 1 | Unique within the attribute. |
-| `attributes[].values[].name` | string | yes |  |  |
-| `attributes[].values[].colorRgb` | string or null | no |  | For `ColorSquares`. |
-| `attributes[].values[].priceAdjustment` | number | no | default `0` | Added to the price (and old price) when selected; may be negative. |
-| `attributes[].values[].isPreSelected` | boolean | no | default `false` |  |
-| `attributes[].values[].pictureId` | number or null | no |  | A `pictureId` of the product to show when selected. |
-| `attributes[].values[].displayOrder` | number | no | default `0` |  |
-| `combinations` | object[] | no | default `[]` | Sellable variants. With combinations, stock is kept per combination and any other complete selection cannot be bought. |
-| `combinations[].attributes` | object[] | yes |  | The values that make up this variant. |
-| `combinations[].attributes[].attributeId` | number | yes | min 1 |  |
-| `combinations[].attributes[].valueId` | number | yes | min 1 |  |
-| `combinations[].sku` | string or null | no |  | Falls back to the product's SKU. |
-| `combinations[].stockQuantity` | number | no | min 0 | Left out: a new combination has no stock, and one the product already had (the same values) keeps its stock. |
-| `combinations[].overriddenPrice` | number or null | no |  | Replaces the base price and the adjustments of the values the combinations cover; extras are still added. |
-| `combinations[].overriddenOldPrice` | number or null | no |  |  |
-| `combinations[].pictureId` | number or null | no |  |  |
+| Field                                     | Type           | Required | Rules                                                                                      | Description                                                                                                                                                                                                                                                                         |
+| ----------------------------------------- | -------------- | -------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                                    | string         | yes      | max length 400                                                                             |                                                                                                                                                                                                                                                                                     |
+| `seName`                                  | string or null | no       |                                                                                            | URL slug, unique across products, categories and brands, deleted ones included. When null or left out, a new product gets one made from the name (with `-2`, `-3`, ... added when another item uses it) and an edited one keeps its own. One given that another item uses is a 409. |
+| `published`                               | boolean        | no       |                                                                                            | Left out: a new product is published, an edited one keeps its setting.                                                                                                                                                                                                              |
+| `shortDescription`                        | string or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `fullDescription`                         | string or null | no       |                                                                                            | HTML.                                                                                                                                                                                                                                                                               |
+| `sku`                                     | string or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `price`                                   | number         | yes      | min 0                                                                                      | Base price, in Taka.                                                                                                                                                                                                                                                                |
+| `oldPrice`                                | number or null | no       |                                                                                            | The price before the discount, shown struck through.                                                                                                                                                                                                                                |
+| `stockQuantity`                           | number         | no       |                                                                                            | Stock of a product without combinations. Left out: a new product has none, and an edited one keeps its stock, including what orders took while it was edited.                                                                                                                       |
+| `orderMinimumQuantity`                    | number         | no       | min 1; default `1`                                                                         |                                                                                                                                                                                                                                                                                     |
+| `orderMaximumQuantity`                    | number         | no       | min 1; default `10000`                                                                     |                                                                                                                                                                                                                                                                                     |
+| `disableBuyButton`                        | boolean        | no       | default `false`                                                                            |                                                                                                                                                                                                                                                                                     |
+| `isFreeShipping`                          | boolean        | no       | default `false`                                                                            |                                                                                                                                                                                                                                                                                     |
+| `deliveryDate`                            | string or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `categoryIds`                             | number[]       | no       | default `[]`                                                                               |                                                                                                                                                                                                                                                                                     |
+| `manufacturerIds`                         | number[]       | no       | default `[]`                                                                               |                                                                                                                                                                                                                                                                                     |
+| `tags`                                    | string[]       | no       | default `[]`                                                                               |                                                                                                                                                                                                                                                                                     |
+| `showOnHomepage`                          | boolean        | no       | default `false`                                                                            |                                                                                                                                                                                                                                                                                     |
+| `markAsNew`                               | boolean        | no       | default `false`                                                                            |                                                                                                                                                                                                                                                                                     |
+| `displayOrder`                            | number         | no       | default `0`                                                                                | Position in lists, lowest first.                                                                                                                                                                                                                                                    |
+| `pictures`                                | object[]       | no       | default `[]`                                                                               |                                                                                                                                                                                                                                                                                     |
+| `pictures[].pictureId`                    | number         | yes      | min 1                                                                                      | Unique within the product; values and combinations refer to it.                                                                                                                                                                                                                     |
+| `pictures[].imageUrl`                     | string         | yes      |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `pictures[].thumbImageUrl`                | string or null | no       |                                                                                            | Falls back to `imageUrl`.                                                                                                                                                                                                                                                           |
+| `pictures[].fullSizeImageUrl`             | string or null | no       |                                                                                            | Falls back to `imageUrl`.                                                                                                                                                                                                                                                           |
+| `pictures[].title`                        | string or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `pictures[].alternateText`                | string or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `pictures[].displayOrder`                 | number         | no       | default `0`                                                                                | The first is the main picture.                                                                                                                                                                                                                                                      |
+| `specifications`                          | object[]       | no       | default `[]`                                                                               |                                                                                                                                                                                                                                                                                     |
+| `specifications[].name`                   | string         | yes      |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `specifications[].value`                  | string         | yes      |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `specifications[].displayOrder`           | number         | no       | default `0`                                                                                |                                                                                                                                                                                                                                                                                     |
+| `attributes`                              | object[]       | no       | default `[]`                                                                               |                                                                                                                                                                                                                                                                                     |
+| `attributes[].attributeId`                | number         | yes      | min 1                                                                                      | Unique within the product.                                                                                                                                                                                                                                                          |
+| `attributes[].name`                       | string         | yes      |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `attributes[].controlType`                | enum           | no       | one of `DropdownList`, `RadioList`, `ColorSquares`, `Checkboxes`; default `"DropdownList"` | Only `Checkboxes` allows several values.                                                                                                                                                                                                                                            |
+| `attributes[].isRequired`                 | boolean        | no       | default `false`                                                                            |                                                                                                                                                                                                                                                                                     |
+| `attributes[].displayOrder`               | number         | no       | default `0`                                                                                |                                                                                                                                                                                                                                                                                     |
+| `attributes[].values`                     | object[]       | yes      |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `attributes[].values[].valueId`           | number         | yes      | min 1                                                                                      | Unique within the attribute.                                                                                                                                                                                                                                                        |
+| `attributes[].values[].name`              | string         | yes      |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `attributes[].values[].colorRgb`          | string or null | no       |                                                                                            | For `ColorSquares`.                                                                                                                                                                                                                                                                 |
+| `attributes[].values[].priceAdjustment`   | number         | no       | default `0`                                                                                | Added to the price (and old price) when selected; may be negative.                                                                                                                                                                                                                  |
+| `attributes[].values[].isPreSelected`     | boolean        | no       | default `false`                                                                            |                                                                                                                                                                                                                                                                                     |
+| `attributes[].values[].pictureId`         | number or null | no       |                                                                                            | A `pictureId` of the product to show when selected.                                                                                                                                                                                                                                 |
+| `attributes[].values[].displayOrder`      | number         | no       | default `0`                                                                                |                                                                                                                                                                                                                                                                                     |
+| `combinations`                            | object[]       | no       | default `[]`                                                                               | Sellable variants. With combinations, stock is kept per combination and any other complete selection cannot be bought.                                                                                                                                                              |
+| `combinations[].attributes`               | object[]       | yes      |                                                                                            | The values that make up this variant.                                                                                                                                                                                                                                               |
+| `combinations[].attributes[].attributeId` | number         | yes      | min 1                                                                                      |                                                                                                                                                                                                                                                                                     |
+| `combinations[].attributes[].valueId`     | number         | yes      | min 1                                                                                      |                                                                                                                                                                                                                                                                                     |
+| `combinations[].sku`                      | string or null | no       |                                                                                            | Falls back to the product's SKU.                                                                                                                                                                                                                                                    |
+| `combinations[].stockQuantity`            | number         | no       | min 0                                                                                      | Left out: a new combination has no stock, and one the product already had (the same values) keeps its stock.                                                                                                                                                                        |
+| `combinations[].overriddenPrice`          | number or null | no       |                                                                                            | Replaces the base price and the adjustments of the values the combinations cover; extras are still added.                                                                                                                                                                           |
+| `combinations[].overriddenOldPrice`       | number or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `combinations[].pictureId`                | number or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
 
 Example:
 
@@ -186,15 +182,9 @@ Example:
   "disableBuyButton": false,
   "isFreeShipping": false,
   "deliveryDate": "2-3 days",
-  "categoryIds": [
-    4
-  ],
-  "manufacturerIds": [
-    6
-  ],
-  "tags": [
-    "school"
-  ],
+  "categoryIds": [4],
+  "manufacturerIds": [6],
+  "tags": ["school"],
   "showOnHomepage": false,
   "markAsNew": false,
   "displayOrder": 0,
@@ -204,6 +194,7 @@ Example:
   "combinations": []
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -229,15 +220,9 @@ Example:
     "disableBuyButton": false,
     "isFreeShipping": true,
     "deliveryDate": "2-3 days",
-    "categoryIds": [
-      2
-    ],
-    "manufacturerIds": [
-      5
-    ],
-    "tags": [
-      "casual"
-    ],
+    "categoryIds": [2],
+    "manufacturerIds": [5],
+    "tags": ["casual"],
     "showOnHomepage": true,
     "markAsNew": false,
     "displayOrder": 0,
@@ -300,69 +285,70 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.productId` | number |  |  |
-| `data.name` | string |  |  |
-| `data.seName` | string |  |  |
-| `data.published` | boolean |  |  |
-| `data.shortDescription` | string or null |  |  |
-| `data.fullDescription` | string or null |  |  |
-| `data.sku` | string or null |  |  |
-| `data.price` | number |  |  |
-| `data.oldPrice` | number or null |  |  |
-| `data.stockQuantity` | number |  |  |
-| `data.orderMinimumQuantity` | number |  |  |
-| `data.orderMaximumQuantity` | number |  |  |
-| `data.disableBuyButton` | boolean |  |  |
-| `data.isFreeShipping` | boolean |  |  |
-| `data.deliveryDate` | string or null |  |  |
-| `data.categoryIds` | number[] |  |  |
-| `data.manufacturerIds` | number[] |  |  |
-| `data.tags` | string[] |  |  |
-| `data.showOnHomepage` | boolean |  |  |
-| `data.markAsNew` | boolean |  |  |
-| `data.displayOrder` | number |  |  |
-| `data.pictures` | object[] |  |  |
-| `data.pictures[].pictureId` | number | min 1 | Unique within the product; values and combinations refer to it. |
-| `data.pictures[].imageUrl` | string |  |  |
-| `data.pictures[].thumbImageUrl` | string or null |  | Falls back to `imageUrl`. |
-| `data.pictures[].fullSizeImageUrl` | string or null |  | Falls back to `imageUrl`. |
-| `data.pictures[].title` | string or null |  |  |
-| `data.pictures[].alternateText` | string or null |  |  |
-| `data.pictures[].displayOrder` | number | default `0` | The first is the main picture. |
-| `data.specifications` | object[] |  |  |
-| `data.specifications[].name` | string |  |  |
-| `data.specifications[].value` | string |  |  |
-| `data.specifications[].displayOrder` | number | default `0` |  |
-| `data.attributes` | object[] |  |  |
-| `data.attributes[].attributeId` | number | min 1 | Unique within the product. |
-| `data.attributes[].name` | string |  |  |
-| `data.attributes[].controlType` | enum | one of `DropdownList`, `RadioList`, `ColorSquares`, `Checkboxes`; default `"DropdownList"` | Only `Checkboxes` allows several values. |
-| `data.attributes[].isRequired` | boolean | default `false` |  |
-| `data.attributes[].displayOrder` | number | default `0` |  |
-| `data.attributes[].values` | object[] |  |  |
-| `data.attributes[].values[].valueId` | number | min 1 | Unique within the attribute. |
-| `data.attributes[].values[].name` | string |  |  |
-| `data.attributes[].values[].colorRgb` | string or null |  | For `ColorSquares`. |
-| `data.attributes[].values[].priceAdjustment` | number | default `0` | Added to the price (and old price) when selected; may be negative. |
-| `data.attributes[].values[].isPreSelected` | boolean | default `false` |  |
-| `data.attributes[].values[].pictureId` | number or null |  | A `pictureId` of the product to show when selected. |
-| `data.attributes[].values[].displayOrder` | number | default `0` |  |
-| `data.combinations` | object[] |  |  |
-| `data.combinations[].attributes` | object[] |  | The values that make up this variant. |
-| `data.combinations[].attributes[].attributeId` | number | min 1 |  |
-| `data.combinations[].attributes[].valueId` | number | min 1 |  |
-| `data.combinations[].sku` | string or null |  | Falls back to the product's SKU. |
-| `data.combinations[].stockQuantity` | number | min 0 | Left out: a new combination has no stock, and one the product already had (the same values) keeps its stock. |
-| `data.combinations[].overriddenPrice` | number or null |  | Replaces the base price and the adjustments of the values the combinations cover; extras are still added. |
-| `data.combinations[].overriddenOldPrice` | number or null |  |  |
-| `data.combinations[].pictureId` | number or null |  |  |
-| `data.combinations[].attributesKey` | string |  | The values as a key: `attributeId:valueId` pairs, sorted. |
-| `data.createdAt` | string (date-time) or null |  |  |
-| `data.updatedAt` | string (date-time) or null |  |  |
+| Field                                          | Type                       | Rules                                                                                      | Description                                                                                                  |
+| ---------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `data.productId`                               | number                     |                                                                                            |                                                                                                              |
+| `data.name`                                    | string                     |                                                                                            |                                                                                                              |
+| `data.seName`                                  | string                     |                                                                                            |                                                                                                              |
+| `data.published`                               | boolean                    |                                                                                            |                                                                                                              |
+| `data.shortDescription`                        | string or null             |                                                                                            |                                                                                                              |
+| `data.fullDescription`                         | string or null             |                                                                                            |                                                                                                              |
+| `data.sku`                                     | string or null             |                                                                                            |                                                                                                              |
+| `data.price`                                   | number                     |                                                                                            |                                                                                                              |
+| `data.oldPrice`                                | number or null             |                                                                                            |                                                                                                              |
+| `data.stockQuantity`                           | number                     |                                                                                            |                                                                                                              |
+| `data.orderMinimumQuantity`                    | number                     |                                                                                            |                                                                                                              |
+| `data.orderMaximumQuantity`                    | number                     |                                                                                            |                                                                                                              |
+| `data.disableBuyButton`                        | boolean                    |                                                                                            |                                                                                                              |
+| `data.isFreeShipping`                          | boolean                    |                                                                                            |                                                                                                              |
+| `data.deliveryDate`                            | string or null             |                                                                                            |                                                                                                              |
+| `data.categoryIds`                             | number[]                   |                                                                                            |                                                                                                              |
+| `data.manufacturerIds`                         | number[]                   |                                                                                            |                                                                                                              |
+| `data.tags`                                    | string[]                   |                                                                                            |                                                                                                              |
+| `data.showOnHomepage`                          | boolean                    |                                                                                            |                                                                                                              |
+| `data.markAsNew`                               | boolean                    |                                                                                            |                                                                                                              |
+| `data.displayOrder`                            | number                     |                                                                                            |                                                                                                              |
+| `data.pictures`                                | object[]                   |                                                                                            |                                                                                                              |
+| `data.pictures[].pictureId`                    | number                     | min 1                                                                                      | Unique within the product; values and combinations refer to it.                                              |
+| `data.pictures[].imageUrl`                     | string                     |                                                                                            |                                                                                                              |
+| `data.pictures[].thumbImageUrl`                | string or null             |                                                                                            | Falls back to `imageUrl`.                                                                                    |
+| `data.pictures[].fullSizeImageUrl`             | string or null             |                                                                                            | Falls back to `imageUrl`.                                                                                    |
+| `data.pictures[].title`                        | string or null             |                                                                                            |                                                                                                              |
+| `data.pictures[].alternateText`                | string or null             |                                                                                            |                                                                                                              |
+| `data.pictures[].displayOrder`                 | number                     | default `0`                                                                                | The first is the main picture.                                                                               |
+| `data.specifications`                          | object[]                   |                                                                                            |                                                                                                              |
+| `data.specifications[].name`                   | string                     |                                                                                            |                                                                                                              |
+| `data.specifications[].value`                  | string                     |                                                                                            |                                                                                                              |
+| `data.specifications[].displayOrder`           | number                     | default `0`                                                                                |                                                                                                              |
+| `data.attributes`                              | object[]                   |                                                                                            |                                                                                                              |
+| `data.attributes[].attributeId`                | number                     | min 1                                                                                      | Unique within the product.                                                                                   |
+| `data.attributes[].name`                       | string                     |                                                                                            |                                                                                                              |
+| `data.attributes[].controlType`                | enum                       | one of `DropdownList`, `RadioList`, `ColorSquares`, `Checkboxes`; default `"DropdownList"` | Only `Checkboxes` allows several values.                                                                     |
+| `data.attributes[].isRequired`                 | boolean                    | default `false`                                                                            |                                                                                                              |
+| `data.attributes[].displayOrder`               | number                     | default `0`                                                                                |                                                                                                              |
+| `data.attributes[].values`                     | object[]                   |                                                                                            |                                                                                                              |
+| `data.attributes[].values[].valueId`           | number                     | min 1                                                                                      | Unique within the attribute.                                                                                 |
+| `data.attributes[].values[].name`              | string                     |                                                                                            |                                                                                                              |
+| `data.attributes[].values[].colorRgb`          | string or null             |                                                                                            | For `ColorSquares`.                                                                                          |
+| `data.attributes[].values[].priceAdjustment`   | number                     | default `0`                                                                                | Added to the price (and old price) when selected; may be negative.                                           |
+| `data.attributes[].values[].isPreSelected`     | boolean                    | default `false`                                                                            |                                                                                                              |
+| `data.attributes[].values[].pictureId`         | number or null             |                                                                                            | A `pictureId` of the product to show when selected.                                                          |
+| `data.attributes[].values[].displayOrder`      | number                     | default `0`                                                                                |                                                                                                              |
+| `data.combinations`                            | object[]                   |                                                                                            |                                                                                                              |
+| `data.combinations[].attributes`               | object[]                   |                                                                                            | The values that make up this variant.                                                                        |
+| `data.combinations[].attributes[].attributeId` | number                     | min 1                                                                                      |                                                                                                              |
+| `data.combinations[].attributes[].valueId`     | number                     | min 1                                                                                      |                                                                                                              |
+| `data.combinations[].sku`                      | string or null             |                                                                                            | Falls back to the product's SKU.                                                                             |
+| `data.combinations[].stockQuantity`            | number                     | min 0                                                                                      | Left out: a new combination has no stock, and one the product already had (the same values) keeps its stock. |
+| `data.combinations[].overriddenPrice`          | number or null             |                                                                                            | Replaces the base price and the adjustments of the values the combinations cover; extras are still added.    |
+| `data.combinations[].overriddenOldPrice`       | number or null             |                                                                                            |                                                                                                              |
+| `data.combinations[].pictureId`                | number or null             |                                                                                            |                                                                                                              |
+| `data.combinations[].attributesKey`            | string                     |                                                                                            | The values as a key: `attributeId:valueId` pairs, sorted.                                                    |
+| `data.createdAt`                               | string (date-time) or null |                                                                                            |                                                                                                              |
+| `data.updatedAt`                               | string (date-time) or null |                                                                                            |                                                                                                              |
 
 </details>
 
@@ -370,7 +356,6 @@ Example:
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **409** Another product, category or brand uses the seName sent.
-
 
 ---
 
@@ -384,12 +369,12 @@ The products that pass the list's filters, newest first, one line each with pric
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `q` | query | string | no |  | Part of the name, SKU or seName, ignoring case. |
-| `categoryId` | query | number | no | min 1 |  |
-| `manufacturerId` | query | number | no | min 1 |  |
-| `published` | query | enum | no | one of `true`, `false` |  |
+| Name             | In    | Type   | Required | Rules                  | Description                                     |
+| ---------------- | ----- | ------ | -------- | ---------------------- | ----------------------------------------------- |
+| `q`              | query | string | no       |                        | Part of the name, SKU or seName, ignoring case. |
+| `categoryId`     | query | number | no       | min 1                  |                                                 |
+| `manufacturerId` | query | number | no       | min 1                  |                                                 |
+| `published`      | query | enum   | no       | one of `true`, `false` |                                                 |
 
 **Responses**
 
@@ -398,7 +383,6 @@ The products that pass the list's filters, newest first, one line each with pric
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **413** More rows or bytes than an export allows.
-
 
 ---
 
@@ -412,9 +396,9 @@ Returns everything stored, published or not.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `productId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name        | In   | Type    | Required | Rules                 | Description |
+| ----------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `productId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -441,15 +425,9 @@ Returns everything stored, published or not.
     "disableBuyButton": false,
     "isFreeShipping": true,
     "deliveryDate": "2-3 days",
-    "categoryIds": [
-      2
-    ],
-    "manufacturerIds": [
-      5
-    ],
-    "tags": [
-      "casual"
-    ],
+    "categoryIds": [2],
+    "manufacturerIds": [5],
+    "tags": ["casual"],
     "showOnHomepage": true,
     "markAsNew": false,
     "displayOrder": 0,
@@ -512,13 +490,13 @@ Returns everything stored, published or not.
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/products](#post-adminproducts).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **404** There is no such product, or it was deleted.
-
 
 ---
 
@@ -532,69 +510,69 @@ Send the whole product; anything left out takes its default, except the seName, 
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `productId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name        | In   | Type    | Required | Rules                 | Description |
+| ----------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `productId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 400 |  |
-| `seName` | string or null | no |  | URL slug, unique across products, categories and brands, deleted ones included. When null or left out, a new product gets one made from the name (with `-2`, `-3`, ... added when another item uses it) and an edited one keeps its own. One given that another item uses is a 409. |
-| `published` | boolean | no |  | Left out: a new product is published, an edited one keeps its setting. |
-| `shortDescription` | string or null | no |  |  |
-| `fullDescription` | string or null | no |  | HTML. |
-| `sku` | string or null | no |  |  |
-| `price` | number | yes | min 0 | Base price, in Taka. |
-| `oldPrice` | number or null | no |  | The price before the discount, shown struck through. |
-| `stockQuantity` | number | no |  | Stock of a product without combinations. Left out: a new product has none, and an edited one keeps its stock, including what orders took while it was edited. |
-| `orderMinimumQuantity` | number | no | min 1; default `1` |  |
-| `orderMaximumQuantity` | number | no | min 1; default `10000` |  |
-| `disableBuyButton` | boolean | no | default `false` |  |
-| `isFreeShipping` | boolean | no | default `false` |  |
-| `deliveryDate` | string or null | no |  |  |
-| `categoryIds` | number[] | no | default `[]` |  |
-| `manufacturerIds` | number[] | no | default `[]` |  |
-| `tags` | string[] | no | default `[]` |  |
-| `showOnHomepage` | boolean | no | default `false` |  |
-| `markAsNew` | boolean | no | default `false` |  |
-| `displayOrder` | number | no | default `0` | Position in lists, lowest first. |
-| `pictures` | object[] | no | default `[]` |  |
-| `pictures[].pictureId` | number | yes | min 1 | Unique within the product; values and combinations refer to it. |
-| `pictures[].imageUrl` | string | yes |  |  |
-| `pictures[].thumbImageUrl` | string or null | no |  | Falls back to `imageUrl`. |
-| `pictures[].fullSizeImageUrl` | string or null | no |  | Falls back to `imageUrl`. |
-| `pictures[].title` | string or null | no |  |  |
-| `pictures[].alternateText` | string or null | no |  |  |
-| `pictures[].displayOrder` | number | no | default `0` | The first is the main picture. |
-| `specifications` | object[] | no | default `[]` |  |
-| `specifications[].name` | string | yes |  |  |
-| `specifications[].value` | string | yes |  |  |
-| `specifications[].displayOrder` | number | no | default `0` |  |
-| `attributes` | object[] | no | default `[]` |  |
-| `attributes[].attributeId` | number | yes | min 1 | Unique within the product. |
-| `attributes[].name` | string | yes |  |  |
-| `attributes[].controlType` | enum | no | one of `DropdownList`, `RadioList`, `ColorSquares`, `Checkboxes`; default `"DropdownList"` | Only `Checkboxes` allows several values. |
-| `attributes[].isRequired` | boolean | no | default `false` |  |
-| `attributes[].displayOrder` | number | no | default `0` |  |
-| `attributes[].values` | object[] | yes |  |  |
-| `attributes[].values[].valueId` | number | yes | min 1 | Unique within the attribute. |
-| `attributes[].values[].name` | string | yes |  |  |
-| `attributes[].values[].colorRgb` | string or null | no |  | For `ColorSquares`. |
-| `attributes[].values[].priceAdjustment` | number | no | default `0` | Added to the price (and old price) when selected; may be negative. |
-| `attributes[].values[].isPreSelected` | boolean | no | default `false` |  |
-| `attributes[].values[].pictureId` | number or null | no |  | A `pictureId` of the product to show when selected. |
-| `attributes[].values[].displayOrder` | number | no | default `0` |  |
-| `combinations` | object[] | no | default `[]` | Sellable variants. With combinations, stock is kept per combination and any other complete selection cannot be bought. |
-| `combinations[].attributes` | object[] | yes |  | The values that make up this variant. |
-| `combinations[].attributes[].attributeId` | number | yes | min 1 |  |
-| `combinations[].attributes[].valueId` | number | yes | min 1 |  |
-| `combinations[].sku` | string or null | no |  | Falls back to the product's SKU. |
-| `combinations[].stockQuantity` | number | no | min 0 | Left out: a new combination has no stock, and one the product already had (the same values) keeps its stock. |
-| `combinations[].overriddenPrice` | number or null | no |  | Replaces the base price and the adjustments of the values the combinations cover; extras are still added. |
-| `combinations[].overriddenOldPrice` | number or null | no |  |  |
-| `combinations[].pictureId` | number or null | no |  |  |
+| Field                                     | Type           | Required | Rules                                                                                      | Description                                                                                                                                                                                                                                                                         |
+| ----------------------------------------- | -------------- | -------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                                    | string         | yes      | max length 400                                                                             |                                                                                                                                                                                                                                                                                     |
+| `seName`                                  | string or null | no       |                                                                                            | URL slug, unique across products, categories and brands, deleted ones included. When null or left out, a new product gets one made from the name (with `-2`, `-3`, ... added when another item uses it) and an edited one keeps its own. One given that another item uses is a 409. |
+| `published`                               | boolean        | no       |                                                                                            | Left out: a new product is published, an edited one keeps its setting.                                                                                                                                                                                                              |
+| `shortDescription`                        | string or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `fullDescription`                         | string or null | no       |                                                                                            | HTML.                                                                                                                                                                                                                                                                               |
+| `sku`                                     | string or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `price`                                   | number         | yes      | min 0                                                                                      | Base price, in Taka.                                                                                                                                                                                                                                                                |
+| `oldPrice`                                | number or null | no       |                                                                                            | The price before the discount, shown struck through.                                                                                                                                                                                                                                |
+| `stockQuantity`                           | number         | no       |                                                                                            | Stock of a product without combinations. Left out: a new product has none, and an edited one keeps its stock, including what orders took while it was edited.                                                                                                                       |
+| `orderMinimumQuantity`                    | number         | no       | min 1; default `1`                                                                         |                                                                                                                                                                                                                                                                                     |
+| `orderMaximumQuantity`                    | number         | no       | min 1; default `10000`                                                                     |                                                                                                                                                                                                                                                                                     |
+| `disableBuyButton`                        | boolean        | no       | default `false`                                                                            |                                                                                                                                                                                                                                                                                     |
+| `isFreeShipping`                          | boolean        | no       | default `false`                                                                            |                                                                                                                                                                                                                                                                                     |
+| `deliveryDate`                            | string or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `categoryIds`                             | number[]       | no       | default `[]`                                                                               |                                                                                                                                                                                                                                                                                     |
+| `manufacturerIds`                         | number[]       | no       | default `[]`                                                                               |                                                                                                                                                                                                                                                                                     |
+| `tags`                                    | string[]       | no       | default `[]`                                                                               |                                                                                                                                                                                                                                                                                     |
+| `showOnHomepage`                          | boolean        | no       | default `false`                                                                            |                                                                                                                                                                                                                                                                                     |
+| `markAsNew`                               | boolean        | no       | default `false`                                                                            |                                                                                                                                                                                                                                                                                     |
+| `displayOrder`                            | number         | no       | default `0`                                                                                | Position in lists, lowest first.                                                                                                                                                                                                                                                    |
+| `pictures`                                | object[]       | no       | default `[]`                                                                               |                                                                                                                                                                                                                                                                                     |
+| `pictures[].pictureId`                    | number         | yes      | min 1                                                                                      | Unique within the product; values and combinations refer to it.                                                                                                                                                                                                                     |
+| `pictures[].imageUrl`                     | string         | yes      |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `pictures[].thumbImageUrl`                | string or null | no       |                                                                                            | Falls back to `imageUrl`.                                                                                                                                                                                                                                                           |
+| `pictures[].fullSizeImageUrl`             | string or null | no       |                                                                                            | Falls back to `imageUrl`.                                                                                                                                                                                                                                                           |
+| `pictures[].title`                        | string or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `pictures[].alternateText`                | string or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `pictures[].displayOrder`                 | number         | no       | default `0`                                                                                | The first is the main picture.                                                                                                                                                                                                                                                      |
+| `specifications`                          | object[]       | no       | default `[]`                                                                               |                                                                                                                                                                                                                                                                                     |
+| `specifications[].name`                   | string         | yes      |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `specifications[].value`                  | string         | yes      |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `specifications[].displayOrder`           | number         | no       | default `0`                                                                                |                                                                                                                                                                                                                                                                                     |
+| `attributes`                              | object[]       | no       | default `[]`                                                                               |                                                                                                                                                                                                                                                                                     |
+| `attributes[].attributeId`                | number         | yes      | min 1                                                                                      | Unique within the product.                                                                                                                                                                                                                                                          |
+| `attributes[].name`                       | string         | yes      |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `attributes[].controlType`                | enum           | no       | one of `DropdownList`, `RadioList`, `ColorSquares`, `Checkboxes`; default `"DropdownList"` | Only `Checkboxes` allows several values.                                                                                                                                                                                                                                            |
+| `attributes[].isRequired`                 | boolean        | no       | default `false`                                                                            |                                                                                                                                                                                                                                                                                     |
+| `attributes[].displayOrder`               | number         | no       | default `0`                                                                                |                                                                                                                                                                                                                                                                                     |
+| `attributes[].values`                     | object[]       | yes      |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `attributes[].values[].valueId`           | number         | yes      | min 1                                                                                      | Unique within the attribute.                                                                                                                                                                                                                                                        |
+| `attributes[].values[].name`              | string         | yes      |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `attributes[].values[].colorRgb`          | string or null | no       |                                                                                            | For `ColorSquares`.                                                                                                                                                                                                                                                                 |
+| `attributes[].values[].priceAdjustment`   | number         | no       | default `0`                                                                                | Added to the price (and old price) when selected; may be negative.                                                                                                                                                                                                                  |
+| `attributes[].values[].isPreSelected`     | boolean        | no       | default `false`                                                                            |                                                                                                                                                                                                                                                                                     |
+| `attributes[].values[].pictureId`         | number or null | no       |                                                                                            | A `pictureId` of the product to show when selected.                                                                                                                                                                                                                                 |
+| `attributes[].values[].displayOrder`      | number         | no       | default `0`                                                                                |                                                                                                                                                                                                                                                                                     |
+| `combinations`                            | object[]       | no       | default `[]`                                                                               | Sellable variants. With combinations, stock is kept per combination and any other complete selection cannot be bought.                                                                                                                                                              |
+| `combinations[].attributes`               | object[]       | yes      |                                                                                            | The values that make up this variant.                                                                                                                                                                                                                                               |
+| `combinations[].attributes[].attributeId` | number         | yes      | min 1                                                                                      |                                                                                                                                                                                                                                                                                     |
+| `combinations[].attributes[].valueId`     | number         | yes      | min 1                                                                                      |                                                                                                                                                                                                                                                                                     |
+| `combinations[].sku`                      | string or null | no       |                                                                                            | Falls back to the product's SKU.                                                                                                                                                                                                                                                    |
+| `combinations[].stockQuantity`            | number         | no       | min 0                                                                                      | Left out: a new combination has no stock, and one the product already had (the same values) keeps its stock.                                                                                                                                                                        |
+| `combinations[].overriddenPrice`          | number or null | no       |                                                                                            | Replaces the base price and the adjustments of the values the combinations cover; extras are still added.                                                                                                                                                                           |
+| `combinations[].overriddenOldPrice`       | number or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
+| `combinations[].pictureId`                | number or null | no       |                                                                                            |                                                                                                                                                                                                                                                                                     |
 
 Example:
 
@@ -614,15 +592,9 @@ Example:
   "disableBuyButton": false,
   "isFreeShipping": false,
   "deliveryDate": "2-3 days",
-  "categoryIds": [
-    4
-  ],
-  "manufacturerIds": [
-    6
-  ],
-  "tags": [
-    "school"
-  ],
+  "categoryIds": [4],
+  "manufacturerIds": [6],
+  "tags": ["school"],
   "showOnHomepage": false,
   "markAsNew": false,
   "displayOrder": 0,
@@ -632,6 +604,7 @@ Example:
   "combinations": []
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -657,15 +630,9 @@ Example:
     "disableBuyButton": false,
     "isFreeShipping": true,
     "deliveryDate": "2-3 days",
-    "categoryIds": [
-      2
-    ],
-    "manufacturerIds": [
-      5
-    ],
-    "tags": [
-      "casual"
-    ],
+    "categoryIds": [2],
+    "manufacturerIds": [5],
+    "tags": ["casual"],
     "showOnHomepage": true,
     "markAsNew": false,
     "displayOrder": 0,
@@ -728,6 +695,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/products](#post-adminproducts).
 
 - **400** The headers or the body are invalid, or the product breaks a rule. `errors` lists every problem.
@@ -735,7 +703,6 @@ Fields of `data`: same as in [POST /admin/products](#post-adminproducts).
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **404** There is no such product, or it was deleted.
 - **409** Another product, category or brand uses the seName sent, or the product kept changing (orders taking stock) while the edit was saved; nothing was changed, so send it again.
-
 
 ---
 
@@ -749,9 +716,9 @@ A soft delete: the product leaves the store and the admin lists but stays stored
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `productId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name        | In   | Type    | Required | Rules                 | Description |
+| ----------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `productId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -765,11 +732,11 @@ A soft delete: the product leaves the store and the admin lists but stays stored
   "data": null
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **404** There is no such product, or it was deleted.
-
 
 ---
 
@@ -783,15 +750,15 @@ A hidden product leaves the store; cart lines show it is no longer available.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `productId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name        | In   | Type    | Required | Rules                 | Description |
+| ----------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `productId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `published` | boolean | yes |  |  |
+| Field       | Type    | Required | Rules | Description |
+| ----------- | ------- | -------- | ----- | ----------- |
+| `published` | boolean | yes      |       |             |
 
 Example:
 
@@ -800,6 +767,7 @@ Example:
   "published": false
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -825,15 +793,9 @@ Example:
     "disableBuyButton": false,
     "isFreeShipping": true,
     "deliveryDate": "2-3 days",
-    "categoryIds": [
-      2
-    ],
-    "manufacturerIds": [
-      5
-    ],
-    "tags": [
-      "casual"
-    ],
+    "categoryIds": [2],
+    "manufacturerIds": [5],
+    "tags": ["casual"],
     "showOnHomepage": true,
     "markAsNew": false,
     "displayOrder": 0,
@@ -896,13 +858,13 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/products](#post-adminproducts).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **404** There is no such product, or it was deleted.
-
 
 ---
 
@@ -916,18 +878,18 @@ For a product with combinations, give the combination's values in `attributes`; 
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `productId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name        | In   | Type    | Required | Rules                 | Description |
+| ----------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `productId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `stockQuantity` | number | yes | min 0 |  |
-| `attributes` | object[] or null | no |  | The combination's values, for a product with combinations; null or left out for one without. |
-| `attributes[].attributeId` | number | yes | min 1 |  |
-| `attributes[].valueId` | number | yes | min 1 |  |
+| Field                      | Type             | Required | Rules | Description                                                                                  |
+| -------------------------- | ---------------- | -------- | ----- | -------------------------------------------------------------------------------------------- |
+| `stockQuantity`            | number           | yes      | min 0 |                                                                                              |
+| `attributes`               | object[] or null | no       |       | The combination's values, for a product with combinations; null or left out for one without. |
+| `attributes[].attributeId` | number           | yes      | min 1 |                                                                                              |
+| `attributes[].valueId`     | number           | yes      | min 1 |                                                                                              |
 
 Example:
 
@@ -942,6 +904,7 @@ Example:
   ]
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -967,15 +930,9 @@ Example:
     "disableBuyButton": false,
     "isFreeShipping": true,
     "deliveryDate": "2-3 days",
-    "categoryIds": [
-      2
-    ],
-    "manufacturerIds": [
-      5
-    ],
-    "tags": [
-      "casual"
-    ],
+    "categoryIds": [2],
+    "manufacturerIds": [5],
+    "tags": ["casual"],
     "showOnHomepage": true,
     "markAsNew": false,
     "displayOrder": 0,
@@ -1038,6 +995,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/products](#post-adminproducts).
 
 - **400** The headers or the body are invalid, or the product breaks a rule. `errors` lists every problem.
@@ -1045,4 +1003,3 @@ Fields of `data`: same as in [POST /admin/products](#post-adminproducts).
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **404** There is no such product, or it was deleted.
 - **409** Another product, category or brand uses the seName sent.
-

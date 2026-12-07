@@ -7,14 +7,23 @@ import {
 } from '../settings/setting-groups.js';
 import type { AppLandingSettingsDto } from './dto/app-landing-settings.dto.js';
 
+/** How many items the caller has in each list. */
+export interface ListCounts {
+  shoppingCart: number;
+  wishlist: number;
+}
+
+const EMPTY_LISTS: Readonly<ListCounts> = { shoppingCart: 0, wishlist: 0 };
+
 /**
  * The landing settings the app reads on launch, from the storefront and app
- * landing settings. Property names (including `AndriodForceUpdate`) are the
+ * landing settings and the caller's list counts. Property names (including `AndriodForceUpdate`) are the
  * client contract. Returns a new object every time.
  */
 export function toAppLandingSettings(
   storefront: StorefrontSettings,
   appLanding: AppLandingSettings,
+  counts: Readonly<ListCounts> = EMPTY_LISTS,
 ): AppLandingSettingsDto {
   return {
     ShowHomepageSlider: appLanding.showHomepageSlider,
@@ -32,8 +41,8 @@ export function toAppLandingSettings(
     IOSForceUpdate: appLanding.iosForceUpdate,
     AppStoreUrl: appLanding.appStoreUrl,
     LogoUrl: appLanding.logoUrl,
-    TotalShoppingCartProducts: 0,
-    TotalWishListProducts: 0,
+    TotalShoppingCartProducts: counts.shoppingCart,
+    TotalWishListProducts: counts.wishlist,
     AllowCustomersToUploadAvatars: false,
     AvatarMaximumSizeBytes: 20000,
     StoreClosed: storefront.storeClosed,
@@ -66,11 +75,13 @@ export function toAppLandingSettings(
       UseImages: false,
       CustomProperties: {},
     },
-    CountryCode: '',
+    CountryCode: appLanding.countryCode,
   };
 }
 
-/** The landing settings while no setting was ever saved. Read-only. */
+/**
+ * The landing settings while no setting was ever saved and both
+ * lists are empty. Read-only. */
 export const DEFAULT_APP_LANDING_SETTINGS: Readonly<AppLandingSettingsDto> =
   Object.freeze(
     toAppLandingSettings(

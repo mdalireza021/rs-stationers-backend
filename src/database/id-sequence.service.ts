@@ -22,6 +22,7 @@ export const ID_SEQUENCES = {
   ACTIVITY_LOG: 'activityLogId',
   TOPIC: 'topicId',
   HOME_SLIDER: 'sliderId',
+  MOBILE_DEVICE: 'mobileDeviceId',
 } as const;
 
 export type IdSequenceName = (typeof ID_SEQUENCES)[keyof typeof ID_SEQUENCES];

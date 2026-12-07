@@ -4,13 +4,13 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/categories`](#get-admincategories) | List categories | `ManageCatalog` |
-| `POST` | [`/admin/categories`](#post-admincategories) | Create a category | `ManageCatalog` |
-| `GET` | [`/admin/categories/{categoryId}`](#get-admincategoriescategoryid) | Get a category | `ManageCatalog` |
-| `PUT` | [`/admin/categories/{categoryId}`](#put-admincategoriescategoryid) | Replace a category | `ManageCatalog` |
-| `DELETE` | [`/admin/categories/{categoryId}`](#delete-admincategoriescategoryid) | Delete a category | `ManageCatalog` |
+| Method   | Path                                                                  | What it does       | Permission      |
+| -------- | --------------------------------------------------------------------- | ------------------ | --------------- |
+| `GET`    | [`/admin/categories`](#get-admincategories)                           | List categories    | `ManageCatalog` |
+| `POST`   | [`/admin/categories`](#post-admincategories)                          | Create a category  | `ManageCatalog` |
+| `GET`    | [`/admin/categories/{categoryId}`](#get-admincategoriescategoryid)    | Get a category     | `ManageCatalog` |
+| `PUT`    | [`/admin/categories/{categoryId}`](#put-admincategoriescategoryid)    | Replace a category | `ManageCatalog` |
+| `DELETE` | [`/admin/categories/{categoryId}`](#delete-admincategoriescategoryid) | Delete a category  | `ManageCatalog` |
 
 ### GET /admin/categories
 
@@ -47,10 +47,10 @@ Returns every category that is not deleted, published or not, flat and in displa
   ]
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
-
 
 ---
 
@@ -64,17 +64,17 @@ The parent must exist. The seName is made from the name when left out.
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 400 |  |
-| `seName` | string or null | no | max length 400 | URL slug, unique across products, categories and brands, deleted ones included. Made from the name when null or left out, with `-2`, `-3`, ... added when another item uses it; otherwise lowercased, with anything but letters and digits turned into hyphens, and a 409 when another item uses it. |
-| `description` | string or null | no |  | HTML. |
-| `parentCategoryId` | number or null | no | min 1 | The parent category; null or left out for a top-level one. |
-| `pictureUrl` | string or null | no |  |  |
-| `published` | boolean | no | default `true` | An unpublished category hides its subcategories too. |
-| `displayOrder` | number | no | default `0` | Lowest first among siblings. |
-| `showOnHomepage` | boolean | no | default `false` |  |
-| `includeInTopMenu` | boolean | no | default `true` |  |
+| Field              | Type           | Required | Rules           | Description                                                                                                                                                                                                                                                                                          |
+| ------------------ | -------------- | -------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`             | string         | yes      | max length 400  |                                                                                                                                                                                                                                                                                                      |
+| `seName`           | string or null | no       | max length 400  | URL slug, unique across products, categories and brands, deleted ones included. Made from the name when null or left out, with `-2`, `-3`, ... added when another item uses it; otherwise lowercased, with anything but letters and digits turned into hyphens, and a 409 when another item uses it. |
+| `description`      | string or null | no       |                 | HTML.                                                                                                                                                                                                                                                                                                |
+| `parentCategoryId` | number or null | no       | min 1           | The parent category; null or left out for a top-level one.                                                                                                                                                                                                                                           |
+| `pictureUrl`       | string or null | no       |                 |                                                                                                                                                                                                                                                                                                      |
+| `published`        | boolean        | no       | default `true`  | An unpublished category hides its subcategories too.                                                                                                                                                                                                                                                 |
+| `displayOrder`     | number         | no       | default `0`     | Lowest first among siblings.                                                                                                                                                                                                                                                                         |
+| `showOnHomepage`   | boolean        | no       | default `false` |                                                                                                                                                                                                                                                                                                      |
+| `includeInTopMenu` | boolean        | no       | default `true`  |                                                                                                                                                                                                                                                                                                      |
 
 Example:
 
@@ -91,6 +91,7 @@ Example:
   "includeInTopMenu": true
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -116,22 +117,23 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.categoryId` | number |  |  |
-| `data.name` | string |  |  |
-| `data.seName` | string |  |  |
-| `data.description` | string or null |  |  |
-| `data.parentCategoryId` | number or null |  |  |
-| `data.pictureUrl` | string or null |  |  |
-| `data.published` | boolean |  |  |
-| `data.displayOrder` | number |  |  |
-| `data.showOnHomepage` | boolean |  |  |
-| `data.includeInTopMenu` | boolean |  |  |
-| `data.createdAt` | string (date-time) or null |  |  |
-| `data.updatedAt` | string (date-time) or null |  |  |
+| Field                   | Type                       | Rules | Description |
+| ----------------------- | -------------------------- | ----- | ----------- |
+| `data.categoryId`       | number                     |       |             |
+| `data.name`             | string                     |       |             |
+| `data.seName`           | string                     |       |             |
+| `data.description`      | string or null             |       |             |
+| `data.parentCategoryId` | number or null             |       |             |
+| `data.pictureUrl`       | string or null             |       |             |
+| `data.published`        | boolean                    |       |             |
+| `data.displayOrder`     | number                     |       |             |
+| `data.showOnHomepage`   | boolean                    |       |             |
+| `data.includeInTopMenu` | boolean                    |       |             |
+| `data.createdAt`        | string (date-time) or null |       |             |
+| `data.updatedAt`        | string (date-time) or null |       |             |
 
 </details>
 
@@ -139,7 +141,6 @@ Example:
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **409** Another product, category or brand uses the seName sent.
-
 
 ---
 
@@ -151,9 +152,9 @@ Permission: `ManageCatalog`.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `categoryId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `categoryId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -180,13 +181,13 @@ Permission: `ManageCatalog`.
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/categories](#post-admincategories).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **404** There is no such category, or it was deleted.
-
 
 ---
 
@@ -200,23 +201,23 @@ Anything left out takes its default. The parent must exist and may not be the ca
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `categoryId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `categoryId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | yes | max length 400 |  |
-| `seName` | string or null | no | max length 400 | URL slug, unique across products, categories and brands, deleted ones included. Made from the name when null or left out, with `-2`, `-3`, ... added when another item uses it; otherwise lowercased, with anything but letters and digits turned into hyphens, and a 409 when another item uses it. |
-| `description` | string or null | no |  | HTML. |
-| `parentCategoryId` | number or null | no | min 1 | The parent category; null or left out for a top-level one. |
-| `pictureUrl` | string or null | no |  |  |
-| `published` | boolean | no | default `true` | An unpublished category hides its subcategories too. |
-| `displayOrder` | number | no | default `0` | Lowest first among siblings. |
-| `showOnHomepage` | boolean | no | default `false` |  |
-| `includeInTopMenu` | boolean | no | default `true` |  |
+| Field              | Type           | Required | Rules           | Description                                                                                                                                                                                                                                                                                          |
+| ------------------ | -------------- | -------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`             | string         | yes      | max length 400  |                                                                                                                                                                                                                                                                                                      |
+| `seName`           | string or null | no       | max length 400  | URL slug, unique across products, categories and brands, deleted ones included. Made from the name when null or left out, with `-2`, `-3`, ... added when another item uses it; otherwise lowercased, with anything but letters and digits turned into hyphens, and a 409 when another item uses it. |
+| `description`      | string or null | no       |                 | HTML.                                                                                                                                                                                                                                                                                                |
+| `parentCategoryId` | number or null | no       | min 1           | The parent category; null or left out for a top-level one.                                                                                                                                                                                                                                           |
+| `pictureUrl`       | string or null | no       |                 |                                                                                                                                                                                                                                                                                                      |
+| `published`        | boolean        | no       | default `true`  | An unpublished category hides its subcategories too.                                                                                                                                                                                                                                                 |
+| `displayOrder`     | number         | no       | default `0`     | Lowest first among siblings.                                                                                                                                                                                                                                                                         |
+| `showOnHomepage`   | boolean        | no       | default `false` |                                                                                                                                                                                                                                                                                                      |
+| `includeInTopMenu` | boolean        | no       | default `true`  |                                                                                                                                                                                                                                                                                                      |
 
 Example:
 
@@ -233,6 +234,7 @@ Example:
   "includeInTopMenu": true
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -258,6 +260,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/categories](#post-admincategories).
 
 - **400** The headers or the body are invalid, or the category breaks a rule. `errors` lists every problem.
@@ -265,7 +268,6 @@ Fields of `data`: same as in [POST /admin/categories](#post-admincategories).
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **404** There is no such category, or it was deleted.
 - **409** Another product, category or brand uses the seName sent.
-
 
 ---
 
@@ -279,9 +281,9 @@ A soft delete: the category leaves the store and the admin lists, its subcategor
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `categoryId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name         | In   | Type    | Required | Rules                 | Description |
+| ------------ | ---- | ------- | -------- | --------------------- | ----------- |
+| `categoryId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -295,8 +297,8 @@ A soft delete: the category leaves the store and the admin lists, its subcategor
   "data": null
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageCatalog` permission.
 - **404** There is no such category, or it was deleted.
-

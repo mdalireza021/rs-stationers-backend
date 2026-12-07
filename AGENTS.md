@@ -13,6 +13,8 @@ API guide (admin mobile app), live deployment and runbook, gotchas, testing and 
 - Touching dependencies, `src/main.ts`, `vercel.json` or deploying: `docs/gotchas.md` and
   `docs/deployment.md` first. The live API runs on Vercel, whose Node runtime has rules the tests
   do not catch.
+- Every production deployment is made from committed code, tagged `deploy-YYYY-MM-DD` and recorded in
+  `docs/deployment-log.md`.
 - Update the matching doc in the same change as the code. Never write secrets or account ids in docs.
 
 ## Ground rules

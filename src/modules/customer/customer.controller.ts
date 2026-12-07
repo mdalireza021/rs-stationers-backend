@@ -317,8 +317,14 @@ export class CustomerController {
   changePassword(
     @CurrentSession() session: CustomerTokenClaims,
     @Body() request: CustomerChangePasswordRequestDto,
+    @Client() client: ClientInfo | undefined,
   ): Promise<CustomerChangePasswordResponseDto> {
-    return this.customerService.changePassword(session, request);
+    return this.customerService.changePassword(
+      session,
+      request,
+      new Date(),
+      client?.deviceId,
+    );
   }
 
   @Get('logout')
@@ -343,7 +349,8 @@ export class CustomerController {
   @BAD_REQUEST_DOCS
   logout(
     @Headers(CLIENT_HEADERS.TOKEN_KEY) token: string | undefined,
+    @Client() client: ClientInfo | undefined,
   ): Promise<CustomerLogoutResponseDto> {
-    return this.customerService.logout(token);
+    return this.customerService.logout(token, client?.deviceId);
   }
 }

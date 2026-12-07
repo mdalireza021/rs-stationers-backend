@@ -23,18 +23,19 @@ behind Vercel Authentication and answer with a login redirect; always test the a
 Set in Vercel → Project Settings → Environment Variables (Production). Meaning of each:
 [README: Environment variables](../README.md#environment-variables).
 
-| Set | Variable                                                                                  | Note                                                                                                  |
-| --- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| yes | `MONGODB_URI`                                                                             | Atlas `mongodb+srv://` string with the database name `rs_stationers`. Sensitive                       |
-| yes | `JWT_SECRET`                                                                              | Random, 32+ bytes. Rotating it signs every customer out. Sensitive                                    |
-| yes | `CRON_SECRET`                                                                             | Random, 16+ characters. Sensitive                                                                     |
-| yes | `NODE_ENV`                                                                                | `production` (required, Vercel sets `VERCEL_ENV=production`)                                          |
-| yes | `SWAGGER_ENABLED`                                                                         | `true`: public API docs. Set `false` to hide them                                                     |
-| yes | `CORS_ORIGINS`                                                                            | The API's own URL for now. Add the website origin when it exists. Native mobile apps do not need CORS |
-| yes | `APP_NAME`                                                                                | `Rs Stationers`                                                                                       |
-| no  | `WEBSITE_URL`                                                                             | Needed for password recovery links and product share links                                            |
-| no  | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`, `STORE_OWNER_EMAIL` | Email stays off until `SMTP_HOST` is set. Order emails and password recovery need it                  |
-| no  | `CLOUDINARY_URL`                                                                          | Picture uploads answer 503 until set                                                                  |
+| Set | Variable                                                                                  | Note                                                                                                                                                |
+| --- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| yes | `MONGODB_URI`                                                                             | Atlas `mongodb+srv://` string with the database name `rs_stationers`. Sensitive                                                                     |
+| yes | `JWT_SECRET`                                                                              | Random, 32+ bytes. Rotating it signs every customer out. Sensitive                                                                                  |
+| yes | `CRON_SECRET`                                                                             | Random, 16+ characters. Sensitive                                                                                                                   |
+| yes | `NODE_ENV`                                                                                | `production` (required, Vercel sets `VERCEL_ENV=production`)                                                                                        |
+| yes | `SWAGGER_ENABLED`                                                                         | `true`: public API docs. Set `false` to hide them                                                                                                   |
+| yes | `CORS_ORIGINS`                                                                            | The API's own URL for now. Add the website origin when it exists. Native mobile apps do not need CORS                                               |
+| yes | `APP_NAME`                                                                                | `Rs Stationers`                                                                                                                                     |
+| no  | `WEBSITE_URL`                                                                             | Needed for password recovery links and product share links                                                                                          |
+| no  | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`, `STORE_OWNER_EMAIL` | Email stays off until `SMTP_HOST` is set. Order emails and password recovery need it                                                                |
+| no  | `CLOUDINARY_URL`                                                                          | Picture uploads answer 503 until set                                                                                                                |
+| no  | `CREDENTIALS_ENCRYPTION_KEY`                                                              | `openssl rand -base64 32`. Encrypts the Firebase service account; uploads answer 503 until set. Sensitive. After changing it, upload the file again |
 
 Never set `NODE_OPTIONS=--experimental-require-module`; it makes the function fail
 ([gotchas.md](gotchas.md#vercel-runtime-and-es-modules)).
@@ -54,6 +55,14 @@ All commands run from the repo root with Node 22 (`nvm use`). Put production dat
 `set -a; . ./.env.production.local; set +a`. Never commit it, paste it in chat or print it.
 
 ### Redeploy
+
+Every production deployment follows three rules:
+
+1. **Deploy only committed code**, so the running version can always be found again.
+2. **Tag the deployed commit** `deploy-YYYY-MM-DD` (add `-2` for a second one that day) and push the
+   tag. `git log <previous tag>..<new tag>` lists what a release contains.
+3. **Add an entry to the [deployment log](deployment-log.md)**, also when a deployment fails or is
+   rolled back.
 
 The Vercel CLI (not installed globally; use `npx vercel@68.6.0`) uploads the working tree. Vercel
 refuses a deployment whose latest commit author is not a member of the Vercel account
@@ -76,7 +85,8 @@ After deploying, wait a few seconds (the alias updates after the build), then ch
 
 ```bash
 curl -s https://rs-stationers-api.vercel.app/api/v1/health      # 200, "database":"connected"
-curl -s -o /dev/null -w '%{http_code}\n' https://rs-stationers-api.vercel.app/api/docs
+curl -s -o /dev/null -w '%{http_code}\n' https://rs-stationers-api.vercel.app/api/docs      # 200 is not enough:
+# open it in a browser and check that the page is not blank (see gotchas: Swagger UI assets)
 ```
 
 First request after a quiet period takes a few seconds (cold start plus the MongoDB handshake).
@@ -156,5 +166,6 @@ secret `CRON_SECRET` and variable `API_BASE_URL`) or any external scheduler. See
 - Email (SMTP) and `STORE_OWNER_EMAIL`: no order emails, password recovery answers 503.
 - Picture uploads (`CLOUDINARY_URL`): uploads answer 503, so products have no pictures.
 - `WEBSITE_URL`: product share links are null, password recovery is off.
+- `CREDENTIALS_ENCRYPTION_KEY` and a Firebase service account: no credentials stored for push.
 - An administrator account.
 - Deploys from GitHub (auto-deploy on push). Today deployment is manual with the CLI.

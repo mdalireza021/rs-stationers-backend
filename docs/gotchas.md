@@ -53,6 +53,13 @@ A `ERR_REQUIRE_ESM` in the output names the offending package pair. Prefer an ES
   and runs under both. Do not "simplify" it back to `import helmet from 'helmet'`.
 - **Vercel runs its own TypeScript check** after `nest build` (error code `NODE_TYPESCRIPT_ERROR`),
   with different resolution than `tsc -p tsconfig.json`. A build can pass locally and fail there.
+- **Swagger UI loads its CSS and scripts from a CDN** (`src/config/swagger.setup.ts`). On Vercel the
+  `swagger-ui-dist` files are not packaged into the function (`vercel.json` `functions.includeFiles`
+  is refused for the NestJS preset: "doesn't match any Serverless Functions inside the `api`
+  directory"), so `/api/docs/swagger-ui.css` and the bundles answer 404 and the page is blank even
+  though `/api/docs` answers 200. The CDN version must match `npm ls swagger-ui-dist`, and the CDN
+  origin is allowed in the Content-Security-Policy in `src/app.setup.ts`. The two 404s for the local
+  files in the browser console are expected and harmless. Check Swagger in a browser after a deploy.
 - `NODE_ENV` must be `production` when `VERCEL_ENV=production`, and production refuses the
   `.env.example` `JWT_SECRET`; the app exits at startup otherwise (by design).
 - Mongoose builds indexes automatically only outside production: run `npm run db:indexes` after

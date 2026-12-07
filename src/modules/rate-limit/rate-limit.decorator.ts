@@ -40,6 +40,12 @@ export const RATE_LIMITS = {
     windowMs: MINUTE_MS,
     per: 'customer, or IP address for guests',
   },
+  /** Once a start, but many phones share a mobile network's address. */
+  appStart: {
+    limit: 60,
+    windowMs: MINUTE_MS,
+    per: 'customer, or IP address for guests',
+  },
   placeOrder: { limit: 10, windowMs: MINUTE_MS, per: 'customer' },
 } as const satisfies Record<string, RateLimitPolicy>;
 

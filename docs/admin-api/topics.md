@@ -4,13 +4,13 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/topics`](#get-admintopics) | List topics | `ManageContent` |
-| `POST` | [`/admin/topics`](#post-admintopics) | Create a topic | `ManageContent` |
-| `GET` | [`/admin/topics/{topicId}`](#get-admintopicstopicid) | Get a topic | `ManageContent` |
-| `PUT` | [`/admin/topics/{topicId}`](#put-admintopicstopicid) | Replace a topic | `ManageContent` |
-| `DELETE` | [`/admin/topics/{topicId}`](#delete-admintopicstopicid) | Delete a topic | `ManageContent` |
+| Method   | Path                                                    | What it does    | Permission      |
+| -------- | ------------------------------------------------------- | --------------- | --------------- |
+| `GET`    | [`/admin/topics`](#get-admintopics)                     | List topics     | `ManageContent` |
+| `POST`   | [`/admin/topics`](#post-admintopics)                    | Create a topic  | `ManageContent` |
+| `GET`    | [`/admin/topics/{topicId}`](#get-admintopicstopicid)    | Get a topic     | `ManageContent` |
+| `PUT`    | [`/admin/topics/{topicId}`](#put-admintopicstopicid)    | Replace a topic | `ManageContent` |
+| `DELETE` | [`/admin/topics/{topicId}`](#delete-admintopicstopicid) | Delete a topic  | `ManageContent` |
 
 ### GET /admin/topics
 
@@ -22,12 +22,12 @@ A page of topics, published or not, in display order then by title, without thei
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `pageNumber` | query | number | no | min 1; max 10000; default `1` |  |
-| `pageSize` | query | number | no | min 1; max 100; default `20` |  |
-| `q` | query | string | no |  | Part of the system name or title, ignoring case. |
-| `published` | query | enum | no | one of `true`, `false` |  |
+| Name         | In    | Type   | Required | Rules                         | Description                                      |
+| ------------ | ----- | ------ | -------- | ----------------------------- | ------------------------------------------------ |
+| `pageNumber` | query | number | no       | min 1; max 10000; default `1` |                                                  |
+| `pageSize`   | query | number | no       | min 1; max 100; default `20`  |                                                  |
+| `q`          | query | string | no       |                               | Part of the system name or title, ignoring case. |
+| `published`  | query | enum   | no       | one of `true`, `false`        |                                                  |
 
 **Responses**
 
@@ -60,32 +60,32 @@ A page of topics, published or not, in display order then by title, without thei
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.items` | object[] |  |  |
-| `data.items[].topicId` | number |  |  |
-| `data.items[].systemName` | string |  |  |
-| `data.items[].title` | string |  |  |
-| `data.items[].seName` | string |  |  |
-| `data.items[].published` | boolean |  |  |
-| `data.items[].includeInFooter` | boolean |  |  |
-| `data.items[].includeInTopMenu` | boolean |  |  |
-| `data.items[].displayOrder` | number |  |  |
-| `data.items[].system` | boolean |  | A topic the store relies on: it cannot be deleted, and its system name cannot change. |
-| `data.items[].updatedAt` | string (date-time) or null |  |  |
-| `data.pageNumber` | number |  |  |
-| `data.pageSize` | number |  |  |
-| `data.totalCount` | number |  |  |
-| `data.totalPages` | number |  |  |
+| Field                           | Type                       | Rules | Description                                                                           |
+| ------------------------------- | -------------------------- | ----- | ------------------------------------------------------------------------------------- |
+| `data.items`                    | object[]                   |       |                                                                                       |
+| `data.items[].topicId`          | number                     |       |                                                                                       |
+| `data.items[].systemName`       | string                     |       |                                                                                       |
+| `data.items[].title`            | string                     |       |                                                                                       |
+| `data.items[].seName`           | string                     |       |                                                                                       |
+| `data.items[].published`        | boolean                    |       |                                                                                       |
+| `data.items[].includeInFooter`  | boolean                    |       |                                                                                       |
+| `data.items[].includeInTopMenu` | boolean                    |       |                                                                                       |
+| `data.items[].displayOrder`     | number                     |       |                                                                                       |
+| `data.items[].system`           | boolean                    |       | A topic the store relies on: it cannot be deleted, and its system name cannot change. |
+| `data.items[].updatedAt`        | string (date-time) or null |       |                                                                                       |
+| `data.pageNumber`               | number                     |       |                                                                                       |
+| `data.pageSize`                 | number                     |       |                                                                                       |
+| `data.totalCount`               | number                     |       |                                                                                       |
+| `data.totalPages`               | number                     |       |                                                                                       |
 
 </details>
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageContent` permission.
-
 
 ---
 
@@ -99,19 +99,19 @@ The body is sanitized. Without a seName, one is made from the title.
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `systemName` | string | yes | max length 100 | How apps find the topic: a letter, then letters, digits, `_`, `.` or `-`. Unique, ignoring case. A system topic keeps its system name. |
-| `title` | string | yes | max length 400 |  |
-| `body` | string | no | max length 100000 | HTML. Saved sanitized: formatting, headings, lists, tables, links (http, https, mailto, tel) and https pictures are kept; scripts, styles, event handlers, frames and forms are removed. |
-| `seName` | string or null | no | max length 400 | The page is `/page/<seName>`; made URL-safe. Left out: a new topic gets one from its title (`-2`, `-3`, ... when taken), an edited one keeps its own. Unique among topics. |
-| `published` | boolean | no | default `true` |  |
-| `includeInFooter` | boolean | no | default `false` |  |
-| `includeInTopMenu` | boolean | no | default `false` |  |
-| `displayOrder` | number | no | default `0` | Lowest first. |
-| `metaTitle` | string or null | no |  |  |
-| `metaDescription` | string or null | no |  |  |
-| `metaKeywords` | string or null | no |  |  |
+| Field              | Type           | Required | Rules             | Description                                                                                                                                                                              |
+| ------------------ | -------------- | -------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `systemName`       | string         | yes      | max length 100    | How apps find the topic: a letter, then letters, digits, `_`, `.` or `-`. Unique, ignoring case. A system topic keeps its system name.                                                   |
+| `title`            | string         | yes      | max length 400    |                                                                                                                                                                                          |
+| `body`             | string         | no       | max length 100000 | HTML. Saved sanitized: formatting, headings, lists, tables, links (http, https, mailto, tel) and https pictures are kept; scripts, styles, event handlers, frames and forms are removed. |
+| `seName`           | string or null | no       | max length 400    | The page is `/page/<seName>`; made URL-safe. Left out: a new topic gets one from its title (`-2`, `-3`, ... when taken), an edited one keeps its own. Unique among topics.               |
+| `published`        | boolean        | no       | default `true`    |                                                                                                                                                                                          |
+| `includeInFooter`  | boolean        | no       | default `false`   |                                                                                                                                                                                          |
+| `includeInTopMenu` | boolean        | no       | default `false`   |                                                                                                                                                                                          |
+| `displayOrder`     | number         | no       | default `0`       | Lowest first.                                                                                                                                                                            |
+| `metaTitle`        | string or null | no       |                   |                                                                                                                                                                                          |
+| `metaDescription`  | string or null | no       |                   |                                                                                                                                                                                          |
+| `metaKeywords`     | string or null | no       |                   |                                                                                                                                                                                          |
 
 Example:
 
@@ -130,6 +130,7 @@ Example:
   "metaKeywords": "string"
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -158,25 +159,26 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.topicId` | number |  |  |
-| `data.systemName` | string |  |  |
-| `data.title` | string |  |  |
-| `data.seName` | string |  |  |
-| `data.published` | boolean |  |  |
-| `data.includeInFooter` | boolean |  |  |
-| `data.includeInTopMenu` | boolean |  |  |
-| `data.displayOrder` | number |  |  |
-| `data.system` | boolean |  | A topic the store relies on: it cannot be deleted, and its system name cannot change. |
-| `data.updatedAt` | string (date-time) or null |  |  |
-| `data.body` | string |  | Sanitized HTML. |
-| `data.metaTitle` | string or null |  |  |
-| `data.metaDescription` | string or null |  |  |
-| `data.metaKeywords` | string or null |  |  |
-| `data.createdAt` | string (date-time) or null |  |  |
+| Field                   | Type                       | Rules | Description                                                                           |
+| ----------------------- | -------------------------- | ----- | ------------------------------------------------------------------------------------- |
+| `data.topicId`          | number                     |       |                                                                                       |
+| `data.systemName`       | string                     |       |                                                                                       |
+| `data.title`            | string                     |       |                                                                                       |
+| `data.seName`           | string                     |       |                                                                                       |
+| `data.published`        | boolean                    |       |                                                                                       |
+| `data.includeInFooter`  | boolean                    |       |                                                                                       |
+| `data.includeInTopMenu` | boolean                    |       |                                                                                       |
+| `data.displayOrder`     | number                     |       |                                                                                       |
+| `data.system`           | boolean                    |       | A topic the store relies on: it cannot be deleted, and its system name cannot change. |
+| `data.updatedAt`        | string (date-time) or null |       |                                                                                       |
+| `data.body`             | string                     |       | Sanitized HTML.                                                                       |
+| `data.metaTitle`        | string or null             |       |                                                                                       |
+| `data.metaDescription`  | string or null             |       |                                                                                       |
+| `data.metaKeywords`     | string or null             |       |                                                                                       |
+| `data.createdAt`        | string (date-time) or null |       |                                                                                       |
 
 </details>
 
@@ -184,7 +186,6 @@ Example:
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageContent` permission.
 - **409** Another topic has the system name (ignoring case) or the seName, or the system name of a system topic would change.
-
 
 ---
 
@@ -196,9 +197,9 @@ Permission: `ManageContent`.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `topicId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `topicId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -228,13 +229,13 @@ Permission: `ManageContent`.
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/topics](#post-admintopics).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageContent` permission.
 - **404** There is no such topic.
-
 
 ---
 
@@ -248,25 +249,25 @@ Anything left out takes its default, but the seName: without one, the topic keep
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `topicId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `topicId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `systemName` | string | yes | max length 100 | How apps find the topic: a letter, then letters, digits, `_`, `.` or `-`. Unique, ignoring case. A system topic keeps its system name. |
-| `title` | string | yes | max length 400 |  |
-| `body` | string | no | max length 100000 | HTML. Saved sanitized: formatting, headings, lists, tables, links (http, https, mailto, tel) and https pictures are kept; scripts, styles, event handlers, frames and forms are removed. |
-| `seName` | string or null | no | max length 400 | The page is `/page/<seName>`; made URL-safe. Left out: a new topic gets one from its title (`-2`, `-3`, ... when taken), an edited one keeps its own. Unique among topics. |
-| `published` | boolean | no | default `true` |  |
-| `includeInFooter` | boolean | no | default `false` |  |
-| `includeInTopMenu` | boolean | no | default `false` |  |
-| `displayOrder` | number | no | default `0` | Lowest first. |
-| `metaTitle` | string or null | no |  |  |
-| `metaDescription` | string or null | no |  |  |
-| `metaKeywords` | string or null | no |  |  |
+| Field              | Type           | Required | Rules             | Description                                                                                                                                                                              |
+| ------------------ | -------------- | -------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `systemName`       | string         | yes      | max length 100    | How apps find the topic: a letter, then letters, digits, `_`, `.` or `-`. Unique, ignoring case. A system topic keeps its system name.                                                   |
+| `title`            | string         | yes      | max length 400    |                                                                                                                                                                                          |
+| `body`             | string         | no       | max length 100000 | HTML. Saved sanitized: formatting, headings, lists, tables, links (http, https, mailto, tel) and https pictures are kept; scripts, styles, event handlers, frames and forms are removed. |
+| `seName`           | string or null | no       | max length 400    | The page is `/page/<seName>`; made URL-safe. Left out: a new topic gets one from its title (`-2`, `-3`, ... when taken), an edited one keeps its own. Unique among topics.               |
+| `published`        | boolean        | no       | default `true`    |                                                                                                                                                                                          |
+| `includeInFooter`  | boolean        | no       | default `false`   |                                                                                                                                                                                          |
+| `includeInTopMenu` | boolean        | no       | default `false`   |                                                                                                                                                                                          |
+| `displayOrder`     | number         | no       | default `0`       | Lowest first.                                                                                                                                                                            |
+| `metaTitle`        | string or null | no       |                   |                                                                                                                                                                                          |
+| `metaDescription`  | string or null | no       |                   |                                                                                                                                                                                          |
+| `metaKeywords`     | string or null | no       |                   |                                                                                                                                                                                          |
 
 Example:
 
@@ -285,6 +286,7 @@ Example:
   "metaKeywords": "string"
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -313,6 +315,7 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/topics](#post-admintopics).
 
 - **400** The headers or the body are invalid, or the seName has no letter or digit. `errors` lists every problem.
@@ -320,7 +323,6 @@ Fields of `data`: same as in [POST /admin/topics](#post-admintopics).
 - **403** The customer's roles do not grant the `ManageContent` permission.
 - **404** There is no such topic.
 - **409** Another topic has the system name (ignoring case) or the seName, or the system name of a system topic would change.
-
 
 ---
 
@@ -334,9 +336,9 @@ System topics cannot be deleted; unpublish them instead.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `topicId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `topicId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -350,9 +352,9 @@ System topics cannot be deleted; unpublish them instead.
   "data": null
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageContent` permission.
 - **404** There is no such topic.
 - **409** The topic is a system topic.
-

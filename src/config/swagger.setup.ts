@@ -6,6 +6,16 @@ import {
   SECURITY_SCHEMES,
 } from '../shared/constants/app.constants.js';
 
+/**
+ * Swagger UI's own files (swagger-ui-dist) are not packaged into the Vercel
+ * function, so `/api/docs/swagger-ui.css` and the two bundles answer 404 there
+ * and the page stays blank. They are loaded from a CDN instead, at the version
+ * `@nestjs/swagger` ships (`npm ls swagger-ui-dist`). The CDN origin must also
+ * be allowed by the Content-Security-Policy (`app.setup.ts`).
+ */
+export const SWAGGER_UI_CDN_ORIGIN = 'https://cdnjs.cloudflare.com';
+const SWAGGER_UI_CDN = `${SWAGGER_UI_CDN_ORIGIN}/ajax/libs/swagger-ui/5.35.0`;
+
 /** Registers Swagger UI at `path` and the OpenAPI JSON at `${path}-json`. */
 export function setupSwagger(app: INestApplication, path: string): void {
   const builder = new DocumentBuilder()
@@ -66,6 +76,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
   builder.addTag(
     API_TAGS.CHECKOUT,
     'Checkout summary and placing an order (cash on delivery)',
+  );
+  builder.addTag(
+    API_TAGS.APP_START,
+    'Registers the phone for push notifications when the app starts',
   );
   builder.addTag(
     API_TAGS.ORDER,
@@ -153,6 +167,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
     'How the emails the store sends are worded: a template with %Token% values per email. Without an active template the coded email is sent. Requires the ManageMessageTemplates permission.',
   );
   builder.addTag(
+    API_TAGS.ADMIN_MOBILE_API,
+    "The mobile app's configuration (ManageMobileApiConfiguration), registered devices (ManageMobileDevices) and the Firebase service account (ManageFirebaseServiceAccount).",
+  );
+  builder.addTag(
     API_TAGS.JOBS,
     'Scheduled jobs, called by Vercel Cron with the CRON_SECRET.',
   );
@@ -162,6 +180,11 @@ export function setupSwagger(app: INestApplication, path: string): void {
 
   SwaggerModule.setup(path, app, documentFactory, {
     customSiteTitle: 'Rs Stationers API Docs',
+    customCssUrl: `${SWAGGER_UI_CDN}/swagger-ui.min.css`,
+    customJs: [
+      `${SWAGGER_UI_CDN}/swagger-ui-bundle.min.js`,
+      `${SWAGGER_UI_CDN}/swagger-ui-standalone-preset.min.js`,
+    ],
     swaggerOptions: { persistAuthorization: true },
   });
 }

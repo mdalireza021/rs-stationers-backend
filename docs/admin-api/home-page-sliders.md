@@ -4,13 +4,13 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path | What it does | Permission |
-| --- | --- | --- | --- |
-| `GET` | [`/admin/home-sliders`](#get-adminhome-sliders) | List the slides | `ManageContent` |
-| `POST` | [`/admin/home-sliders`](#post-adminhome-sliders) | Create a slide | `ManageContent` |
-| `GET` | [`/admin/home-sliders/{sliderId}`](#get-adminhome-sliderssliderid) | Get a slide | `ManageContent` |
-| `PUT` | [`/admin/home-sliders/{sliderId}`](#put-adminhome-sliderssliderid) | Replace a slide | `ManageContent` |
-| `DELETE` | [`/admin/home-sliders/{sliderId}`](#delete-adminhome-sliderssliderid) | Delete a slide | `ManageContent` |
+| Method   | Path                                                                  | What it does    | Permission      |
+| -------- | --------------------------------------------------------------------- | --------------- | --------------- |
+| `GET`    | [`/admin/home-sliders`](#get-adminhome-sliders)                       | List the slides | `ManageContent` |
+| `POST`   | [`/admin/home-sliders`](#post-adminhome-sliders)                      | Create a slide  | `ManageContent` |
+| `GET`    | [`/admin/home-sliders/{sliderId}`](#get-adminhome-sliderssliderid)    | Get a slide     | `ManageContent` |
+| `PUT`    | [`/admin/home-sliders/{sliderId}`](#put-adminhome-sliderssliderid)    | Replace a slide | `ManageContent` |
+| `DELETE` | [`/admin/home-sliders/{sliderId}`](#delete-adminhome-sliderssliderid) | Delete a slide  | `ManageContent` |
 
 ### GET /admin/home-sliders
 
@@ -47,10 +47,10 @@ Every slide, published or not, in display order.
   ]
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageContent` permission.
-
 
 ---
 
@@ -64,18 +64,18 @@ A Product, Category, Manufacturer or Topic link needs `entityId`, which must exi
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `pictureUrl` | string | yes | max length 2000 | An https URL, e.g. one `POST /admin/pictures` returned. |
-| `mobilePictureUrl` | string or null | no | max length 2000 | A picture for phones, an https URL; the apps show `pictureUrl` without one. |
-| `title` | string or null | no | max length 400 | The picture's alternative text and caption. |
-| `linkType` | enum | no | one of `None`, `Product`, `Category`, `Manufacturer`, `Topic`, `Url`; default `"None"` | Product, Category, Manufacturer and Topic need `entityId`; Url needs `url`. |
-| `entityId` | number or null | no | min 1; max 2147483647 | The product, category, brand or topic id. It must exist (published or not); a hidden one hides the slide. |
-| `url` | string or null | no | max length 2000 | An http or https URL, for a Url link. |
-| `displayOrder` | number | no | default `0` | Lowest first. |
-| `published` | boolean | no | default `true` |  |
-| `startDate` | string (date-time) or null | no |  | Shown from then. Null: from when published. |
-| `endDate` | string (date-time) or null | no |  | Shown until then. Null: until unpublished. After `startDate`. |
+| Field              | Type                       | Required | Rules                                                                                  | Description                                                                                               |
+| ------------------ | -------------------------- | -------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `pictureUrl`       | string                     | yes      | max length 2000                                                                        | An https URL, e.g. one `POST /admin/pictures` returned.                                                   |
+| `mobilePictureUrl` | string or null             | no       | max length 2000                                                                        | A picture for phones, an https URL; the apps show `pictureUrl` without one.                               |
+| `title`            | string or null             | no       | max length 400                                                                         | The picture's alternative text and caption.                                                               |
+| `linkType`         | enum                       | no       | one of `None`, `Product`, `Category`, `Manufacturer`, `Topic`, `Url`; default `"None"` | Product, Category, Manufacturer and Topic need `entityId`; Url needs `url`.                               |
+| `entityId`         | number or null             | no       | min 1; max 2147483647                                                                  | The product, category, brand or topic id. It must exist (published or not); a hidden one hides the slide. |
+| `url`              | string or null             | no       | max length 2000                                                                        | An http or https URL, for a Url link.                                                                     |
+| `displayOrder`     | number                     | no       | default `0`                                                                            | Lowest first.                                                                                             |
+| `published`        | boolean                    | no       | default `true`                                                                         |                                                                                                           |
+| `startDate`        | string (date-time) or null | no       |                                                                                        | Shown from then. Null: from when published.                                                               |
+| `endDate`          | string (date-time) or null | no       |                                                                                        | Shown until then. Null: until unpublished. After `startDate`.                                             |
 
 Example:
 
@@ -93,6 +93,7 @@ Example:
   "endDate": "2027-01-01T00:00:00+06:00"
 }
 ```
+
 **Responses**
 
 - **201** Success
@@ -118,29 +119,29 @@ Example:
   }
 }
 ```
+
 <details><summary>Fields of <code>data</code></summary>
 
-| Field | Type | Rules | Description |
-| --- | --- | --- | --- |
-| `data.sliderId` | number |  |  |
-| `data.pictureUrl` | string |  |  |
-| `data.mobilePictureUrl` | string or null |  |  |
-| `data.title` | string or null |  |  |
-| `data.linkType` | enum | one of `None`, `Product`, `Category`, `Manufacturer`, `Topic`, `Url` |  |
-| `data.entityId` | number or null |  |  |
-| `data.url` | string or null |  |  |
-| `data.displayOrder` | number |  |  |
-| `data.published` | boolean |  |  |
-| `data.startDate` | string (date-time) or null |  |  |
-| `data.endDate` | string (date-time) or null |  |  |
-| `data.updatedAt` | string (date-time) or null |  |  |
+| Field                   | Type                       | Rules                                                                | Description |
+| ----------------------- | -------------------------- | -------------------------------------------------------------------- | ----------- |
+| `data.sliderId`         | number                     |                                                                      |             |
+| `data.pictureUrl`       | string                     |                                                                      |             |
+| `data.mobilePictureUrl` | string or null             |                                                                      |             |
+| `data.title`            | string or null             |                                                                      |             |
+| `data.linkType`         | enum                       | one of `None`, `Product`, `Category`, `Manufacturer`, `Topic`, `Url` |             |
+| `data.entityId`         | number or null             |                                                                      |             |
+| `data.url`              | string or null             |                                                                      |             |
+| `data.displayOrder`     | number                     |                                                                      |             |
+| `data.published`        | boolean                    |                                                                      |             |
+| `data.startDate`        | string (date-time) or null |                                                                      |             |
+| `data.endDate`          | string (date-time) or null |                                                                      |             |
+| `data.updatedAt`        | string (date-time) or null |                                                                      |             |
 
 </details>
 
 - **400** The headers or the body are invalid, the link does not fit its type, its item does not exist, or the dates are in the wrong order. `errors` lists every problem.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageContent` permission.
-
 
 ---
 
@@ -152,9 +153,9 @@ Permission: `ManageContent`.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `sliderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name       | In   | Type    | Required | Rules                 | Description |
+| ---------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `sliderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -181,13 +182,13 @@ Permission: `ManageContent`.
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/home-sliders](#post-adminhome-sliders).
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageContent` permission.
 - **404** There is no such slide.
-
 
 ---
 
@@ -201,24 +202,24 @@ Anything left out takes its default. A Product, Category, Manufacturer or Topic 
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `sliderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name       | In   | Type    | Required | Rules                 | Description |
+| ---------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `sliderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Request body** (`application/json`, required)
 
-| Field | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- |
-| `pictureUrl` | string | yes | max length 2000 | An https URL, e.g. one `POST /admin/pictures` returned. |
-| `mobilePictureUrl` | string or null | no | max length 2000 | A picture for phones, an https URL; the apps show `pictureUrl` without one. |
-| `title` | string or null | no | max length 400 | The picture's alternative text and caption. |
-| `linkType` | enum | no | one of `None`, `Product`, `Category`, `Manufacturer`, `Topic`, `Url`; default `"None"` | Product, Category, Manufacturer and Topic need `entityId`; Url needs `url`. |
-| `entityId` | number or null | no | min 1; max 2147483647 | The product, category, brand or topic id. It must exist (published or not); a hidden one hides the slide. |
-| `url` | string or null | no | max length 2000 | An http or https URL, for a Url link. |
-| `displayOrder` | number | no | default `0` | Lowest first. |
-| `published` | boolean | no | default `true` |  |
-| `startDate` | string (date-time) or null | no |  | Shown from then. Null: from when published. |
-| `endDate` | string (date-time) or null | no |  | Shown until then. Null: until unpublished. After `startDate`. |
+| Field              | Type                       | Required | Rules                                                                                  | Description                                                                                               |
+| ------------------ | -------------------------- | -------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `pictureUrl`       | string                     | yes      | max length 2000                                                                        | An https URL, e.g. one `POST /admin/pictures` returned.                                                   |
+| `mobilePictureUrl` | string or null             | no       | max length 2000                                                                        | A picture for phones, an https URL; the apps show `pictureUrl` without one.                               |
+| `title`            | string or null             | no       | max length 400                                                                         | The picture's alternative text and caption.                                                               |
+| `linkType`         | enum                       | no       | one of `None`, `Product`, `Category`, `Manufacturer`, `Topic`, `Url`; default `"None"` | Product, Category, Manufacturer and Topic need `entityId`; Url needs `url`.                               |
+| `entityId`         | number or null             | no       | min 1; max 2147483647                                                                  | The product, category, brand or topic id. It must exist (published or not); a hidden one hides the slide. |
+| `url`              | string or null             | no       | max length 2000                                                                        | An http or https URL, for a Url link.                                                                     |
+| `displayOrder`     | number                     | no       | default `0`                                                                            | Lowest first.                                                                                             |
+| `published`        | boolean                    | no       | default `true`                                                                         |                                                                                                           |
+| `startDate`        | string (date-time) or null | no       |                                                                                        | Shown from then. Null: from when published.                                                               |
+| `endDate`          | string (date-time) or null | no       |                                                                                        | Shown until then. Null: until unpublished. After `startDate`.                                             |
 
 Example:
 
@@ -236,6 +237,7 @@ Example:
   "endDate": "2027-01-01T00:00:00+06:00"
 }
 ```
+
 **Responses**
 
 - **200** Success
@@ -261,13 +263,13 @@ Example:
   }
 }
 ```
+
 Fields of `data`: same as in [POST /admin/home-sliders](#post-adminhome-sliders).
 
 - **400** The headers or the body are invalid, the link does not fit its type, its item does not exist, or the dates are in the wrong order. `errors` lists every problem.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageContent` permission.
 - **404** There is no such slide.
-
 
 ---
 
@@ -279,9 +281,9 @@ Permission: `ManageContent`.
 
 **Parameters**
 
-| Name | In | Type | Required | Rules | Description |
-| --- | --- | --- | --- | --- | --- |
-| `sliderId` | path | integer | yes | min 1; max 2147483647 |  |
+| Name       | In   | Type    | Required | Rules                 | Description |
+| ---------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `sliderId` | path | integer | yes      | min 1; max 2147483647 |             |
 
 **Responses**
 
@@ -295,8 +297,8 @@ Permission: `ManageContent`.
   "data": null
 }
 ```
+
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageContent` permission.
 - **404** There is no such slide.
-

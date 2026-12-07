@@ -18,6 +18,7 @@ import {
   Permission,
 } from '../security/permissions.js';
 import { CartCleanupService } from '../shopping-cart/cart-cleanup.service.js';
+import { DeviceAssociationService } from '../mobile-api/device-association.service.js';
 import { cartOwner } from '../shopping-cart/cart-owner.js';
 import {
   adminValidationFailed,
@@ -90,6 +91,7 @@ export class CustomerAdminService {
     private readonly recovery: PasswordRecoveryService,
     private readonly outbox: EmailOutbox,
     private readonly carts: CartCleanupService,
+    private readonly devices: DeviceAssociationService,
   ) {}
 
   async list(
@@ -238,6 +240,7 @@ export class CustomerAdminService {
     );
     if (!deleted) return missingOrDeleted(this.customers, customerId);
     await this.discardCarts(customerId);
+    await this.devices.signedOutEverywhere(customerId);
   }
 
   /**
@@ -289,7 +292,9 @@ export class CustomerAdminService {
     if (!active && customerId === actingCustomerId) {
       throw changeRefused('You cannot deactivate your own account');
     }
-    return this.updateAccount(customerId, { active });
+    const customer = await this.updateAccount(customerId, { active });
+    if (!active) await this.devices.signedOutEverywhere(customerId);
+    return customer;
   }
 
   /**
@@ -332,6 +337,7 @@ export class CustomerAdminService {
       now,
     );
     if (version === null) return missingOrDeleted(this.customers, customerId);
+    await this.devices.signedOutEverywhere(customerId);
     return this.get(customerId, now);
   }
 
