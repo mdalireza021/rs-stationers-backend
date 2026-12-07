@@ -1,7 +1,7 @@
 # Status and roadmap
 
 _Purpose: where the project stands and what comes next. This is the page most likely to go stale:
-update it when something here changes. Last verified against commit `828d2a4` (2026-12-06)._
+update it when something here changes. Last verified against commit `3be726a` (2026-12-07)._
 
 ## Done
 
@@ -12,7 +12,7 @@ update it when something here changes. Last verified against commit `828d2a4` (2
   shipping, directory, settings, topics, home slider, email queue and templates, activity log,
   reports and dashboard, CSV exports, picture upload, maintenance.
 - Mobile API: device registration (`POST /appstart`), admin device list, Firebase service account
-  storage. Not deployed yet.
+  storage.
 - Roles and permissions, rate limiting, activity log, email outbox and retry job.
 - Test suites (unit, e2e, integration) and CI.
 - **Deployed:** https://rs-stationers-api.vercel.app on Vercel with MongoDB Atlas, Swagger public
@@ -25,10 +25,10 @@ update it when something here changes. Last verified against commit `828d2a4` (2
 | No administrator account yet                               | The admin app cannot sign in as an admin                                          | Register a customer, then `npm run admin:grant` ([deployment.md](deployment.md#make-an-administrator))                                  |
 | SMTP not configured                                        | No order emails; password recovery answers 503                                    | Set `SMTP_HOST`, `EMAIL_FROM`, ... on Vercel; set `CRON_SECRET` in GitHub for the 5-minute job                                          |
 | Cloudinary not configured                                  | `POST /admin/pictures` answers 503; products have no pictures                     | Set `CLOUDINARY_URL`                                                                                                                    |
-| Mobile API not deployed; apps do not call it yet           | No devices are registered                                                         | Set `CREDENTIALS_ENCRYPTION_KEY`, redeploy, run `db:indexes`; add FCM and `appstart` to the storefront app and screens to the admin app |
+| Apps do not call the mobile API yet                        | No devices are registered                                                         | Add FCM and `appstart` to the storefront app and screens to the admin app; upload the Firebase service account                          |
 | `WEBSITE_URL` not set                                      | Product share links are null                                                      | Set it when the website exists                                                                                                          |
 | Demo catalog in the live database                          | Sample products 1001-1003, coupons `WELCOME100`, `FREESHIP`                       | Replace through the admin API before trading                                                                                            |
-| Work is on `feat/admin-nop-parity`, not merged to `main`   | CI only runs on `main` and pull requests                                          | Open a pull request and merge                                                                                                           |
+| Work is on `feat/admin-nop-parity`, not merged to `main`   | `main` does not hold the deployed code                                            | Merge [pull request 1](https://github.com/mdalireza021/rs-stationers-backend/pull/1)                                                    |
 | Manual deploys only                                        | Each release needs the CLI steps                                                  | Connect the GitHub repo to Vercel once the commit-author email issue is solved ([gotchas.md](gotchas.md#vercel-cli-and-deploy-hygiene)) |
 | `sanitize-html` pinned, `@nestjs/throttler` replaced       | Dependency upgrades are constrained                                               | Revisit when Vercel supports `require()` of ES modules ([gotchas.md](gotchas.md#vercel-runtime-and-es-modules))                         |
 | Free Atlas M0                                              | 512 MB, idle pause, no backups                                                    | Move to a paid tier before real orders                                                                                                  |
