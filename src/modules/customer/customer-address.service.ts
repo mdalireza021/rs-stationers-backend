@@ -6,18 +6,20 @@ import {
 } from '@nestjs/common';
 import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import { AddressModelService } from '../directory/address-model.service.js';
 import { DirectoryService } from '../directory/directory.service.js';
+import type { AddressSettings } from '../settings/setting-groups.js';
+import { SettingsService } from '../settings/settings.service.js';
 import {
+  addressValues,
+  defaultAddressIdOf,
   toAddressDraft,
-  toCustomerAddressDto,
-  toCustomerAddressListDto,
 } from './customer-address.mapper.js';
 import { checkCustomerAddress } from './customer-address.validator.js';
 import {
   CustomerSessionService,
   INVALID_TOKEN_MESSAGE,
 } from './customer-session.service.js';
-import { MAX_CUSTOMER_ADDRESSES } from './customer.constants.js';
 import { CustomerRepository } from './customer.repository.js';
 import type {
   CustomerAddressFormDto,
@@ -29,6 +31,7 @@ import type {
   CustomerAddress,
   CustomerAddressInput,
 } from './schemas/customer-address.schema.js';
+import type { Customer } from './schemas/customer.schema.js';
 
 export const ADDRESS_ADDED_MESSAGE = 'The address has been added';
 export const ADDRESS_UPDATED_MESSAGE = 'The address has been updated';
@@ -43,6 +46,8 @@ export class CustomerAddressService {
     private readonly customers: CustomerRepository,
     private readonly sessions: CustomerSessionService,
     private readonly directory: DirectoryService,
+    private readonly models: AddressModelService,
+    private readonly settings: SettingsService,
   ) {}
 
   /**
@@ -53,7 +58,7 @@ export class CustomerAddressService {
     session: CustomerTokenClaims,
   ): Promise<CustomerAddressListResponseDto> {
     const customer = await this.sessions.load(session);
-    return this.listResponse(customer.addresses ?? [], '');
+    return this.listResponse(customer, '');
   }
 
   /**
@@ -66,7 +71,7 @@ export class CustomerAddressService {
   ): Promise<CustomerAddressResponseDto> {
     const customer = await this.sessions.load(session);
     const address = findAddress(customer.addresses, addressId);
-    return this.addressResponse(address, '');
+    return this.addressResponse(customer, address, '');
   }
 
   /**
@@ -80,19 +85,30 @@ export class CustomerAddressService {
     now: Date = new Date(),
   ): Promise<CustomerAddressResponseDto> {
     const customer = await this.sessions.load(session);
-    if ((customer.addresses?.length ?? 0) >= MAX_CUSTOMER_ADDRESSES) {
-      throw addressBookFull();
-    }
-    const input = await this.validAddress(request.Data);
+    const settings = await this.settings.getAddressSettings();
+    const max = settings.addressMaxPerCustomer;
+    if ((customer.addresses?.length ?? 0) >= max) throw addressBookFull(max);
+    const input = await this.validAddress(request.Data, settings);
+    const makeDefault = request.Data.IsDefaultAddress === true;
     const address = await this.customers.addAddress(
       customer.customerId,
       input,
-      MAX_CUSTOMER_ADDRESSES,
+      max,
       now,
+      makeDefault,
     );
     // Filled up by another request since it was read.
-    if (!address) throw addressBookFull();
-    return this.addressResponse(address, ADDRESS_ADDED_MESSAGE);
+    if (!address) throw addressBookFull(max);
+    return this.addressResponse(
+      {
+        addresses: [...(customer.addresses ?? []), address],
+        defaultAddressId: makeDefault
+          ? address.addressId
+          : customer.defaultAddressId,
+      },
+      address,
+      ADDRESS_ADDED_MESSAGE,
+    );
   }
 
   /**
@@ -107,15 +123,27 @@ export class CustomerAddressService {
   ): Promise<CustomerAddressResponseDto> {
     const customer = await this.sessions.load(session);
     findAddress(customer.addresses, addressId);
-    const input = await this.validAddress(request.Data);
+    const input = await this.validAddress(
+      request.Data,
+      await this.settings.getAddressSettings(),
+    );
+    const makeDefault = request.Data.IsDefaultAddress === true;
     const address = await this.customers.updateAddress(
       customer.customerId,
       addressId,
       input,
+      makeDefault,
     );
     // Deleted by another request since it was read.
     if (!address) throw addressNotFound(addressId);
-    return this.addressResponse(address, ADDRESS_UPDATED_MESSAGE);
+    return this.addressResponse(
+      {
+        addresses: customer.addresses,
+        defaultAddressId: makeDefault ? addressId : customer.defaultAddressId,
+      },
+      address,
+      ADDRESS_UPDATED_MESSAGE,
+    );
   }
 
   /**
@@ -133,16 +161,17 @@ export class CustomerAddressService {
     }
     const customer = await this.customers.findByCustomerId(customerId);
     if (!customer) throw new UnauthorizedException(INVALID_TOKEN_MESSAGE);
-    return this.listResponse(customer.addresses ?? [], ADDRESS_DELETED_MESSAGE);
+    return this.listResponse(customer, ADDRESS_DELETED_MESSAGE);
   }
 
   /** The normalized address, or a 400 listing every broken rule. */
   private async validAddress(
     form: CustomerAddressFormDto,
+    settings: AddressSettings,
   ): Promise<CustomerAddressInput> {
     const draft = toAddressDraft(form);
     const choices = await this.directory.addressChoices(draft.districtId);
-    const check = checkCustomerAddress(draft, choices);
+    const check = checkCustomerAddress(draft, choices, settings);
     if (!check.valid) {
       throw new BadRequestException({
         message: VALIDATION_ERROR_MESSAGE,
@@ -153,29 +182,41 @@ export class CustomerAddressService {
   }
 
   private async addressResponse(
+    book: Pick<Customer, 'addresses' | 'defaultAddressId'>,
     address: CustomerAddress,
     message: string,
   ): Promise<CustomerAddressResponseDto> {
-    const names = await this.directory.names([address.cityId]);
-    return {
-      Data: toCustomerAddressDto(address, names),
-      Message: message,
-      ErrorList: [''],
-    };
+    const defaultId = defaultAddressIdOf(book);
+    const [model] = await this.models.models([modelValues(address, defaultId)]);
+    return { Data: model, Message: message, ErrorList: [''] };
   }
 
   private async listResponse(
-    addresses: CustomerAddress[],
+    customer: Pick<Customer, 'addresses' | 'defaultAddressId'>,
     message: string,
   ): Promise<CustomerAddressListResponseDto> {
-    const names = await this.directory.names(addresses.map((a) => a.cityId));
+    const settings = await this.settings.getAddressSettings();
+    const defaultId = defaultAddressIdOf(customer);
+    const addresses = await this.models.models(
+      (customer.addresses ?? []).map((a) => modelValues(a, defaultId)),
+      settings,
+    );
     return {
-      Data: toCustomerAddressListDto(addresses, names),
+      Data: {
+        Addresses: addresses,
+        MaxAddresses: settings.addressMaxPerCustomer,
+      },
       Message: message,
       ErrorList: [''],
     };
   }
 }
+
+const modelValues = (address: CustomerAddress, defaultId: number | null) => ({
+  id: address.addressId,
+  isDefault: address.addressId === defaultId,
+  values: addressValues(address),
+});
 
 /** @throws NotFoundException when there is no address with this id. */
 function findAddress(
@@ -193,10 +234,10 @@ const addressNotFound = (addressId: number): NotFoundException =>
     errors: [`There is no address ${addressId} in your address book`],
   });
 
-const addressBookFull = (): BadRequestException =>
+const addressBookFull = (max: number): BadRequestException =>
   new BadRequestException({
     message: ADDRESS_BOOK_FULL_MESSAGE,
     errors: [
-      `You can keep at most ${MAX_CUSTOMER_ADDRESSES} addresses. Delete one to add another.`,
+      `You can keep at most ${max} addresses. Delete one to add another.`,
     ],
   });

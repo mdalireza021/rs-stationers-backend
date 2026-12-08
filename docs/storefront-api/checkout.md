@@ -19,35 +19,37 @@ Requires the `deviceId` header and a customer `Token`; guests (no Token) may che
 
 **Request body** (`application/json`, required)
 
-| Field                                | Type           | Required | Rules                            | Description                                                                                                                                                                                                                                                  |
-| ------------------------------------ | -------------- | -------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Data`                               | object         | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingAddressId`             | number or null | no       | min 1; max 2147483647            | An address from the signed-in customer's address book (`GET /customer/addresses`). Send this or `ShippingAddress`.                                                                                                                                           |
-| `Data.ShippingAddress`               | object or null | no       |                                  | The whole delivery address, with the address book's rules. Send this or `ShippingAddressId`.                                                                                                                                                                 |
-| `Data.ShippingAddress.FirstName`     | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingAddress.LastName`      | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingAddress.Email`         | string or null | yes      |                                  | Optional.                                                                                                                                                                                                                                                    |
-| `Data.ShippingAddress.Phone`         | string or null | yes      |                                  | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed.                                                                                                                                                 |
-| `Data.ShippingAddress.DistrictId`    | number or null | yes      |                                  | A published district (`GET /directory/districts`).                                                                                                                                                                                                           |
-| `Data.ShippingAddress.CityId`        | number or null | yes      |                                  | A published city of the district (`GET /directory/districts/{districtId}/cities`). Required when the district has cities.                                                                                                                                    |
-| `Data.ShippingAddress.Area`          | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingAddress.StreetAddress` | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingAddress.ZipPostalCode` | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.BillingAddressId`              | number or null | no       | min 1; max 2147483647            | The billing address from the address book. Leave out both billing fields to bill the delivery address.                                                                                                                                                       |
-| `Data.BillingAddress`                | object or null | no       |                                  | The whole billing address, instead of `BillingAddressId`.                                                                                                                                                                                                    |
-| `Data.BillingAddress.FirstName`      | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.BillingAddress.LastName`       | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.BillingAddress.Email`          | string or null | yes      |                                  | Optional.                                                                                                                                                                                                                                                    |
-| `Data.BillingAddress.Phone`          | string or null | yes      |                                  | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed.                                                                                                                                                 |
-| `Data.BillingAddress.DistrictId`     | number or null | yes      |                                  | A published district (`GET /directory/districts`).                                                                                                                                                                                                           |
-| `Data.BillingAddress.CityId`         | number or null | yes      |                                  | A published city of the district (`GET /directory/districts/{districtId}/cities`). Required when the district has cities.                                                                                                                                    |
-| `Data.BillingAddress.Area`           | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.BillingAddress.StreetAddress`  | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.BillingAddress.ZipPostalCode`  | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingMethodId`              | number         | yes      | min 1; max 2147483647            | One of the options of `GET /shoppingcart/estimateshipping` for the delivery address.                                                                                                                                                                         |
-| `Data.PaymentMethod`                 | enum           | yes      | one of `Payments.CashOnDelivery` |                                                                                                                                                                                                                                                              |
-| `Data.CustomerNote`                  | string or null | no       | max length 1000                  |                                                                                                                                                                                                                                                              |
-| `Data.ExpectedTotal`                 | number or null | no       | min 0                            | Confirm only: the `OrderTotal` the customer saw in the summary. If the total is now different (a price, a discount or the shipping changed), nothing is placed and the answer is a 409 with the new summary in `Data`. Leave it out to accept today's total. |
+| Field                                   | Type            | Required | Rules                            | Description                                                                                                                                                                                                                                                  |
+| --------------------------------------- | --------------- | -------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Data`                                  | object          | yes      |                                  |                                                                                                                                                                                                                                                              |
+| `Data.ShippingAddressId`                | number or null  | no       | min 1; max 2147483647            | An address from the signed-in customer's address book (`GET /customer/addresses`). Send this or `ShippingAddress`.                                                                                                                                           |
+| `Data.ShippingAddress`                  | object or null  | no       |                                  | The whole delivery address, with the address book's rules. Send this or `ShippingAddressId`.                                                                                                                                                                 |
+| `Data.ShippingAddress.IsDefaultAddress` | boolean or null | no       |                                  | True makes this the default address. False or left out keeps the default as it is.                                                                                                                                                                           |
+| `Data.ShippingAddress.AddressType`      | enum or null    | no       | one of `1`, `2`, `3`             | 1 Home (when left out), 2 Office, 3 Other.                                                                                                                                                                                                                   |
+| `Data.ShippingAddress.FullName`         | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.ShippingAddress.Email`            | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.ShippingAddress.Phone`            | string or null  | no       |                                  | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed.                                                                                                                                                 |
+| `Data.ShippingAddress.CountryId`        | number or null  | no       |                                  | `19` (Bangladesh), or left out.                                                                                                                                                                                                                              |
+| `Data.ShippingAddress.DistrictId`       | number or null  | no       |                                  | A district of `AvailableDistricts`.                                                                                                                                                                                                                          |
+| `Data.ShippingAddress.AreaId`           | number or null  | no       |                                  | An area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas.                                                                                                                                                        |
+| `Data.ShippingAddress.StreetAddress`    | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.ShippingAddress.ZipPostalCode`    | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.BillingAddressId`                 | number or null  | no       | min 1; max 2147483647            | The billing address from the address book. Leave out both billing fields to bill the delivery address.                                                                                                                                                       |
+| `Data.BillingAddress`                   | object or null  | no       |                                  | The whole billing address, instead of `BillingAddressId`.                                                                                                                                                                                                    |
+| `Data.BillingAddress.IsDefaultAddress`  | boolean or null | no       |                                  | True makes this the default address. False or left out keeps the default as it is.                                                                                                                                                                           |
+| `Data.BillingAddress.AddressType`       | enum or null    | no       | one of `1`, `2`, `3`             | 1 Home (when left out), 2 Office, 3 Other.                                                                                                                                                                                                                   |
+| `Data.BillingAddress.FullName`          | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.BillingAddress.Email`             | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.BillingAddress.Phone`             | string or null  | no       |                                  | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed.                                                                                                                                                 |
+| `Data.BillingAddress.CountryId`         | number or null  | no       |                                  | `19` (Bangladesh), or left out.                                                                                                                                                                                                                              |
+| `Data.BillingAddress.DistrictId`        | number or null  | no       |                                  | A district of `AvailableDistricts`.                                                                                                                                                                                                                          |
+| `Data.BillingAddress.AreaId`            | number or null  | no       |                                  | An area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas.                                                                                                                                                        |
+| `Data.BillingAddress.StreetAddress`     | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.BillingAddress.ZipPostalCode`     | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.ShippingMethodId`                 | number          | yes      | min 1; max 2147483647            | One of the options of `GET /shoppingcart/estimateshipping` for the delivery address.                                                                                                                                                                         |
+| `Data.PaymentMethod`                    | enum            | yes      | one of `Payments.CashOnDelivery` |                                                                                                                                                                                                                                                              |
+| `Data.CustomerNote`                     | string or null  | no       | max length 1000                  |                                                                                                                                                                                                                                                              |
+| `Data.ExpectedTotal`                    | number or null  | no       | min 0                            | Confirm only: the `OrderTotal` the customer saw in the summary. If the total is now different (a price, a discount or the shipping changed), nothing is placed and the answer is a 409 with the new summary in `Data`. Leave it out to accept today's total. |
 
 Example:
 
@@ -56,25 +58,27 @@ Example:
   "Data": {
     "ShippingAddressId": 1,
     "ShippingAddress": {
-      "FirstName": "Jane",
-      "LastName": "Doe",
+      "IsDefaultAddress": false,
+      "AddressType": 1,
+      "FullName": "Jane Doe",
       "Email": "jane@example.com",
       "Phone": "+8801700000000",
+      "CountryId": 19,
       "DistrictId": 14,
-      "CityId": 6,
-      "Area": "Mirpur 10",
+      "AreaId": 6,
       "StreetAddress": "House 12, Road 5",
       "ZipPostalCode": "1216"
     },
     "BillingAddressId": null,
     "BillingAddress": {
-      "FirstName": "Jane",
-      "LastName": "Doe",
+      "IsDefaultAddress": false,
+      "AddressType": 1,
+      "FullName": "Jane Doe",
       "Email": "jane@example.com",
       "Phone": "+8801700000000",
+      "CountryId": 19,
       "DistrictId": 14,
-      "CityId": 6,
-      "Area": "Mirpur 10",
+      "AreaId": 6,
       "StreetAddress": "House 12, Road 5",
       "ZipPostalCode": "1216"
     },
@@ -137,28 +141,30 @@ Example:
       }
     ],
     "ShippingAddress": {
-      "FirstName": "Jane",
-      "LastName": "Doe",
+      "AddressType": 1,
+      "FullName": "Jane Doe",
       "Email": "jane@example.com",
       "Phone": "+8801700000000",
+      "CountryId": 19,
+      "CountryName": "Bangladesh",
       "DistrictId": 14,
       "DistrictName": "Dhaka",
-      "CityId": 6,
-      "CityName": "Mirpur",
-      "Area": "Mirpur 10",
+      "AreaId": 6,
+      "AreaName": "Mirpur",
       "StreetAddress": "House 12, Road 5",
       "ZipPostalCode": "1216"
     },
     "BillingAddress": {
-      "FirstName": "Jane",
-      "LastName": "Doe",
+      "AddressType": 1,
+      "FullName": "Jane Doe",
       "Email": "jane@example.com",
       "Phone": "+8801700000000",
+      "CountryId": 19,
+      "CountryName": "Bangladesh",
       "DistrictId": 14,
       "DistrictName": "Dhaka",
-      "CityId": 6,
-      "CityName": "Mirpur",
-      "Area": "Mirpur 10",
+      "AreaId": 6,
+      "AreaName": "Mirpur",
       "StreetAddress": "House 12, Road 5",
       "ZipPostalCode": "1216"
     },
@@ -195,35 +201,37 @@ Requires the `deviceId` header and a customer `Token`; guests (no Token) may che
 
 **Request body** (`application/json`, required)
 
-| Field                                | Type           | Required | Rules                            | Description                                                                                                                                                                                                                                                  |
-| ------------------------------------ | -------------- | -------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Data`                               | object         | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingAddressId`             | number or null | no       | min 1; max 2147483647            | An address from the signed-in customer's address book (`GET /customer/addresses`). Send this or `ShippingAddress`.                                                                                                                                           |
-| `Data.ShippingAddress`               | object or null | no       |                                  | The whole delivery address, with the address book's rules. Send this or `ShippingAddressId`.                                                                                                                                                                 |
-| `Data.ShippingAddress.FirstName`     | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingAddress.LastName`      | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingAddress.Email`         | string or null | yes      |                                  | Optional.                                                                                                                                                                                                                                                    |
-| `Data.ShippingAddress.Phone`         | string or null | yes      |                                  | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed.                                                                                                                                                 |
-| `Data.ShippingAddress.DistrictId`    | number or null | yes      |                                  | A published district (`GET /directory/districts`).                                                                                                                                                                                                           |
-| `Data.ShippingAddress.CityId`        | number or null | yes      |                                  | A published city of the district (`GET /directory/districts/{districtId}/cities`). Required when the district has cities.                                                                                                                                    |
-| `Data.ShippingAddress.Area`          | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingAddress.StreetAddress` | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingAddress.ZipPostalCode` | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.BillingAddressId`              | number or null | no       | min 1; max 2147483647            | The billing address from the address book. Leave out both billing fields to bill the delivery address.                                                                                                                                                       |
-| `Data.BillingAddress`                | object or null | no       |                                  | The whole billing address, instead of `BillingAddressId`.                                                                                                                                                                                                    |
-| `Data.BillingAddress.FirstName`      | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.BillingAddress.LastName`       | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.BillingAddress.Email`          | string or null | yes      |                                  | Optional.                                                                                                                                                                                                                                                    |
-| `Data.BillingAddress.Phone`          | string or null | yes      |                                  | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed.                                                                                                                                                 |
-| `Data.BillingAddress.DistrictId`     | number or null | yes      |                                  | A published district (`GET /directory/districts`).                                                                                                                                                                                                           |
-| `Data.BillingAddress.CityId`         | number or null | yes      |                                  | A published city of the district (`GET /directory/districts/{districtId}/cities`). Required when the district has cities.                                                                                                                                    |
-| `Data.BillingAddress.Area`           | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.BillingAddress.StreetAddress`  | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.BillingAddress.ZipPostalCode`  | string or null | yes      |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingMethodId`              | number         | yes      | min 1; max 2147483647            | One of the options of `GET /shoppingcart/estimateshipping` for the delivery address.                                                                                                                                                                         |
-| `Data.PaymentMethod`                 | enum           | yes      | one of `Payments.CashOnDelivery` |                                                                                                                                                                                                                                                              |
-| `Data.CustomerNote`                  | string or null | no       | max length 1000                  |                                                                                                                                                                                                                                                              |
-| `Data.ExpectedTotal`                 | number or null | no       | min 0                            | Confirm only: the `OrderTotal` the customer saw in the summary. If the total is now different (a price, a discount or the shipping changed), nothing is placed and the answer is a 409 with the new summary in `Data`. Leave it out to accept today's total. |
+| Field                                   | Type            | Required | Rules                            | Description                                                                                                                                                                                                                                                  |
+| --------------------------------------- | --------------- | -------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Data`                                  | object          | yes      |                                  |                                                                                                                                                                                                                                                              |
+| `Data.ShippingAddressId`                | number or null  | no       | min 1; max 2147483647            | An address from the signed-in customer's address book (`GET /customer/addresses`). Send this or `ShippingAddress`.                                                                                                                                           |
+| `Data.ShippingAddress`                  | object or null  | no       |                                  | The whole delivery address, with the address book's rules. Send this or `ShippingAddressId`.                                                                                                                                                                 |
+| `Data.ShippingAddress.IsDefaultAddress` | boolean or null | no       |                                  | True makes this the default address. False or left out keeps the default as it is.                                                                                                                                                                           |
+| `Data.ShippingAddress.AddressType`      | enum or null    | no       | one of `1`, `2`, `3`             | 1 Home (when left out), 2 Office, 3 Other.                                                                                                                                                                                                                   |
+| `Data.ShippingAddress.FullName`         | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.ShippingAddress.Email`            | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.ShippingAddress.Phone`            | string or null  | no       |                                  | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed.                                                                                                                                                 |
+| `Data.ShippingAddress.CountryId`        | number or null  | no       |                                  | `19` (Bangladesh), or left out.                                                                                                                                                                                                                              |
+| `Data.ShippingAddress.DistrictId`       | number or null  | no       |                                  | A district of `AvailableDistricts`.                                                                                                                                                                                                                          |
+| `Data.ShippingAddress.AreaId`           | number or null  | no       |                                  | An area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas.                                                                                                                                                        |
+| `Data.ShippingAddress.StreetAddress`    | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.ShippingAddress.ZipPostalCode`    | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.BillingAddressId`                 | number or null  | no       | min 1; max 2147483647            | The billing address from the address book. Leave out both billing fields to bill the delivery address.                                                                                                                                                       |
+| `Data.BillingAddress`                   | object or null  | no       |                                  | The whole billing address, instead of `BillingAddressId`.                                                                                                                                                                                                    |
+| `Data.BillingAddress.IsDefaultAddress`  | boolean or null | no       |                                  | True makes this the default address. False or left out keeps the default as it is.                                                                                                                                                                           |
+| `Data.BillingAddress.AddressType`       | enum or null    | no       | one of `1`, `2`, `3`             | 1 Home (when left out), 2 Office, 3 Other.                                                                                                                                                                                                                   |
+| `Data.BillingAddress.FullName`          | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.BillingAddress.Email`             | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.BillingAddress.Phone`             | string or null  | no       |                                  | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed.                                                                                                                                                 |
+| `Data.BillingAddress.CountryId`         | number or null  | no       |                                  | `19` (Bangladesh), or left out.                                                                                                                                                                                                                              |
+| `Data.BillingAddress.DistrictId`        | number or null  | no       |                                  | A district of `AvailableDistricts`.                                                                                                                                                                                                                          |
+| `Data.BillingAddress.AreaId`            | number or null  | no       |                                  | An area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas.                                                                                                                                                        |
+| `Data.BillingAddress.StreetAddress`     | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.BillingAddress.ZipPostalCode`     | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
+| `Data.ShippingMethodId`                 | number          | yes      | min 1; max 2147483647            | One of the options of `GET /shoppingcart/estimateshipping` for the delivery address.                                                                                                                                                                         |
+| `Data.PaymentMethod`                    | enum            | yes      | one of `Payments.CashOnDelivery` |                                                                                                                                                                                                                                                              |
+| `Data.CustomerNote`                     | string or null  | no       | max length 1000                  |                                                                                                                                                                                                                                                              |
+| `Data.ExpectedTotal`                    | number or null  | no       | min 0                            | Confirm only: the `OrderTotal` the customer saw in the summary. If the total is now different (a price, a discount or the shipping changed), nothing is placed and the answer is a 409 with the new summary in `Data`. Leave it out to accept today's total. |
 
 Example:
 
@@ -232,25 +240,27 @@ Example:
   "Data": {
     "ShippingAddressId": 1,
     "ShippingAddress": {
-      "FirstName": "Jane",
-      "LastName": "Doe",
+      "IsDefaultAddress": false,
+      "AddressType": 1,
+      "FullName": "Jane Doe",
       "Email": "jane@example.com",
       "Phone": "+8801700000000",
+      "CountryId": 19,
       "DistrictId": 14,
-      "CityId": 6,
-      "Area": "Mirpur 10",
+      "AreaId": 6,
       "StreetAddress": "House 12, Road 5",
       "ZipPostalCode": "1216"
     },
     "BillingAddressId": null,
     "BillingAddress": {
-      "FirstName": "Jane",
-      "LastName": "Doe",
+      "IsDefaultAddress": false,
+      "AddressType": 1,
+      "FullName": "Jane Doe",
       "Email": "jane@example.com",
       "Phone": "+8801700000000",
+      "CountryId": 19,
       "DistrictId": 14,
-      "CityId": 6,
-      "Area": "Mirpur 10",
+      "AreaId": 6,
       "StreetAddress": "House 12, Road 5",
       "ZipPostalCode": "1216"
     },
@@ -319,28 +329,30 @@ Example:
       }
     ],
     "ShippingAddress": {
-      "FirstName": "Jane",
-      "LastName": "Doe",
+      "AddressType": 1,
+      "FullName": "Jane Doe",
       "Email": "jane@example.com",
       "Phone": "+8801700000000",
+      "CountryId": 19,
+      "CountryName": "Bangladesh",
       "DistrictId": 14,
       "DistrictName": "Dhaka",
-      "CityId": 6,
-      "CityName": "Mirpur",
-      "Area": "Mirpur 10",
+      "AreaId": 6,
+      "AreaName": "Mirpur",
       "StreetAddress": "House 12, Road 5",
       "ZipPostalCode": "1216"
     },
     "BillingAddress": {
-      "FirstName": "Jane",
-      "LastName": "Doe",
+      "AddressType": 1,
+      "FullName": "Jane Doe",
       "Email": "jane@example.com",
       "Phone": "+8801700000000",
+      "CountryId": 19,
+      "CountryName": "Bangladesh",
       "DistrictId": 14,
       "DistrictName": "Dhaka",
-      "CityId": 6,
-      "CityName": "Mirpur",
-      "Area": "Mirpur 10",
+      "AreaId": 6,
+      "AreaName": "Mirpur",
       "StreetAddress": "House 12, Road 5",
       "ZipPostalCode": "1216"
     },

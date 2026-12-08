@@ -1,7 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { DirectoryService } from '../directory/directory.service.js';
+import { ADDRESS_SETTINGS } from '../settings/setting-groups.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { CustomerAddressAdminService } from './customer-address-admin.service.js';
-import { MAX_CUSTOMER_ADDRESSES } from './customer.constants.js';
 import { CustomerRepository } from './customer.repository.js';
 import type { CustomerAddress } from './schemas/customer-address.schema.js';
 import type { Customer } from './schemas/customer.schema.js';
@@ -9,21 +10,18 @@ import type { Customer } from './schemas/customer.schema.js';
 const now = new Date('2026-12-04T12:00:00Z');
 const address: CustomerAddress = {
   addressId: 1,
-  firstName: 'Jane',
-  lastName: 'Doe',
+  fullName: 'Jane Doe',
   email: null,
   phone: '+8801700000000',
   districtId: 14,
   cityId: 6,
-  area: null,
   streetAddress: 'House 12',
   zipPostalCode: null,
   createdAt: now,
 };
 const jane = { customerId: 7, addresses: [address] } as Customer;
 const form = {
-  firstName: ' Jane ',
-  lastName: 'Doe',
+  fullName: ' Jane Doe ',
   phone: '+880 1700-000000',
   districtId: 14,
   cityId: 6,
@@ -39,6 +37,7 @@ describe('CustomerAddressAdminService', () => {
     deleteAddress: vi.fn(),
   };
   const directory = { addressChoices: vi.fn() };
+  const settings = { getAddressSettings: vi.fn() };
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -47,11 +46,15 @@ describe('CustomerAddressAdminService', () => {
       districts: [{ id: 14, name: 'Dhaka' }],
       cities: [{ id: 6, name: 'Mirpur' }],
     });
+    settings.getAddressSettings.mockResolvedValue({
+      ...ADDRESS_SETTINGS.defaults,
+    });
     const moduleRef = await Test.createTestingModule({
       providers: [
         CustomerAddressAdminService,
         { provide: CustomerRepository, useValue: customers },
         { provide: DirectoryService, useValue: directory },
+        { provide: SettingsService, useValue: settings },
       ],
     }).compile();
     service = moduleRef.get(CustomerAddressAdminService);
@@ -79,9 +82,13 @@ describe('CustomerAddressAdminService', () => {
     });
     expect(customers.addAddress).toHaveBeenCalledWith(
       7,
-      expect.objectContaining({ firstName: 'Jane', phone: '+8801700000000' }),
-      MAX_CUSTOMER_ADDRESSES,
+      expect.objectContaining({
+        fullName: 'Jane Doe',
+        phone: '+8801700000000',
+      }),
+      10,
       now,
+      false,
     );
   });
 
@@ -98,7 +105,7 @@ describe('CustomerAddressAdminService', () => {
   it('answers 409 for a full address book and a deleted customer', async () => {
     customers.findByCustomerId.mockResolvedValue({
       ...jane,
-      addresses: Array.from({ length: MAX_CUSTOMER_ADDRESSES }, (_, i) => ({
+      addresses: Array.from({ length: 10 }, (_, i) => ({
         ...address,
         addressId: i + 1,
       })),

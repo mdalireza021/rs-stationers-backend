@@ -192,13 +192,13 @@ Example:
     "addresses": [
       {
         "addressId": 1,
-        "firstName": "Jane",
-        "lastName": "Doe",
+        "isDefaultAddress": true,
+        "addressType": 1,
+        "fullName": "Jane Doe",
         "email": "jane@example.com",
         "phone": "+8801700000000",
         "districtId": 14,
         "cityId": 6,
-        "area": "Mirpur 10",
         "streetAddress": "House 12, Road 5",
         "zipPostalCode": "1216",
         "createdAt": "2026-11-02T08:20:00.000Z"
@@ -210,45 +210,45 @@ Example:
 
 <details><summary>Fields of <code>data</code></summary>
 
-| Field                            | Type                       | Rules | Description                                                                                                       |
-| -------------------------------- | -------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------- |
-| `data.customerId`                | number                     |       |                                                                                                                   |
-| `data.email`                     | string or null             |       |                                                                                                                   |
-| `data.firstName`                 | string or null             |       |                                                                                                                   |
-| `data.lastName`                  | string or null             |       |                                                                                                                   |
-| `data.phone`                     | string or null             |       |                                                                                                                   |
-| `data.roles`                     | string[]                   |       |                                                                                                                   |
-| `data.active`                    | boolean                    |       | False when the account was deactivated.                                                                           |
-| `data.lockedOut`                 | boolean                    |       | Whether sign-in is locked now after too many wrong passwords.                                                     |
-| `data.deleted`                   | boolean                    |       | True once an administrator deleted the account. The record stays for its orders; it cannot sign in or be changed. |
-| `data.createdAt`                 | string (date-time)         |       |                                                                                                                   |
-| `data.gender`                    | string or null             |       |                                                                                                                   |
-| `data.dateOfBirth`               | string or null             |       |                                                                                                                   |
-| `data.streetAddress`             | string or null             |       |                                                                                                                   |
-| `data.zipPostalCode`             | string or null             |       |                                                                                                                   |
-| `data.area`                      | string or null             |       |                                                                                                                   |
-| `data.districtId`                | number or null             |       |                                                                                                                   |
-| `data.cityId`                    | number or null             |       |                                                                                                                   |
-| `data.newsletter`                | boolean or null            |       |                                                                                                                   |
-| `data.failedLoginAttempts`       | number                     |       | Wrong passwords since the last sign-in or lockout.                                                                |
-| `data.lockedUntil`               | string (date-time) or null |       | Sign-in is refused until then.                                                                                    |
-| `data.passwordChangedAt`         | string (date-time) or null |       |                                                                                                                   |
-| `data.updatedAt`                 | string (date-time)         |       |                                                                                                                   |
-| `data.deletedAt`                 | string (date-time) or null |       |                                                                                                                   |
-| `data.deletedEmail`              | string or null             |       | The email the account had when it was deleted; `email` is then null, so a new account may use it.                 |
-| `data.deletedPhone`              | string or null             |       | The phone the account had when it was deleted.                                                                    |
-| `data.addresses`                 | object[]                   |       |                                                                                                                   |
-| `data.addresses[].addressId`     | number                     |       |                                                                                                                   |
-| `data.addresses[].firstName`     | string                     |       |                                                                                                                   |
-| `data.addresses[].lastName`      | string                     |       |                                                                                                                   |
-| `data.addresses[].email`         | string or null             |       |                                                                                                                   |
-| `data.addresses[].phone`         | string                     |       |                                                                                                                   |
-| `data.addresses[].districtId`    | number                     |       |                                                                                                                   |
-| `data.addresses[].cityId`        | number or null             |       |                                                                                                                   |
-| `data.addresses[].area`          | string or null             |       |                                                                                                                   |
-| `data.addresses[].streetAddress` | string                     |       |                                                                                                                   |
-| `data.addresses[].zipPostalCode` | string or null             |       |                                                                                                                   |
-| `data.addresses[].createdAt`     | string (date-time)         |       |                                                                                                                   |
+| Field                               | Type                       | Rules | Description                                                                                                       |
+| ----------------------------------- | -------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------- |
+| `data.customerId`                   | number                     |       |                                                                                                                   |
+| `data.email`                        | string or null             |       |                                                                                                                   |
+| `data.firstName`                    | string or null             |       |                                                                                                                   |
+| `data.lastName`                     | string or null             |       |                                                                                                                   |
+| `data.phone`                        | string or null             |       |                                                                                                                   |
+| `data.roles`                        | string[]                   |       |                                                                                                                   |
+| `data.active`                       | boolean                    |       | False when the account was deactivated.                                                                           |
+| `data.lockedOut`                    | boolean                    |       | Whether sign-in is locked now after too many wrong passwords.                                                     |
+| `data.deleted`                      | boolean                    |       | True once an administrator deleted the account. The record stays for its orders; it cannot sign in or be changed. |
+| `data.createdAt`                    | string (date-time)         |       |                                                                                                                   |
+| `data.gender`                       | string or null             |       |                                                                                                                   |
+| `data.dateOfBirth`                  | string or null             |       |                                                                                                                   |
+| `data.streetAddress`                | string or null             |       |                                                                                                                   |
+| `data.zipPostalCode`                | string or null             |       |                                                                                                                   |
+| `data.area`                         | string or null             |       |                                                                                                                   |
+| `data.districtId`                   | number or null             |       |                                                                                                                   |
+| `data.cityId`                       | number or null             |       |                                                                                                                   |
+| `data.newsletter`                   | boolean or null            |       |                                                                                                                   |
+| `data.failedLoginAttempts`          | number                     |       | Wrong passwords since the last sign-in or lockout.                                                                |
+| `data.lockedUntil`                  | string (date-time) or null |       | Sign-in is refused until then.                                                                                    |
+| `data.passwordChangedAt`            | string (date-time) or null |       |                                                                                                                   |
+| `data.updatedAt`                    | string (date-time)         |       |                                                                                                                   |
+| `data.deletedAt`                    | string (date-time) or null |       |                                                                                                                   |
+| `data.deletedEmail`                 | string or null             |       | The email the account had when it was deleted; `email` is then null, so a new account may use it.                 |
+| `data.deletedPhone`                 | string or null             |       | The phone the account had when it was deleted.                                                                    |
+| `data.addresses`                    | object[]                   |       |                                                                                                                   |
+| `data.addresses[].addressId`        | number                     |       |                                                                                                                   |
+| `data.addresses[].isDefaultAddress` | boolean                    |       |                                                                                                                   |
+| `data.addresses[].addressType`      | number                     |       | 1 Home, 2 Office, 3 Other.                                                                                        |
+| `data.addresses[].fullName`         | string                     |       |                                                                                                                   |
+| `data.addresses[].email`            | string or null             |       |                                                                                                                   |
+| `data.addresses[].phone`            | string or null             |       |                                                                                                                   |
+| `data.addresses[].districtId`       | number                     |       |                                                                                                                   |
+| `data.addresses[].cityId`           | number or null             |       |                                                                                                                   |
+| `data.addresses[].streetAddress`    | string or null             |       |                                                                                                                   |
+| `data.addresses[].zipPostalCode`    | string or null             |       |                                                                                                                   |
+| `data.addresses[].createdAt`        | string (date-time)         |       |                                                                                                                   |
 
 </details>
 
@@ -338,13 +338,13 @@ Returns the profile, roles, sign-in state and address book, also of a deleted cu
     "addresses": [
       {
         "addressId": 1,
-        "firstName": "Jane",
-        "lastName": "Doe",
+        "isDefaultAddress": true,
+        "addressType": 1,
+        "fullName": "Jane Doe",
         "email": "jane@example.com",
         "phone": "+8801700000000",
         "districtId": 14,
         "cityId": 6,
-        "area": "Mirpur 10",
         "streetAddress": "House 12, Road 5",
         "zipPostalCode": "1216",
         "createdAt": "2026-11-02T08:20:00.000Z"
@@ -451,13 +451,13 @@ Example:
     "addresses": [
       {
         "addressId": 1,
-        "firstName": "Jane",
-        "lastName": "Doe",
+        "isDefaultAddress": true,
+        "addressType": 1,
+        "fullName": "Jane Doe",
         "email": "jane@example.com",
         "phone": "+8801700000000",
         "districtId": 14,
         "cityId": 6,
-        "area": "Mirpur 10",
         "streetAddress": "House 12, Road 5",
         "zipPostalCode": "1216",
         "createdAt": "2026-11-02T08:20:00.000Z"
@@ -578,13 +578,13 @@ Example:
     "addresses": [
       {
         "addressId": 1,
-        "firstName": "Jane",
-        "lastName": "Doe",
+        "isDefaultAddress": true,
+        "addressType": 1,
+        "fullName": "Jane Doe",
         "email": "jane@example.com",
         "phone": "+8801700000000",
         "districtId": 14,
         "cityId": 6,
-        "area": "Mirpur 10",
         "streetAddress": "House 12, Road 5",
         "zipPostalCode": "1216",
         "createdAt": "2026-11-02T08:20:00.000Z"
@@ -717,13 +717,13 @@ Example:
     "addresses": [
       {
         "addressId": 1,
-        "firstName": "Jane",
-        "lastName": "Doe",
+        "isDefaultAddress": true,
+        "addressType": 1,
+        "fullName": "Jane Doe",
         "email": "jane@example.com",
         "phone": "+8801700000000",
         "districtId": 14,
         "cityId": 6,
-        "area": "Mirpur 10",
         "streetAddress": "House 12, Road 5",
         "zipPostalCode": "1216",
         "createdAt": "2026-11-02T08:20:00.000Z"
@@ -809,13 +809,13 @@ Example:
     "addresses": [
       {
         "addressId": 1,
-        "firstName": "Jane",
-        "lastName": "Doe",
+        "isDefaultAddress": true,
+        "addressType": 1,
+        "fullName": "Jane Doe",
         "email": "jane@example.com",
         "phone": "+8801700000000",
         "districtId": 14,
         "cityId": 6,
-        "area": "Mirpur 10",
         "streetAddress": "House 12, Road 5",
         "zipPostalCode": "1216",
         "createdAt": "2026-11-02T08:20:00.000Z"
@@ -887,13 +887,13 @@ Lifts the 15-minute sign-in lockout that follows 5 wrong passwords, and clears t
     "addresses": [
       {
         "addressId": 1,
-        "firstName": "Jane",
-        "lastName": "Doe",
+        "isDefaultAddress": true,
+        "addressType": 1,
+        "fullName": "Jane Doe",
         "email": "jane@example.com",
         "phone": "+8801700000000",
         "districtId": 14,
         "cityId": 6,
-        "area": "Mirpur 10",
         "streetAddress": "House 12, Road 5",
         "zipPostalCode": "1216",
         "createdAt": "2026-11-02T08:20:00.000Z"
@@ -939,13 +939,13 @@ The address book, oldest first.
   "data": [
     {
       "addressId": 1,
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "isDefaultAddress": true,
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "cityId": 6,
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216",
       "createdAt": "2026-11-02T08:20:00.000Z"
@@ -967,7 +967,7 @@ The address book, oldest first.
 
 Permission: `ManageCustomers`.
 
-The same rules as the customer's own address book: names, phone, district and street are required, the district must be published, and so must the city, which a district with published cities needs. At most 10 addresses. Orders keep their own copy of an address.
+The same rules as the customer's own address book: full name and district are required, the district must be published, and so must the city, which a district with published cities needs; the address settings decide about email, phone, street and zip code, and how many addresses are kept. Orders keep their own copy of an address.
 
 **Parameters**
 
@@ -977,29 +977,29 @@ The same rules as the customer's own address book: names, phone, district and st
 
 **Request body** (`application/json`, required)
 
-| Field           | Type           | Required | Rules | Description                                                                                 |
-| --------------- | -------------- | -------- | ----- | ------------------------------------------------------------------------------------------- |
-| `firstName`     | string         | yes      |       |                                                                                             |
-| `lastName`      | string         | yes      |       |                                                                                             |
-| `email`         | string or null | no       |       |                                                                                             |
-| `phone`         | string         | yes      |       | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +. |
-| `districtId`    | number         | yes      |       | A published district.                                                                       |
-| `cityId`        | number or null | no       |       | A published city of the district; required when the district has any.                       |
-| `area`          | string or null | no       |       |                                                                                             |
-| `streetAddress` | string         | yes      |       |                                                                                             |
-| `zipPostalCode` | string or null | no       |       |                                                                                             |
+| Field              | Type           | Required | Rules | Description                                                                                 |
+| ------------------ | -------------- | -------- | ----- | ------------------------------------------------------------------------------------------- |
+| `isDefaultAddress` | boolean        | no       |       | True makes this the default address; otherwise the default stays.                           |
+| `addressType`      | number         | no       |       | 1 Home (when left out), 2 Office, 3 Other.                                                  |
+| `fullName`         | string         | yes      |       |                                                                                             |
+| `email`            | string or null | no       |       |                                                                                             |
+| `phone`            | string or null | no       |       | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +. |
+| `districtId`       | number         | yes      |       | A published district.                                                                       |
+| `cityId`           | number or null | no       |       | A published city of the district; required when the district has any.                       |
+| `streetAddress`    | string or null | no       |       |                                                                                             |
+| `zipPostalCode`    | string or null | no       |       |                                                                                             |
 
 Example:
 
 ```json
 {
-  "firstName": "Jane",
-  "lastName": "Doe",
+  "isDefaultAddress": false,
+  "addressType": 1,
+  "fullName": "Jane Doe",
   "email": "jane@example.com",
   "phone": "+8801700000000",
   "districtId": 14,
   "cityId": 6,
-  "area": "Mirpur 10",
   "streetAddress": "House 12, Road 5",
   "zipPostalCode": "1216"
 }
@@ -1016,13 +1016,13 @@ Example:
   "timestamp": "2026-01-01T00:00:00.000Z",
   "data": {
     "addressId": 1,
-    "firstName": "Jane",
-    "lastName": "Doe",
+    "isDefaultAddress": true,
+    "addressType": 1,
+    "fullName": "Jane Doe",
     "email": "jane@example.com",
     "phone": "+8801700000000",
     "districtId": 14,
     "cityId": 6,
-    "area": "Mirpur 10",
     "streetAddress": "House 12, Road 5",
     "zipPostalCode": "1216",
     "createdAt": "2026-11-02T08:20:00.000Z"
@@ -1032,19 +1032,19 @@ Example:
 
 <details><summary>Fields of <code>data</code></summary>
 
-| Field                | Type               | Rules | Description |
-| -------------------- | ------------------ | ----- | ----------- |
-| `data.addressId`     | number             |       |             |
-| `data.firstName`     | string             |       |             |
-| `data.lastName`      | string             |       |             |
-| `data.email`         | string or null     |       |             |
-| `data.phone`         | string             |       |             |
-| `data.districtId`    | number             |       |             |
-| `data.cityId`        | number or null     |       |             |
-| `data.area`          | string or null     |       |             |
-| `data.streetAddress` | string             |       |             |
-| `data.zipPostalCode` | string or null     |       |             |
-| `data.createdAt`     | string (date-time) |       |             |
+| Field                   | Type               | Rules | Description                |
+| ----------------------- | ------------------ | ----- | -------------------------- |
+| `data.addressId`        | number             |       |                            |
+| `data.isDefaultAddress` | boolean            |       |                            |
+| `data.addressType`      | number             |       | 1 Home, 2 Office, 3 Other. |
+| `data.fullName`         | string             |       |                            |
+| `data.email`            | string or null     |       |                            |
+| `data.phone`            | string or null     |       |                            |
+| `data.districtId`       | number             |       |                            |
+| `data.cityId`           | number or null     |       |                            |
+| `data.streetAddress`    | string or null     |       |                            |
+| `data.zipPostalCode`    | string or null     |       |                            |
+| `data.createdAt`        | string (date-time) |       |                            |
 
 </details>
 
@@ -1080,13 +1080,13 @@ Permission: `ManageCustomers`.
   "timestamp": "2026-01-01T00:00:00.000Z",
   "data": {
     "addressId": 1,
-    "firstName": "Jane",
-    "lastName": "Doe",
+    "isDefaultAddress": true,
+    "addressType": 1,
+    "fullName": "Jane Doe",
     "email": "jane@example.com",
     "phone": "+8801700000000",
     "districtId": 14,
     "cityId": 6,
-    "area": "Mirpur 10",
     "streetAddress": "House 12, Road 5",
     "zipPostalCode": "1216",
     "createdAt": "2026-11-02T08:20:00.000Z"
@@ -1109,7 +1109,7 @@ Fields of `data`: same as in [POST /admin/customers/{customerId}/addresses](#pos
 
 Permission: `ManageCustomers`.
 
-The same rules as the customer's own address book: names, phone, district and street are required, the district must be published, and so must the city, which a district with published cities needs. At most 10 addresses. Orders keep their own copy of an address. Anything left out is cleared.
+The same rules as the customer's own address book: full name and district are required, the district must be published, and so must the city, which a district with published cities needs; the address settings decide about email, phone, street and zip code, and how many addresses are kept. Orders keep their own copy of an address. Anything left out is cleared.
 
 **Parameters**
 
@@ -1120,29 +1120,29 @@ The same rules as the customer's own address book: names, phone, district and st
 
 **Request body** (`application/json`, required)
 
-| Field           | Type           | Required | Rules | Description                                                                                 |
-| --------------- | -------------- | -------- | ----- | ------------------------------------------------------------------------------------------- |
-| `firstName`     | string         | yes      |       |                                                                                             |
-| `lastName`      | string         | yes      |       |                                                                                             |
-| `email`         | string or null | no       |       |                                                                                             |
-| `phone`         | string         | yes      |       | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +. |
-| `districtId`    | number         | yes      |       | A published district.                                                                       |
-| `cityId`        | number or null | no       |       | A published city of the district; required when the district has any.                       |
-| `area`          | string or null | no       |       |                                                                                             |
-| `streetAddress` | string         | yes      |       |                                                                                             |
-| `zipPostalCode` | string or null | no       |       |                                                                                             |
+| Field              | Type           | Required | Rules | Description                                                                                 |
+| ------------------ | -------------- | -------- | ----- | ------------------------------------------------------------------------------------------- |
+| `isDefaultAddress` | boolean        | no       |       | True makes this the default address; otherwise the default stays.                           |
+| `addressType`      | number         | no       |       | 1 Home (when left out), 2 Office, 3 Other.                                                  |
+| `fullName`         | string         | yes      |       |                                                                                             |
+| `email`            | string or null | no       |       |                                                                                             |
+| `phone`            | string or null | no       |       | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +. |
+| `districtId`       | number         | yes      |       | A published district.                                                                       |
+| `cityId`           | number or null | no       |       | A published city of the district; required when the district has any.                       |
+| `streetAddress`    | string or null | no       |       |                                                                                             |
+| `zipPostalCode`    | string or null | no       |       |                                                                                             |
 
 Example:
 
 ```json
 {
-  "firstName": "Jane",
-  "lastName": "Doe",
+  "isDefaultAddress": false,
+  "addressType": 1,
+  "fullName": "Jane Doe",
   "email": "jane@example.com",
   "phone": "+8801700000000",
   "districtId": 14,
   "cityId": 6,
-  "area": "Mirpur 10",
   "streetAddress": "House 12, Road 5",
   "zipPostalCode": "1216"
 }
@@ -1159,13 +1159,13 @@ Example:
   "timestamp": "2026-01-01T00:00:00.000Z",
   "data": {
     "addressId": 1,
-    "firstName": "Jane",
-    "lastName": "Doe",
+    "isDefaultAddress": true,
+    "addressType": 1,
+    "fullName": "Jane Doe",
     "email": "jane@example.com",
     "phone": "+8801700000000",
     "districtId": 14,
     "cityId": 6,
-    "area": "Mirpur 10",
     "streetAddress": "House 12, Road 5",
     "zipPostalCode": "1216",
     "createdAt": "2026-11-02T08:20:00.000Z"

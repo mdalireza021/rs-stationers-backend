@@ -1,3 +1,6 @@
+import { addressText } from '../directory/stored-address.js';
+import type { AddressSettings } from '../settings/setting-groups.js';
+import { SettingsService } from '../settings/settings.service.js';
 import {
   BadRequestException,
   ConflictException,
@@ -104,6 +107,7 @@ export class OrderEditService {
     private readonly shipping: ShippingService,
     private readonly directory: DirectoryService,
     private readonly transactions: TransactionRunner,
+    private readonly settings: SettingsService,
   ) {}
 
   /**
@@ -204,14 +208,17 @@ export class OrderEditService {
       throw invalid('Give shippingAddress, billingAddress or both');
     }
     const errors: string[] = [];
+    const addressSettings = await this.settings.getAddressSettings();
     const shippingInput = await this.validAddress(
       form.shippingAddress,
       'shippingAddress',
+      addressSettings,
       errors,
     );
     const billingInput = await this.validAddress(
       form.billingAddress,
       'billingAddress',
+      addressSettings,
       errors,
     );
     if (errors.length > 0) throw invalid(...errors);
@@ -431,12 +438,18 @@ export class OrderEditService {
   private async validAddress(
     form: AdminCustomerAddressFormDto | undefined,
     property: string,
+    settings: AddressSettings,
     errors: string[],
   ): Promise<CustomerAddressInput | null> {
     if (!form) return null;
     const draft = normalizeAddress(form);
     const choices = await this.directory.addressChoices(draft.districtId);
-    const check = checkCustomerAddress(draft, choices, under(property));
+    const check = checkCustomerAddress(
+      draft,
+      choices,
+      settings,
+      under(property),
+    );
     if (check.valid) return check.address;
     errors.push(...check.errors);
     return null;
@@ -478,10 +491,9 @@ function shippingChange(order: Order, shipping: number): string[] {
 /** An address in one line, for the order's history. */
 const describe = (address: OrderAddress): string =>
   [
-    `${address.firstName} ${address.lastName}`,
+    addressText(address).fullName,
     address.phone,
-    address.streetAddress,
-    address.area,
+    addressText(address).streetAddress,
     address.cityName,
     address.districtName,
   ]

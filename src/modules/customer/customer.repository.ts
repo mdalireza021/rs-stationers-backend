@@ -15,9 +15,10 @@ import {
 import { Counter } from '../../database/schemas/counter.schema.js';
 import { Permission, rolesWithPermission } from '../security/permissions.js';
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
-import type {
-  CustomerAddress,
-  CustomerAddressInput,
+import {
+  type CustomerAddress,
+  type CustomerAddressInput,
+  LEGACY_ADDRESS_FIELDS,
 } from './schemas/customer-address.schema.js';
 import {
   Customer,
@@ -471,6 +472,7 @@ export class CustomerRepository {
     input: CustomerAddressInput,
     maxAddresses: number,
     now: Date,
+    makeDefault = false,
   ): Promise<CustomerAddress | null> {
     const notFull = {
       customerId,
@@ -493,7 +495,12 @@ export class CustomerRepository {
       createdAt: now,
     };
     const pushed = await this.customers
-      .updateOne(notFull, { $push: { addresses: address } })
+      .updateOne(notFull, {
+        $push: { addresses: address },
+        ...(makeDefault
+          ? { $set: { defaultAddressId: address.addressId } }
+          : {}),
+      })
       .exec();
     return pushed.modifiedCount > 0 ? address : null;
   }
@@ -506,17 +513,22 @@ export class CustomerRepository {
     customerId: number,
     addressId: number,
     input: CustomerAddressInput,
+    makeDefault = false,
   ): Promise<CustomerAddress | null> {
-    const set = Object.fromEntries(
+    const set: Record<string, unknown> = Object.fromEntries(
       Object.entries(input).map(([key, value]) => [
         `addresses.$.${key}`,
         value,
       ]),
     );
+    if (makeDefault) set.defaultAddressId = addressId;
+    const unset = Object.fromEntries(
+      LEGACY_ADDRESS_FIELDS.map((key) => [`addresses.$.${key}`, 1 as const]),
+    );
     const updated = await this.customers
       .findOneAndUpdate(
         { customerId, ...LIVE, 'addresses.addressId': addressId },
-        { $set: set },
+        { $set: set, $unset: unset },
         {
           returnDocument: 'after',
           runValidators: true,

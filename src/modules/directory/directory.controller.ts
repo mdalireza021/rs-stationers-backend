@@ -20,7 +20,9 @@ import {
   API_TAGS,
   SECURITY_SCHEMES,
 } from '../../shared/constants/app.constants.js';
+import { AddressModelService } from './address-model.service.js';
 import { DirectoryService } from './directory.service.js';
+import { AddressFormResponseDto } from './dto/address-model.dto.js';
 import { DirectoryListResponseDto } from './dto/directory-list.dto.js';
 
 @ApiTags(API_TAGS.DIRECTORY)
@@ -36,7 +38,24 @@ import { DirectoryListResponseDto } from './dto/directory-list.dto.js';
 })
 @Controller('directory')
 export class DirectoryController {
-  constructor(private readonly directoryService: DirectoryService) {}
+  constructor(
+    private readonly directoryService: DirectoryService,
+    private readonly addressModels: AddressModelService,
+  ) {}
+
+  @Get('addressform')
+  @ApiOperation({
+    summary: 'Get a blank address form',
+    description:
+      'Requires the `deviceId` header; no `Token` is needed, so guests can check out. Returns an empty address model with the countries, the districts and which fields the store shows and requires.',
+  })
+  @ApiOkResponse({
+    description: 'The blank form.',
+    type: AddressFormResponseDto,
+  })
+  addressForm(): Promise<AddressFormResponseDto> {
+    return this.addressModels.blankForm();
+  }
 
   @Get('districts')
   @ApiOperation({

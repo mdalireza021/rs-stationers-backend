@@ -28,13 +28,12 @@ describe('order mapper', () => {
     expect(
       toOrderAddress(
         {
-          firstName: 'Jane',
-          lastName: 'Doe',
+          addressType: 1,
+          fullName: 'Jane Doe',
           email: null,
           phone: '+8801700000000',
           districtId: 14,
           cityId: 6,
-          area: null,
           streetAddress: 'House 12',
           zipPostalCode: null,
         },

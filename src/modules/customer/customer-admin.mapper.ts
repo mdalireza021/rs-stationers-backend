@@ -1,3 +1,7 @@
+import {
+  addressValues,
+  defaultAddressIdOf,
+} from './customer-address.mapper.js';
 import { rolesOf } from '../security/permissions.js';
 import type {
   AdminCustomerAddressDto,
@@ -48,24 +52,20 @@ export function toAdminCustomerDto(
     deletedAt: customer.deletedAt ?? null,
     deletedEmail: customer.deletedEmail ?? null,
     deletedPhone: customer.deletedPhone ?? null,
-    addresses: (customer.addresses ?? []).map(toAdminCustomerAddressDto),
+    addresses: (customer.addresses ?? []).map((address) =>
+      toAdminCustomerAddressDto(address, defaultAddressIdOf(customer)),
+    ),
   };
 }
 
 export function toAdminCustomerAddressDto(
   address: CustomerAddress,
+  defaultAddressId: number | null,
 ): AdminCustomerAddressDto {
   return {
     addressId: address.addressId,
-    firstName: address.firstName,
-    lastName: address.lastName,
-    email: address.email,
-    phone: address.phone,
-    districtId: address.districtId,
-    cityId: address.cityId,
-    area: address.area,
-    streetAddress: address.streetAddress,
-    zipPostalCode: address.zipPostalCode,
+    isDefaultAddress: address.addressId === defaultAddressId,
+    ...addressValues(address),
     createdAt: address.createdAt,
   };
 }

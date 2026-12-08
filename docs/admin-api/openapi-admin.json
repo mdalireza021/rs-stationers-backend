@@ -18,6 +18,12 @@
       "name": "Admin - Customers"
     },
     {
+      "name": "Admin - Settings"
+    },
+    {
+      "name": "Admin - Mobile API"
+    },
+    {
       "name": "Admin - Categories"
     },
     {
@@ -37,12 +43,6 @@
     },
     {
       "name": "Admin - Home page sliders"
-    },
-    {
-      "name": "Admin - Settings"
-    },
-    {
-      "name": "Admin - Mobile API"
     },
     {
       "name": "Admin - Current carts"
@@ -1256,7 +1256,7 @@
         ]
       },
       "post": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCustomers` permission. The same rules as the customer's own address book: names, phone, district and street are required, the district must be published, and so must the city, which a district with published cities needs. At most 10 addresses. Orders keep their own copy of an address.",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCustomers` permission. The same rules as the customer's own address book: full name and district are required, the district must be published, and so must the city, which a district with published cities needs; the address settings decide about email, phone, street and zip code, and how many addresses are kept. Orders keep their own copy of an address.",
         "operationId": "AdminCustomerAddressController_add",
         "parameters": [
           {
@@ -1447,7 +1447,7 @@
         ]
       },
       "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCustomers` permission. The same rules as the customer's own address book: names, phone, district and street are required, the district must be published, and so must the city, which a district with published cities needs. At most 10 addresses. Orders keep their own copy of an address. Anything left out is cleared.",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCustomers` permission. The same rules as the customer's own address book: full name and district are required, the district must be published, and so must the city, which a district with published cities needs; the address settings decide about email, phone, street and zip code, and how many addresses are kept. Orders keep their own copy of an address. Anything left out is cleared.",
         "operationId": "AdminCustomerAddressController_update",
         "parameters": [
           {
@@ -1654,6 +1654,510 @@
         "summary": "Delete one of a customer's addresses",
         "tags": [
           "Admin - Customers"
+        ]
+      }
+    },
+    "/api/v1/admin/settings": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Returns every store setting; settings never saved have their default values.",
+        "operationId": "AdminSettingsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The store settings in effect.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageSettings` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get store settings",
+        "tags": [
+          "Admin - Settings"
+        ]
+      },
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server. Returns the saved settings.",
+        "operationId": "AdminSettingsController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved store settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageSettings` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Replace store settings",
+        "tags": [
+          "Admin - Settings"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/storefront": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Whether the cart and the wishlist are on, the return policy on product pages, and whether the store is closed. Settings never saved have their default values.",
+        "operationId": "AdminSettingsController_getStorefront",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The storefront settings in effect.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageSettings` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get storefront settings",
+        "tags": [
+          "Admin - Settings"
+        ]
+      },
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server. Returns the saved settings.",
+        "operationId": "AdminSettingsController_updateStorefront",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorefrontSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved storefront settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageSettings` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Replace storefront settings",
+        "tags": [
+          "Admin - Settings"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/address": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Which address fields are shown and required, and how many addresses a customer can keep. Settings never saved have their default values.",
+        "operationId": "AdminSettingsController_getAddress",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The address settings in effect.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageSettings` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get address settings",
+        "tags": [
+          "Admin - Settings"
+        ]
+      },
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server. Returns the saved settings. A field that is not shown is never required and is not saved. Lowering the limit keeps existing addresses.",
+        "operationId": "AdminSettingsController_updateAddress",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved address settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageSettings` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Replace address settings",
+        "tags": [
+          "Admin - Settings"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/app-landing": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMobileApiConfiguration` permission. What the mobile app shows on launch: home page sections, the slider, app versions and store links. Settings never saved have their default values.",
+        "operationId": "AdminAppLandingController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The app landing settings in effect.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAppLandingSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageMobileApiConfiguration` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get app landing settings",
+        "tags": [
+          "Admin - Mobile API"
+        ]
+      },
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMobileApiConfiguration` permission. Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server: `GET /home/applandingsettings` returns them to the app. Returns the saved settings.",
+        "operationId": "AdminAppLandingController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppLandingSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved app landing settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAppLandingSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageMobileApiConfiguration` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Replace app landing settings",
+        "tags": [
+          "Admin - Mobile API"
         ]
       }
     },
@@ -4445,384 +4949,6 @@
         "summary": "Delete a slide",
         "tags": [
           "Admin - Home page sliders"
-        ]
-      }
-    },
-    "/api/v1/admin/settings": {
-      "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Returns every store setting; settings never saved have their default values.",
-        "operationId": "AdminSettingsController_get",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "The store settings in effect.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StoreSettingsResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageSettings` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Get store settings",
-        "tags": [
-          "Admin - Settings"
-        ]
-      },
-      "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server. Returns the saved settings.",
-        "operationId": "AdminSettingsController_update",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StoreSettingsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The saved store settings.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StoreSettingsResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageSettings` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Replace store settings",
-        "tags": [
-          "Admin - Settings"
-        ]
-      }
-    },
-    "/api/v1/admin/settings/storefront": {
-      "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Whether the cart and the wishlist are on, the return policy on product pages, and whether the store is closed. Settings never saved have their default values.",
-        "operationId": "AdminSettingsController_getStorefront",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "The storefront settings in effect.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorefrontSettingsResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageSettings` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Get storefront settings",
-        "tags": [
-          "Admin - Settings"
-        ]
-      },
-      "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server. Returns the saved settings.",
-        "operationId": "AdminSettingsController_updateStorefront",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StorefrontSettingsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The saved storefront settings.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorefrontSettingsResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageSettings` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Replace storefront settings",
-        "tags": [
-          "Admin - Settings"
-        ]
-      }
-    },
-    "/api/v1/admin/settings/app-landing": {
-      "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMobileApiConfiguration` permission. What the mobile app shows on launch: home page sections, the slider, app versions and store links. Settings never saved have their default values.",
-        "operationId": "AdminAppLandingController_get",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "The app landing settings in effect.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminAppLandingSettingsResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageMobileApiConfiguration` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Get app landing settings",
-        "tags": [
-          "Admin - Mobile API"
-        ]
-      },
-      "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMobileApiConfiguration` permission. Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server: `GET /home/applandingsettings` returns them to the app. Returns the saved settings.",
-        "operationId": "AdminAppLandingController_update",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminAppLandingSettingsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The saved app landing settings.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminAppLandingSettingsResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageMobileApiConfiguration` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Replace app landing settings",
-        "tags": [
-          "Admin - Mobile API"
         ]
       }
     },
@@ -10756,6 +10882,95 @@
       }
     },
     "schemas": {
+      "AddressSettingsDto": {
+        "type": "object",
+        "properties": {
+          "addressEmailEnabled": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether addresses have an email."
+          },
+          "addressEmailRequired": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether a shown email must be filled in."
+          },
+          "addressPhoneEnabled": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether addresses have a phone number."
+          },
+          "addressPhoneRequired": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether a shown phone number must be filled in."
+          },
+          "addressCountryEnabled": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether address forms show the country."
+          },
+          "addressZipEnabled": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether addresses have a zip or postal code."
+          },
+          "addressZipRequired": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether a shown zip or postal code must be filled in."
+          },
+          "addressStreetRequired": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether the street address must be filled in."
+          },
+          "addressMaxPerCustomer": {
+            "type": "number",
+            "example": 10,
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Most addresses a customer can keep."
+          }
+        },
+        "required": [
+          "addressEmailEnabled",
+          "addressEmailRequired",
+          "addressPhoneEnabled",
+          "addressPhoneRequired",
+          "addressCountryEnabled",
+          "addressZipEnabled",
+          "addressZipRequired",
+          "addressStreetRequired",
+          "addressMaxPerCustomer"
+        ]
+      },
+      "AddressSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Address settings"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AddressSettingsDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
       "AdminActivityLogEntryDto": {
         "type": "object",
         "properties": {
@@ -11557,13 +11772,18 @@
             "type": "number",
             "example": 1
           },
-          "firstName": {
-            "type": "string",
-            "example": "Jane"
+          "isDefaultAddress": {
+            "type": "boolean",
+            "example": true
           },
-          "lastName": {
+          "addressType": {
+            "type": "number",
+            "example": 1,
+            "description": "1 Home, 2 Office, 3 Other."
+          },
+          "fullName": {
             "type": "string",
-            "example": "Doe"
+            "example": "Jane Doe"
           },
           "email": {
             "type": "string",
@@ -11572,6 +11792,7 @@
           },
           "phone": {
             "type": "string",
+            "nullable": true,
             "example": "+8801700000000"
           },
           "districtId": {
@@ -11583,13 +11804,9 @@
             "nullable": true,
             "example": 6
           },
-          "area": {
-            "type": "string",
-            "nullable": true,
-            "example": "Mirpur 10"
-          },
           "streetAddress": {
             "type": "string",
+            "nullable": true,
             "example": "House 12, Road 5"
           },
           "zipPostalCode": {
@@ -11605,13 +11822,13 @@
         },
         "required": [
           "addressId",
-          "firstName",
-          "lastName",
+          "isDefaultAddress",
+          "addressType",
+          "fullName",
           "email",
           "phone",
           "districtId",
           "cityId",
-          "area",
           "streetAddress",
           "zipPostalCode",
           "createdAt"
@@ -11620,13 +11837,19 @@
       "AdminCustomerAddressFormDto": {
         "type": "object",
         "properties": {
-          "firstName": {
-            "type": "string",
-            "example": "Jane"
+          "isDefaultAddress": {
+            "type": "boolean",
+            "example": false,
+            "description": "True makes this the default address; otherwise the default stays."
           },
-          "lastName": {
+          "addressType": {
+            "type": "number",
+            "example": 1,
+            "description": "1 Home (when left out), 2 Office, 3 Other."
+          },
+          "fullName": {
             "type": "string",
-            "example": "Doe"
+            "example": "Jane Doe"
           },
           "email": {
             "type": "string",
@@ -11635,6 +11858,7 @@
           },
           "phone": {
             "type": "string",
+            "nullable": true,
             "example": "+8801700000000",
             "description": "Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +."
           },
@@ -11649,13 +11873,9 @@
             "example": 6,
             "description": "A published city of the district; required when the district has any."
           },
-          "area": {
-            "type": "string",
-            "nullable": true,
-            "example": "Mirpur 10"
-          },
           "streetAddress": {
             "type": "string",
+            "nullable": true,
             "example": "House 12, Road 5"
           },
           "zipPostalCode": {
@@ -11665,11 +11885,8 @@
           }
         },
         "required": [
-          "firstName",
-          "lastName",
-          "phone",
-          "districtId",
-          "streetAddress"
+          "fullName",
+          "districtId"
         ]
       },
       "AdminCustomerAddressListResponseDto": {
@@ -14103,13 +14320,14 @@
       "AdminOrderAddressDto": {
         "type": "object",
         "properties": {
-          "firstName": {
-            "type": "string",
-            "example": "Jane"
+          "addressType": {
+            "type": "number",
+            "example": 1,
+            "description": "1 Home, 2 Office, 3 Other."
           },
-          "lastName": {
+          "fullName": {
             "type": "string",
-            "example": "Doe"
+            "example": "Jane Doe"
           },
           "email": {
             "type": "string",
@@ -14118,6 +14336,7 @@
           },
           "phone": {
             "type": "string",
+            "nullable": true,
             "example": "+8801700000000"
           },
           "districtId": {
@@ -14139,13 +14358,9 @@
             "nullable": true,
             "example": "Mirpur"
           },
-          "area": {
-            "type": "string",
-            "nullable": true,
-            "example": "Mirpur 10"
-          },
           "streetAddress": {
             "type": "string",
+            "nullable": true,
             "example": "House 12, Road 5"
           },
           "zipPostalCode": {
@@ -14155,15 +14370,14 @@
           }
         },
         "required": [
-          "firstName",
-          "lastName",
+          "addressType",
+          "fullName",
           "email",
           "phone",
           "districtId",
           "districtName",
           "cityId",
           "cityName",
-          "area",
           "streetAddress",
           "zipPostalCode"
         ]
@@ -14679,6 +14893,7 @@
           },
           "phone": {
             "type": "string",
+            "nullable": true,
             "example": "+8801700000000",
             "description": "The delivery phone."
           },

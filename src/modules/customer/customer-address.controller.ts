@@ -32,7 +32,6 @@ import {
 import { API_TAGS } from '../../shared/constants/app.constants.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
 import { CustomerAddressService } from './customer-address.service.js';
-import { MAX_CUSTOMER_ADDRESSES } from './customer.constants.js';
 import {
   CustomerAddressListResponseDto,
   CustomerAddressRequestDto,
@@ -57,17 +56,18 @@ const OWNER_NOTE =
   'Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer.';
 
 const ADDRESS_RULES =
-  '`FirstName`, `LastName`, `Phone`, `DistrictId` and `StreetAddress` are required, and `CityId` too when the district has cities. Text is trimmed and blank text counts as missing. The district and city must be published, and the city must belong to the district.';
+  '`FullName` and `DistrictId` are required, and `AreaId` too when the district has areas; the address settings decide about `Email`, `Phone`, `StreetAddress` and `ZipPostalCode` (see the flags of the model). Text is trimmed and blank text counts as missing. The district and area must be published, and the area must belong to the district. `AddressType` is 1 Home, 2 Office or 3 Other.';
 
 const ADDRESS_EXAMPLE = {
   Data: {
-    FirstName: 'Jane',
-    LastName: 'Doe',
+    IsDefaultAddress: true,
+    AddressType: 1,
+    FullName: 'Jane Doe',
     Email: 'jane@example.com',
     Phone: '+8801700000000',
+    CountryId: 19,
     DistrictId: 14,
-    CityId: 6,
-    Area: 'Mirpur 10',
+    AreaId: 6,
     StreetAddress: 'House 12, Road 5',
     ZipPostalCode: '1216',
   },
@@ -93,7 +93,7 @@ export class CustomerAddressController {
   @Get()
   @ApiOperation({
     summary: 'List the address book',
-    description: `${OWNER_NOTE} Returns the saved addresses, oldest first, with the names of their district and city, and how many the address book can hold (${MAX_CUSTOMER_ADDRESSES}).`,
+    description: `${OWNER_NOTE} Returns the saved addresses as address models, oldest first, and how many the address book can hold (\`MaxAddresses\`).`,
   })
   @ApiOkResponse({
     description: 'The address book.',
@@ -127,7 +127,7 @@ export class CustomerAddressController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Add an address',
-    description: `${OWNER_NOTE} ${ADDRESS_RULES} The address book holds at most ${MAX_CUSTOMER_ADDRESSES} addresses. Returns the saved address with its \`Id\`.`,
+    description: `${OWNER_NOTE} ${ADDRESS_RULES} The address book holds at most \`MaxAddresses\` addresses. Returns the saved address with its \`Id\`.`,
   })
   @ApiBody({
     type: CustomerAddressRequestDto,

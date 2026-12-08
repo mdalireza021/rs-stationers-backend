@@ -3,6 +3,10 @@ import type { HydratedDocument } from 'mongoose';
 import { DiscountType } from '../../discount/discount-type.js';
 import { PaymentStatus } from '../../payment/payment-status.js';
 import { OrderStatus, ShippingStatus } from '../order-status.js';
+import {
+  ADDRESS_TYPES,
+  AddressType,
+} from '../../directory/address.constants.js';
 
 /**
  * An address as it was when the order was placed, with the names of its
@@ -11,17 +15,25 @@ import { OrderStatus, ShippingStatus } from '../order-status.js';
  */
 @Schema({ _id: false })
 export class OrderAddress {
-  @Prop({ type: String, required: true })
-  firstName: string;
+  @Prop({ type: Number, enum: ADDRESS_TYPES })
+  addressType?: AddressType;
 
-  @Prop({ type: String, required: true })
-  lastName: string;
+  @Prop({ type: String })
+  fullName?: string;
+
+  /** Legacy, only on orders placed before `fullName`; see `addressText`. */
+  @Prop({ type: String })
+  firstName?: string;
+
+  /** Legacy, as `firstName`. */
+  @Prop({ type: String })
+  lastName?: string;
 
   @Prop({ type: String, default: null })
   email: string | null;
 
-  @Prop({ type: String, required: true })
-  phone: string;
+  @Prop({ type: String, default: null })
+  phone: string | null;
 
   @Prop({ type: Number, required: true })
   districtId: number;
@@ -35,11 +47,12 @@ export class OrderAddress {
   @Prop({ type: String, default: null })
   cityName: string | null;
 
-  @Prop({ type: String, default: null })
-  area: string | null;
+  /** Legacy typed area, as `firstName`. */
+  @Prop({ type: String })
+  area?: string | null;
 
-  @Prop({ type: String, required: true })
-  streetAddress: string;
+  @Prop({ type: String, default: null })
+  streetAddress: string | null;
 
   @Prop({ type: String, default: null })
   zipPostalCode: string | null;

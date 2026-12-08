@@ -10,6 +10,8 @@ Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api
 | `PUT`  | [`/admin/settings`](#put-adminsettings)                      | Replace store settings      | `ManageSettings` |
 | `GET`  | [`/admin/settings/storefront`](#get-adminsettingsstorefront) | Get storefront settings     | `ManageSettings` |
 | `PUT`  | [`/admin/settings/storefront`](#put-adminsettingsstorefront) | Replace storefront settings | `ManageSettings` |
+| `GET`  | [`/admin/settings/address`](#get-adminsettingsaddress)       | Get address settings        | `ManageSettings` |
+| `PUT`  | [`/admin/settings/address`](#put-adminsettingsaddress)       | Replace address settings    | `ManageSettings` |
 
 ### GET /admin/settings
 
@@ -198,6 +200,128 @@ Example:
 ```
 
 Fields of `data`: same as in [GET /admin/settings/storefront](#get-adminsettingsstorefront).
+
+- **400** The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.
+- **401** The `Token` header is missing, invalid or expired.
+- **403** The customer's roles do not grant the `ManageSettings` permission.
+
+---
+
+### GET /admin/settings/address
+
+**Get address settings**
+
+Permission: `ManageSettings`.
+
+Which address fields are shown and required, and how many addresses a customer can keep. Settings never saved have their default values.
+
+**Responses**
+
+- **200** The address settings in effect.
+
+```json
+{
+  "success": true,
+  "message": "Address settings",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "addressEmailEnabled": true,
+    "addressEmailRequired": false,
+    "addressPhoneEnabled": true,
+    "addressPhoneRequired": true,
+    "addressCountryEnabled": true,
+    "addressZipEnabled": true,
+    "addressZipRequired": false,
+    "addressStreetRequired": true,
+    "addressMaxPerCustomer": 10
+  }
+}
+```
+
+<details><summary>Fields of <code>data</code></summary>
+
+| Field                        | Type    | Rules         | Description                                           |
+| ---------------------------- | ------- | ------------- | ----------------------------------------------------- |
+| `data.addressEmailEnabled`   | boolean |               | Whether addresses have an email.                      |
+| `data.addressEmailRequired`  | boolean |               | Whether a shown email must be filled in.              |
+| `data.addressPhoneEnabled`   | boolean |               | Whether addresses have a phone number.                |
+| `data.addressPhoneRequired`  | boolean |               | Whether a shown phone number must be filled in.       |
+| `data.addressCountryEnabled` | boolean |               | Whether address forms show the country.               |
+| `data.addressZipEnabled`     | boolean |               | Whether addresses have a zip or postal code.          |
+| `data.addressZipRequired`    | boolean |               | Whether a shown zip or postal code must be filled in. |
+| `data.addressStreetRequired` | boolean |               | Whether the street address must be filled in.         |
+| `data.addressMaxPerCustomer` | number  | min 1; max 50 | Most addresses a customer can keep.                   |
+
+</details>
+
+- **400** The `deviceId` header is missing or invalid.
+- **401** The `Token` header is missing, invalid or expired.
+- **403** The customer's roles do not grant the `ManageSettings` permission.
+
+---
+
+### PUT /admin/settings/address
+
+**Replace address settings**
+
+Permission: `ManageSettings`.
+
+Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server. Returns the saved settings. A field that is not shown is never required and is not saved. Lowering the limit keeps existing addresses.
+
+**Request body** (`application/json`, required)
+
+| Field                   | Type    | Required | Rules         | Description                                           |
+| ----------------------- | ------- | -------- | ------------- | ----------------------------------------------------- |
+| `addressEmailEnabled`   | boolean | yes      |               | Whether addresses have an email.                      |
+| `addressEmailRequired`  | boolean | yes      |               | Whether a shown email must be filled in.              |
+| `addressPhoneEnabled`   | boolean | yes      |               | Whether addresses have a phone number.                |
+| `addressPhoneRequired`  | boolean | yes      |               | Whether a shown phone number must be filled in.       |
+| `addressCountryEnabled` | boolean | yes      |               | Whether address forms show the country.               |
+| `addressZipEnabled`     | boolean | yes      |               | Whether addresses have a zip or postal code.          |
+| `addressZipRequired`    | boolean | yes      |               | Whether a shown zip or postal code must be filled in. |
+| `addressStreetRequired` | boolean | yes      |               | Whether the street address must be filled in.         |
+| `addressMaxPerCustomer` | number  | yes      | min 1; max 50 | Most addresses a customer can keep.                   |
+
+Example:
+
+```json
+{
+  "addressEmailEnabled": true,
+  "addressEmailRequired": false,
+  "addressPhoneEnabled": true,
+  "addressPhoneRequired": true,
+  "addressCountryEnabled": true,
+  "addressZipEnabled": true,
+  "addressZipRequired": false,
+  "addressStreetRequired": true,
+  "addressMaxPerCustomer": 10
+}
+```
+
+**Responses**
+
+- **200** The saved address settings.
+
+```json
+{
+  "success": true,
+  "message": "Address settings",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "addressEmailEnabled": true,
+    "addressEmailRequired": false,
+    "addressPhoneEnabled": true,
+    "addressPhoneRequired": true,
+    "addressCountryEnabled": true,
+    "addressZipEnabled": true,
+    "addressZipRequired": false,
+    "addressStreetRequired": true,
+    "addressMaxPerCustomer": 10
+  }
+}
+```
+
+Fields of `data`: same as in [GET /admin/settings/address](#get-adminsettingsaddress).
 
 - **400** The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.
 - **401** The `Token` header is missing, invalid or expired.

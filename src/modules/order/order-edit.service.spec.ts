@@ -1,3 +1,5 @@
+import { ADDRESS_SETTINGS } from '../settings/setting-groups.js';
+import { SettingsService } from '../settings/settings.service.js';
 import {
   BadRequestException,
   ConflictException,
@@ -111,6 +113,13 @@ describe('OrderEditService', () => {
         { provide: ShippingService, useValue: shipping },
         { provide: DirectoryService, useValue: directory },
         { provide: TransactionRunner, useValue: transactions },
+        {
+          provide: SettingsService,
+          useValue: {
+            getAddressSettings: () =>
+              Promise.resolve({ ...ADDRESS_SETTINGS.defaults }),
+          },
+        },
       ],
     }).compile();
     service = moduleRef.get(OrderEditService);
@@ -362,8 +371,7 @@ describe('OrderEditService', () => {
 
   describe('editAddresses', () => {
     const address = {
-      firstName: 'Sam',
-      lastName: 'Roy',
+      fullName: 'Sam Roy',
       phone: '01800-000000',
       districtId: 14,
       cityId: 6,
@@ -380,7 +388,7 @@ describe('OrderEditService', () => {
       const [, , fields, notes] = orders.applyEdit.mock.calls[0];
       expect(fields).toMatchObject({
         shippingAddress: {
-          firstName: 'Sam',
+          fullName: 'Sam Roy',
           phone: '01800000000',
           districtName: 'Dhaka',
           cityName: 'Mirpur',

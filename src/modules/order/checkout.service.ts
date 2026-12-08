@@ -12,15 +12,16 @@ import { formatPrice, roundMoney } from '../catalog/price.formatter.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
-import { toAddressDraft } from '../customer/customer-address.mapper.js';
+import {
+  addressValues,
+  normalizeAddress,
+  toAddressDraft,
+} from '../customer/customer-address.mapper.js';
 import { checkCustomerAddress } from '../customer/customer-address.validator.js';
 import { text } from '../customer/customer.mapper.js';
 import { CustomerSessionService } from '../customer/customer-session.service.js';
 import type { CustomerAddressFormDto } from '../customer/dto/customer-address.dto.js';
-import type {
-  CustomerAddress,
-  CustomerAddressInput,
-} from '../customer/schemas/customer-address.schema.js';
+import type { CustomerAddressInput } from '../customer/schemas/customer-address.schema.js';
 import type { Customer } from '../customer/schemas/customer.schema.js';
 import { DirectoryService } from '../directory/directory.service.js';
 import {
@@ -37,6 +38,7 @@ import { DiscountService } from '../discount/discount.service.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { orderSubTotal } from '../pricing/order-totals.js';
 import { rolesOf } from '../security/permissions.js';
+import type { AddressSettings } from '../settings/setting-groups.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { StorefrontSettings } from '../settings/setting-groups.js';
 import type { StoreSettings } from '../settings/store-settings.js';
@@ -126,18 +128,6 @@ const toOrderDiscounts = (
     couponCode: discount.couponCode,
     amount,
   }));
-
-const addressInputOf = (address: CustomerAddress): CustomerAddressInput => ({
-  firstName: address.firstName,
-  lastName: address.lastName,
-  email: address.email,
-  phone: address.phone,
-  districtId: address.districtId,
-  cityId: address.cityId,
-  area: address.area,
-  streetAddress: address.streetAddress,
-  zipPostalCode: address.zipPostalCode,
-});
 
 /**
  * Checkout without server-side checkout state, as the mobile app and
@@ -307,11 +297,13 @@ export class CheckoutService {
 
     // The form first: an address or a payment method the customer must fix.
     const errors: string[] = [];
+    const addressSettings = await this.settings.getAddressSettings();
     const shippingAddress = await this.address(
       customer,
       form.ShippingAddressId,
       form.ShippingAddress,
       'Shipping',
+      addressSettings,
       errors,
     );
     const billingAddress = await this.address(
@@ -319,6 +311,7 @@ export class CheckoutService {
       form.BillingAddressId,
       form.BillingAddress,
       'Billing',
+      addressSettings,
       errors,
     );
     const paymentMethod = this.payments.find(form.PaymentMethod);
@@ -470,6 +463,7 @@ export class CheckoutService {
     addressId: number | null | undefined,
     form: CustomerAddressFormDto | null | undefined,
     kind: 'Shipping' | 'Billing',
+    settings: AddressSettings,
     errors: string[],
   ): Promise<CustomerAddressInput | null> {
     const idField = `Data.${kind}AddressId`;
@@ -493,11 +487,12 @@ export class CheckoutService {
         );
         return null;
       }
-      // The directory may have changed since the address was saved.
-      const input = addressInputOf(saved);
+      // The directory or the settings may have changed since it was saved.
+      const input = normalizeAddress(addressValues(saved));
       const check = checkCustomerAddress(
         input,
         await this.directory.addressChoices(input.districtId),
+        settings,
       );
       if (!check.valid) {
         errors.push(
@@ -512,6 +507,7 @@ export class CheckoutService {
       const check = checkCustomerAddress(
         draft,
         await this.directory.addressChoices(draft.districtId),
+        settings,
       );
       if (!check.valid) {
         errors.push(

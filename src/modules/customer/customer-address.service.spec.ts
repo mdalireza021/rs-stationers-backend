@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import { AddressModelService } from '../directory/address-model.service.js';
 import { DirectoryService } from '../directory/directory.service.js';
+import { ADDRESS_SETTINGS } from '../settings/setting-groups.js';
+import { SettingsService } from '../settings/settings.service.js';
 import {
   ADDRESS_ADDED_MESSAGE,
   ADDRESS_BOOK_FULL_MESSAGE,
@@ -14,7 +17,6 @@ import {
   CustomerAddressService,
 } from './customer-address.service.js';
 import { CustomerSessionService } from './customer-session.service.js';
-import { MAX_CUSTOMER_ADDRESSES } from './customer.constants.js';
 import { CustomerRepository } from './customer.repository.js';
 import type { CustomerAddressFormDto } from './dto/customer-address.dto.js';
 import type { CustomerAddress } from './schemas/customer-address.schema.js';
@@ -35,40 +37,45 @@ const home: CustomerAddress = {
   zipPostalCode: '1216',
   createdAt: new Date('2026-12-01T00:00:00Z'),
 };
+/** The model of `home`, an address saved before `fullName`. */
 const homeDto = {
   Id: 1,
-  FirstName: 'Jane',
-  LastName: 'Doe',
+  IsDefaultAddress: true,
+  AddressType: 1,
+  FullName: 'Jane Doe',
   Email: null,
   Phone: '+8801700000000',
+  CountryId: 19,
+  CountryName: 'Bangladesh',
   DistrictId: 14,
   DistrictName: 'Dhaka',
-  CityId: 6,
-  CityName: 'Mirpur',
-  Area: 'Mirpur 10',
-  StreetAddress: 'House 12, Road 5',
+  AreaId: 6,
+  AreaName: 'Mirpur',
+  StreetAddress: 'House 12, Road 5, Mirpur 10',
   ZipPostalCode: '1216',
 };
 const form: CustomerAddressFormDto = {
-  FirstName: ' Jane ',
-  LastName: 'Doe',
+  FullName: ' Jane Doe ',
   Phone: '+880 1700 000000',
   DistrictId: 14,
-  CityId: 6,
-  Area: 'Mirpur 10',
+  AreaId: 6,
   StreetAddress: 'House 12, Road 5',
   ZipPostalCode: '1216',
 };
 const input = {
-  firstName: 'Jane',
-  lastName: 'Doe',
+  addressType: 1,
+  fullName: 'Jane Doe',
   email: null,
   phone: '+8801700000000',
   districtId: 14,
   cityId: 6,
-  area: 'Mirpur 10',
   streetAddress: 'House 12, Road 5',
   zipPostalCode: '1216',
+};
+const saved: CustomerAddress = {
+  ...input,
+  addressId: 2,
+  createdAt: now,
 };
 
 describe('CustomerAddressService', () => {
@@ -80,7 +87,8 @@ describe('CustomerAddressService', () => {
     findByCustomerId: vi.fn(),
   };
   const sessions = { load: vi.fn() };
-  const directory = { addressChoices: vi.fn(), names: vi.fn() };
+  const directory = { addressChoices: vi.fn() };
+  const settings = { getAddressSettings: vi.fn() };
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -89,9 +97,8 @@ describe('CustomerAddressService', () => {
       districts: [{ id: 14, name: 'Dhaka' }],
       cities: [{ id: 6, name: 'Mirpur' }],
     });
-    directory.names.mockResolvedValue({
-      districts: new Map([[14, 'Dhaka']]),
-      cities: new Map([[6, 'Mirpur']]),
+    settings.getAddressSettings.mockResolvedValue({
+      ...ADDRESS_SETTINGS.defaults,
     });
 
     const moduleRef = await Test.createTestingModule({
@@ -100,19 +107,31 @@ describe('CustomerAddressService', () => {
         { provide: CustomerRepository, useValue: customers },
         { provide: CustomerSessionService, useValue: sessions },
         { provide: DirectoryService, useValue: directory },
+        { provide: SettingsService, useValue: settings },
+        AddressModelService,
       ],
     }).compile();
     service = moduleRef.get(CustomerAddressService);
   });
 
-  it('lists the address book with district and city names', async () => {
-    await expect(service.list(session)).resolves.toEqual({
-      Data: { Addresses: [homeDto], MaxAddresses: MAX_CUSTOMER_ADDRESSES },
+  it('lists the address book as address models', async () => {
+    const result = await service.list(session);
+
+    expect(result).toMatchObject({
+      Data: { Addresses: [homeDto], MaxAddresses: 10 },
       Message: '',
       ErrorList: [''],
     });
+    const [model] = result.Data.Addresses;
+    expect(model.AvailableDistricts.map((o) => [o.Value, o.Selected])).toEqual([
+      ['0', false],
+      ['14', true],
+    ]);
+    expect(model.AvailableAreas.map((o) => [o.Text, o.Selected])).toEqual([
+      ['Select Area', false],
+      ['Mirpur', true],
+    ]);
     expect(sessions.load).toHaveBeenCalledWith(session);
-    expect(directory.names).toHaveBeenCalledWith([6]);
   });
 
   it('lists an empty address book for customers saved before addresses existed', async () => {
@@ -123,32 +142,34 @@ describe('CustomerAddressService', () => {
     });
   });
 
-  it('shows no name for a district or city no longer offered', async () => {
-    directory.names.mockResolvedValue({
-      districts: new Map(),
-      cities: new Map(),
-    });
+  it('shows no name for a district or area no longer offered', async () => {
+    directory.addressChoices.mockResolvedValue({ districts: [], cities: [] });
 
     await expect(service.get(session, 1)).resolves.toMatchObject({
-      Data: { DistrictName: null, CityName: null },
+      Data: { DistrictName: null, AreaName: null },
     });
   });
 
   it('adds a normalized, valid address', async () => {
-    customers.addAddress.mockResolvedValue({ ...home, addressId: 2 });
+    customers.addAddress.mockResolvedValue(saved);
 
-    await expect(service.add(session, { Data: form }, now)).resolves.toEqual({
-      Data: { ...homeDto, Id: 2 },
+    await expect(
+      service.add(session, { Data: form }, now),
+    ).resolves.toMatchObject({
+      Data: { Id: 2, FullName: 'Jane Doe', IsDefaultAddress: false },
       Message: ADDRESS_ADDED_MESSAGE,
-      ErrorList: [''],
     });
     expect(directory.addressChoices).toHaveBeenCalledWith(14);
-    expect(customers.addAddress).toHaveBeenCalledWith(
-      7,
-      input,
-      MAX_CUSTOMER_ADDRESSES,
-      now,
-    );
+    expect(customers.addAddress).toHaveBeenCalledWith(7, input, 10, now, false);
+  });
+
+  it('makes a new address the default when asked', async () => {
+    customers.addAddress.mockResolvedValue(saved);
+
+    await expect(
+      service.add(session, { Data: { ...form, IsDefaultAddress: true } }, now),
+    ).resolves.toMatchObject({ Data: { IsDefaultAddress: true } });
+    expect(customers.addAddress).toHaveBeenCalledWith(7, input, 10, now, true);
   });
 
   it('rejects an invalid address without saving it', async () => {
@@ -164,7 +185,7 @@ describe('CustomerAddressService', () => {
   it('refuses an address when the book is full, or fills up meanwhile', async () => {
     sessions.load.mockResolvedValue({
       customerId: 7,
-      addresses: Array.from({ length: MAX_CUSTOMER_ADDRESSES }, () => home),
+      addresses: Array.from({ length: 10 }, () => home),
     });
     await expect(service.add(session, { Data: form })).rejects.toMatchObject({
       message: ADDRESS_BOOK_FULL_MESSAGE,
@@ -179,14 +200,15 @@ describe('CustomerAddressService', () => {
   });
 
   it('updates an address of the customer', async () => {
-    customers.updateAddress.mockResolvedValue(home);
+    customers.updateAddress.mockResolvedValue({ ...saved, addressId: 1 });
 
-    await expect(service.update(session, 1, { Data: form })).resolves.toEqual({
-      Data: homeDto,
+    await expect(
+      service.update(session, 1, { Data: form }),
+    ).resolves.toMatchObject({
+      Data: { Id: 1, IsDefaultAddress: true },
       Message: ADDRESS_UPDATED_MESSAGE,
-      ErrorList: [''],
     });
-    expect(customers.updateAddress).toHaveBeenCalledWith(7, 1, input);
+    expect(customers.updateAddress).toHaveBeenCalledWith(7, 1, input, false);
   });
 
   it('answers 404 for an address the customer does not have, before validating', async () => {
@@ -212,7 +234,7 @@ describe('CustomerAddressService', () => {
     });
 
     await expect(service.remove(session, 1)).resolves.toEqual({
-      Data: { Addresses: [], MaxAddresses: MAX_CUSTOMER_ADDRESSES },
+      Data: { Addresses: [], MaxAddresses: 10 },
       Message: ADDRESS_DELETED_MESSAGE,
       ErrorList: [''],
     });

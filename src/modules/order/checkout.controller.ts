@@ -59,13 +59,12 @@ const CHECKOUT_EXAMPLE = {
 const GUEST_CHECKOUT_EXAMPLE = {
   Data: {
     ShippingAddress: {
-      FirstName: 'Jane',
-      LastName: 'Doe',
+      AddressType: 1,
+      FullName: 'Jane Doe',
       Email: 'jane@example.com',
       Phone: '+8801700000000',
       DistrictId: 14,
-      CityId: 6,
-      Area: 'Mirpur 10',
+      AreaId: 6,
       StreetAddress: 'House 12, Road 5',
       ZipPostalCode: '1216',
     },

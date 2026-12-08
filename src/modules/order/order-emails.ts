@@ -1,3 +1,4 @@
+import { addressText } from '../directory/stored-address.js';
 import { formatPrice } from '../catalog/price.formatter.js';
 import {
   type EmailBody,
@@ -38,14 +39,13 @@ export type EmailedOrder = Pick<
 >;
 
 const fullName = (address: OrderAddress): string =>
-  `${address.firstName} ${address.lastName}`.trim();
+  addressText(address).fullName;
 
 /** One line, e.g. `Jane Doe, House 12, Road 5, Mirpur 10, Mirpur, Dhaka 1216, +880...`. */
 export const addressLine = (address: OrderAddress): string =>
   [
     fullName(address),
-    address.streetAddress,
-    address.area,
+    addressText(address).streetAddress,
     address.cityName,
     [address.districtName, address.zipPostalCode].filter(Boolean).join(' '),
     address.phone,
@@ -107,10 +107,10 @@ export function orderTokens(order: EmailedOrder): MessageTokens {
   const table = orderTable(order);
   return {
     'Order.OrderNumber': order.customOrderNumber,
-    'Order.CustomerFirstName': billing.firstName,
+    'Order.CustomerFirstName': fullName(billing),
     'Order.CustomerFullName': fullName(billing),
     'Order.CustomerEmail': recipientOf(order)?.to ?? '',
-    'Order.CustomerPhone': billing.phone,
+    'Order.CustomerPhone': billing.phone ?? '',
     'Order.PaymentMethod': order.paymentMethodName,
     'Order.PaymentStatus': order.paymentStatus,
     'Order.ShippingMethod': order.shippingMethodName,
@@ -153,7 +153,7 @@ export function orderPlacedEmails(
   storeOwnerEmail: string | null,
 ): EmailMessage[] {
   const number = order.customOrderNumber;
-  const name = order.billingAddress.firstName;
+  const name = fullName(order.billingAddress);
   const emails = customerEmail(
     order,
     store,
@@ -203,7 +203,7 @@ export function orderActionEmails(
   store: StoreIdentity,
 ): EmailMessage[] {
   const number = order.customOrderNumber;
-  const name = order.billingAddress.firstName;
+  const name = fullName(order.billingAddress);
   switch (action) {
     case OrderAction.Ship:
       return customerEmail(

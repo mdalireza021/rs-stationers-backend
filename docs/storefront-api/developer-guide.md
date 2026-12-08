@@ -5,7 +5,7 @@ For the team building the Rs Stationers storefront app (Flutter). Read this firs
 
 - Base URL: `https://rs-stationers-api.vercel.app/api/v1` (a local server: `http://localhost:3000/api/v1`)
 - Swagger UI (try requests): <https://rs-stationers-api.vercel.app/api/docs>
-- Machine-readable: [`openapi-storefront.json`](openapi-storefront.json) (49 endpoints)
+- Machine-readable: [`openapi-storefront.json`](openapi-storefront.json) (52 endpoints)
 - Store: a stationery shop in Bangladesh. Prices are in taka, shown as `tk 1,450.00`.
 
 ## 1. Set up the client
@@ -150,11 +150,12 @@ checks stock; if it refuses the line stays in the wishlist and `ErrorList` says 
 
 ### 5.6 Shipping, checkout and placing the order
 
-1. **Address**: the signed-in customer picks from `GET /customer/addresses` (at most 10; add with
-   `POST /customer/addresses`). A guest types a whole address. Districts and cities come from
-   `GET /directory/districts` and `GET /directory/districts/{districtId}/cities`; `CityId` is required
-   when the district has cities.
-2. **Shipping options**: `GET /shoppingcart/estimateshipping?DistrictId=14&CityId=6`. Show the options,
+1. **Address**: the signed-in customer picks from `GET /customer/addresses` (at most
+   `MaxAddresses`; add with `POST /customer/addresses`). A guest types a whole address. Build the form
+   from `GET /directory/addressform`, and when a district is chosen load its areas with
+   `GET /district/getareasbydistrictid?districtId=14`. `AreaId` is required when the district has
+   areas.
+2. **Shipping options**: `GET /shoppingcart/estimateshipping?DistrictId=14&AreaId=6`. Show the options,
    `IsFreeShipping` and `AmountToFreeShipping` ("add tk 300 more for free delivery"). `Warnings` says
    why there are no options.
 3. **Summary**: `POST /checkout/summary` with the whole form (address, `ShippingMethodId`,
@@ -188,9 +189,12 @@ the response gives, do not invent your own.
 ### 5.8 Account
 
 `GET`/`POST /customer/info` (profile; changing `Email` also needs the current `Password`),
-`POST /customer/changepassword`, address book under `/customer/addresses`. Address `FirstName`,
-`LastName`, `Phone`, `DistrictId` and `StreetAddress` are required. Orders keep their own copy of the
-address, so editing or deleting one never changes a placed order.
+`POST /customer/changepassword`, address book under `/customer/addresses`. Each address is a model with its values, field flags and
+dropdown lists. `FullName` and `DistrictId` are always required; follow the `*Enabled` and
+`*Required` flags for the rest. `AddressType` is 1 Home, 2 Office, 3 Other, and `0` in an id means
+nothing chosen. You may post back the model you were given; `IsDefaultAddress: true` makes it the
+default. Orders keep their own copy of the address, so editing or deleting one never changes a placed
+order.
 
 ### 5.9 Static pages
 

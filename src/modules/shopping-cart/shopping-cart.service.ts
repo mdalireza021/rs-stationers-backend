@@ -445,7 +445,7 @@ export class ShoppingCartService {
       items: shippable,
       subTotal,
       districtId: query.DistrictId,
-      cityId: query.CityId ?? null,
+      cityId: query.AreaId ?? null,
     });
     const options = result.options.map((option) => ({
       ...option,

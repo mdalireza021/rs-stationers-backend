@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type {
+  AddressSettings,
   AppLandingSettings,
   StorefrontSettings,
 } from '../setting-groups.js';
@@ -11,7 +12,8 @@ export const STORE_SETTINGS_ID = 'store';
 /** Every stored setting, of every group. */
 export type SettingValues = StoreSettings &
   StorefrontSettings &
-  AppLandingSettings;
+  AppLandingSettings &
+  AddressSettings;
 
 /**
  * Every settings group, stored as a single document in `settings`. Fields
@@ -48,6 +50,34 @@ export class StoreSettingsRecord implements Partial<SettingValues> {
 
   @Prop({ type: Boolean })
   storeClosed?: boolean;
+
+  // Address
+  @Prop({ type: Boolean })
+  addressEmailEnabled?: boolean;
+
+  @Prop({ type: Boolean })
+  addressEmailRequired?: boolean;
+
+  @Prop({ type: Boolean })
+  addressPhoneEnabled?: boolean;
+
+  @Prop({ type: Boolean })
+  addressPhoneRequired?: boolean;
+
+  @Prop({ type: Boolean })
+  addressCountryEnabled?: boolean;
+
+  @Prop({ type: Boolean })
+  addressZipEnabled?: boolean;
+
+  @Prop({ type: Boolean })
+  addressZipRequired?: boolean;
+
+  @Prop({ type: Boolean })
+  addressStreetRequired?: boolean;
+
+  @Prop({ type: Number, min: 1 })
+  addressMaxPerCustomer?: number;
 
   // App landing
   @Prop({ type: Boolean })

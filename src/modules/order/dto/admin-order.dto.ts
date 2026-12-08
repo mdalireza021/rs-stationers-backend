@@ -41,17 +41,17 @@ const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
 export class AdminOrderAddressDto {
-  @ApiProperty({ example: 'Jane' })
-  firstName: string;
+  @ApiProperty({ example: 1, description: '1 Home, 2 Office, 3 Other.' })
+  addressType: number;
 
-  @ApiProperty({ example: 'Doe' })
-  lastName: string;
+  @ApiProperty({ example: 'Jane Doe' })
+  fullName: string;
 
   @ApiProperty({ type: String, nullable: true, example: 'jane@example.com' })
   email: string | null;
 
-  @ApiProperty({ example: '+8801700000000' })
-  phone: string;
+  @ApiProperty({ type: String, nullable: true, example: '+8801700000000' })
+  phone: string | null;
 
   @ApiProperty({ example: 14 })
   districtId: number;
@@ -65,11 +65,8 @@ export class AdminOrderAddressDto {
   @ApiProperty({ type: String, nullable: true, example: 'Mirpur' })
   cityName: string | null;
 
-  @ApiProperty({ type: String, nullable: true, example: 'Mirpur 10' })
-  area: string | null;
-
-  @ApiProperty({ example: 'House 12, Road 5' })
-  streetAddress: string;
+  @ApiProperty({ type: String, nullable: true, example: 'House 12, Road 5' })
+  streetAddress: string | null;
 
   @ApiProperty({ type: String, nullable: true, example: '1216' })
   zipPostalCode: string | null;
@@ -297,10 +294,12 @@ export class AdminOrderListItemDto {
   customerEmail: string | null;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
     example: '+8801700000000',
     description: 'The delivery phone.',
   })
-  phone: string;
+  phone: string | null;
 
   @ApiProperty(ENUMS.orderStatus)
   orderStatus: OrderStatus;

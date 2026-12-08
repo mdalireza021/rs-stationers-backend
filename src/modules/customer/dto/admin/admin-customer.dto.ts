@@ -73,17 +73,20 @@ export class AdminCustomerAddressDto {
   @ApiProperty({ example: 1 })
   addressId: number;
 
-  @ApiProperty({ example: 'Jane' })
-  firstName: string;
+  @ApiProperty({ example: true })
+  isDefaultAddress: boolean;
 
-  @ApiProperty({ example: 'Doe' })
-  lastName: string;
+  @ApiProperty({ example: 1, description: '1 Home, 2 Office, 3 Other.' })
+  addressType: number;
+
+  @ApiProperty({ example: 'Jane Doe' })
+  fullName: string;
 
   @ApiProperty({ type: String, nullable: true, example: 'jane@example.com' })
   email: string | null;
 
-  @ApiProperty({ example: '+8801700000000' })
-  phone: string;
+  @ApiProperty({ type: String, nullable: true, example: '+8801700000000' })
+  phone: string | null;
 
   @ApiProperty({ example: 14 })
   districtId: number;
@@ -91,11 +94,8 @@ export class AdminCustomerAddressDto {
   @ApiProperty({ type: Number, nullable: true, example: 6 })
   cityId: number | null;
 
-  @ApiProperty({ type: String, nullable: true, example: 'Mirpur 10' })
-  area: string | null;
-
-  @ApiProperty({ example: 'House 12, Road 5' })
-  streetAddress: string;
+  @ApiProperty({ type: String, nullable: true, example: 'House 12, Road 5' })
+  streetAddress: string | null;
 
   @ApiProperty({ type: String, nullable: true, example: '1216' })
   zipPostalCode: string | null;

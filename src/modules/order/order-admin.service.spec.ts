@@ -53,7 +53,7 @@ describe('OrderAdminService', () => {
       'attachment; filename="orders-2026-12-04.csv"',
     );
     const [header, row, end] = await csvLines(file);
-    expect(header.split(',')).toHaveLength(28);
+    expect(header.split(',')).toHaveLength(27);
     expect(row).toMatch(
       new RegExp(`^${order.orderId},${order.customOrderNumber},`),
     );

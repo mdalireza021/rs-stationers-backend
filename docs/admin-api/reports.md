@@ -84,7 +84,7 @@ Orders placed today (Dhaka time, cancelled ones left out), pending, unpaid and u
 | `data.latestOrders[].customerId`        | number or null             |                                                         |                                                                      |
 | `data.latestOrders[].customerName`      | string                     |                                                         | The name on the delivery address.                                    |
 | `data.latestOrders[].customerEmail`     | string or null             |                                                         |                                                                      |
-| `data.latestOrders[].phone`             | string                     |                                                         | The delivery phone.                                                  |
+| `data.latestOrders[].phone`             | string or null             |                                                         | The delivery phone.                                                  |
 | `data.latestOrders[].orderStatus`       | enum                       | one of `Pending`, `Processing`, `Complete`, `Cancelled` |                                                                      |
 | `data.latestOrders[].paymentStatus`     | enum                       | one of `Pending`, `Paid`, `Voided`                      |                                                                      |
 | `data.latestOrders[].shippingStatus`    | enum                       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                      |

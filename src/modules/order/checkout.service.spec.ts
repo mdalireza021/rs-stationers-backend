@@ -24,6 +24,7 @@ import { DiscountService } from '../discount/discount.service.js';
 import { CashOnDeliveryPaymentMethod } from '../payment/cash-on-delivery.payment-method.js';
 import { PaymentService } from '../payment/payment.service.js';
 import {
+  ADDRESS_SETTINGS,
   APP_LANDING_SETTINGS,
   STOREFRONT_SETTINGS,
   type StorefrontSettings,
@@ -107,8 +108,7 @@ const form = (change: Partial<CheckoutFormDto> = {}): CheckoutFormDto => ({
 });
 
 const wholeAddress: CustomerAddressFormDto = {
-  FirstName: ' Rahim ',
-  LastName: 'Uddin',
+  FullName: ' Rahim Uddin ',
   Phone: '+880 1800-000000',
   DistrictId: 10,
   StreetAddress: 'Road 3',
@@ -184,6 +184,8 @@ describe('CheckoutService', () => {
         {
           provide: SettingsService,
           useValue: {
+            getAddressSettings: () =>
+              Promise.resolve({ ...ADDRESS_SETTINGS.defaults }),
             getSettings: () =>
               Promise.resolve({
                 store: settings,
@@ -224,11 +226,11 @@ describe('CheckoutService', () => {
           { ProductId: 1002, Quantity: 3, UnitPrice: 120, SubTotal: 360 },
         ],
         ShippingAddress: {
-          FirstName: 'Jane',
+          FullName: 'Jane Doe',
           DistrictName: 'Dhaka',
-          CityName: 'Mirpur',
+          AreaName: 'Mirpur',
         },
-        BillingAddress: { FirstName: 'Jane', CityName: 'Mirpur' },
+        BillingAddress: { FullName: 'Jane Doe', AreaName: 'Mirpur' },
         ShippingMethodId: 1,
         ShippingMethodName: 'Standard delivery',
         IsFreeShipping: false,
@@ -269,9 +271,12 @@ describe('CheckoutService', () => {
       expect(res.Data.BillingAddress).toMatchObject({
         StreetAddress: 'Agrabad C/A',
         DistrictName: 'Chattogram',
-        CityId: null,
+        AreaId: null,
       });
-      expect(res.Data.ShippingAddress.StreetAddress).toBe('House 12, Road 5');
+      // An old record: its typed area is kept on the street.
+      expect(res.Data.ShippingAddress.StreetAddress).toBe(
+        'House 12, Road 5, Mirpur 10',
+      );
     });
 
     it('refuses to check out while the store is closed', async () => {
@@ -301,10 +306,10 @@ describe('CheckoutService', () => {
         ShippingAddress: wholeAddress,
       });
       expect(res.Data.ShippingAddress).toMatchObject({
-        FirstName: 'Rahim',
+        FullName: 'Rahim Uddin',
         Phone: '+8801800000000',
         DistrictName: 'Chattogram',
-        CityId: null,
+        AreaId: null,
       });
       expect(cart.findByOwner).toHaveBeenCalledWith(
         { key: 'guest:device-1', customerId: null, deviceId: 'device-1' },
@@ -357,13 +362,13 @@ describe('CheckoutService', () => {
             ShippingAddressId: undefined,
             ShippingAddress: {
               ...wholeAddress,
-              FirstName: ' ',
+              FullName: ' ',
               DistrictId: 14,
             },
           },
           [
-            'Data.ShippingAddress.FirstName is required',
-            'Data.ShippingAddress.CityId is required',
+            'Data.ShippingAddress.FullName is required',
+            'Data.ShippingAddress.AreaId is required',
           ],
         ],
       ];

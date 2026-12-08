@@ -110,9 +110,9 @@ export class ShippingService {
     if (!choices.districts.some((d) => d.id === districtId)) {
       errors.push('DistrictId must be a published district');
     } else if (cityId === null) {
-      if (choices.cities.length > 0) errors.push('CityId is required');
+      if (choices.cities.length > 0) errors.push('AreaId is required');
     } else if (!choices.cities.some((c) => c.id === cityId)) {
-      errors.push('CityId must be a published city of the district');
+      errors.push('AreaId must be a published area of the district');
     }
     if (errors.length) {
       throw new BadRequestException({

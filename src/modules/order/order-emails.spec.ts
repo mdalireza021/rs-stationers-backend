@@ -44,7 +44,7 @@ describe('orderPlacedEmails', () => {
       customerId: 5,
     });
     expect(email.text).toContain(
-      'Hi Jane, we have received your order RS-000007.',
+      'Hi Jane Doe, we have received your order RS-000007.',
     );
     expect(email.text).toContain(
       '2 × Classic Canvas Sneaker (Color: Red; Size: M): tk 2,900.00',

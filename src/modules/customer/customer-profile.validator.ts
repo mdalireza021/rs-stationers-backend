@@ -17,6 +17,10 @@ export interface FieldNaming {
   districtChoices: string;
   /** What a profile's city must be. */
   cityChoices: string;
+  /** The PascalCase name of an address's city: the app calls it the area. */
+  areaIdName: 'AreaId' | 'CityId';
+  /** What an address's city must be. */
+  cityChoicesOfDistrict: string;
 }
 
 /** The mobile app's names, as in its request envelope: `Data.Email`. */
@@ -24,6 +28,8 @@ export const STOREFRONT_FIELDS: FieldNaming = {
   field: (name) => `Data.${name}`,
   districtChoices: 'one of AvailableDistrict',
   cityChoices: 'one of AvailableCitys',
+  areaIdName: 'AreaId',
+  cityChoicesOfDistrict: 'a published area of the district',
 };
 
 /** The admin API's camelCase names: `email`. */
@@ -31,6 +37,8 @@ export const ADMIN_FIELDS: FieldNaming = {
   field: (name) => name.charAt(0).toLowerCase() + name.slice(1),
   districtChoices: 'a published district',
   cityChoices: 'a published city of the district',
+  areaIdName: 'CityId',
+  cityChoicesOfDistrict: 'a published city of the district',
 };
 
 /** Digits only, optionally with a leading `+`, after normalization. */

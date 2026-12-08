@@ -85,7 +85,7 @@ A page of orders, newest first. Filter by status, customer, date placed, or `q`:
 | `data.items[].customerId`        | number or null             |                                                         |                                   |
 | `data.items[].customerName`      | string                     |                                                         | The name on the delivery address. |
 | `data.items[].customerEmail`     | string or null             |                                                         |                                   |
-| `data.items[].phone`             | string                     |                                                         | The delivery phone.               |
+| `data.items[].phone`             | string or null             |                                                         | The delivery phone.               |
 | `data.items[].orderStatus`       | enum                       | one of `Pending`, `Processing`, `Complete`, `Cancelled` |                                   |
 | `data.items[].paymentStatus`     | enum                       | one of `Pending`, `Paid`, `Voided`                      |                                   |
 | `data.items[].shippingStatus`    | enum                       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                   |
@@ -171,28 +171,26 @@ The whole order with its history (every note).
     "shippingMethodId": 1,
     "shippingMethodName": "Standard delivery",
     "shippingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
     "billingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
@@ -265,28 +263,26 @@ The whole order with its history (every note).
 | `data.shippingMethodId`                 | number                     |                                                                                                                                                     |                                                                                                               |
 | `data.shippingMethodName`               | string                     |                                                                                                                                                     |                                                                                                               |
 | `data.shippingAddress`                  | object                     |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.firstName`        | string                     |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.lastName`         | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.addressType`      | number                     |                                                                                                                                                     | 1 Home, 2 Office, 3 Other.                                                                                    |
+| `data.shippingAddress.fullName`         | string                     |                                                                                                                                                     |                                                                                                               |
 | `data.shippingAddress.email`            | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.phone`            | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.phone`            | string or null             |                                                                                                                                                     |                                                                                                               |
 | `data.shippingAddress.districtId`       | number                     |                                                                                                                                                     |                                                                                                               |
 | `data.shippingAddress.districtName`     | string or null             |                                                                                                                                                     |                                                                                                               |
 | `data.shippingAddress.cityId`           | number or null             |                                                                                                                                                     |                                                                                                               |
 | `data.shippingAddress.cityName`         | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.area`             | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.streetAddress`    | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.shippingAddress.streetAddress`    | string or null             |                                                                                                                                                     |                                                                                                               |
 | `data.shippingAddress.zipPostalCode`    | string or null             |                                                                                                                                                     |                                                                                                               |
 | `data.billingAddress`                   | object                     |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.firstName`         | string                     |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.lastName`          | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.addressType`       | number                     |                                                                                                                                                     | 1 Home, 2 Office, 3 Other.                                                                                    |
+| `data.billingAddress.fullName`          | string                     |                                                                                                                                                     |                                                                                                               |
 | `data.billingAddress.email`             | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.phone`             | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.phone`             | string or null             |                                                                                                                                                     |                                                                                                               |
 | `data.billingAddress.districtId`        | number                     |                                                                                                                                                     |                                                                                                               |
 | `data.billingAddress.districtName`      | string or null             |                                                                                                                                                     |                                                                                                               |
 | `data.billingAddress.cityId`            | number or null             |                                                                                                                                                     |                                                                                                               |
 | `data.billingAddress.cityName`          | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.area`              | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.streetAddress`     | string                     |                                                                                                                                                     |                                                                                                               |
+| `data.billingAddress.streetAddress`     | string or null             |                                                                                                                                                     |                                                                                                               |
 | `data.billingAddress.zipPostalCode`     | string or null             |                                                                                                                                                     |                                                                                                               |
 | `data.items`                            | object[]                   |                                                                                                                                                     |                                                                                                               |
 | `data.items[].productId`                | number                     |                                                                                                                                                     |                                                                                                               |
@@ -371,28 +367,26 @@ Pending → Processing. The customer can no longer cancel it.
     "shippingMethodId": 1,
     "shippingMethodName": "Standard delivery",
     "shippingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
     "billingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
@@ -495,28 +489,26 @@ Not yet shipped → Shipped; the order becomes Processing.
     "shippingMethodId": 1,
     "shippingMethodName": "Standard delivery",
     "shippingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
     "billingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
@@ -619,28 +611,26 @@ Shipped → Delivered. Cash on delivery is paid then too, which completes the or
     "shippingMethodId": 1,
     "shippingMethodName": "Standard delivery",
     "shippingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
     "billingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
@@ -743,28 +733,26 @@ Pending payment → Paid, e.g. paid in advance by bank transfer. A delivered and
     "shippingMethodId": 1,
     "shippingMethodName": "Standard delivery",
     "shippingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
     "billingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
@@ -867,28 +855,26 @@ Only before it ships and is paid. The products go back into stock, the payment i
     "shippingMethodId": 1,
     "shippingMethodName": "Standard delivery",
     "shippingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
     "billingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
@@ -991,28 +977,26 @@ For a shipped order that was not accepted on delivery and has come back, still u
     "shippingMethodId": 1,
     "shippingMethodName": "Standard delivery",
     "shippingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
     "billingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
@@ -1131,28 +1115,26 @@ Example:
     "shippingMethodId": 1,
     "shippingMethodName": "Standard delivery",
     "shippingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
     "billingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
@@ -1292,28 +1274,26 @@ Example:
     "shippingMethodId": 1,
     "shippingMethodName": "Standard delivery",
     "shippingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
     "billingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
@@ -1396,33 +1376,33 @@ Replaces the delivery address, the billing address or both, with the address boo
 
 **Request body** (`application/json`, required)
 
-| Field                           | Type               | Required | Rules           | Description                                                                                                                                         |
-| ------------------------------- | ------------------ | -------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `updatedAt`                     | string (date-time) | yes      |                 | The order's `updatedAt` as read. A different one is refused (409).                                                                                  |
-| `recalculateShipping`           | boolean            | no       | default `false` | Price shipping again with the order's shipping method for the address and the edited items. Without it or `orderShipping`, shipping stays as it is. |
-| `orderShipping`                 | number             | no       | min 0           | Sets the shipping instead; not with `recalculateShipping`.                                                                                          |
-| `note`                          | string             | no       | max length 2000 | Added to the order's history after the note saying what changed.                                                                                    |
-| `displayNoteToCustomer`         | boolean            | no       | default `false` | Show `note` on the customer's order page.                                                                                                           |
-| `shippingAddress`               | object             | no       |                 | Replaces the delivery address. Leave out to keep it.                                                                                                |
-| `shippingAddress.firstName`     | string             | yes      |                 |                                                                                                                                                     |
-| `shippingAddress.lastName`      | string             | yes      |                 |                                                                                                                                                     |
-| `shippingAddress.email`         | string or null     | no       |                 |                                                                                                                                                     |
-| `shippingAddress.phone`         | string             | yes      |                 | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +.                                                         |
-| `shippingAddress.districtId`    | number             | yes      |                 | A published district.                                                                                                                               |
-| `shippingAddress.cityId`        | number or null     | no       |                 | A published city of the district; required when the district has any.                                                                               |
-| `shippingAddress.area`          | string or null     | no       |                 |                                                                                                                                                     |
-| `shippingAddress.streetAddress` | string             | yes      |                 |                                                                                                                                                     |
-| `shippingAddress.zipPostalCode` | string or null     | no       |                 |                                                                                                                                                     |
-| `billingAddress`                | object             | no       |                 | Replaces the billing address. Leave out to keep it.                                                                                                 |
-| `billingAddress.firstName`      | string             | yes      |                 |                                                                                                                                                     |
-| `billingAddress.lastName`       | string             | yes      |                 |                                                                                                                                                     |
-| `billingAddress.email`          | string or null     | no       |                 |                                                                                                                                                     |
-| `billingAddress.phone`          | string             | yes      |                 | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +.                                                         |
-| `billingAddress.districtId`     | number             | yes      |                 | A published district.                                                                                                                               |
-| `billingAddress.cityId`         | number or null     | no       |                 | A published city of the district; required when the district has any.                                                                               |
-| `billingAddress.area`           | string or null     | no       |                 |                                                                                                                                                     |
-| `billingAddress.streetAddress`  | string             | yes      |                 |                                                                                                                                                     |
-| `billingAddress.zipPostalCode`  | string or null     | no       |                 |                                                                                                                                                     |
+| Field                              | Type               | Required | Rules           | Description                                                                                                                                         |
+| ---------------------------------- | ------------------ | -------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `updatedAt`                        | string (date-time) | yes      |                 | The order's `updatedAt` as read. A different one is refused (409).                                                                                  |
+| `recalculateShipping`              | boolean            | no       | default `false` | Price shipping again with the order's shipping method for the address and the edited items. Without it or `orderShipping`, shipping stays as it is. |
+| `orderShipping`                    | number             | no       | min 0           | Sets the shipping instead; not with `recalculateShipping`.                                                                                          |
+| `note`                             | string             | no       | max length 2000 | Added to the order's history after the note saying what changed.                                                                                    |
+| `displayNoteToCustomer`            | boolean            | no       | default `false` | Show `note` on the customer's order page.                                                                                                           |
+| `shippingAddress`                  | object             | no       |                 | Replaces the delivery address. Leave out to keep it.                                                                                                |
+| `shippingAddress.isDefaultAddress` | boolean            | no       |                 | True makes this the default address; otherwise the default stays.                                                                                   |
+| `shippingAddress.addressType`      | number             | no       |                 | 1 Home (when left out), 2 Office, 3 Other.                                                                                                          |
+| `shippingAddress.fullName`         | string             | yes      |                 |                                                                                                                                                     |
+| `shippingAddress.email`            | string or null     | no       |                 |                                                                                                                                                     |
+| `shippingAddress.phone`            | string or null     | no       |                 | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +.                                                         |
+| `shippingAddress.districtId`       | number             | yes      |                 | A published district.                                                                                                                               |
+| `shippingAddress.cityId`           | number or null     | no       |                 | A published city of the district; required when the district has any.                                                                               |
+| `shippingAddress.streetAddress`    | string or null     | no       |                 |                                                                                                                                                     |
+| `shippingAddress.zipPostalCode`    | string or null     | no       |                 |                                                                                                                                                     |
+| `billingAddress`                   | object             | no       |                 | Replaces the billing address. Leave out to keep it.                                                                                                 |
+| `billingAddress.isDefaultAddress`  | boolean            | no       |                 | True makes this the default address; otherwise the default stays.                                                                                   |
+| `billingAddress.addressType`       | number             | no       |                 | 1 Home (when left out), 2 Office, 3 Other.                                                                                                          |
+| `billingAddress.fullName`          | string             | yes      |                 |                                                                                                                                                     |
+| `billingAddress.email`             | string or null     | no       |                 |                                                                                                                                                     |
+| `billingAddress.phone`             | string or null     | no       |                 | Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +.                                                         |
+| `billingAddress.districtId`        | number             | yes      |                 | A published district.                                                                                                                               |
+| `billingAddress.cityId`            | number or null     | no       |                 | A published city of the district; required when the district has any.                                                                               |
+| `billingAddress.streetAddress`     | string or null     | no       |                 |                                                                                                                                                     |
+| `billingAddress.zipPostalCode`     | string or null     | no       |                 |                                                                                                                                                     |
 
 Example:
 
@@ -1434,24 +1414,24 @@ Example:
   "note": "The customer asked for one more notebook by phone.",
   "displayNoteToCustomer": false,
   "shippingAddress": {
-    "firstName": "Jane",
-    "lastName": "Doe",
+    "isDefaultAddress": false,
+    "addressType": 1,
+    "fullName": "Jane Doe",
     "email": "jane@example.com",
     "phone": "+8801700000000",
     "districtId": 14,
     "cityId": 6,
-    "area": "Mirpur 10",
     "streetAddress": "House 12, Road 5",
     "zipPostalCode": "1216"
   },
   "billingAddress": {
-    "firstName": "Jane",
-    "lastName": "Doe",
+    "isDefaultAddress": false,
+    "addressType": 1,
+    "fullName": "Jane Doe",
     "email": "jane@example.com",
     "phone": "+8801700000000",
     "districtId": 14,
     "cityId": 6,
-    "area": "Mirpur 10",
     "streetAddress": "House 12, Road 5",
     "zipPostalCode": "1216"
   }
@@ -1480,28 +1460,26 @@ Example:
     "shippingMethodId": 1,
     "shippingMethodName": "Standard delivery",
     "shippingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },
     "billingAddress": {
-      "firstName": "Jane",
-      "lastName": "Doe",
+      "addressType": 1,
+      "fullName": "Jane Doe",
       "email": "jane@example.com",
       "phone": "+8801700000000",
       "districtId": 14,
       "districtName": "Dhaka",
       "cityId": 6,
       "cityName": "Mirpur",
-      "area": "Mirpur 10",
       "streetAddress": "House 12, Road 5",
       "zipPostalCode": "1216"
     },

@@ -16,13 +16,12 @@ const exec = <T>(value: T) => ({ exec: () => Promise.resolve(value) });
 const lean = <T>(value: T) => ({ lean: () => exec(value) });
 
 const input: CustomerAddressInput = {
-  firstName: 'Jane',
-  lastName: 'Doe',
+  addressType: 1,
+  fullName: 'Jane Doe',
   email: null,
   phone: '+8801700000000',
   districtId: 14,
   cityId: 6,
-  area: null,
   streetAddress: 'House 12',
   zipPostalCode: null,
 };
@@ -107,15 +106,19 @@ describe('CustomerRepository', () => {
       { ...LIVE_7, 'addresses.addressId': 2 },
       {
         $set: {
-          'addresses.$.firstName': 'Jane',
-          'addresses.$.lastName': 'Doe',
+          'addresses.$.addressType': 1,
+          'addresses.$.fullName': 'Jane Doe',
           'addresses.$.email': null,
           'addresses.$.phone': '+8801700000000',
           'addresses.$.districtId': 14,
           'addresses.$.cityId': 6,
-          'addresses.$.area': null,
           'addresses.$.streetAddress': 'House 12',
           'addresses.$.zipPostalCode': null,
+        },
+        $unset: {
+          'addresses.$.firstName': 1,
+          'addresses.$.lastName': 1,
+          'addresses.$.area': 1,
         },
       },
       {

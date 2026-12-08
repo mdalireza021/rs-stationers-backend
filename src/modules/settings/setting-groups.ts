@@ -116,3 +116,32 @@ export const APP_LANDING_SETTINGS = settingGroup<AppLandingSettings>({
   logoUrl: '',
   countryCode: '',
 });
+
+/** Which address fields the store shows and requires, and how many are kept. */
+export interface AddressSettings {
+  addressEmailEnabled: boolean;
+  addressEmailRequired: boolean;
+  addressPhoneEnabled: boolean;
+  addressPhoneRequired: boolean;
+  /** Whether address forms show the country. */
+  addressCountryEnabled: boolean;
+  addressZipEnabled: boolean;
+  addressZipRequired: boolean;
+  addressStreetRequired: boolean;
+  /** Most addresses a customer can keep. */
+  addressMaxPerCustomer: number;
+}
+
+export const ADDRESS_SETTINGS = settingGroup<AddressSettings>({
+  addressEmailEnabled: true,
+  addressEmailRequired: false,
+  addressPhoneEnabled: true,
+  addressPhoneRequired: true,
+  addressCountryEnabled: true,
+  addressZipEnabled: true,
+  addressZipRequired: false,
+  addressStreetRequired: true,
+  addressMaxPerCustomer: 10,
+});
+
+export const MAX_ADDRESSES_PER_CUSTOMER_LIMIT = 50;

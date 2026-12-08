@@ -15,6 +15,10 @@ import {
   StoreSettingsResponseDto,
 } from './dto/store-settings.dto.js';
 import {
+  AddressSettingsDto,
+  AddressSettingsResponseDto,
+} from './dto/address-settings.dto.js';
+import {
   StorefrontSettingsDto,
   StorefrontSettingsResponseDto,
 } from './dto/storefront-settings.dto.js';
@@ -94,5 +98,36 @@ export class AdminSettingsController {
     @Body() settings: StorefrontSettingsDto,
   ): Promise<StorefrontSettingsDto> {
     return this.settingsService.updateStorefrontSettings(settings);
+  }
+
+  @Get('address')
+  @ResponseMessage('Address settings')
+  @ApiOperation({
+    summary: 'Get address settings',
+    description: `${ADMIN_NOTE} Which address fields are shown and required, and how many addresses a customer can keep. Settings never saved have their default values.`,
+  })
+  @ApiOkResponse({
+    description: 'The address settings in effect.',
+    type: AddressSettingsResponseDto,
+  })
+  getAddress(): Promise<AddressSettingsDto> {
+    return this.settingsService.getAddressSettings();
+  }
+
+  @Put('address')
+  @ResponseMessage('Address settings saved')
+  @ApiOperation({
+    summary: 'Replace address settings',
+    description: `${ADMIN_NOTE} ${REPLACE_NOTE} A field that is not shown is never required and is not saved. Lowering the limit keeps existing addresses.`,
+  })
+  @ApiOkResponse({
+    description: 'The saved address settings.',
+    type: AddressSettingsResponseDto,
+  })
+  @ApiBadRequestResponse(INVALID_DOCS)
+  updateAddress(
+    @Body() settings: AddressSettingsDto,
+  ): Promise<AddressSettingsDto> {
+    return this.settingsService.updateAddressSettings(settings);
   }
 }

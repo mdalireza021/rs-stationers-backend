@@ -30,7 +30,6 @@ import { API_TAGS } from '../../shared/constants/app.constants.js';
 import { Permission } from '../security/permissions.js';
 import { RequirePermission } from '../security/require-permission.decorator.js';
 import { CustomerAddressAdminService } from './customer-address-admin.service.js';
-import { MAX_CUSTOMER_ADDRESSES } from './customer.constants.js';
 import {
   AdminCustomerAddressFormDto,
   AdminCustomerAddressListResponseDto,
@@ -43,7 +42,7 @@ const ADDRESS_ID = 'addressId';
 
 const ADMIN_NOTE =
   'Requires the `deviceId` header and the `Token` of a customer with the `ManageCustomers` permission.';
-const ADDRESS_RULES = `The same rules as the customer's own address book: names, phone, district and street are required, the district must be published, and so must the city, which a district with published cities needs. At most ${MAX_CUSTOMER_ADDRESSES} addresses. Orders keep their own copy of an address.`;
+const ADDRESS_RULES = `The same rules as the customer's own address book: full name and district are required, the district must be published, and so must the city, which a district with published cities needs; the address settings decide about email, phone, street and zip code, and how many addresses are kept. Orders keep their own copy of an address.`;
 
 const idParam = (name: string) =>
   ApiParam({

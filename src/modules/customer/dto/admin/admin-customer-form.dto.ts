@@ -186,15 +186,28 @@ export class AdminCustomerPasswordFormDto {
 
 /** Body of creating or replacing an address in a customer's address book. */
 export class AdminCustomerAddressFormDto {
-  @ApiProperty({ example: 'Jane' })
-  @IsString()
-  @MaxLength(100)
-  firstName: string;
+  @ApiPropertyOptional({
+    type: Boolean,
+    example: false,
+    description:
+      'True makes this the default address; otherwise the default stays.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isDefaultAddress?: boolean;
 
-  @ApiProperty({ example: 'Doe' })
+  @ApiPropertyOptional({
+    example: 1,
+    description: '1 Home (when left out), 2 Office, 3 Other.',
+  })
+  @IsOptional()
+  @IsInt()
+  addressType?: number;
+
+  @ApiProperty({ example: 'Jane Doe' })
   @IsString()
-  @MaxLength(100)
-  lastName: string;
+  @MaxLength(200)
+  fullName: string;
 
   @ApiPropertyOptional({
     type: String,
@@ -206,14 +219,17 @@ export class AdminCustomerAddressFormDto {
   @MaxLength(254)
   email?: string | null;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     example: '+8801700000000',
     description:
       'Spaces, `-`, `(`, `)` and `.` are dropped; then 7 to 15 digits, optionally starting with +.',
   })
+  @IsOptional()
   @IsString()
   @MaxLength(32)
-  phone: string;
+  phone?: string | null;
 
   @ApiProperty({ example: 14, description: 'A published district.' })
   @IsInt()
@@ -234,16 +250,15 @@ export class AdminCustomerAddressFormDto {
   @Max(MAX_ID)
   cityId?: number | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true, example: 'Mirpur 10' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'House 12, Road 5',
+  })
   @IsOptional()
   @IsString()
-  @MaxLength(100)
-  area?: string | null;
-
-  @ApiProperty({ example: 'House 12, Road 5' })
-  @IsString()
   @MaxLength(255)
-  streetAddress: string;
+  streetAddress?: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true, example: '1216' })
   @IsOptional()

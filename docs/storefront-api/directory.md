@@ -4,10 +4,86 @@
 
 Back to the [storefront API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path                                                                                  | What it does                  | Token  |
-| ------ | ------------------------------------------------------------------------------------- | ----------------------------- | ------ |
-| `GET`  | [`/directory/districts`](#get-directorydistricts)                                     | List districts                | `none` |
-| `GET`  | [`/directory/districts/{districtId}/cities`](#get-directorydistrictsdistrictidcities) | List the cities of a district | `none` |
+| Method | Path                                                                                  | What it does                                     | Token  |
+| ------ | ------------------------------------------------------------------------------------- | ------------------------------------------------ | ------ |
+| `GET`  | [`/directory/addressform`](#get-directoryaddressform)                                 | Get a blank address form                         | `none` |
+| `GET`  | [`/directory/districts`](#get-directorydistricts)                                     | List districts                                   | `none` |
+| `GET`  | [`/directory/districts/{districtId}/cities`](#get-directorydistrictsdistrictidcities) | List the cities of a district                    | `none` |
+| `GET`  | [`/district/getareasbydistrictid`](#get-districtgetareasbydistrictid)                 | List the areas of a district for an address form | `none` |
+
+### GET /directory/addressform
+
+**Get a blank address form**
+
+Token: not used.
+
+Requires the `deviceId` header; no `Token` is needed, so guests can check out. Returns an empty address model with the countries, the districts and which fields the store shows and requires.
+
+**Responses**
+
+- **200** The blank form.
+
+```json
+{
+  "Data": {
+    "Id": 1,
+    "IsDefaultAddress": true,
+    "AddressType": 1,
+    "FullName": "Jane Doe",
+    "Email": "jane@example.com",
+    "EmailEnabled": true,
+    "EmailRequired": false,
+    "Phone": "+8801700000000",
+    "PhoneEnabled": true,
+    "PhoneRequired": true,
+    "CountryId": 19,
+    "CountryName": "Bangladesh",
+    "EnableCountry": true,
+    "AvailableCountries": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ],
+    "DistrictId": 14,
+    "DistrictName": "Dhaka",
+    "AvailableDistricts": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ],
+    "AreaId": 6,
+    "AreaName": "Mirpur",
+    "AvailableAreas": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ],
+    "StreetAddress": "House 12, Road 5",
+    "StreetAddressRequired": true,
+    "ZipPostalCode": "1216",
+    "ZipPostalCodeEnabled": true,
+    "ZipPostalCodeRequired": false
+  },
+  "Message": "",
+  "ErrorList": [""]
+}
+```
+
+- **400** The `deviceId` header or the district id is invalid.
+
+---
 
 ### GET /directory/districts
 
@@ -70,4 +146,45 @@ Requires the `deviceId` header; no `Token` is needed. Returns the cities and are
 ```
 
 - **400** The `deviceId` header or the district id is invalid.
+- **404** There is no such district, or it is not published.
+
+---
+
+### GET /district/getareasbydistrictid
+
+**List the areas of a district for an address form**
+
+Token: not used.
+
+Requires the `deviceId` header; no `Token` is needed. Returns `AvailableAreas` for the address form when a district is chosen.
+
+**Parameters**
+
+| Name         | In    | Type   | Required | Rules                 | Description                                      |
+| ------------ | ----- | ------ | -------- | --------------------- | ------------------------------------------------ |
+| `districtId` | query | number | yes      | min 0; max 2147483647 | The chosen district; 0 gives only "Select Area". |
+
+**Responses**
+
+- **200** The district's areas.
+
+```json
+{
+  "Data": {
+    "AvailableAreas": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ]
+  },
+  "Message": "",
+  "ErrorList": [""]
+}
+```
+
+- **400** The `deviceId` header or `districtId` is missing or invalid.
 - **404** There is no such district, or it is not published.

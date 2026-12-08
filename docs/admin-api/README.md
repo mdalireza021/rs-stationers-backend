@@ -3,7 +3,7 @@
 # Admin API reference
 
 For the mobile app team. Every admin endpoint with its HTTP method, path, permission, parameters,
-request body and response JSON. 117 endpoints in 19 areas.
+request body and response JSON. 119 endpoints in 19 areas.
 
 Also available:
 
@@ -78,6 +78,8 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 
 - [Reports](reports.md): 10 endpoints
 - [Customers](customers.md): 18 endpoints
+- [Settings](settings.md): 6 endpoints
+- [Mobile API](mobile-api.md): 6 endpoints
 - [Categories](categories.md): 5 endpoints
 - [Manufacturers](manufacturers.md): 5 endpoints
 - [Products](products.md): 8 endpoints
@@ -85,8 +87,6 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 - [Message templates](message-templates.md): 5 endpoints
 - [Activity log](activity-log.md): 1 endpoints
 - [Home page sliders](home-page-sliders.md): 5 endpoints
-- [Settings](settings.md): 4 endpoints
-- [Mobile API](mobile-api.md): 6 endpoints
 - [Current carts](current-carts.md): 1 endpoints
 - [Shipping](shipping.md): 10 endpoints
 - [Topics](topics.md): 5 endpoints
@@ -128,6 +128,18 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `DELETE` | [`/admin/customers/{customerId}/addresses/{addressId}`](customers.md#delete-admincustomerscustomeridaddressesaddressid) | Delete one of a customer's addresses         | `ManageCustomers`              |
 | `GET`    | [`/admin/customers/{customerId}/cart`](customers.md#get-admincustomerscustomeridcart)                                   | Get a customer's shopping cart               | `ManageCustomers`              |
 | `GET`    | [`/admin/customers/{customerId}/wishlist`](customers.md#get-admincustomerscustomeridwishlist)                           | Get a customer's wishlist                    | `ManageCustomers`              |
+| `GET`    | [`/admin/settings`](settings.md#get-adminsettings)                                                                      | Get store settings                           | `ManageSettings`               |
+| `PUT`    | [`/admin/settings`](settings.md#put-adminsettings)                                                                      | Replace store settings                       | `ManageSettings`               |
+| `GET`    | [`/admin/settings/storefront`](settings.md#get-adminsettingsstorefront)                                                 | Get storefront settings                      | `ManageSettings`               |
+| `PUT`    | [`/admin/settings/storefront`](settings.md#put-adminsettingsstorefront)                                                 | Replace storefront settings                  | `ManageSettings`               |
+| `GET`    | [`/admin/settings/address`](settings.md#get-adminsettingsaddress)                                                       | Get address settings                         | `ManageSettings`               |
+| `PUT`    | [`/admin/settings/address`](settings.md#put-adminsettingsaddress)                                                       | Replace address settings                     | `ManageSettings`               |
+| `GET`    | [`/admin/settings/app-landing`](mobile-api.md#get-adminsettingsapp-landing)                                             | Get app landing settings                     | `ManageMobileApiConfiguration` |
+| `PUT`    | [`/admin/settings/app-landing`](mobile-api.md#put-adminsettingsapp-landing)                                             | Replace app landing settings                 | `ManageMobileApiConfiguration` |
+| `GET`    | [`/admin/mobile-devices`](mobile-api.md#get-adminmobile-devices)                                                        | List mobile devices                          | `ManageMobileDevices`          |
+| `GET`    | [`/admin/mobile-devices/{mobileDeviceId}`](mobile-api.md#get-adminmobile-devicesmobiledeviceid)                         | Get a mobile device                          | `ManageMobileDevices`          |
+| `GET`    | [`/admin/firebase-service-account`](mobile-api.md#get-adminfirebase-service-account)                                    | Get the Firebase service account status      | `ManageFirebaseServiceAccount` |
+| `PUT`    | [`/admin/firebase-service-account`](mobile-api.md#put-adminfirebase-service-account)                                    | Upload the Firebase service account          | `ManageFirebaseServiceAccount` |
 | `GET`    | [`/admin/categories`](categories.md#get-admincategories)                                                                | List categories                              | `ManageCatalog`                |
 | `POST`   | [`/admin/categories`](categories.md#post-admincategories)                                                               | Create a category                            | `ManageCatalog`                |
 | `GET`    | [`/admin/categories/{categoryId}`](categories.md#get-admincategoriescategoryid)                                         | Get a category                               | `ManageCatalog`                |
@@ -160,16 +172,6 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `GET`    | [`/admin/home-sliders/{sliderId}`](home-page-sliders.md#get-adminhome-sliderssliderid)                                  | Get a slide                                  | `ManageContent`                |
 | `PUT`    | [`/admin/home-sliders/{sliderId}`](home-page-sliders.md#put-adminhome-sliderssliderid)                                  | Replace a slide                              | `ManageContent`                |
 | `DELETE` | [`/admin/home-sliders/{sliderId}`](home-page-sliders.md#delete-adminhome-sliderssliderid)                               | Delete a slide                               | `ManageContent`                |
-| `GET`    | [`/admin/settings`](settings.md#get-adminsettings)                                                                      | Get store settings                           | `ManageSettings`               |
-| `PUT`    | [`/admin/settings`](settings.md#put-adminsettings)                                                                      | Replace store settings                       | `ManageSettings`               |
-| `GET`    | [`/admin/settings/storefront`](settings.md#get-adminsettingsstorefront)                                                 | Get storefront settings                      | `ManageSettings`               |
-| `PUT`    | [`/admin/settings/storefront`](settings.md#put-adminsettingsstorefront)                                                 | Replace storefront settings                  | `ManageSettings`               |
-| `GET`    | [`/admin/settings/app-landing`](mobile-api.md#get-adminsettingsapp-landing)                                             | Get app landing settings                     | `ManageMobileApiConfiguration` |
-| `PUT`    | [`/admin/settings/app-landing`](mobile-api.md#put-adminsettingsapp-landing)                                             | Replace app landing settings                 | `ManageMobileApiConfiguration` |
-| `GET`    | [`/admin/mobile-devices`](mobile-api.md#get-adminmobile-devices)                                                        | List mobile devices                          | `ManageMobileDevices`          |
-| `GET`    | [`/admin/mobile-devices/{mobileDeviceId}`](mobile-api.md#get-adminmobile-devicesmobiledeviceid)                         | Get a mobile device                          | `ManageMobileDevices`          |
-| `GET`    | [`/admin/firebase-service-account`](mobile-api.md#get-adminfirebase-service-account)                                    | Get the Firebase service account status      | `ManageFirebaseServiceAccount` |
-| `PUT`    | [`/admin/firebase-service-account`](mobile-api.md#put-adminfirebase-service-account)                                    | Upload the Firebase service account          | `ManageFirebaseServiceAccount` |
 | `GET`    | [`/admin/shopping-carts`](current-carts.md#get-adminshopping-carts)                                                     | List current shopping carts or wishlists     | `ManageCurrentCarts`           |
 | `GET`    | [`/admin/shipping/methods`](shipping.md#get-adminshippingmethods)                                                       | List shipping methods                        | `ManageShipping`               |
 | `POST`   | [`/admin/shipping/methods`](shipping.md#post-adminshippingmethods)                                                      | Create a shipping method                     | `ManageShipping`               |

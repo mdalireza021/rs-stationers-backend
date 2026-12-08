@@ -658,7 +658,7 @@
     },
     "/api/v1/customer/addresses": {
       "get": {
-        "description": "Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer. Returns the saved addresses, oldest first, with the names of their district and city, and how many the address book can hold (10).",
+        "description": "Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer. Returns the saved addresses as address models, oldest first, and how many the address book can hold (`MaxAddresses`).",
         "operationId": "CustomerAddressController_list",
         "parameters": [],
         "responses": {
@@ -705,7 +705,7 @@
         ]
       },
       "post": {
-        "description": "Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer. `FirstName`, `LastName`, `Phone`, `DistrictId` and `StreetAddress` are required, and `CityId` too when the district has cities. Text is trimmed and blank text counts as missing. The district and city must be published, and the city must belong to the district. The address book holds at most 10 addresses. Returns the saved address with its `Id`.",
+        "description": "Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer. `FullName` and `DistrictId` are required, and `AreaId` too when the district has areas; the address settings decide about `Email`, `Phone`, `StreetAddress` and `ZipPostalCode` (see the flags of the model). Text is trimmed and blank text counts as missing. The district and area must be published, and the area must belong to the district. `AddressType` is 1 Home, 2 Office or 3 Other. The address book holds at most `MaxAddresses` addresses. Returns the saved address with its `Id`.",
         "operationId": "CustomerAddressController_add",
         "parameters": [],
         "requestBody": {
@@ -720,13 +720,14 @@
                   "summary": "Delivery address",
                   "value": {
                     "Data": {
-                      "FirstName": "Jane",
-                      "LastName": "Doe",
+                      "IsDefaultAddress": true,
+                      "AddressType": 1,
+                      "FullName": "Jane Doe",
                       "Email": "jane@example.com",
                       "Phone": "+8801700000000",
+                      "CountryId": 19,
                       "DistrictId": 14,
-                      "CityId": 6,
-                      "Area": "Mirpur 10",
+                      "AreaId": 6,
                       "StreetAddress": "House 12, Road 5",
                       "ZipPostalCode": "1216"
                     }
@@ -852,7 +853,7 @@
         ]
       },
       "put": {
-        "description": "Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer. Send the whole address. `FirstName`, `LastName`, `Phone`, `DistrictId` and `StreetAddress` are required, and `CityId` too when the district has cities. Text is trimmed and blank text counts as missing. The district and city must be published, and the city must belong to the district. Orders already placed keep the address they were placed with.",
+        "description": "Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer. Send the whole address. `FullName` and `DistrictId` are required, and `AreaId` too when the district has areas; the address settings decide about `Email`, `Phone`, `StreetAddress` and `ZipPostalCode` (see the flags of the model). Text is trimmed and blank text counts as missing. The district and area must be published, and the area must belong to the district. `AddressType` is 1 Home, 2 Office or 3 Other. Orders already placed keep the address they were placed with.",
         "operationId": "CustomerAddressController_update",
         "parameters": [
           {
@@ -880,13 +881,14 @@
                   "summary": "Edited address",
                   "value": {
                     "Data": {
-                      "FirstName": "Jane",
-                      "LastName": "Doe",
+                      "IsDefaultAddress": true,
+                      "AddressType": 1,
+                      "FullName": "Jane Doe",
                       "Email": "jane@example.com",
                       "Phone": "+8801700000000",
+                      "CountryId": 19,
                       "DistrictId": 14,
-                      "CityId": 6,
-                      "Area": "Mirpur 10",
+                      "AreaId": 6,
                       "StreetAddress": "House 12, Road 5",
                       "ZipPostalCode": "1216"
                     }
@@ -1260,6 +1262,44 @@
         ]
       }
     },
+    "/api/v1/directory/addressform": {
+      "get": {
+        "description": "Requires the `deviceId` header; no `Token` is needed, so guests can check out. Returns an empty address model with the countries, the districts and which fields the store shows and requires.",
+        "operationId": "DirectoryController_addressForm",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The blank form.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressFormResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the district id is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Get a blank address form",
+        "tags": [
+          "Directory"
+        ]
+      }
+    },
     "/api/v1/directory/districts": {
       "get": {
         "description": "Requires the `deviceId` header; no `Token` is needed. Returns every district customers can choose for an address, in display order.",
@@ -1354,6 +1394,67 @@
           }
         ],
         "summary": "List the cities of a district",
+        "tags": [
+          "Directory"
+        ]
+      }
+    },
+    "/api/v1/district/getareasbydistrictid": {
+      "get": {
+        "description": "Requires the `deviceId` header; no `Token` is needed. Returns `AvailableAreas` for the address form when a district is chosen.",
+        "operationId": "DistrictController_areas",
+        "parameters": [
+          {
+            "name": "districtId",
+            "required": true,
+            "in": "query",
+            "description": "The chosen district; 0 gives only \"Select Area\".",
+            "schema": {
+              "minimum": 0,
+              "maximum": 2147483647,
+              "example": 14,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The district's areas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AreaListResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or `districtId` is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such district, or it is not published.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "List the areas of a district for an address form",
         "tags": [
           "Directory"
         ]
@@ -2213,10 +2314,10 @@
             }
           },
           {
-            "name": "CityId",
+            "name": "AreaId",
             "required": false,
             "in": "query",
-            "description": "A published city of the district. Required when the district has cities.",
+            "description": "A published area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas.",
             "schema": {
               "minimum": 1,
               "maximum": 2147483647,
@@ -3414,13 +3515,12 @@
                   "value": {
                     "Data": {
                       "ShippingAddress": {
-                        "FirstName": "Jane",
-                        "LastName": "Doe",
+                        "AddressType": 1,
+                        "FullName": "Jane Doe",
                         "Email": "jane@example.com",
                         "Phone": "+8801700000000",
                         "DistrictId": 14,
-                        "CityId": 6,
-                        "Area": "Mirpur 10",
+                        "AreaId": 6,
                         "StreetAddress": "House 12, Road 5",
                         "ZipPostalCode": "1216"
                       },
@@ -3520,13 +3620,12 @@
                   "value": {
                     "Data": {
                       "ShippingAddress": {
-                        "FirstName": "Jane",
-                        "LastName": "Doe",
+                        "AddressType": 1,
+                        "FullName": "Jane Doe",
                         "Email": "jane@example.com",
                         "Phone": "+8801700000000",
                         "DistrictId": 14,
-                        "CityId": 6,
-                        "Area": "Mirpur 10",
+                        "AreaId": 6,
                         "StreetAddress": "House 12, Road 5",
                         "ZipPostalCode": "1216"
                       },
@@ -4188,6 +4287,195 @@
           "TotalWishlistProducts"
         ]
       },
+      "AddressFormResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/AddressModelDto"
+          },
+          "Message": {
+            "type": "string",
+            "nullable": true,
+            "example": ""
+          },
+          "ErrorList": {
+            "nullable": true,
+            "example": [
+              ""
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "AddressModelDto": {
+        "type": "object",
+        "properties": {
+          "Id": {
+            "type": "number",
+            "example": 1,
+            "description": "The address id, numbered per customer; 0 in a blank form."
+          },
+          "IsDefaultAddress": {
+            "type": "boolean",
+            "example": true,
+            "description": "One saved address of a customer is the default."
+          },
+          "AddressType": {
+            "type": "number",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "example": 1,
+            "description": "1 Home, 2 Office, 3 Other."
+          },
+          "FullName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Jane Doe"
+          },
+          "Email": {
+            "type": "string",
+            "nullable": true,
+            "example": "jane@example.com"
+          },
+          "EmailEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "EmailRequired": {
+            "type": "boolean",
+            "example": false
+          },
+          "Phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "+8801700000000"
+          },
+          "PhoneEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "PhoneRequired": {
+            "type": "boolean",
+            "example": true
+          },
+          "CountryId": {
+            "type": "number",
+            "example": 19
+          },
+          "CountryName": {
+            "type": "string",
+            "example": "Bangladesh"
+          },
+          "EnableCountry": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether to show the country."
+          },
+          "AvailableCountries": {
+            "description": "The countries the store delivers to.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerAddressOptionDto"
+            }
+          },
+          "DistrictId": {
+            "type": "number",
+            "nullable": true,
+            "example": 14
+          },
+          "DistrictName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Dhaka",
+            "description": "Null without a district, or when it is no longer offered."
+          },
+          "AvailableDistricts": {
+            "description": "Every district that can be chosen.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerAddressOptionDto"
+            }
+          },
+          "AreaId": {
+            "type": "number",
+            "nullable": true,
+            "example": 6
+          },
+          "AreaName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Mirpur",
+            "description": "Null without an area, or when it is no longer offered."
+          },
+          "AvailableAreas": {
+            "description": "The areas of the chosen district (`GET /district/getareasbydistrictid`); only the \"Select Area\" entry without one.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerAddressOptionDto"
+            }
+          },
+          "StreetAddress": {
+            "type": "string",
+            "nullable": true,
+            "example": "House 12, Road 5"
+          },
+          "StreetAddressRequired": {
+            "type": "boolean",
+            "example": true
+          },
+          "ZipPostalCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "1216"
+          },
+          "ZipPostalCodeEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "ZipPostalCodeRequired": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "required": [
+          "Id",
+          "IsDefaultAddress",
+          "AddressType",
+          "FullName",
+          "Email",
+          "EmailEnabled",
+          "EmailRequired",
+          "Phone",
+          "PhoneEnabled",
+          "PhoneRequired",
+          "CountryId",
+          "CountryName",
+          "EnableCountry",
+          "AvailableCountries",
+          "DistrictId",
+          "DistrictName",
+          "AvailableDistricts",
+          "AreaId",
+          "AreaName",
+          "AvailableAreas",
+          "StreetAddress",
+          "StreetAddressRequired",
+          "ZipPostalCode",
+          "ZipPostalCodeEnabled",
+          "ZipPostalCodeRequired"
+        ]
+      },
       "AppLandingSettingsDto": {
         "type": "object",
         "properties": {
@@ -4503,6 +4791,49 @@
         },
         "required": [
           "Data"
+        ]
+      },
+      "AreaListDto": {
+        "type": "object",
+        "properties": {
+          "AvailableAreas": {
+            "description": "The \"Select Area\" entry, then the areas of the district.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerAddressOptionDto"
+            }
+          }
+        },
+        "required": [
+          "AvailableAreas"
+        ]
+      },
+      "AreaListResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/AreaListDto"
+          },
+          "Message": {
+            "type": "string",
+            "nullable": true,
+            "example": ""
+          },
+          "ErrorList": {
+            "nullable": true,
+            "example": [
+              ""
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
         ]
       },
       "AttributeChangeFormDto": {
@@ -5357,23 +5688,30 @@
           "CustomProperties"
         ]
       },
-      "CustomerAddressDto": {
+      "CustomerAddressFormDto": {
         "type": "object",
         "properties": {
-          "Id": {
+          "IsDefaultAddress": {
+            "type": "boolean",
+            "nullable": true,
+            "example": false,
+            "description": "True makes this the default address. False or left out keeps the default as it is."
+          },
+          "AddressType": {
             "type": "number",
+            "nullable": true,
+            "enum": [
+              1,
+              2,
+              3
+            ],
             "example": 1,
-            "minimum": 1,
-            "maximum": 2147483647,
-            "description": "The address id, numbered per customer."
+            "description": "1 Home (when left out), 2 Office, 3 Other."
           },
-          "FirstName": {
+          "FullName": {
             "type": "string",
-            "example": "Jane"
-          },
-          "LastName": {
-            "type": "string",
-            "example": "Doe"
+            "nullable": true,
+            "example": "Jane Doe"
           },
           "Email": {
             "type": "string",
@@ -5382,100 +5720,27 @@
           },
           "Phone": {
             "type": "string",
-            "example": "+8801700000000"
-          },
-          "DistrictId": {
-            "type": "number",
-            "example": 14
-          },
-          "DistrictName": {
-            "type": "string",
-            "nullable": true,
-            "example": "Dhaka",
-            "description": "Null when the district is no longer offered."
-          },
-          "CityId": {
-            "type": "number",
-            "nullable": true,
-            "example": 6
-          },
-          "CityName": {
-            "type": "string",
-            "nullable": true,
-            "example": "Mirpur",
-            "description": "Null without a city, or when the city is no longer offered."
-          },
-          "Area": {
-            "type": "string",
-            "nullable": true,
-            "example": "Mirpur 10"
-          },
-          "StreetAddress": {
-            "type": "string",
-            "example": "House 12, Road 5"
-          },
-          "ZipPostalCode": {
-            "type": "string",
-            "nullable": true,
-            "example": "1216"
-          }
-        },
-        "required": [
-          "Id",
-          "FirstName",
-          "LastName",
-          "Email",
-          "Phone",
-          "DistrictId",
-          "DistrictName",
-          "CityId",
-          "CityName",
-          "Area",
-          "StreetAddress",
-          "ZipPostalCode"
-        ]
-      },
-      "CustomerAddressFormDto": {
-        "type": "object",
-        "properties": {
-          "FirstName": {
-            "type": "string",
-            "nullable": true,
-            "example": "Jane"
-          },
-          "LastName": {
-            "type": "string",
-            "nullable": true,
-            "example": "Doe"
-          },
-          "Email": {
-            "type": "string",
-            "nullable": true,
-            "example": "jane@example.com",
-            "description": "Optional."
-          },
-          "Phone": {
-            "type": "string",
             "nullable": true,
             "example": "+8801700000000",
             "description": "The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed."
+          },
+          "CountryId": {
+            "type": "number",
+            "nullable": true,
+            "example": 19,
+            "description": "`19` (Bangladesh), or left out."
           },
           "DistrictId": {
             "type": "number",
             "nullable": true,
             "example": 14,
-            "description": "A published district (`GET /directory/districts`)."
+            "description": "A district of `AvailableDistricts`."
           },
-          "CityId": {
+          "AreaId": {
             "type": "number",
             "nullable": true,
             "example": 6,
-            "description": "A published city of the district (`GET /directory/districts/{districtId}/cities`). Required when the district has cities."
-          },
-          "Area": {
-            "type": "string",
-            "nullable": true,
-            "example": "Mirpur 10"
+            "description": "An area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas."
           },
           "StreetAddress": {
             "type": "string",
@@ -5487,18 +5752,7 @@
             "nullable": true,
             "example": "1216"
           }
-        },
-        "required": [
-          "FirstName",
-          "LastName",
-          "Email",
-          "Phone",
-          "DistrictId",
-          "CityId",
-          "Area",
-          "StreetAddress",
-          "ZipPostalCode"
-        ]
+        }
       },
       "CustomerAddressListDto": {
         "type": "object",
@@ -5507,7 +5761,7 @@
             "description": "Oldest first.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CustomerAddressDto"
+              "$ref": "#/components/schemas/AddressModelDto"
             }
           },
           "MaxAddresses": {
@@ -5602,7 +5856,7 @@
         "type": "object",
         "properties": {
           "Data": {
-            "$ref": "#/components/schemas/CustomerAddressDto"
+            "$ref": "#/components/schemas/AddressModelDto"
           },
           "Message": {
             "type": "string",
@@ -7297,13 +7551,14 @@
       "OrderAddressDto": {
         "type": "object",
         "properties": {
-          "FirstName": {
-            "type": "string",
-            "example": "Jane"
+          "AddressType": {
+            "type": "number",
+            "example": 1,
+            "description": "1 Home, 2 Office, 3 Other."
           },
-          "LastName": {
+          "FullName": {
             "type": "string",
-            "example": "Doe"
+            "example": "Jane Doe"
           },
           "Email": {
             "type": "string",
@@ -7312,7 +7567,16 @@
           },
           "Phone": {
             "type": "string",
+            "nullable": true,
             "example": "+8801700000000"
+          },
+          "CountryId": {
+            "type": "number",
+            "example": 19
+          },
+          "CountryName": {
+            "type": "string",
+            "example": "Bangladesh"
           },
           "DistrictId": {
             "type": "number",
@@ -7323,23 +7587,19 @@
             "nullable": true,
             "example": "Dhaka"
           },
-          "CityId": {
+          "AreaId": {
             "type": "number",
             "nullable": true,
             "example": 6
           },
-          "CityName": {
+          "AreaName": {
             "type": "string",
             "nullable": true,
             "example": "Mirpur"
           },
-          "Area": {
-            "type": "string",
-            "nullable": true,
-            "example": "Mirpur 10"
-          },
           "StreetAddress": {
             "type": "string",
+            "nullable": true,
             "example": "House 12, Road 5"
           },
           "ZipPostalCode": {
@@ -7349,15 +7609,16 @@
           }
         },
         "required": [
-          "FirstName",
-          "LastName",
+          "AddressType",
+          "FullName",
           "Email",
           "Phone",
+          "CountryId",
+          "CountryName",
           "DistrictId",
           "DistrictName",
-          "CityId",
-          "CityName",
-          "Area",
+          "AreaId",
+          "AreaName",
           "StreetAddress",
           "ZipPostalCode"
         ]

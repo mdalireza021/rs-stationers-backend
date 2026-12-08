@@ -22,14 +22,14 @@ export class EstimateShippingQueryDto {
     maximum: MAX_ID,
     example: 6,
     description:
-      'A published city of the district. Required when the district has cities.',
+      'A published area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas.',
   })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(MAX_ID)
-  CityId?: number;
+  AreaId?: number;
 }
 
 /** A way to ship the order, as nopCommerce's shipping option. */

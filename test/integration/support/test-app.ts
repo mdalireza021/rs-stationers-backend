@@ -202,12 +202,10 @@ export class TestApp {
     await this.call('post', '/customer/addresses', { token })
       .send({
         Data: {
-          FirstName: 'Test',
-          LastName: `Customer ${n}`,
+          FullName: `Test Customer ${n}`,
           Phone: `+88017${String(n).padStart(8, '0')}`,
           DistrictId: DHAKA,
-          CityId: MIRPUR,
-          Area: 'Mirpur 10',
+          AreaId: MIRPUR,
           StreetAddress: 'House 12, Road 5',
           ZipPostalCode: '1216',
         },

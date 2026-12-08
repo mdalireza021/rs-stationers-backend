@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  ADDRESS_SETTINGS,
+  type AddressSettings,
   APP_LANDING_SETTINGS,
   type AppLandingSettings,
   pickGroup,
@@ -43,6 +45,16 @@ export class SettingsService {
   /** The app's landing settings, with defaults for any never saved. */
   getAppLandingSettings(): Promise<AppLandingSettings> {
     return this.read(APP_LANDING_SETTINGS);
+  }
+
+  /** The address form settings, with defaults for any never saved. */
+  getAddressSettings(): Promise<AddressSettings> {
+    return this.read(ADDRESS_SETTINGS);
+  }
+
+  /** Replaces every address setting and returns what is now in effect. */
+  updateAddressSettings(values: AddressSettings): Promise<AddressSettings> {
+    return this.save(ADDRESS_SETTINGS, values);
   }
 
   /** Replaces every store setting and returns what is now in effect. */

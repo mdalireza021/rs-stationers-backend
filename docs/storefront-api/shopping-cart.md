@@ -175,10 +175,10 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
 
 **Parameters**
 
-| Name         | In    | Type   | Required | Rules                 | Description                                                              |
-| ------------ | ----- | ------ | -------- | --------------------- | ------------------------------------------------------------------------ |
-| `DistrictId` | query | number | yes      | min 1; max 2147483647 | A published district (`GET /directory/districts`).                       |
-| `CityId`     | query | number | no       | min 1; max 2147483647 | A published city of the district. Required when the district has cities. |
+| Name         | In    | Type   | Required | Rules                 | Description                                                                                                    |
+| ------------ | ----- | ------ | -------- | --------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `DistrictId` | query | number | yes      | min 1; max 2147483647 | A published district (`GET /directory/districts`).                                                             |
+| `AreaId`     | query | number | no       | min 1; max 2147483647 | A published area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas. |
 
 **Responses**
 

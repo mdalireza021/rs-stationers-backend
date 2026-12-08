@@ -6,6 +6,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { DirectoryModule } from '../directory/directory.module.js';
 import { EmailModule } from '../email/email.module.js';
 import { MobileDeviceDataModule } from '../mobile-api/mobile-device-data.module.js';
+import { SettingsModule } from '../settings/settings.module.js';
 import { ShoppingCartDataModule } from '../shopping-cart/shopping-cart-data.module.js';
 import { AdminCustomerAddressController } from './admin-customer-address.controller.js';
 import { AdminCustomerController } from './admin-customer.controller.js';
@@ -31,6 +32,8 @@ import { Customer, CustomerSchema } from './schemas/customer.schema.js';
     IdSequenceModule,
     // Profiles offer and check districts and cities from the directory.
     DirectoryModule,
+    // Address rules and the address book's size.
+    SettingsModule,
     // Signing in moves the device's guest cart to the customer; deleting a
     // customer empties theirs.
     ShoppingCartDataModule,

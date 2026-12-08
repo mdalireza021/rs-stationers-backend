@@ -354,6 +354,7 @@ Clients send these headers on every request:
 | `GET /api/v1/admin/settings` | `ManageSettings` | Store settings: minimum order subtotal, free shipping threshold, guest checkout, COD fee |
 | `PUT /api/v1/admin/settings` | `ManageSettings` | Replace every store setting; applies to the next request everywhere   |
 | `GET\|PUT /api/v1/admin/settings/storefront` | `ManageSettings` | Storefront settings: cart and wishlist on or off, the product page return policy, store closed |
+| `GET\|PUT /api/v1/admin/settings/address` | `ManageSettings` | Address settings: email, phone and zip code shown and required, country shown, street required, addresses per customer |
 | `GET\|PUT /api/v1/admin/settings/app-landing` | `ManageMobileApiConfiguration` | What the app shows on launch: home page sections, the slider, app versions and forced updates, store links, logo |
 | `GET /api/v1/admin/mobile-devices[/:mobileDeviceId]` | `ManageMobileDevices` | Registered phones; see [Mobile API](#mobile-api) |
 | `GET\|PUT /api/v1/admin/firebase-service-account` | `ManageFirebaseServiceAccount` | Firebase key file status and upload; see [Mobile API](#mobile-api) |
@@ -427,8 +428,8 @@ Clients send these headers on every request:
 | `POST /api/v1/admin/message-templates/:name/preview` | `ManageMessageTemplates` | The email a template would make, with example values; saves nothing and is not logged |
 
 Settings are read from the one `settings` document on every request that needs them (no in-memory
-cache), with defaults for any setting never saved. They come in three groups, as nopCommerce's
-settings pages: store (`/admin/settings`), storefront and app landing. Each `PUT` replaces only its
+cache), with defaults for any setting never saved. They come in four groups, as nopCommerce's
+settings pages: store (`/admin/settings`), storefront, address and app landing. Each `PUT` replaces only its
 own group's settings, so groups never overwrite each other.
 
 - `GET /home/applandingsettings` sends the storefront and app landing settings to the app (as
@@ -470,8 +471,8 @@ Customer admin rules:
 - `password-recovery` sends the storefront's link (valid an hour) and shares the storefront's limit
   of one link per customer every 2 minutes (429 with `Retry-After`). It needs email and
   `WEBSITE_URL` (503 otherwise), and an active customer with an email (409 otherwise).
-- The address book has the same rules as the customer's own: at most 10 addresses (409 when full),
-  in published districts and cities.
+- The address book has the same rules as the customer's own, from the address settings (409 when
+  full). It uses `fullName`, `addressType`, `isDefaultAddress`, `districtId` and `cityId`.
 
 Catalog admin rules:
 
@@ -503,6 +504,11 @@ Catalog admin rules:
 published districts and cities (`{ Id, Name }`) in the `Data` / `Message` / `ErrorList` envelope.
 They need the `deviceId` header and no `Token`. The customer profile's `AvailableDistrict` lists every
 published district, and `AvailableCitys` the cities of the customer's district.
+
+Address forms use two more routes, also open to guests: `GET /api/v1/directory/addressform` (a blank
+address model with the countries, the districts and the field flags) and
+`GET /api/v1/district/getareasbydistrictid?districtId=14` (`AvailableAreas`; the app calls cities
+areas).
 
 Administrators manage them under `/api/v1/admin/directory` (`ManageDirectory`), as nopCommerce's
 countries and states:
@@ -676,11 +682,14 @@ and a signed-in customer's `Token`.
   checked, in one write, so requests sent at once cannot get past the limit. The 5th wrong one locks
   sign-in, password changes and email changes for 15 minutes: they answer 429 with a `Retry-After`
   header (seconds). The right password clears the count.
-- Addresses are embedded in the customer, at most 10. `FirstName`, `LastName`, `Phone`, `DistrictId`
-  and `StreetAddress` are required, and `CityId` too when the district has cities; the district and
-  city must be published, and the city must belong to the district. `Email`, `Area` and
-  `ZipPostalCode` are optional. Responses add `DistrictName` and `CityName` (null once no longer
-  offered).
+- Addresses are embedded in the customer. `FullName` and `DistrictId` are required, and `AreaId` too
+  when the district has areas; the district and area must be published, and the area must belong to
+  the district. The address settings decide about `Email`, `Phone`, `StreetAddress`, `ZipPostalCode`
+  and how many addresses are kept (10 by default). `AddressType` is 1 Home, 2 Office or 3 Other.
+- Responses are address models: the values, `*Enabled` / `*Required` flags and the
+  `AvailableCountries`, `AvailableDistricts` and `AvailableAreas` lists. The only country is
+  Bangladesh (`19`). A model can be posted back as it is.
+- One address is the default: the one last sent with `IsDefaultAddress: true`, else the oldest.
 - Address ids are numbered per customer and never reused, so an id kept by the app never points at
   another address. Orders will keep their own copy of the address, so editing or deleting one does
   not change orders already placed.
@@ -869,10 +878,10 @@ nopCommerce's shipping by weight and place without the weight.
 - Shipping is free when every product in the cart ships free (`isFreeShipping`), or when the subtotal
   after discounts (product and subtotal discounts) reaches the `freeShippingOverAmount` store setting
   (off while null).
-- `GET /api/v1/shoppingcart/estimateshipping?DistrictId=14&CityId=6` (cart envelope and headers;
+- `GET /api/v1/shoppingcart/estimateshipping?DistrictId=14&AreaId=6` (cart envelope and headers;
   guests and customers) lists the options for the caller's cart, `IsFreeShipping`, and
-  `AmountToFreeShipping`, how much more the cart needs to ship free. `CityId` is required when the
-  district has cities. `Warnings` says why there are no options: the cart is empty, or no method
+  `AmountToFreeShipping`, how much more the cart needs to ship free. `AreaId` is required when the
+  district has areas. `Warnings` says why there are no options: the cart is empty, or no method
   delivers there. Lines that cannot be bought do not count towards the subtotal.
 - Checkout prices shipping the same way, so the estimate and the order agree. Both take the
   shopper's shipping discounts off the rates.
@@ -1136,7 +1145,7 @@ src/
 │   ├── auth/                   # Customer Token verification (@nestjs/authentication + @nestjs/jwt)
 │   ├── catalog/                # /api/v1/catalog/*, /api/v1/admin/{categories,manufacturers,products}; products, manufacturers, categories collections; price/stock resolver
 │   ├── customer/               # /api/v1/customer/{login,register,info,changepassword,passwordrecovery,logout,addresses} (mobile app, legacy envelope), /api/v1/admin/customers; customers collection
-│   ├── directory/              # /api/v1/directory/districts[/:districtId/cities]; districts + cities collections
+│   ├── directory/              # /api/v1/directory/{districts[/:districtId/cities],addressform}, /api/v1/district/getareasbydistrictid; districts + cities collections
 │   ├── discount/               # /api/v1/admin/discounts; discounts, discount_usage_history and cart_states collections; discount engine (best discount per level) and coupon codes
 │   ├── email/                  # Email outbox (queued_emails), SMTP sender, the send-emails job, /api/v1/admin/emails; message templates (templates/, message_templates), /api/v1/admin/message-templates
 │   ├── health/                 # GET /api/v1/health
@@ -1146,7 +1155,7 @@ src/
 │   ├── pictures/               # POST /api/v1/admin/pictures; Cloudinary uploads
 │   ├── product/                # GET /api/v1/product/:productId, POST .../attributechange
 │   ├── security/               # Roles, permissions, PermissionPolicy and @RequirePermission()
-│   ├── settings/               # /api/v1/admin/settings{,/storefront,/app-landing}; settings collection
+│   ├── settings/               # /api/v1/admin/settings{,/storefront,/address,/app-landing}; settings collection
 │   ├── mobile-api/             # /api/v1/appstart, admin devices and Firebase service account
 │   ├── shipping/               # /api/v1/admin/shipping/{methods,rates}; shipping_methods + shipping_rates collections; ShippingService (options by place)
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout

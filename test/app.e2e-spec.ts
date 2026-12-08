@@ -586,6 +586,7 @@ class InMemoryCustomerRepository implements Pick<
     input: CustomerAddressInput,
     maxAddresses: number,
     now: Date,
+    makeDefault = false,
   ): Promise<CustomerAddress | null> {
     const customer = this.live(customerId);
     if (!customer || (customer.addresses?.length ?? 0) >= maxAddresses) {
@@ -598,6 +599,7 @@ class InMemoryCustomerRepository implements Pick<
       createdAt: now,
     };
     customer.addresses = [...(customer.addresses ?? []), address];
+    if (makeDefault) customer.defaultAddressId = address.addressId;
     return Promise.resolve(structuredClone(address));
   }
 
@@ -605,12 +607,13 @@ class InMemoryCustomerRepository implements Pick<
     customerId: number,
     addressId: number,
     input: CustomerAddressInput,
+    makeDefault = false,
   ): Promise<CustomerAddress | null> {
-    const address = this.live(customerId)?.addresses?.find(
-      (a) => a.addressId === addressId,
-    );
-    if (!address) return Promise.resolve(null);
+    const customer = this.live(customerId);
+    const address = customer?.addresses?.find((a) => a.addressId === addressId);
+    if (!customer || !address) return Promise.resolve(null);
     Object.assign(address, input);
+    if (makeDefault) customer.defaultAddressId = addressId;
     return Promise.resolve(structuredClone(address));
   }
 
@@ -3842,36 +3845,99 @@ describe('Rs Stationers API (e2e)', () => {
     return data === undefined ? req : req.send({ Data: data });
   };
   const homeAddress = {
-    FirstName: ' Jane ',
-    LastName: 'Doe',
+    AddressType: 1,
+    FullName: ' Jane Doe ',
     Email: null,
     Phone: '+880 1700-000000',
+    CountryId: 19,
     DistrictId: 14,
-    CityId: 6,
-    Area: 'Mirpur 10',
+    AreaId: 6,
     StreetAddress: 'House 12, Road 5',
     ZipPostalCode: '1216',
   };
   const homeSaved = {
     Id: 1,
-    FirstName: 'Jane',
-    LastName: 'Doe',
+    IsDefaultAddress: true,
+    AddressType: 1,
+    FullName: 'Jane Doe',
     Email: null,
     Phone: '+8801700000000',
+    CountryId: 19,
+    CountryName: 'Bangladesh',
     DistrictId: 14,
     DistrictName: 'Dhaka',
-    CityId: 6,
-    CityName: 'Mirpur',
-    Area: 'Mirpur 10',
+    AreaId: 6,
+    AreaName: 'Mirpur',
     StreetAddress: 'House 12, Road 5',
     ZipPostalCode: '1216',
   };
 
+  describe('address forms', () => {
+    const get = (path: string) =>
+      request(http).get(`/api/v1${path}`).set('deviceId', DEVICE_ID);
+    const texts = (options: { Text: string }[]) => options.map((o) => o.Text);
+
+    it('gives guests a blank form with countries and districts', async () => {
+      const res = await get('/directory/addressform').expect(200);
+      const { Data } = res.body as {
+        Data: {
+          AvailableCountries: { Text: string }[];
+          AvailableDistricts: { Text: string }[];
+          AvailableAreas: { Text: string }[];
+        };
+      };
+
+      expect(Data).toMatchObject({
+        Id: 0,
+        AddressType: 1,
+        FullName: null,
+        DistrictId: null,
+        CountryId: 19,
+        EnableCountry: true,
+        PhoneRequired: true,
+      });
+      expect(texts(Data.AvailableCountries)).toEqual([
+        'Select Country',
+        'Bangladesh',
+      ]);
+      expect(texts(Data.AvailableDistricts)).toEqual(
+        expect.arrayContaining(['Select District', 'Dhaka']),
+      );
+      expect(texts(Data.AvailableAreas)).toEqual(['Select Area']);
+    });
+
+    it('gives the areas of a district', async () => {
+      const areas = async (districtId: number) => {
+        const res = await get(
+          `/district/getareasbydistrictid?districtId=${districtId}`,
+        ).expect(200);
+        const { Data } = res.body as {
+          Data: { AvailableAreas: { Text: string }[] };
+        };
+        return texts(Data.AvailableAreas);
+      };
+
+      expect(await areas(14)).toEqual(
+        expect.arrayContaining(['Select Area', 'Mirpur', 'Gulshan']),
+      );
+      expect((await areas(14))[0]).toBe('Select Area');
+      expect(await areas(10)).toEqual(['Select Area']);
+      expect(await areas(0)).toEqual(['Select Area']);
+      await get('/district/getareasbydistrictid?districtId=99').expect(404);
+      for (const query of ['', '?districtId=abc', '?districtId=-1']) {
+        const res = await get(`/district/getareasbydistrictid${query}`).expect(
+          400,
+        );
+        expect(res.body).toMatchObject({ Message: 'Validation failed' });
+      }
+    });
+  });
+
   describe('/api/v1/customer/addresses', () => {
-    /** A district without cities: no city needed. */
+    /** A district without areas: no area needed. */
     const officeAddress = {
-      FirstName: 'Jane',
-      LastName: 'Doe',
+      AddressType: 2,
+      FullName: 'Jane Doe',
       Email: 'JANE@work.example.com',
       Phone: '01800000000',
       DistrictId: 10,
@@ -3879,15 +3945,15 @@ describe('Rs Stationers API (e2e)', () => {
     };
     const officeSaved = {
       Id: 2,
-      FirstName: 'Jane',
-      LastName: 'Doe',
+      IsDefaultAddress: false,
+      AddressType: 2,
+      FullName: 'Jane Doe',
       Email: 'jane@work.example.com',
       Phone: '01800000000',
       DistrictId: 10,
       DistrictName: 'Chattogram',
-      CityId: null,
-      CityName: null,
-      Area: null,
+      AreaId: null,
+      AreaName: null,
       StreetAddress: 'Agrabad 4',
       ZipPostalCode: null,
     };
@@ -3896,6 +3962,27 @@ describe('Rs Stationers API (e2e)', () => {
       Message,
       ErrorList: [''],
     });
+    interface Option {
+      Selected: boolean;
+      Text: string;
+      Value: string;
+    }
+    interface Model {
+      [key: string]: unknown;
+      Id: number;
+      IsDefaultAddress: boolean;
+      AvailableCountries: Option[];
+      AvailableDistricts: Option[];
+      AvailableAreas: Option[];
+    }
+    const modelOf = (res: { body: unknown }) =>
+      (res.body as { Data: Model }).Data;
+    const modelsOf = (res: { body: unknown }) =>
+      (res.body as { Data: { Addresses: Model[] } }).Data.Addresses;
+    const selected = (options: Option[]) =>
+      options.filter((o) => o.Selected).map((o) => o.Text);
+    const saveSettings = (change: object) =>
+      settingsRepository.saveSettings(change);
 
     it('adds, lists, gets, edits and deletes addresses, never reusing an id', async () => {
       const token = await registerCustomer();
@@ -3904,22 +3991,22 @@ describe('Rs Stationers API (e2e)', () => {
       expect(res.body).toStrictEqual(book([]));
 
       res = await addressBook('post', '', token, homeAddress).expect(200);
-      expect(res.body).toStrictEqual({
+      expect(res.body).toMatchObject({
         Data: homeSaved,
         Message: 'The address has been added',
         ErrorList: [''],
       });
       res = await addressBook('post', '', token, officeAddress).expect(200);
-      expect(res.body).toStrictEqual({
+      expect(res.body).toMatchObject({
         Data: officeSaved,
         Message: 'The address has been added',
         ErrorList: [''],
       });
 
       res = await addressBook('get', '', token).expect(200);
-      expect(res.body).toStrictEqual(book([homeSaved, officeSaved]));
+      expect(res.body).toMatchObject(book([homeSaved, officeSaved]));
       res = await addressBook('get', '/1', token).expect(200);
-      expect(res.body).toStrictEqual({
+      expect(res.body).toMatchObject({
         Data: homeSaved,
         Message: '',
         ErrorList: [''],
@@ -3927,28 +4014,192 @@ describe('Rs Stationers API (e2e)', () => {
 
       res = await addressBook('put', '/1', token, {
         ...homeAddress,
-        CityId: 4,
-        Area: '  ',
+        AreaId: 4,
       }).expect(200);
       const edited = {
         ...homeSaved,
-        CityId: 4,
-        CityName: 'Gulshan',
-        Area: null,
+        AreaId: 4,
+        AreaName: 'Gulshan',
       };
-      expect(res.body).toStrictEqual({
+      expect(res.body).toMatchObject({
         Data: edited,
         Message: 'The address has been updated',
         ErrorList: [''],
       });
 
       res = await addressBook('delete', '/2', token).expect(200);
-      expect(res.body).toStrictEqual(
+      expect(res.body).toMatchObject(
         book([edited], 'The address has been deleted'),
       );
+      expect(modelsOf(res)).toHaveLength(1);
 
       res = await addressBook('post', '', token, officeAddress).expect(200);
       expect(res.body).toMatchObject({ Data: { Id: 3 } });
+    });
+
+    it('returns the whole model, with its lists and flags', async () => {
+      const token = await registerCustomer();
+
+      const added = await addressBook('post', '', token, homeAddress).expect(
+        200,
+      );
+      const model = modelOf(added);
+      expect(Object.keys(model).sort()).toEqual(
+        [
+          'Id',
+          'IsDefaultAddress',
+          'AddressType',
+          'FullName',
+          'Email',
+          'EmailEnabled',
+          'EmailRequired',
+          'Phone',
+          'PhoneEnabled',
+          'PhoneRequired',
+          'CountryId',
+          'CountryName',
+          'EnableCountry',
+          'AvailableCountries',
+          'DistrictId',
+          'DistrictName',
+          'AvailableDistricts',
+          'AreaId',
+          'AreaName',
+          'AvailableAreas',
+          'StreetAddress',
+          'StreetAddressRequired',
+          'ZipPostalCode',
+          'ZipPostalCodeEnabled',
+          'ZipPostalCodeRequired',
+        ].sort(),
+      );
+      expect(selected(model.AvailableCountries)).toEqual(['Bangladesh']);
+      expect(selected(model.AvailableDistricts)).toEqual(['Dhaka']);
+      expect(selected(model.AvailableAreas)).toEqual(['Mirpur']);
+      expect(model.AvailableAreas[0]).toMatchObject({
+        Text: 'Select Area',
+        Value: '0',
+      });
+
+      const fetched = await addressBook('get', '/1', token).expect(200);
+      expect(modelOf(fetched)).toStrictEqual(model);
+
+      // Posting the model back unchanged changes nothing.
+      const put = await addressBook('put', '/1', token, model).expect(200);
+      expect(modelOf(put)).toStrictEqual(model);
+      const copy = await addressBook('post', '', token, model).expect(200);
+      expect(modelOf(copy)).toMatchObject({ Id: 2, FullName: 'Jane Doe' });
+    });
+
+    it('saves each address type and keeps one default', async () => {
+      const token = await registerCustomer();
+      for (const AddressType of [1, 2, 3]) {
+        const res = await addressBook('post', '', token, {
+          ...homeAddress,
+          AddressType,
+        }).expect(200);
+        expect(modelOf(res)).toMatchObject({ AddressType });
+      }
+      const defaults = async () =>
+        modelsOf(await addressBook('get', '', token).expect(200))
+          .filter((a) => a.IsDefaultAddress)
+          .map((a) => a.Id);
+
+      expect(await defaults()).toEqual([1]);
+      await addressBook('put', '/2', token, {
+        ...homeAddress,
+        IsDefaultAddress: true,
+      }).expect(200);
+      expect(await defaults()).toEqual([2]);
+      // False keeps the default.
+      await addressBook('put', '/2', token, {
+        ...homeAddress,
+        IsDefaultAddress: false,
+      }).expect(200);
+      expect(await defaults()).toEqual([2]);
+      const added = await addressBook('post', '', token, {
+        ...homeAddress,
+        IsDefaultAddress: true,
+      }).expect(200);
+      expect(modelOf(added)).toMatchObject({ IsDefaultAddress: true });
+      expect(await defaults()).toEqual([4]);
+      await addressBook('delete', '/4', token).expect(200);
+      expect(await defaults()).toEqual([1]);
+    });
+
+    it('refuses a bad edit and keeps the saved address', async () => {
+      const token = await registerCustomer();
+      await addressBook('post', '', token, homeAddress).expect(200);
+
+      for (const [change, error] of [
+        [
+          { AddressType: 4 },
+          'Data.AddressType must be 1 (Home), 2 (Office) or 3 (Other)',
+        ],
+        [{ Email: 'nope' }, 'Data.Email must be an email'],
+        [{ DistrictId: 0 }, 'Data.DistrictId is required'],
+        [{ DistrictId: 99 }, 'Data.DistrictId must be a published district'],
+        [{ AreaId: 0 }, 'Data.AreaId is required'],
+        [
+          { AreaId: 11 },
+          'Data.AreaId must be a published area of the district',
+        ],
+        [{ CountryId: 1 }, 'Data.CountryId must be 19'],
+        // Moving to another district needs one of its areas.
+        [
+          { DistrictId: 10 },
+          'Data.AreaId must be a published area of the district',
+        ],
+      ] as const) {
+        const res = await addressBook('put', '/1', token, {
+          ...homeAddress,
+          ...change,
+        }).expect(400);
+        expectAppError(res.body, 'Validation failed', [error]);
+      }
+      const unknown = await addressBook('put', '/1', token, {
+        ...homeAddress,
+        FirstName: 'Jane',
+      }).expect(400);
+      expectAppError(unknown.body, 'Validation failed', [
+        'Data.property FirstName should not exist',
+      ]);
+
+      const res = await addressBook('get', '/1', token).expect(200);
+      expect(modelOf(res)).toMatchObject(homeSaved);
+    });
+
+    it('follows the address settings', async () => {
+      const token = await registerCustomer();
+      await addressBook('post', '', token, homeAddress).expect(200);
+      await saveSettings({
+        addressEmailRequired: true,
+        addressPhoneEnabled: false,
+        addressMaxPerCustomer: 1,
+      });
+
+      const edit = await addressBook('put', '/1', token, homeAddress).expect(
+        400,
+      );
+      expectAppError(edit.body, 'Validation failed', [
+        'Data.Email is required',
+      ]);
+      const saved = await addressBook('put', '/1', token, {
+        ...homeAddress,
+        Email: 'jane@example.com',
+      }).expect(200);
+      expect(modelOf(saved)).toMatchObject({
+        Phone: null,
+        PhoneEnabled: false,
+        PhoneRequired: false,
+        EmailRequired: true,
+      });
+      const full = await addressBook('post', '', token, homeAddress).expect(
+        400,
+      );
+      expectAppError(full.body, 'Your address book is full', [
+        'You can keep at most 1 addresses. Delete one to add another.',
+      ]);
     });
 
     it("keeps each customer's address book to themselves", async () => {
@@ -3977,35 +4228,34 @@ describe('Rs Stationers API (e2e)', () => {
       const token = await registerCustomer();
 
       const res = await addressBook('post', '', token, {
-        FirstName: '  ',
+        FullName: '  ',
         Phone: '12',
         DistrictId: 14,
-        CityId: 11,
+        AreaId: 11,
       }).expect(400);
       expectAppError(res.body, 'Validation failed', [
-        'Data.FirstName is required',
-        'Data.LastName is required',
+        'Data.FullName is required',
         'Data.Phone must be 7 to 15 digits, optionally starting with +',
-        'Data.CityId must be a published city of the district',
+        'Data.AreaId must be a published area of the district',
         'Data.StreetAddress is required',
       ]);
 
       const missingCity = await addressBook('post', '', token, {
         ...homeAddress,
-        CityId: null,
+        AreaId: null,
       }).expect(400);
       expectAppError(missingCity.body, 'Validation failed', [
-        'Data.CityId is required',
+        'Data.AreaId is required',
       ]);
 
       const typed = await addressBook('post', '', token, {
         ...homeAddress,
         DistrictId: 'Dhaka',
-        Id: 5,
+        Nickname: 'Home',
       }).expect(400);
       expect((typed.body as { ErrorList: string[] }).ErrorList).toEqual(
         expect.arrayContaining([
-          'Data.property Id should not exist',
+          'Data.property Nickname should not exist',
           'Data.DistrictId must be an integer number',
         ]),
       );
@@ -5143,12 +5393,12 @@ describe('Rs Stationers API (e2e)', () => {
       await seedShipping();
       await addToCart(notebooks).expect(200);
 
-      let res = await estimate('?DistrictId=14&CityId=6').expect(200);
+      let res = await estimate('?DistrictId=14&AreaId=6').expect(200);
       expect(res.body).toStrictEqual(
         estimateBody({ ShippingOptions: [option(1, 60), option(2, 150)] }),
       );
 
-      res = await estimate('?DistrictId=14&CityId=4').expect(200);
+      res = await estimate('?DistrictId=14&AreaId=4').expect(200);
       expect(res.body).toStrictEqual(
         estimateBody({ ShippingOptions: [option(1, 60)] }),
       );
@@ -5179,7 +5429,7 @@ describe('Rs Stationers API (e2e)', () => {
       );
 
       await addToCart({ ...notebooks, Quantity: 10 }).expect(200);
-      res = await estimate('?DistrictId=14&CityId=6').expect(200);
+      res = await estimate('?DistrictId=14&AreaId=6').expect(200);
       expect(res.body).toStrictEqual(
         estimateBody({
           ShippingOptions: [option(1, 0), option(2, 0)],
@@ -5232,21 +5482,21 @@ describe('Rs Stationers API (e2e)', () => {
     it('rejects a place customers cannot choose', async () => {
       for (const [query, error] of [
         ['?DistrictId=99', 'DistrictId must be a published district'],
-        ['?DistrictId=14', 'CityId is required'],
+        ['?DistrictId=14', 'AreaId is required'],
         [
-          '?DistrictId=14&CityId=11',
-          'CityId must be a published city of the district',
+          '?DistrictId=14&AreaId=11',
+          'AreaId must be a published area of the district',
         ],
       ] as const) {
         const res = await estimate(query).expect(400);
         expectAppError(res.body, 'Validation failed', [error]);
       }
 
-      const res = await estimate('?CityId=abc').expect(400);
+      const res = await estimate('?AreaId=abc').expect(400);
       expect((res.body as { ErrorList: string[] }).ErrorList).toEqual(
         expect.arrayContaining([
           'DistrictId must be an integer number',
-          'CityId must be an integer number',
+          'AreaId must be an integer number',
         ]),
       );
     });
@@ -5767,7 +6017,7 @@ describe('Rs Stationers API (e2e)', () => {
       };
       const group = (
         method: 'get' | 'put',
-        path: 'storefront' | 'app-landing',
+        path: 'storefront' | 'app-landing' | 'address',
         token?: string,
       ) => {
         const req = request(http)
@@ -5800,6 +6050,53 @@ describe('Rs Stationers API (e2e)', () => {
         expect(landing.body).toMatchObject({
           message: 'App landing settings',
           data: { androidVersion: '5.0.0', iosForceUpdate: true, logoUrl: '' },
+        });
+      });
+
+      it('saves the address settings, which the address forms follow', async () => {
+        const token = await adminToken();
+        const address = {
+          addressEmailEnabled: true,
+          addressEmailRequired: true,
+          addressPhoneEnabled: true,
+          addressPhoneRequired: false,
+          addressCountryEnabled: false,
+          addressZipEnabled: false,
+          addressZipRequired: false,
+          addressStreetRequired: false,
+          addressMaxPerCustomer: 3,
+        };
+
+        const before = await group('get', 'address', token).expect(200);
+        expect(before.body).toMatchObject({
+          message: 'Address settings',
+          data: { addressPhoneRequired: true, addressMaxPerCustomer: 10 },
+        });
+        for (const addressMaxPerCustomer of [0, 51]) {
+          await group('put', 'address', token)
+            .send({ ...address, addressMaxPerCustomer })
+            .expect(400);
+        }
+        const saved = await group('put', 'address', token)
+          .send(address)
+          .expect(200);
+        expect(saved.body).toMatchObject({
+          message: 'Address settings saved',
+          data: address,
+        });
+
+        const form = await request(http)
+          .get('/api/v1/directory/addressform')
+          .set('deviceId', DEVICE_ID)
+          .expect(200);
+        expect(form.body).toMatchObject({
+          Data: {
+            EmailRequired: true,
+            PhoneRequired: false,
+            EnableCountry: false,
+            ZipPostalCodeEnabled: false,
+            StreetAddressRequired: false,
+          },
         });
       });
 
@@ -6170,8 +6467,7 @@ describe('Rs Stationers API (e2e)', () => {
       phone: '+880 1800-000000',
     };
     const samAddress = {
-      firstName: 'Sam',
-      lastName: 'Doe',
+      fullName: 'Sam Roy',
       phone: '+8801800000000',
       districtId: 14,
       cityId: 6,
@@ -6290,13 +6586,13 @@ describe('Rs Stationers API (e2e)', () => {
         addresses: [
           {
             addressId: 1,
-            firstName: 'Jane',
-            lastName: 'Doe',
+            isDefaultAddress: true,
+            addressType: 1,
+            fullName: 'Jane Doe',
             email: null,
             phone: '+8801700000000',
             districtId: 14,
             cityId: 6,
-            area: 'Mirpur 10',
             streetAddress: 'House 12, Road 5',
             zipPostalCode: '1216',
             createdAt: expect.any(String) as unknown,
@@ -6613,15 +6909,16 @@ describe('Rs Stationers API (e2e)', () => {
 
       let res = await admin('post', '/2/addresses', token, {
         ...samAddress,
-        firstName: ' Sam ',
+        fullName: ' Sam Roy ',
         phone: '+880 1800-000000',
       }).expect(201);
       expect(res.body).toMatchObject({ message: 'Address added' });
       expect(data(res)).toStrictEqual({
         addressId: 1,
+        isDefaultAddress: true,
+        addressType: 1,
         ...samAddress,
         email: null,
-        area: null,
         zipPostalCode: null,
         createdAt: expect.any(String) as unknown,
       });
@@ -7955,7 +8252,7 @@ describe('Rs Stationers API (e2e)', () => {
               .expect(200)
           ).body as { Data: { ShippingOptions: { Rate: number }[] } }
         ).Data.ShippingOptions.map((option) => option.Rate);
-      expect(await estimateRate('?DistrictId=14&CityId=6')).toEqual([40]);
+      expect(await estimateRate('?DistrictId=14&AreaId=6')).toEqual([40]);
 
       res = await shippingAdmin('put', '/rates/3', token, {
         shippingMethodId: 1,
@@ -7964,10 +8261,10 @@ describe('Rs Stationers API (e2e)', () => {
         rate: 35,
       }).expect(200);
       expect(data(res)).toMatchObject({ shippingRateId: 3, rate: 35 });
-      expect(await estimateRate('?DistrictId=14&CityId=6')).toEqual([35]);
+      expect(await estimateRate('?DistrictId=14&AreaId=6')).toEqual([35]);
 
       await shippingAdmin('delete', '/rates/3', token).expect(200);
-      expect(await estimateRate('?DistrictId=14&CityId=6')).toEqual([60]);
+      expect(await estimateRate('?DistrictId=14&AreaId=6')).toEqual([60]);
       await shippingAdmin('delete', '/rates/3', token).expect(404);
       await shippingAdmin('get', '/rates/3', token).expect(404);
     });
@@ -7988,12 +8285,10 @@ describe('Rs Stationers API (e2e)', () => {
       Attributes: [{ AttributeId: 1, ValueIds: [12] }],
     };
     const mirpur = {
-      FirstName: 'Jane',
-      LastName: 'Doe',
+      FullName: 'Jane Doe',
       Phone: '+8801700000000',
       DistrictId: 14,
-      CityId: 6,
-      Area: 'Mirpur 10',
+      AreaId: 6,
       StreetAddress: 'House 12, Road 5',
       ZipPostalCode: '1216',
     };
@@ -8120,7 +8415,7 @@ describe('Rs Stationers API (e2e)', () => {
           },
           { ProductId: 1002, Quantity: 3, UnitPrice: 160, SubTotal: 480 },
         ],
-        ShippingAddress: { DistrictName: 'Dhaka', CityName: 'Mirpur' },
+        ShippingAddress: { DistrictName: 'Dhaka', AreaName: 'Mirpur' },
         BillingAddress: { StreetAddress: 'House 12, Road 5' },
         ShippingMethodName: 'Standard delivery',
         PaymentMethodName: 'Cash on delivery',
@@ -8190,7 +8485,7 @@ describe('Rs Stationers API (e2e)', () => {
       expect(data(res)).toMatchObject({
         OrderId: 1,
         Items: [{ ProductId: 1001 }, { ProductId: 1002 }],
-        ShippingAddress: { FirstName: 'Jane', CityName: 'Mirpur' },
+        ShippingAddress: { FullName: 'Jane Doe', AreaName: 'Mirpur' },
       });
     });
 
@@ -8231,7 +8526,7 @@ describe('Rs Stationers API (e2e)', () => {
         'confirm',
         form({
           ShippingAddressId: null,
-          ShippingAddress: { ...mirpur, DistrictId: 10, CityId: null },
+          ShippingAddress: { ...mirpur, DistrictId: 10, AreaId: null },
         }),
         { key: KEY },
       ).expect(200);
@@ -8622,7 +8917,7 @@ describe('Rs Stationers API (e2e)', () => {
         await coupon('post', 'freeship', token).expect(200);
 
         let res = await request(http)
-          .get('/api/v1/shoppingcart/estimateshipping?DistrictId=14&CityId=6')
+          .get('/api/v1/shoppingcart/estimateshipping?DistrictId=14&AreaId=6')
           .set('deviceId', DEVICE_ID)
           .set('Token', token)
           .expect(200);
@@ -9381,8 +9676,7 @@ describe('Rs Stationers API (e2e)', () => {
           const token = await placed();
           const updatedAt = await versionOf(token);
           const chattogram = {
-            firstName: 'Jane',
-            lastName: 'Doe',
+            fullName: 'Jane Doe',
             phone: '+8801700000000',
             districtId: 10,
             streetAddress: 'House 1, Agrabad',
@@ -9433,8 +9727,7 @@ describe('Rs Stationers API (e2e)', () => {
               updatedAt: adminData(await admin('get', '/1', token).expect(200))
                 .updatedAt,
               shippingAddress: {
-                firstName: 'Jane',
-                lastName: 'Doe',
+                fullName: 'Jane Doe',
                 phone: '+8801700000000',
                 districtId: 10,
                 streetAddress: '=HYPERLINK("http://evil.test")',
@@ -9452,7 +9745,7 @@ describe('Rs Stationers API (e2e)', () => {
           );
           const [header, row, ...rest] = res.text.split('\r\n');
           expect(header).toBe(
-            '\uFEFForderId,customOrderNumber,createdAt,customerId,customerEmail,orderStatus,paymentStatus,shippingStatus,paymentMethod,shippingMethod,itemCount,items,orderSubtotal,orderSubTotalDiscount,orderShipping,paymentMethodAdditionalFee,orderDiscount,orderTotal,shippingName,shippingPhone,shippingDistrict,shippingCity,shippingArea,shippingStreetAddress,paidAt,shippedAt,deliveredAt,cancelledAt',
+            '\uFEFForderId,customOrderNumber,createdAt,customerId,customerEmail,orderStatus,paymentStatus,shippingStatus,paymentMethod,shippingMethod,itemCount,items,orderSubtotal,orderSubTotalDiscount,orderShipping,paymentMethodAdditionalFee,orderDiscount,orderTotal,shippingName,shippingPhone,shippingDistrict,shippingCity,shippingStreetAddress,paidAt,shippedAt,deliveredAt,cancelledAt',
           );
           expect(row).toMatch(
             /^1,[^,]+,[^,]+,1,jane@example\.com,Pending,Pending,NotYetShipped,/,
@@ -9559,7 +9852,7 @@ describe('Rs Stationers API (e2e)', () => {
           { to: 'owner@rsstationers.test', subject: 'New order RS-000001' },
         ]);
         expect(queuedEmailRepository.emails[0].text).toContain(
-          'Thanks Jane, tk 3,440.00 to pay.',
+          'Thanks Jane Doe, tk 3,440.00 to pay.',
         );
         expect(queuedEmailRepository.emails[0].html).toContain('tk 3,440.00');
         expect(queuedEmailRepository.emails[0]).not.toHaveProperty('tokens');
@@ -11485,7 +11778,7 @@ describe('Rs Stationers API (e2e)', () => {
       ).toEqual(
         expect.arrayContaining([
           ['DistrictId', true],
-          ['CityId', false],
+          ['AreaId', false],
         ]),
       );
 

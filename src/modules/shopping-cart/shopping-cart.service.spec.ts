@@ -682,7 +682,7 @@ describe('ShoppingCartService', () => {
       });
       const { Data } = await service.estimateShipping(shopper, {
         DistrictId: 14,
-        CityId: 6,
+        AreaId: 6,
       });
       expect(Data.ShippingOptions).toMatchObject([
         { Rate: 30, FormattedRate: 'tk 30.00' },
@@ -712,7 +712,7 @@ describe('ShoppingCartService', () => {
 
     it("prices shipping for the cart's lines to the place", async () => {
       await expect(
-        service.estimateShipping(shopper, { DistrictId: 14, CityId: 6 }),
+        service.estimateShipping(shopper, { DistrictId: 14, AreaId: 6 }),
       ).resolves.toEqual({
         Data: {
           ShippingOptions: [

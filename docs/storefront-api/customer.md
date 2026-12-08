@@ -775,7 +775,7 @@ Requires the `deviceId` header. Signs out the `Token` sent with it: from now on 
 
 Token: **required** (signed-in customer).
 
-Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer. Returns the saved addresses, oldest first, with the names of their district and city, and how many the address book can hold (10).
+Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer. Returns the saved addresses as address models, oldest first, and how many the address book can hold (`MaxAddresses`).
 
 **Responses**
 
@@ -787,17 +787,54 @@ Requires the `deviceId` header and a valid customer `Token`; addresses belong to
     "Addresses": [
       {
         "Id": 1,
-        "FirstName": "Jane",
-        "LastName": "Doe",
+        "IsDefaultAddress": true,
+        "AddressType": 1,
+        "FullName": "Jane Doe",
         "Email": "jane@example.com",
+        "EmailEnabled": true,
+        "EmailRequired": false,
         "Phone": "+8801700000000",
+        "PhoneEnabled": true,
+        "PhoneRequired": true,
+        "CountryId": 19,
+        "CountryName": "Bangladesh",
+        "EnableCountry": true,
+        "AvailableCountries": [
+          {
+            "Disabled": false,
+            "Group": null,
+            "Selected": false,
+            "Text": "Dhaka",
+            "Value": "0"
+          }
+        ],
         "DistrictId": 14,
         "DistrictName": "Dhaka",
-        "CityId": 6,
-        "CityName": "Mirpur",
-        "Area": "Mirpur 10",
+        "AvailableDistricts": [
+          {
+            "Disabled": false,
+            "Group": null,
+            "Selected": false,
+            "Text": "Dhaka",
+            "Value": "0"
+          }
+        ],
+        "AreaId": 6,
+        "AreaName": "Mirpur",
+        "AvailableAreas": [
+          {
+            "Disabled": false,
+            "Group": null,
+            "Selected": false,
+            "Text": "Dhaka",
+            "Value": "0"
+          }
+        ],
         "StreetAddress": "House 12, Road 5",
-        "ZipPostalCode": "1216"
+        "StreetAddressRequired": true,
+        "ZipPostalCode": "1216",
+        "ZipPostalCodeEnabled": true,
+        "ZipPostalCodeRequired": false
       }
     ],
     "MaxAddresses": 10
@@ -818,35 +855,37 @@ Requires the `deviceId` header and a valid customer `Token`; addresses belong to
 
 Token: **required** (signed-in customer).
 
-Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer. `FirstName`, `LastName`, `Phone`, `DistrictId` and `StreetAddress` are required, and `CityId` too when the district has cities. Text is trimmed and blank text counts as missing. The district and city must be published, and the city must belong to the district. The address book holds at most 10 addresses. Returns the saved address with its `Id`.
+Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer. `FullName` and `DistrictId` are required, and `AreaId` too when the district has areas; the address settings decide about `Email`, `Phone`, `StreetAddress` and `ZipPostalCode` (see the flags of the model). Text is trimmed and blank text counts as missing. The district and area must be published, and the area must belong to the district. `AddressType` is 1 Home, 2 Office or 3 Other. The address book holds at most `MaxAddresses` addresses. Returns the saved address with its `Id`.
 
 **Request body** (`application/json`, required)
 
-| Field                | Type           | Required | Rules | Description                                                                                                               |
-| -------------------- | -------------- | -------- | ----- | ------------------------------------------------------------------------------------------------------------------------- |
-| `Data`               | object         | yes      |       |                                                                                                                           |
-| `Data.FirstName`     | string or null | yes      |       |                                                                                                                           |
-| `Data.LastName`      | string or null | yes      |       |                                                                                                                           |
-| `Data.Email`         | string or null | yes      |       | Optional.                                                                                                                 |
-| `Data.Phone`         | string or null | yes      |       | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed.              |
-| `Data.DistrictId`    | number or null | yes      |       | A published district (`GET /directory/districts`).                                                                        |
-| `Data.CityId`        | number or null | yes      |       | A published city of the district (`GET /directory/districts/{districtId}/cities`). Required when the district has cities. |
-| `Data.Area`          | string or null | yes      |       |                                                                                                                           |
-| `Data.StreetAddress` | string or null | yes      |       |                                                                                                                           |
-| `Data.ZipPostalCode` | string or null | yes      |       |                                                                                                                           |
+| Field                   | Type            | Required | Rules                | Description                                                                                                  |
+| ----------------------- | --------------- | -------- | -------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `Data`                  | object          | yes      |                      |                                                                                                              |
+| `Data.IsDefaultAddress` | boolean or null | no       |                      | True makes this the default address. False or left out keeps the default as it is.                           |
+| `Data.AddressType`      | enum or null    | no       | one of `1`, `2`, `3` | 1 Home (when left out), 2 Office, 3 Other.                                                                   |
+| `Data.FullName`         | string or null  | no       |                      |                                                                                                              |
+| `Data.Email`            | string or null  | no       |                      |                                                                                                              |
+| `Data.Phone`            | string or null  | no       |                      | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed. |
+| `Data.CountryId`        | number or null  | no       |                      | `19` (Bangladesh), or left out.                                                                              |
+| `Data.DistrictId`       | number or null  | no       |                      | A district of `AvailableDistricts`.                                                                          |
+| `Data.AreaId`           | number or null  | no       |                      | An area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas.        |
+| `Data.StreetAddress`    | string or null  | no       |                      |                                                                                                              |
+| `Data.ZipPostalCode`    | string or null  | no       |                      |                                                                                                              |
 
 Example:
 
 ```json
 {
   "Data": {
-    "FirstName": "Jane",
-    "LastName": "Doe",
+    "IsDefaultAddress": false,
+    "AddressType": 1,
+    "FullName": "Jane Doe",
     "Email": "jane@example.com",
     "Phone": "+8801700000000",
+    "CountryId": 19,
     "DistrictId": 14,
-    "CityId": 6,
-    "Area": "Mirpur 10",
+    "AreaId": 6,
     "StreetAddress": "House 12, Road 5",
     "ZipPostalCode": "1216"
   }
@@ -861,17 +900,54 @@ Example:
 {
   "Data": {
     "Id": 1,
-    "FirstName": "Jane",
-    "LastName": "Doe",
+    "IsDefaultAddress": true,
+    "AddressType": 1,
+    "FullName": "Jane Doe",
     "Email": "jane@example.com",
+    "EmailEnabled": true,
+    "EmailRequired": false,
     "Phone": "+8801700000000",
+    "PhoneEnabled": true,
+    "PhoneRequired": true,
+    "CountryId": 19,
+    "CountryName": "Bangladesh",
+    "EnableCountry": true,
+    "AvailableCountries": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ],
     "DistrictId": 14,
     "DistrictName": "Dhaka",
-    "CityId": 6,
-    "CityName": "Mirpur",
-    "Area": "Mirpur 10",
+    "AvailableDistricts": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ],
+    "AreaId": 6,
+    "AreaName": "Mirpur",
+    "AvailableAreas": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ],
     "StreetAddress": "House 12, Road 5",
-    "ZipPostalCode": "1216"
+    "StreetAddressRequired": true,
+    "ZipPostalCode": "1216",
+    "ZipPostalCodeEnabled": true,
+    "ZipPostalCodeRequired": false
   },
   "Message": "The address has been added",
   "ErrorList": [""]
@@ -905,17 +981,54 @@ Requires the `deviceId` header and a valid customer `Token`; addresses belong to
 {
   "Data": {
     "Id": 1,
-    "FirstName": "Jane",
-    "LastName": "Doe",
+    "IsDefaultAddress": true,
+    "AddressType": 1,
+    "FullName": "Jane Doe",
     "Email": "jane@example.com",
+    "EmailEnabled": true,
+    "EmailRequired": false,
     "Phone": "+8801700000000",
+    "PhoneEnabled": true,
+    "PhoneRequired": true,
+    "CountryId": 19,
+    "CountryName": "Bangladesh",
+    "EnableCountry": true,
+    "AvailableCountries": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ],
     "DistrictId": 14,
     "DistrictName": "Dhaka",
-    "CityId": 6,
-    "CityName": "Mirpur",
-    "Area": "Mirpur 10",
+    "AvailableDistricts": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ],
+    "AreaId": 6,
+    "AreaName": "Mirpur",
+    "AvailableAreas": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ],
     "StreetAddress": "House 12, Road 5",
-    "ZipPostalCode": "1216"
+    "StreetAddressRequired": true,
+    "ZipPostalCode": "1216",
+    "ZipPostalCodeEnabled": true,
+    "ZipPostalCodeRequired": false
   },
   "Message": "The address has been added",
   "ErrorList": [""]
@@ -934,7 +1047,7 @@ Requires the `deviceId` header and a valid customer `Token`; addresses belong to
 
 Token: **required** (signed-in customer).
 
-Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer. Send the whole address. `FirstName`, `LastName`, `Phone`, `DistrictId` and `StreetAddress` are required, and `CityId` too when the district has cities. Text is trimmed and blank text counts as missing. The district and city must be published, and the city must belong to the district. Orders already placed keep the address they were placed with.
+Requires the `deviceId` header and a valid customer `Token`; addresses belong to the signed-in customer. Send the whole address. `FullName` and `DistrictId` are required, and `AreaId` too when the district has areas; the address settings decide about `Email`, `Phone`, `StreetAddress` and `ZipPostalCode` (see the flags of the model). Text is trimmed and blank text counts as missing. The district and area must be published, and the area must belong to the district. `AddressType` is 1 Home, 2 Office or 3 Other. Orders already placed keep the address they were placed with.
 
 **Parameters**
 
@@ -944,31 +1057,33 @@ Requires the `deviceId` header and a valid customer `Token`; addresses belong to
 
 **Request body** (`application/json`, required)
 
-| Field                | Type           | Required | Rules | Description                                                                                                               |
-| -------------------- | -------------- | -------- | ----- | ------------------------------------------------------------------------------------------------------------------------- |
-| `Data`               | object         | yes      |       |                                                                                                                           |
-| `Data.FirstName`     | string or null | yes      |       |                                                                                                                           |
-| `Data.LastName`      | string or null | yes      |       |                                                                                                                           |
-| `Data.Email`         | string or null | yes      |       | Optional.                                                                                                                 |
-| `Data.Phone`         | string or null | yes      |       | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed.              |
-| `Data.DistrictId`    | number or null | yes      |       | A published district (`GET /directory/districts`).                                                                        |
-| `Data.CityId`        | number or null | yes      |       | A published city of the district (`GET /directory/districts/{districtId}/cities`). Required when the district has cities. |
-| `Data.Area`          | string or null | yes      |       |                                                                                                                           |
-| `Data.StreetAddress` | string or null | yes      |       |                                                                                                                           |
-| `Data.ZipPostalCode` | string or null | yes      |       |                                                                                                                           |
+| Field                   | Type            | Required | Rules                | Description                                                                                                  |
+| ----------------------- | --------------- | -------- | -------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `Data`                  | object          | yes      |                      |                                                                                                              |
+| `Data.IsDefaultAddress` | boolean or null | no       |                      | True makes this the default address. False or left out keeps the default as it is.                           |
+| `Data.AddressType`      | enum or null    | no       | one of `1`, `2`, `3` | 1 Home (when left out), 2 Office, 3 Other.                                                                   |
+| `Data.FullName`         | string or null  | no       |                      |                                                                                                              |
+| `Data.Email`            | string or null  | no       |                      |                                                                                                              |
+| `Data.Phone`            | string or null  | no       |                      | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed. |
+| `Data.CountryId`        | number or null  | no       |                      | `19` (Bangladesh), or left out.                                                                              |
+| `Data.DistrictId`       | number or null  | no       |                      | A district of `AvailableDistricts`.                                                                          |
+| `Data.AreaId`           | number or null  | no       |                      | An area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas.        |
+| `Data.StreetAddress`    | string or null  | no       |                      |                                                                                                              |
+| `Data.ZipPostalCode`    | string or null  | no       |                      |                                                                                                              |
 
 Example:
 
 ```json
 {
   "Data": {
-    "FirstName": "Jane",
-    "LastName": "Doe",
+    "IsDefaultAddress": false,
+    "AddressType": 1,
+    "FullName": "Jane Doe",
     "Email": "jane@example.com",
     "Phone": "+8801700000000",
+    "CountryId": 19,
     "DistrictId": 14,
-    "CityId": 6,
-    "Area": "Mirpur 10",
+    "AreaId": 6,
     "StreetAddress": "House 12, Road 5",
     "ZipPostalCode": "1216"
   }
@@ -983,17 +1098,54 @@ Example:
 {
   "Data": {
     "Id": 1,
-    "FirstName": "Jane",
-    "LastName": "Doe",
+    "IsDefaultAddress": true,
+    "AddressType": 1,
+    "FullName": "Jane Doe",
     "Email": "jane@example.com",
+    "EmailEnabled": true,
+    "EmailRequired": false,
     "Phone": "+8801700000000",
+    "PhoneEnabled": true,
+    "PhoneRequired": true,
+    "CountryId": 19,
+    "CountryName": "Bangladesh",
+    "EnableCountry": true,
+    "AvailableCountries": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ],
     "DistrictId": 14,
     "DistrictName": "Dhaka",
-    "CityId": 6,
-    "CityName": "Mirpur",
-    "Area": "Mirpur 10",
+    "AvailableDistricts": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ],
+    "AreaId": 6,
+    "AreaName": "Mirpur",
+    "AvailableAreas": [
+      {
+        "Disabled": false,
+        "Group": null,
+        "Selected": false,
+        "Text": "Dhaka",
+        "Value": "0"
+      }
+    ],
     "StreetAddress": "House 12, Road 5",
-    "ZipPostalCode": "1216"
+    "StreetAddressRequired": true,
+    "ZipPostalCode": "1216",
+    "ZipPostalCodeEnabled": true,
+    "ZipPostalCodeRequired": false
   },
   "Message": "The address has been added",
   "ErrorList": [""]
@@ -1030,17 +1182,54 @@ Requires the `deviceId` header and a valid customer `Token`; addresses belong to
     "Addresses": [
       {
         "Id": 1,
-        "FirstName": "Jane",
-        "LastName": "Doe",
+        "IsDefaultAddress": true,
+        "AddressType": 1,
+        "FullName": "Jane Doe",
         "Email": "jane@example.com",
+        "EmailEnabled": true,
+        "EmailRequired": false,
         "Phone": "+8801700000000",
+        "PhoneEnabled": true,
+        "PhoneRequired": true,
+        "CountryId": 19,
+        "CountryName": "Bangladesh",
+        "EnableCountry": true,
+        "AvailableCountries": [
+          {
+            "Disabled": false,
+            "Group": null,
+            "Selected": false,
+            "Text": "Dhaka",
+            "Value": "0"
+          }
+        ],
         "DistrictId": 14,
         "DistrictName": "Dhaka",
-        "CityId": 6,
-        "CityName": "Mirpur",
-        "Area": "Mirpur 10",
+        "AvailableDistricts": [
+          {
+            "Disabled": false,
+            "Group": null,
+            "Selected": false,
+            "Text": "Dhaka",
+            "Value": "0"
+          }
+        ],
+        "AreaId": 6,
+        "AreaName": "Mirpur",
+        "AvailableAreas": [
+          {
+            "Disabled": false,
+            "Group": null,
+            "Selected": false,
+            "Text": "Dhaka",
+            "Value": "0"
+          }
+        ],
         "StreetAddress": "House 12, Road 5",
-        "ZipPostalCode": "1216"
+        "StreetAddressRequired": true,
+        "ZipPostalCode": "1216",
+        "ZipPostalCodeEnabled": true,
+        "ZipPostalCodeRequired": false
       }
     ],
     "MaxAddresses": 10

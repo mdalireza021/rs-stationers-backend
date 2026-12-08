@@ -1,3 +1,5 @@
+import { STORE_COUNTRY } from '../directory/address.constants.js';
+import { addressText } from '../directory/stored-address.js';
 import { formatPrice } from '../catalog/price.formatter.js';
 import type { CustomerAddressInput } from '../customer/schemas/customer-address.schema.js';
 import type { DirectoryNames } from '../directory/interfaces/address-choices.interface.js';
@@ -48,8 +50,8 @@ export function toOrderAddress(
   names: DirectoryNames,
 ): OrderAddress {
   return {
-    firstName: address.firstName,
-    lastName: address.lastName,
+    addressType: address.addressType,
+    fullName: address.fullName,
     email: address.email,
     phone: address.phone,
     districtId: address.districtId,
@@ -59,7 +61,6 @@ export function toOrderAddress(
       address.cityId === null
         ? null
         : (names.cities.get(address.cityId) ?? null),
-    area: address.area,
     streetAddress: address.streetAddress,
     zipPostalCode: address.zipPostalCode,
   };
@@ -126,17 +127,19 @@ const isCancellable = (order: Order): boolean =>
   order.customerId !== null && isCancellableByCustomer(stateOf(order));
 
 export function toOrderAddressDto(address: OrderAddress): OrderAddressDto {
+  const { addressType, fullName, streetAddress } = addressText(address);
   return {
-    FirstName: address.firstName,
-    LastName: address.lastName,
+    AddressType: addressType,
+    FullName: fullName,
     Email: address.email,
     Phone: address.phone,
+    CountryId: STORE_COUNTRY.id,
+    CountryName: STORE_COUNTRY.name,
     DistrictId: address.districtId,
     DistrictName: address.districtName,
-    CityId: address.cityId,
-    CityName: address.cityName,
-    Area: address.area,
-    StreetAddress: address.streetAddress,
+    AreaId: address.cityId,
+    AreaName: address.cityName,
+    StreetAddress: streetAddress,
     ZipPostalCode: address.zipPostalCode,
   };
 }
@@ -258,16 +261,13 @@ export function toOrderSummaryDto(order: Order): OrderSummaryDto {
 }
 
 const toAdminAddressDto = (address: OrderAddress): AdminOrderAddressDto => ({
-  firstName: address.firstName,
-  lastName: address.lastName,
+  ...addressText(address),
   email: address.email,
   phone: address.phone,
   districtId: address.districtId,
   districtName: address.districtName,
   cityId: address.cityId,
   cityName: address.cityName,
-  area: address.area,
-  streetAddress: address.streetAddress,
   zipPostalCode: address.zipPostalCode,
 });
 
@@ -336,7 +336,7 @@ export function toAdminOrderListItemDto(order: Order): AdminOrderListItemDto {
     orderId: order.orderId,
     customOrderNumber: order.customOrderNumber,
     customerId: order.customerId,
-    customerName: `${shippingAddress.firstName} ${shippingAddress.lastName}`,
+    customerName: addressText(shippingAddress).fullName,
     customerEmail: order.customerEmail,
     phone: shippingAddress.phone,
     orderStatus: order.orderStatus,

@@ -3,7 +3,7 @@
 # Storefront API reference
 
 For the storefront mobile app team. Every storefront endpoint with its HTTP method, path, parameters,
-request body and response JSON. 50 endpoints in 11 areas.
+request body and response JSON. 52 endpoints in 11 areas.
 
 Start with the [developer guide](developer-guide.md): the flows, the order to build the screens in
 and the rules that cause most bugs. This reference is the field-level detail.
@@ -68,7 +68,7 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 
 - [Home](home.md): 3 endpoints
 - [Customer](customer.md): 16 endpoints
-- [Directory](directory.md): 2 endpoints
+- [Directory](directory.md): 4 endpoints
 - [Catalog](catalog.md): 5 endpoints
 - [Shopping cart](shopping-cart.md): 8 endpoints
 - [Topics](topics.md): 3 endpoints
@@ -101,8 +101,10 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 | `POST`   | [`/customer/passwordrecovery`](customer.md#post-customerpasswordrecovery)                                     | Password recovery                                   | `none`     |
 | `POST`   | [`/customer/passwordrecovery/check`](customer.md#post-customerpasswordrecoverycheck)                          | Check a password recovery link                      | `none`     |
 | `POST`   | [`/customer/passwordrecovery/confirm`](customer.md#post-customerpasswordrecoveryconfirm)                      | Set a new password with a recovery link             | `none`     |
+| `GET`    | [`/directory/addressform`](directory.md#get-directoryaddressform)                                             | Get a blank address form                            | `none`     |
 | `GET`    | [`/directory/districts`](directory.md#get-directorydistricts)                                                 | List districts                                      | `none`     |
 | `GET`    | [`/directory/districts/{districtId}/cities`](directory.md#get-directorydistrictsdistrictidcities)             | List the cities of a district                       | `none`     |
+| `GET`    | [`/district/getareasbydistrictid`](directory.md#get-districtgetareasbydistrictid)                             | List the areas of a district for an address form    | `none`     |
 | `GET`    | [`/catalog/categories`](catalog.md#get-catalogcategories)                                                     | Get the category tree                               | `optional` |
 | `GET`    | [`/catalog/category/{categoryId}/products`](catalog.md#get-catalogcategorycategoryidproducts)                 | Get a category page                                 | `optional` |
 | `GET`    | [`/catalog/manufacturers`](catalog.md#get-catalogmanufacturers)                                               | List brands                                         | `optional` |

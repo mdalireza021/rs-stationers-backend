@@ -12,17 +12,23 @@ import { OrderStatus, ShippingStatus } from '../order-status.js';
 
 /** An address as it was when the order was placed. */
 export class OrderAddressDto {
-  @ApiProperty({ example: 'Jane' })
-  FirstName: string;
+  @ApiProperty({ example: 1, description: '1 Home, 2 Office, 3 Other.' })
+  AddressType: number;
 
-  @ApiProperty({ example: 'Doe' })
-  LastName: string;
+  @ApiProperty({ example: 'Jane Doe' })
+  FullName: string;
 
   @ApiProperty({ type: String, nullable: true, example: 'jane@example.com' })
   Email: string | null;
 
-  @ApiProperty({ example: '+8801700000000' })
-  Phone: string;
+  @ApiProperty({ type: String, nullable: true, example: '+8801700000000' })
+  Phone: string | null;
+
+  @ApiProperty({ example: 19 })
+  CountryId: number;
+
+  @ApiProperty({ example: 'Bangladesh' })
+  CountryName: string;
 
   @ApiProperty({ example: 14 })
   DistrictId: number;
@@ -31,16 +37,13 @@ export class OrderAddressDto {
   DistrictName: string | null;
 
   @ApiProperty({ type: Number, nullable: true, example: 6 })
-  CityId: number | null;
+  AreaId: number | null;
 
   @ApiProperty({ type: String, nullable: true, example: 'Mirpur' })
-  CityName: string | null;
+  AreaName: string | null;
 
-  @ApiProperty({ type: String, nullable: true, example: 'Mirpur 10' })
-  Area: string | null;
-
-  @ApiProperty({ example: 'House 12, Road 5' })
-  StreetAddress: string;
+  @ApiProperty({ type: String, nullable: true, example: 'House 12, Road 5' })
+  StreetAddress: string | null;
 
   @ApiProperty({ type: String, nullable: true, example: '1216' })
   ZipPostalCode: string | null;

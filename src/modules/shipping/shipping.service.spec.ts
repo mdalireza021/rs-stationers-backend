@@ -120,8 +120,8 @@ describe('ShippingService', () => {
   it('rejects a place customers cannot choose', async () => {
     for (const [districtId, cityId, error] of [
       [99, null, 'DistrictId must be a published district'],
-      [14, null, 'CityId is required'],
-      [14, 4, 'CityId must be a published city of the district'],
+      [14, null, 'AreaId is required'],
+      [14, 4, 'AreaId must be a published area of the district'],
     ] as const) {
       const result = service.getOptions({ ...request, districtId, cityId });
       await expect(result).rejects.toBeInstanceOf(BadRequestException);

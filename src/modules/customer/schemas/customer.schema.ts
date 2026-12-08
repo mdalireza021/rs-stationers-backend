@@ -130,13 +130,17 @@ export class Customer implements CustomerProfile {
   @Prop({ type: Date, default: null })
   passwordRecoveryRequestedAt?: Date | null;
 
-  /** The address book, at most `MAX_CUSTOMER_ADDRESSES`. */
+  /** The address book, at most the `addressMaxPerCustomer` setting. */
   @Prop({ type: [CustomerAddressSchema], default: [] })
   addresses?: CustomerAddress[];
 
   /** The last `addressId` given out, so ids are never reused. */
   @Prop({ type: Number, default: 0 })
   lastAddressId?: number;
+
+  /** The chosen default address; read it with `defaultAddressIdOf`. */
+  @Prop({ type: Number, default: null })
+  defaultAddressId?: number | null;
 
   /**
    * True once an administrator deleted the account, as nopCommerce's soft

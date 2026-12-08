@@ -1,3 +1,4 @@
+import { addressText } from '../directory/stored-address.js';
 import type { CsvColumn } from '../../common/csv/csv.js';
 import { itemLabel } from './order-edit.js';
 import type { Order } from './schemas/order.schema.js';
@@ -41,7 +42,7 @@ export const ORDER_EXPORT_COLUMNS: readonly CsvColumn<OrderExportRow>[] = [
   { header: 'orderTotal', value: (order) => order.orderTotal },
   {
     header: 'shippingName',
-    value: ({ shippingAddress: to }) => `${to.firstName} ${to.lastName}`,
+    value: (order) => addressText(order.shippingAddress).fullName,
   },
   { header: 'shippingPhone', value: (order) => order.shippingAddress.phone },
   {
@@ -49,10 +50,9 @@ export const ORDER_EXPORT_COLUMNS: readonly CsvColumn<OrderExportRow>[] = [
     value: (order) => order.shippingAddress.districtName,
   },
   { header: 'shippingCity', value: (order) => order.shippingAddress.cityName },
-  { header: 'shippingArea', value: (order) => order.shippingAddress.area },
   {
     header: 'shippingStreetAddress',
-    value: (order) => order.shippingAddress.streetAddress,
+    value: (order) => addressText(order.shippingAddress).streetAddress,
   },
   { header: 'paidAt', value: (order) => order.paidAt },
   { header: 'shippedAt', value: (order) => order.shippedAt },
