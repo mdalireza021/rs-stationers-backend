@@ -10,7 +10,8 @@ import { configureApp } from './app.setup.js';
  */
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    bufferLogs: true,
+    // Not `bufferLogs: true`: on Vercel it kept the function from ever starting.
+    bufferLogs: false,
   });
   const { port, apiPrefix, name } = configureApp(app);
 
@@ -21,4 +22,13 @@ async function bootstrap(): Promise<void> {
   );
 }
 
-await bootstrap();
+// Not a top-level `await`: Vercel's Node loader does not wait for one, and a
+// failed start must be logged (the buffered Nest logs are lost on a crash).
+bootstrap().catch((error: unknown) => {
+  Logger.error(
+    error instanceof Error ? (error.stack ?? error.message) : String(error),
+    undefined,
+    'Bootstrap',
+  );
+  process.exit(1);
+});

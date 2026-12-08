@@ -6,7 +6,58 @@ export const VALIDATION_ERROR_MESSAGE = 'Validation failed';
 /** Swagger tags, one per feature module. */
 export const API_TAGS = {
   HEALTH: 'Health',
+  HOME: 'Home',
+  APP_START: 'App start',
+  CUSTOMER: 'Customer',
+  PRODUCT: 'Product',
+  SHOPPING_CART: 'Shopping cart',
+  WISHLIST: 'Wishlist',
+  CHECKOUT: 'Checkout',
+  ORDER: 'Order',
+  DIRECTORY: 'Directory',
+  CATALOG: 'Catalog',
+  ADMIN_CATEGORIES: 'Admin - Categories',
+  ADMIN_MANUFACTURERS: 'Admin - Manufacturers',
+  ADMIN_PRODUCTS: 'Admin - Products',
+  ADMIN_CUSTOMERS: 'Admin - Customers',
+  ADMIN_SHIPPING: 'Admin - Shipping',
+  ADMIN_ORDERS: 'Admin - Orders',
+  ADMIN_DISCOUNTS: 'Admin - Discounts',
+  ADMIN_SETTINGS: 'Admin - Settings',
+  ADMIN_MESSAGE_QUEUE: 'Admin - Message queue',
+  ADMIN_ACTIVITY_LOG: 'Admin - Activity log',
+  ADMIN_PICTURES: 'Admin - Pictures',
+  ADMIN_DIRECTORY: 'Admin - Directory',
+  ADMIN_CURRENT_CARTS: 'Admin - Current carts',
+  ADMIN_MAINTENANCE: 'Admin - Maintenance',
+  ADMIN_REPORTS: 'Admin - Reports',
+  ADMIN_TOPICS: 'Admin - Topics',
+  ADMIN_HOME_SLIDERS: 'Admin - Home page sliders',
+  ADMIN_MESSAGE_TEMPLATES: 'Admin - Message templates',
+  ADMIN_MOBILE_API: 'Admin - Mobile API',
+  TOPICS: 'Topics',
+  JOBS: 'Jobs',
 } as const;
 
-/** Name of the bearer security scheme registered in Swagger. */
-export const BEARER_AUTH_NAME = 'bearer';
+/**
+ * Headers every client sends. Names are as clients send them; Node lowercases
+ * incoming header names, so read them through the `*_KEY` values.
+ */
+export const CLIENT_HEADERS = {
+  /** Required on every route except health checks. */
+  DEVICE_ID: 'deviceId',
+  DEVICE_ID_KEY: 'deviceid',
+  /** Customer JWT, sent only when the customer is signed in. */
+  TOKEN: 'Token',
+  TOKEN_KEY: 'token',
+} as const;
+
+/** `User-Agent` prefix the Flutter app sends, e.g. `rsstationers.flutter/v1`. */
+export const FLUTTER_APP_USER_AGENT_PREFIX = 'rsstationers.flutter/';
+
+/** Names of the security schemes registered in Swagger. */
+export const SECURITY_SCHEMES = {
+  DEVICE_ID: 'deviceId',
+  TOKEN: 'token',
+  CRON_SECRET: 'cronSecret',
+} as const;

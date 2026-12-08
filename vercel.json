@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nestjs",
+  "crons": [
+    {
+      "path": "/api/v1/internal/jobs/send-emails",
+      "schedule": "0 2 * * *"
+    }
+  ]
+}

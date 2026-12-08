@@ -1,0 +1,142 @@
+# Deployment log
+
+_Purpose: what each production deployment shipped and how it was checked. Newest first. The steps
+are in [deployment.md](deployment.md#redeploy). No secrets, account identifiers or per-deployment
+Vercel URLs here._
+
+## Entry template
+
+Copy this above the newest entry. Write what happened, including failures and anything skipped.
+
+```markdown
+## YYYY-MM-DD: short title
+
+- Tag / commit: `deploy-YYYY-MM-DD` (`<sha>`), pull request link
+- Previous: tag or commit of the deployment before
+- Changes:
+- Client impact: breaking or behaviour changes for the apps
+- Environment: variables added, changed or removed (names only)
+- Database: indexes, migrations, seeds run
+- Checks: local suites, CI, live checks, with results
+- Not verified: what was skipped and why
+- Result: succeeded, failed or rolled back, with follow-ups
+```
+
+## 2026-12-08: cart page progress and add to cart from product cards
+
+- Tag / commit: `deploy-2026-12-08-4` (`28e98c7`)
+- Previous: `deploy-2026-12-08-3` (`07de18a`)
+- Changes: free delivery and minimum order progress on the cart; move a cart line to the wishlist;
+  `GET /shoppingcart/products` and `PUT /shoppingcart/products/{productId}` for the quantity control
+  on product cards; order minimum and maximum quantities in product lists
+- Client impact: additions only. See [cart page](mobile-cart-api.md) and
+  [add to cart from the product card](mobile-quick-add-api.md)
+- Environment: no changes
+- Database: nothing run (no schema or index changes)
+- Checks: lint, unit (1162), e2e (296), integration (105), build and loading the modules with
+  `require(esm)` off passed. Live: health 200 with the database connected, the new paths in the API
+  docs, Swagger UI renders; with a guest test device, the new routes answered as expected for a
+  product with attributes, one with buying disabled, a removal, an unknown product and a negative
+  quantity; no errors in the logs read
+- Not verified: a successful add on production (the one product found without attributes,
+  Dust-Free Eraser, has buying disabled); move to wishlist and the new cart fields with a filled cart;
+  CI (the branch was not pushed)
+- Result: succeeded
+
+## 2026-12-08: order steps, invoices, shipping and directory tools
+
+- Tag / commit: `deploy-2026-12-08-3` (`07de18a`),
+  [pull request 1](https://github.com/mdalireza021/rs-stationers-backend/pull/1)
+- Previous: `deploy-2026-12-08-2` (`d282edd`)
+- Changes: admin order confirm step and a dated status timeline for customers; PDF invoices for
+  customers and administrators (new dependency `pdfkit`); one shipping rate for many districts
+  (`PUT /admin/shipping/rates/districts`); CSV import and export of districts and areas; the shipping
+  estimate is removed and `ShippingMethodId` is optional at checkout
+- Client impact: **breaking.** Processing needs a confirmed order and shipping needs a processing
+  one. `GET /shoppingcart/estimateshipping` answers 404; the delivery charge is `Data.Shipping` of
+  `POST /checkout/summary`. See [order status, admin](admin-order-status-api.md),
+  [order status, storefront](mobile-order-status-api.md) and [addresses](mobile-address-api.md)
+- Environment: no changes
+- Database: nothing run (no new indexes or seeds); the districts CSV was not imported
+- Checks: format, lint, unit (1136), e2e (296), integration (100), build, boot with `require(esm)` off
+  and CI passed. Live: health 200 with the database connected, 127 API paths including the new ones
+  and without the estimate, new protected routes 401 without a token, Swagger UI renders, no errors
+  or 5xx in the latest 100 log entries of the new deployment
+- Not verified: downloading an invoice, confirming an order and checking out on production (they need
+  an account or write data); whether app builds that follow these changes are released
+- Result: succeeded
+
+## 2026-12-08: Cloudinary variable
+
+- Tag / commit: `deploy-2026-12-08-2` (`d282edd`)
+- Previous: `deploy-2026-12-08` (`d2440ed`)
+- Changes: no code changes (only documentation since the previous tag); redeployed to apply a
+  corrected `CLOUDINARY_URL`
+- Client impact: none
+- Environment: `CLOUDINARY_URL` corrected. The first value was rejected by Cloudinary with
+  `Invalid Signature` (wrong API secret), so uploads answered 502
+- Database: nothing run
+- Checks: live health 200 with the database connected, Swagger UI renders; a test picture uploaded
+  (201) and its three URLs served at 150, 600 and 800 px
+- Not verified: attaching an uploaded picture to a product
+- Result: succeeded
+
+## 2026-12-08: new address model
+
+- Tag / commit: `deploy-2026-12-08` (`d2440ed`),
+  [pull request 1](https://github.com/mdalireza021/rs-stationers-backend/pull/1)
+- Previous: `deploy-2026-12-07` (`3be726a`)
+- Changes: addresses have `fullName` and a type; customers can choose a default address; address
+  settings (`/admin/settings/address`) decide which fields are shown and required; new
+  `GET /directory/addressform` and `GET /district/getareasbydistrictid`; address API guides for both
+  apps; preview launch configurations (`09e7596`, development only)
+- Client impact: **breaking.** Requests that send `firstName`, `lastName` or `area` get a 400; the
+  order CSV export has no `shippingArea` column; `phone` and `streetAddress` may be `null`. See
+  [mobile](mobile-address-api.md) and [admin](admin-address-api.md)
+- Environment: no changes
+- Database: nothing run (no new indexes or seeds); old addresses and orders are read as they are
+- Checks: format, lint, unit (1110), e2e (298), integration (92), build, boot with `require(esm)` off
+  and CI passed. Live: health 200 with the database connected, 122 API paths including the new ones,
+  address form and Dhaka areas 200, address settings 401 without a token, Swagger UI renders, no
+  errors or 5xx in the latest 100 log entries of the new deployment
+- Not verified: saving an address and placing an order on production (they would write data);
+  whether app builds that use the new fields are released
+- Result: succeeded
+
+## 2026-12-07: mobile API
+
+- Tag / commit: `deploy-2026-12-07` (`3be726a`),
+  [pull request 1](https://github.com/mdalireza021/rs-stationers-backend/pull/1)
+- Previous: `828d2a4` (2026-12-06)
+- Changes: `POST /appstart`, admin device list, encrypted Firebase service account storage; devices
+  follow sign-in, sign-out and account changes; app landing settings return cart and wishlist counts
+  and `CountryCode`; storefront API reference and app integration guides
+- Client impact: `PUT /admin/settings/app-landing` now requires `countryCode` (`''` is allowed) and
+  the `ManageMobileApiConfiguration` permission. `GET /home/applandingsettings` can answer 401 for a
+  token its account no longer accepts
+- Environment: added `CREDENTIALS_ENCRYPTION_KEY`; removed `NODE_OPTIONS` (hidden value, not
+  recoverable; the runbook warns against setting it)
+- Database: `db:indexes` run before the deploy, all 22 collections in place (new: `mobile_devices`)
+- Checks: format, lint, unit (1101), e2e (291), integration (89), build, boot with `require(esm)` off
+  and CI passed. Live: health 200 with the database connected, 119 API paths including the new ones,
+  Swagger UI renders, landing settings 200, admin mobile routes 401 without a token, no errors or 5xx
+  in the new deployment's logs
+- Not verified: `POST /appstart` on production (it would store a fake device); Firebase upload (no
+  administrator account yet)
+- Result: succeeded
+
+## 2026-12-06: first deployment
+
+Written afterwards from the project docs; what they do not record is unknown.
+
+- Tag / commit: no tag. Code of `828d2a4`, uploaded from the working tree with the Vercel CLI
+- Previous: none
+- Changes: the storefront and admin API on Vercel (Node 22) with MongoDB Atlas
+- Client impact: first release
+- Environment: `MONGODB_URI`, `JWT_SECRET`, `CRON_SECRET`, `NODE_ENV`, `SWAGGER_ENABLED`,
+  `CORS_ORIGINS`, `APP_NAME`
+- Database: demo catalog loaded; other commands run are unknown
+- Checks: unknown
+- Not verified: unknown
+- Result: succeeded. A later upload, without a commit, loaded Swagger UI from a CDN to fix a blank
+  `/api/docs` page (date unknown)

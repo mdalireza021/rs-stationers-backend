@@ -1,10 +1,12 @@
 import { Controller, Get, Header } from '@nestjs/common';
+import { Public } from '@nestjs/authentication';
 import {
   ApiOkResponse,
   ApiOperation,
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { SkipDeviceId } from '../../common/decorators/client-headers.decorators.js';
 import { ResponseMessage } from '../../common/decorators/response.decorators.js';
 import { ApiErrorResponseDto } from '../../common/dto/api-response.dto.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
@@ -12,6 +14,9 @@ import { HealthDataDto, HealthResponseDto } from './dto/health-response.dto.js';
 import { HealthService } from './health.service.js';
 
 @ApiTags(API_TAGS.HEALTH)
+// Uptime monitors and load balancers call this without client headers.
+@Public()
+@SkipDeviceId()
 @Controller('health')
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}

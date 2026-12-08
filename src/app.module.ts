@@ -1,12 +1,35 @@
 import { Module, ValidationPipe } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
+import { ClientHeadersGuard } from './common/guards/client-headers.guard.js';
 import { ResponseTransformInterceptor } from './common/interceptors/response-transform.interceptor.js';
 import configuration from './config/configuration.js';
 import { validateEnvironment } from './config/validation.schema.js';
 import { DatabaseModule } from './database/database.module.js';
+import { ActivityLogModule } from './modules/activity-log/activity-log.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { CustomerModule } from './modules/customer/customer.module.js';
+import { DirectoryAdminModule } from './modules/directory/directory-admin.module.js';
+import { MobileApiModule } from './modules/mobile-api/mobile-api.module.js';
+import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
+import { DirectoryModule } from './modules/directory/directory.module.js';
+import { DiscountModule } from './modules/discount/discount.module.js';
+import { EmailModule } from './modules/email/email.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { HomeModule } from './modules/home/home.module.js';
+import { ProductModule } from './modules/product/product.module.js';
+import { RateLimitModule } from './modules/rate-limit/rate-limit.module.js';
+import { SecurityModule } from './modules/security/security.module.js';
+import { SettingsModule } from './modules/settings/settings.module.js';
+import { ShippingModule } from './modules/shipping/shipping.module.js';
+import { OrderModule } from './modules/order/order.module.js';
+import { PicturesModule } from './modules/pictures/pictures.module.js';
+import { ShoppingCartModule } from './modules/shopping-cart/shopping-cart.module.js';
+import { WishlistModule } from './modules/wishlist/wishlist.module.js';
+import { ReportModule } from './modules/report/report.module.js';
+import { TopicModule } from './modules/topic/topic.module.js';
 
 @Module({
   imports: [
@@ -17,10 +40,36 @@ import { HealthModule } from './modules/health/health.module.js';
       validate: validateEnvironment,
     }),
     DatabaseModule,
+    AuthModule,
+    SecurityModule,
+    // Counts the requests of routes marked @RateLimit().
+    RateLimitModule,
+    // Records changes made through admin routes.
+    ActivityLogModule,
     // Feature modules
     HealthModule,
+    HomeModule,
+    DirectoryModule,
+    CustomerModule,
+    CatalogModule,
+    ProductModule,
+    ShoppingCartModule,
+    WishlistModule,
+    SettingsModule,
+    ShippingModule,
+    OrderModule,
+    DiscountModule,
+    EmailModule,
+    PicturesModule,
+    DirectoryAdminModule,
+    MaintenanceModule,
+    ReportModule,
+    TopicModule,
+    MobileApiModule,
   ],
   providers: [
+    // Requires the deviceId header on every route without @SkipDeviceId().
+    { provide: APP_GUARD, useClass: ClientHeadersGuard },
     {
       provide: APP_PIPE,
       useValue: new ValidationPipe({

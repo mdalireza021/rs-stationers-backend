@@ -15,9 +15,16 @@ export default defineConfig({
       APP_NAME: 'Rs Stationers',
       API_PREFIX: 'api/v1',
       MONGODB_URI: 'mongodb://localhost:27017/rs_stationers_test',
+      JWT_SECRET: 'e2e-test-secret-that-is-at-least-32-bytes-long',
       SWAGGER_ENABLED: 'true',
       SWAGGER_PATH: 'api/docs',
       CORS_ORIGINS: 'http://localhost:3000,http://localhost:3001',
+      WEBSITE_URL: 'https://rsstationers.test',
+      // Email is on; the suite swaps the SMTP sender for a recording fake.
+      SMTP_HOST: 'smtp.rsstationers.test',
+      EMAIL_FROM: 'Rs Stationers <no-reply@rsstationers.test>',
+      STORE_OWNER_EMAIL: 'owner@rsstationers.test',
+      CRON_SECRET: 'e2e-cron-secret-of-32-characters',
     },
   },
 });

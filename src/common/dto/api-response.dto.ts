@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type {
   ApiErrorResponse,
   ApiSuccessResponse,
+  MobileErrorResponse,
 } from '../interfaces/api-response.interface.js';
 
 /**
@@ -44,4 +45,41 @@ export class ApiErrorResponseDto implements ApiErrorResponse {
     example: ['name should not be empty'],
   })
   errors?: string[];
+}
+
+/** Swagger shape of an error on the mobile app's routes. */
+export class MobileErrorResponseDto implements MobileErrorResponse {
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: false,
+    nullable: true,
+    example: null,
+    description: 'Always null on errors.',
+  })
+  Data: null;
+
+  @ApiProperty({ example: 'Validation failed' })
+  Message: string;
+
+  @ApiProperty({
+    type: [String],
+    example: ['Data.Email must be an email'],
+    description: 'Field-level details, or the message when there are none.',
+  })
+  ErrorList: string[];
+}
+
+/** Body of an admin route that returns nothing, such as a delete. */
+export class AdminEmptyResponseDto extends ApiSuccessResponseDto<null> {
+  @ApiProperty({ example: 'Deleted' })
+  declare message: string;
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: false,
+    nullable: true,
+    example: null,
+    description: 'Always null.',
+  })
+  data: null;
 }
