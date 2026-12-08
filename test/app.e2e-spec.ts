@@ -8067,7 +8067,7 @@ describe('Rs Stationers API (e2e)', () => {
       const byStatus = await call('/orders/by-status', token).expect(200);
       expect(
         (byStatus.body as { data: { statuses: unknown[] } }).data.statuses,
-      ).toHaveLength(4);
+      ).toHaveLength(5);
       await call('/orders/incomplete', token).expect(200);
       const lowStock = await call(
         '/products/low-stock?threshold=0',
@@ -9287,6 +9287,12 @@ describe('Rs Stationers API (e2e)', () => {
         return token;
       };
 
+      /** Takes a placed order up to where it can be shipped. */
+      const prepare = async (token: string) => {
+        await admin('post', '/1/confirm', token).expect(200);
+        await admin('post', '/1/process', token).expect(200);
+      };
+
       it('is only for customers with the ManageOrders permission', async () => {
         await admin('get', '').expect(401);
         const token = await registerCustomer();
@@ -9297,7 +9303,19 @@ describe('Rs Stationers API (e2e)', () => {
       it('moves an order from placed to complete, collecting cash on delivery', async () => {
         const token = await placed();
 
-        let res = await admin('post', '/1/process', token).expect(200);
+        let res = await admin('post', '/1/ship', token).expect(409);
+        expect(res.body).toMatchObject({
+          errors: ['Start processing the order before shipping it'],
+        });
+        res = await admin('post', '/1/confirm', token).expect(200);
+        expect(res.body).toMatchObject({
+          message: 'Order confirmed',
+          data: {
+            orderStatus: 'Confirmed',
+            confirmedAt: expect.any(String) as unknown,
+          },
+        });
+        res = await admin('post', '/1/process', token).expect(200);
         expect(res.body).toMatchObject({
           success: true,
           message: 'Order is being processed',
@@ -9306,7 +9324,7 @@ describe('Rs Stationers API (e2e)', () => {
         // The customer can no longer cancel it.
         res = await orders('post', '/1/cancel', token).expect(409);
         expectAppError(res.body, 'The order cannot be cancelled', [
-          'The store is already processing the order; contact the store to cancel it',
+          'The store has already confirmed the order; contact the store to cancel it',
         ]);
 
         res = await admin('post', '/1/ship', token).expect(200);
@@ -9339,12 +9357,28 @@ describe('Rs Stationers API (e2e)', () => {
           (adminData(res).notes as { note: string }[]).map((n) => n.note),
         ).toEqual([
           'The order was placed',
+          'The order has been confirmed',
           'The order is being processed',
           'The order has been shipped',
           'The order has been delivered and paid for in cash',
           'Thanks for your order!',
         ]);
         res = await orders('get', '/1', token).expect(200);
+        expect(data(res)).toMatchObject({
+          Status: 'Delivered',
+          PaymentMethodName: 'Cash on delivery',
+          StatusHistory: [
+            'Order Placed',
+            'Confirmed',
+            'Processing',
+            'Delivering',
+            'Delivered',
+          ].map((StatusName) => ({
+            StatusName,
+            Date: expect.any(String) as unknown,
+            IsCompleted: true,
+          })),
+        });
         expect(data(res).Notes).toEqual([
           {
             Note: 'Thanks for your order!',
@@ -9362,6 +9396,7 @@ describe('Rs Stationers API (e2e)', () => {
           errors: ['The order has not been shipped; cancel it instead'],
         });
 
+        await prepare(token);
         await admin('post', '/1/ship', token).expect(200);
         await backgroundWork.runAll();
         res = await admin('post', '/1/return', token).expect(200);
@@ -9408,7 +9443,7 @@ describe('Rs Stationers API (e2e)', () => {
         await activityLog('').expect(401);
         const token = await placed();
 
-        await admin('post', '/1/process', token).expect(200);
+        await prepare(token);
         await admin('post', '/1/ship', token).expect(200);
         await admin('post', '/1/cancel', token).expect(409);
         await admin('get', '/1', token).expect(200);
@@ -9419,10 +9454,10 @@ describe('Rs Stationers API (e2e)', () => {
           message: 'Activity log',
           data: {
             pageNumber: 1,
-            totalCount: 2,
+            totalCount: 3,
             items: [
               {
-                activityLogId: 2,
+                activityLogId: 3,
                 customerId: 1,
                 permission: 'ManageOrders',
                 summary: 'Mark an order shipped',
@@ -9433,8 +9468,12 @@ describe('Rs Stationers API (e2e)', () => {
                 createdAt: expect.any(String) as unknown,
               },
               {
-                activityLogId: 1,
+                activityLogId: 2,
                 route: '/api/v1/admin/orders/:orderId/process',
+              },
+              {
+                activityLogId: 1,
+                route: '/api/v1/admin/orders/:orderId/confirm',
               },
             ],
           },
@@ -9442,7 +9481,7 @@ describe('Rs Stationers API (e2e)', () => {
 
         res = await activityLog('?q=SHIP&customerId=1', token).expect(200);
         expect(res.body).toMatchObject({
-          data: { totalCount: 1, items: [{ activityLogId: 2 }] },
+          data: { totalCount: 1, items: [{ activityLogId: 3 }] },
         });
         res = await activityLog('?permission=ManageCatalog', token).expect(200);
         expect(res.body).toMatchObject({ data: { totalCount: 0, items: [] } });
@@ -9455,7 +9494,7 @@ describe('Rs Stationers API (e2e)', () => {
 
       it('cancels an order before it ships, putting the stock back', async () => {
         const token = await placed();
-        await admin('post', '/1/process', token).expect(200);
+        await prepare(token);
 
         const res = await admin('post', '/1/cancel', token).expect(200);
         expect(adminData(res)).toMatchObject({
@@ -9475,6 +9514,7 @@ describe('Rs Stationers API (e2e)', () => {
           token,
           key: 'order-key-0002',
         }).expect(200);
+        await prepare(token);
         await admin('post', '/1/ship', token).expect(200);
 
         let res = await admin('get', '', token).expect(200);
@@ -9656,6 +9696,7 @@ describe('Rs Stationers API (e2e)', () => {
 
         it('refuses to edit a shipped order', async () => {
           const token = await placed();
+          await prepare(token);
           await admin('post', '/1/ship', token).expect(200);
           const updatedAt = await versionOf(token);
 
@@ -11878,7 +11919,16 @@ describe('Rs Stationers API (e2e)', () => {
       for (const [path, method, status] of [
         ['/api/v1/admin/orders', 'get', 200],
         ['/api/v1/admin/orders/{orderId}', 'get', 200],
-        ...(['process', 'ship', 'deliver', 'markpaid', 'cancel'] as const).map(
+        ...(
+          [
+            'confirm',
+            'process',
+            'ship',
+            'deliver',
+            'markpaid',
+            'cancel',
+          ] as const
+        ).map(
           (action) =>
             [`/api/v1/admin/orders/{orderId}/${action}`, 'post', 200] as const,
         ),

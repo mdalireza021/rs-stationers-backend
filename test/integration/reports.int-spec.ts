@@ -155,6 +155,7 @@ describe('Admin reports against MongoDB', () => {
     }>('/orders/by-status');
     expect(byStatus.statuses.map((s) => [s.orderStatus, s.allTime])).toEqual([
       ['Pending', { orderCount: 1, orderTotal: 3320 }],
+      ['Confirmed', { orderCount: 0, orderTotal: 0 }],
       ['Processing', { orderCount: 1, orderTotal: 1510 }],
       ['Complete', { orderCount: 1, orderTotal: 1260 }],
       ['Cancelled', { orderCount: 1, orderTotal: 6060 }],

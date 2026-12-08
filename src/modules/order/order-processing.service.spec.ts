@@ -362,7 +362,7 @@ describe('OrderProcessingService', () => {
 
       await expect(
         service.apply(
-          placedOrder(),
+          placedOrder({ orderStatus: OrderStatus.Processing }),
           OrderAction.Ship,
           { byCustomer: false },
           now,
@@ -371,7 +371,7 @@ describe('OrderProcessingService', () => {
       expect(orders.transition).toHaveBeenCalledWith(
         7,
         {
-          orderStatus: OrderStatus.Pending,
+          orderStatus: OrderStatus.Processing,
           paymentStatus: PaymentStatus.Pending,
           shippingStatus: ShippingStatus.NotYetShipped,
         },
@@ -398,7 +398,7 @@ describe('OrderProcessingService', () => {
       );
 
       await service.apply(
-        placedOrder(),
+        placedOrder({ orderStatus: OrderStatus.Processing }),
         OrderAction.Ship,
         { byCustomer: false },
         now,
@@ -449,7 +449,7 @@ describe('OrderProcessingService', () => {
       orders.transition.mockResolvedValue(placedOrder());
 
       await service.apply(
-        placedOrder(),
+        placedOrder({ orderStatus: OrderStatus.Confirmed }),
         OrderAction.Process,
         { byCustomer: false },
         now,

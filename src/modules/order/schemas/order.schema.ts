@@ -269,6 +269,13 @@ export class Order {
   @Prop({ type: [SchemaFactory.createForClass(OrderNote)], default: [] })
   notes: OrderNote[];
 
+  /** Missing on orders placed before the confirm step, as `processingAt`. */
+  @Prop({ type: Date, default: null })
+  confirmedAt?: Date | null;
+
+  @Prop({ type: Date, default: null })
+  processingAt?: Date | null;
+
   @Prop({ type: Date, default: null })
   paidAt: Date | null;
 

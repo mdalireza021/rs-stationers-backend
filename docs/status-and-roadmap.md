@@ -44,7 +44,7 @@ Suggested first milestones, in order (each maps to existing routes):
 1. **Sign-in and session:** `POST /customer/login`, store `Token` and `deviceId`, probe
    `GET /admin/reports/dashboard` to confirm the account is an administrator, handle 401/403/429.
 2. **Dashboard:** `/admin/reports/*` (sales, orders by status, low stock, best sellers).
-3. **Orders:** list and filter, detail, process/ship/deliver/mark paid/cancel, notes, edit items and
+3. **Orders:** list and filter, detail, confirm/process/ship/deliver/mark paid/cancel, notes, edit items and
    addresses, CSV export.
 4. **Catalog:** products (stock and published toggles first, full edit later), categories, brands,
    picture upload.

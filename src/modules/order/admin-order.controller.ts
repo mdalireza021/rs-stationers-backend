@@ -67,7 +67,7 @@ const NOT_FOUND_DOCS = ApiNotFoundResponse({
 });
 
 const EDIT_RULES =
-  "Only while the order is Pending or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.";
+  "Only while the order is Pending, Confirmed or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.";
 
 const EDIT_CONFLICT_DOCS = ApiConflictResponse({
   description:
@@ -127,12 +127,29 @@ export class AdminOrderController {
     return this.orders.get(orderId);
   }
 
+  @Post(':orderId/confirm')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Order confirmed')
+  @ApiOperation({
+    summary: 'Confirm an order',
+    description: `${ADMIN_NOTE} Pending → Confirmed. The customer can no longer cancel it.`,
+  })
+  @ORDER_ID_PARAM
+  @ApiOkResponse({ type: AdminOrderResponseDto })
+  @NOT_FOUND_DOCS
+  @CONFLICT_DOCS
+  confirm(
+    @Param(ORDER_ID, ParsePositiveIntPipe) orderId: number,
+  ): Promise<AdminOrderDto> {
+    return this.orders.act(orderId, OrderAction.Confirm);
+  }
+
   @Post(':orderId/process')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Order is being processed')
   @ApiOperation({
     summary: 'Start processing an order',
-    description: `${ADMIN_NOTE} Pending → Processing. The customer can no longer cancel it.`,
+    description: `${ADMIN_NOTE} Confirmed → Processing.`,
   })
   @ORDER_ID_PARAM
   @ApiOkResponse({ type: AdminOrderResponseDto })

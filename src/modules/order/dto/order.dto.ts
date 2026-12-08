@@ -9,6 +9,7 @@ import {
 import { SelectedAttributeDto } from '../../catalog/dto/selected-attribute.dto.js';
 import { PaymentStatus } from '../../payment/payment-status.js';
 import { OrderStatus, ShippingStatus } from '../order-status.js';
+import { CustomerOrderStatus } from '../order-timeline.js';
 
 /** An address as it was when the order was placed. */
 export class OrderAddressDto {
@@ -205,7 +206,34 @@ const STATUS_DOCS = {
     enumName: 'ShippingStatus',
     example: ShippingStatus.NotYetShipped,
   },
+  Status: {
+    enum: CustomerOrderStatus,
+    enumName: 'CustomerOrderStatus',
+    example: CustomerOrderStatus.Processing,
+    description: 'The status to show the customer.',
+  },
+  StatusName: { example: 'Processing', description: '`Status` as text.' },
 } as const;
+
+/** A step of the order's timeline. */
+export class OrderStatusStepDto {
+  @ApiProperty(STATUS_DOCS.Status)
+  Status: CustomerOrderStatus;
+
+  @ApiProperty(STATUS_DOCS.StatusName)
+  StatusName: string;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      'Null for a step not reached, or reached before its date was recorded.',
+  })
+  Date: Date | null;
+
+  @ApiProperty({ example: true })
+  IsCompleted: boolean;
+}
 
 /** A placed order, as the customer sees it. */
 export class OrderDetailsDto extends OrderTotalsDto {
@@ -226,6 +254,19 @@ export class OrderDetailsDto extends OrderTotalsDto {
 
   @ApiProperty(STATUS_DOCS.ShippingStatus)
   ShippingStatus: ShippingStatus;
+
+  @ApiProperty(STATUS_DOCS.Status)
+  Status: CustomerOrderStatus;
+
+  @ApiProperty(STATUS_DOCS.StatusName)
+  StatusName: string;
+
+  @ApiProperty({
+    type: () => [OrderStatusStepDto],
+    description:
+      'Every step for an active order; for a cancelled one, the steps it reached, then Cancelled.',
+  })
+  StatusHistory: OrderStatusStepDto[];
 
   @ApiProperty({ type: () => [OrderItemDto] })
   Items: OrderItemDto[];
@@ -292,6 +333,18 @@ export class OrderSummaryDto {
 
   @ApiProperty(STATUS_DOCS.ShippingStatus)
   ShippingStatus: ShippingStatus;
+
+  @ApiProperty(STATUS_DOCS.Status)
+  Status: CustomerOrderStatus;
+
+  @ApiProperty(STATUS_DOCS.StatusName)
+  StatusName: string;
+
+  @ApiProperty({ example: 'Payments.CashOnDelivery' })
+  PaymentMethod: string;
+
+  @ApiProperty({ example: 'Cash on delivery' })
+  PaymentMethodName: string;
 
   @ApiProperty({ example: 3, description: 'Items in the order.' })
   ItemCount: number;

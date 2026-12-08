@@ -10,6 +10,7 @@ export interface OrderState {
 
 /** What can be done to a placed order. */
 export enum OrderAction {
+  Confirm = 'confirm',
   Process = 'process',
   Ship = 'ship',
   Deliver = 'deliver',
@@ -22,7 +23,13 @@ export enum OrderAction {
 /** Dates an action records; each is set once, by the action it names. */
 export type OrderTimestamps = Partial<
   Record<
-    'paidAt' | 'shippedAt' | 'deliveredAt' | 'cancelledAt' | 'returnedAt',
+    | 'confirmedAt'
+    | 'processingAt'
+    | 'paidAt'
+    | 'shippedAt'
+    | 'deliveredAt'
+    | 'cancelledAt'
+    | 'returnedAt',
     Date
   >
 >;
@@ -50,6 +57,7 @@ export interface OrderActionContext {
 
 /** How an action reads in "The order cannot be ..." */
 export const ACTION_DONE: Readonly<Record<OrderAction, string>> = {
+  [OrderAction.Confirm]: 'confirmed',
   [OrderAction.Process]: 'processed',
   [OrderAction.Ship]: 'shipped',
   [OrderAction.Deliver]: 'marked as delivered',
@@ -72,8 +80,9 @@ function settle(state: OrderState): OrderState {
  * Works out what an action does to an order in this state, or why it is not
  * allowed, as nopCommerce's order processing rules:
  *
- * - process: Pending → Processing.
- * - ship: not yet shipped → Shipped; the order is then Processing.
+ * - confirm: Pending → Confirmed.
+ * - process: Confirmed → Processing.
+ * - ship: Processing and not yet shipped → Shipped.
  * - deliver: Shipped → Delivered. Cash on delivery is paid then too.
  * - mark paid: pending payment → Paid.
  * - cancel: only before it ships and is paid; the stock goes back and the
@@ -101,13 +110,26 @@ export function transition(
   }
 
   switch (action) {
-    case OrderAction.Process:
+    case OrderAction.Confirm:
       if (state.orderStatus !== OrderStatus.Pending) {
+        return refuse('The order has already been confirmed');
+      }
+      return allow(
+        { ...state, orderStatus: OrderStatus.Confirmed },
+        { confirmedAt: now },
+        'The order has been confirmed',
+      );
+
+    case OrderAction.Process:
+      if (state.orderStatus === OrderStatus.Pending) {
+        return refuse('Confirm the order before processing it');
+      }
+      if (state.orderStatus !== OrderStatus.Confirmed) {
         return refuse('The order is already being processed');
       }
       return allow(
         { ...state, orderStatus: OrderStatus.Processing },
-        {},
+        { processingAt: now },
         'The order is being processed',
       );
 
@@ -115,12 +137,11 @@ export function transition(
       if (state.shippingStatus !== ShippingStatus.NotYetShipped) {
         return refuse('The order has already been shipped');
       }
+      if (state.orderStatus !== OrderStatus.Processing) {
+        return refuse('Start processing the order before shipping it');
+      }
       return allow(
-        {
-          ...state,
-          orderStatus: OrderStatus.Processing,
-          shippingStatus: ShippingStatus.Shipped,
-        },
+        { ...state, shippingStatus: ShippingStatus.Shipped },
         { shippedAt: now },
         'The order has been shipped',
       );
@@ -166,7 +187,7 @@ export function transition(
       }
       if (context.byCustomer && state.orderStatus !== OrderStatus.Pending) {
         return refuse(
-          'The store is already processing the order; contact the store to cancel it',
+          'The store has already confirmed the order; contact the store to cancel it',
         );
       }
       return {
@@ -236,8 +257,8 @@ export type OrderEditability =
   { editable: true } | { editable: false; reason: string };
 
 /**
- * An order can be edited while it is Pending or Processing, not shipped and
- * not paid: before the parcel leaves and before money changed hands, so the
+ * An order can be edited while it is Pending, Confirmed or Processing, not
+ * shipped and not paid: before the parcel leaves and before money changed hands, so the
  * stock and the amount to collect can still follow the edit.
  */
 export function editability(state: OrderState): OrderEditability {
@@ -258,7 +279,9 @@ export function editability(state: OrderState): OrderEditability {
 
 /** The states `editability` allows, as a query filter. */
 export const EDITABLE_STATE = {
-  orderStatus: { $in: [OrderStatus.Pending, OrderStatus.Processing] },
+  orderStatus: {
+    $in: [OrderStatus.Pending, OrderStatus.Confirmed, OrderStatus.Processing],
+  },
   shippingStatus: ShippingStatus.NotYetShipped,
   paymentStatus: PaymentStatus.Pending,
 } as const;

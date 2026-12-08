@@ -85,7 +85,7 @@ type EditForm = Pick<
 
 /**
  * Edits a placed order's items and addresses, as nopCommerce's order edit,
- * while it is Pending or Processing, not shipped and not paid:
+ * while it is Pending, Confirmed or Processing, not shipped and not paid:
  *
  * - Kept items keep their unit price and discount per unit; new lines are
  *   priced now with the customer's unlimited product discounts (no coupon

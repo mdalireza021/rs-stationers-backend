@@ -388,7 +388,7 @@ Clients send these headers on every request:
 | `GET /api/v1/admin/orders` | `ManageOrders` | Page of orders, newest first; `orderStatus`, `paymentStatus`, `shippingStatus`, `customerId`, `createdFrom`, `createdTo` (a date alone is that whole day, see _Dates_), `q` (order number, email or phone) |
 | `GET /api/v1/admin/orders/export` | `ManageOrders` | The orders that pass the list's filters as a CSV file, a line each with its items, totals and delivery address (see _CSV exports_) |
 | `GET /api/v1/admin/orders/:orderId` | `ManageOrders` | The whole order with every note |
-| `POST /api/v1/admin/orders/:orderId/{process,ship,deliver,markpaid,cancel,return}` | `ManageOrders` | Move the order on (see _Checkout and orders_); returns the order |
+| `POST /api/v1/admin/orders/:orderId/{confirm,process,ship,deliver,markpaid,cancel,return}` | `ManageOrders` | Move the order on (see _Checkout and orders_); returns the order |
 | `POST /api/v1/admin/orders/:orderId/notes` | `ManageOrders` | Add a note (`{ "note": "...", "displayToCustomer": true }`, at most 2,000 characters); an order keeps at most 100 notes (409 after that) |
 | `PUT /api/v1/admin/orders/:orderId/items` | `ManageOrders` | Edit the items of an unshipped, unpaid order (see _Editing orders_) |
 | `PUT /api/v1/admin/orders/:orderId/addresses` | `ManageOrders` | Replace its delivery or billing address, or both |
@@ -951,8 +951,9 @@ Orders follow nopCommerce's three statuses. An administrator moves them on:
 
 | Action | From | Result |
 | ------ | ---- | ------ |
-| `process` | Pending | Processing; the customer can no longer cancel |
-| `ship` | Not yet shipped | Shipped; the order is Processing |
+| `confirm` | Pending | Confirmed, `confirmedAt` set; the customer can no longer cancel |
+| `process` | Confirmed | Processing, `processingAt` set |
+| `ship` | Processing, not yet shipped | Shipped |
 | `deliver` | Shipped | Delivered; cash on delivery is Paid too |
 | `markpaid` | Payment pending | Paid (e.g. paid in advance) |
 | `cancel` | Not shipped and not paid | Cancelled, payment Voided, stock and discount uses put back |
@@ -963,10 +964,15 @@ noted in the order's history; customers see only notes written with `displayToCu
 conditional on the order being as it was read, so two administrators cannot apply conflicting
 changes (409).
 
+Customers see one `Status`: `OrderPlaced`, `Confirmed`, `Processing`, `Delivering`, `Delivered` or
+`Cancelled`, with a dated `StatusHistory` on the order details
+([`order-timeline.ts`](src/modules/order/order-timeline.ts)). Orders that moved on before the confirm
+step existed have no `confirmedAt` or `processingAt`.
+
 #### Editing orders
 
 As nopCommerce's order edit, an administrator can change an order's items and addresses while it is
-Pending or Processing, not shipped and not paid (`editable` on the admin order).
+Pending, Confirmed or Processing, not shipped and not paid (`editable` on the admin order).
 
 ```json
 {

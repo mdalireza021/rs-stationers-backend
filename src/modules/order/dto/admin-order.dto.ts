@@ -230,6 +230,12 @@ export class AdminOrderDto {
   createdAt: Date | null;
 
   @ApiProperty({ type: Date, nullable: true })
+  confirmedAt: Date | null;
+
+  @ApiProperty({ type: Date, nullable: true })
+  processingAt: Date | null;
+
+  @ApiProperty({ type: Date, nullable: true })
   paidAt: Date | null;
 
   @ApiProperty({ type: Date, nullable: true })
@@ -260,7 +266,7 @@ export class AdminOrderDto {
   @ApiProperty({
     example: true,
     description:
-      'Whether the items and addresses can be edited: Pending or Processing, not shipped and not paid.',
+      'Whether the items and addresses can be edited: Pending, Confirmed or Processing, not shipped and not paid.',
   })
   editable: boolean;
 }

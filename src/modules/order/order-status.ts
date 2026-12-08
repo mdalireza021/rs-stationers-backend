@@ -2,6 +2,8 @@
 export enum OrderStatus {
   /** Placed; the store has not started on it. */
   Pending = 'Pending',
+  /** The store accepted it; nothing is packed yet. */
+  Confirmed = 'Confirmed',
   /** Being packed or on its way. */
   Processing = 'Processing',
   /** Delivered and paid. */

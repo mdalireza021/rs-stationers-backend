@@ -163,9 +163,11 @@ describe('Checkout against MongoDB', () => {
       .expect(ok);
     const placed = await store.confirm(token, 'order-key-0001').expect(ok);
     const orderId = (placed.body as Body).Data!.OrderId as number;
-    await store
-      .call('post', `/admin/orders/${orderId}/ship`, { token: admin })
-      .expect(ok);
+    for (const action of ['confirm', 'process', 'ship']) {
+      await store
+        .call('post', `/admin/orders/${orderId}/${action}`, { token: admin })
+        .expect(ok);
+    }
     const discount = () =>
       store
         .model<Discount>(Discount.name)

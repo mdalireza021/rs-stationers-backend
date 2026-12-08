@@ -98,6 +98,8 @@ export const placedOrder = (change: Partial<Order> = {}): Order => ({
       createdAt: new Date('2026-12-04T12:00:00Z'),
     },
   ],
+  confirmedAt: null,
+  processingAt: null,
   paidAt: null,
   shippedAt: null,
   deliveredAt: null,

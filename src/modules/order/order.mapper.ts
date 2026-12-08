@@ -26,6 +26,12 @@ import {
   type OrderState,
 } from './order-state.js';
 import { OrderStatus, ShippingStatus } from './order-status.js';
+import {
+  CUSTOMER_STATUS_NAMES,
+  type CustomerOrderStatus,
+  customerStatusOf,
+  statusHistoryOf,
+} from './order-timeline.js';
 import type { OrderInput } from './order.repository.js';
 import type {
   Order,
@@ -111,6 +117,8 @@ export function toOrderInput(
         createdAt: placement.now,
       },
     ],
+    confirmedAt: null,
+    processingAt: null,
     paidAt: null,
     shippedAt: null,
     deliveredAt: null,
@@ -221,6 +229,11 @@ export function toCheckoutSummaryDto(plan: CheckoutPlan): CheckoutSummaryDto {
   };
 }
 
+const toStatusDto = (status: CustomerOrderStatus) => ({
+  Status: status,
+  StatusName: CUSTOMER_STATUS_NAMES[status],
+});
+
 /** The order as its customer sees it: only notes meant for them. */
 export function toOrderDetailsDto(order: Order): OrderDetailsDto {
   return {
@@ -230,6 +243,12 @@ export function toOrderDetailsDto(order: Order): OrderDetailsDto {
     OrderStatus: order.orderStatus,
     PaymentStatus: order.paymentStatus,
     ShippingStatus: order.shippingStatus,
+    ...toStatusDto(customerStatusOf(order)),
+    StatusHistory: statusHistoryOf(order).map((step) => ({
+      ...toStatusDto(step.status),
+      Date: step.date,
+      IsCompleted: step.isCompleted,
+    })),
     Items: order.items.map(toOrderItemDto),
     ShippingAddress: toOrderAddressDto(order.shippingAddress),
     BillingAddress: toOrderAddressDto(order.billingAddress),
@@ -253,6 +272,9 @@ export function toOrderSummaryDto(order: Order): OrderSummaryDto {
     OrderStatus: order.orderStatus,
     PaymentStatus: order.paymentStatus,
     ShippingStatus: order.shippingStatus,
+    ...toStatusDto(customerStatusOf(order)),
+    PaymentMethod: order.paymentMethodSystemName,
+    PaymentMethodName: order.paymentMethodName,
     ItemCount: itemCount(order),
     OrderTotal: order.orderTotal,
     FormattedOrderTotal: formatPrice(order.orderTotal),
@@ -320,6 +342,8 @@ export function toAdminOrderDto(order: Order): AdminOrderDto {
       createdAt: note.createdAt,
     })),
     createdAt: order.createdAt ?? null,
+    confirmedAt: order.confirmedAt ?? null,
+    processingAt: order.processingAt ?? null,
     paidAt: order.paidAt,
     shippedAt: order.shippedAt,
     deliveredAt: order.deliveredAt,

@@ -22,6 +22,10 @@ const placed: OrderState = {
   paymentStatus: PaymentStatus.Pending,
   shippingStatus: ShippingStatus.NotYetShipped,
 };
+const confirmed: OrderState = {
+  ...placed,
+  orderStatus: OrderStatus.Confirmed,
+};
 const processing: OrderState = {
   ...placed,
   orderStatus: OrderStatus.Processing,
@@ -42,23 +46,41 @@ const errorOf = (
 };
 
 describe('order state', () => {
-  it('processes a pending order', () => {
-    expect(transition(placed, OrderAction.Process, store)).toEqual({
+  it('confirms a pending order once, recording when', () => {
+    expect(transition(placed, OrderAction.Confirm, store)).toEqual({
+      ok: true,
+      change: {
+        state: confirmed,
+        timestamps: { confirmedAt: now },
+        note: 'The order has been confirmed',
+        releasesStock: false,
+      },
+    });
+    expect(errorOf(confirmed, OrderAction.Confirm)).toBe(
+      'The order has already been confirmed',
+    );
+  });
+
+  it('processes only a confirmed order, recording when', () => {
+    expect(transition(confirmed, OrderAction.Process, store)).toEqual({
       ok: true,
       change: {
         state: processing,
-        timestamps: {},
+        timestamps: { processingAt: now },
         note: 'The order is being processed',
         releasesStock: false,
       },
     });
+    expect(errorOf(placed, OrderAction.Process)).toBe(
+      'Confirm the order before processing it',
+    );
     expect(errorOf(processing, OrderAction.Process)).toBe(
       'The order is already being processed',
     );
   });
 
-  it('ships an order once, which also starts processing it', () => {
-    expect(transition(placed, OrderAction.Ship, store)).toEqual({
+  it('ships only an order being processed, once', () => {
+    expect(transition(processing, OrderAction.Ship, store)).toEqual({
       ok: true,
       change: {
         state: shipped,
@@ -67,6 +89,11 @@ describe('order state', () => {
         releasesStock: false,
       },
     });
+    for (const state of [placed, confirmed]) {
+      expect(errorOf(state, OrderAction.Ship)).toBe(
+        'Start processing the order before shipping it',
+      );
+    }
     expect(errorOf(shipped, OrderAction.Ship)).toBe(
       'The order has already been shipped',
     );
@@ -202,8 +229,9 @@ describe('order state', () => {
       change: { note: 'The customer cancelled the order', releasesStock: true },
     });
     expect(errorOf(processing, OrderAction.Cancel, customer)).toBe(
-      'The store is already processing the order; contact the store to cancel it',
+      'The store has already confirmed the order; contact the store to cancel it',
     );
+    expect(isCancellableByCustomer(confirmed)).toBe(false);
     expect(errorOf(placed, OrderAction.Ship, customer)).toBe(
       'Only the store can do this',
     );
@@ -226,6 +254,7 @@ describe('order state', () => {
 describe('editability', () => {
   it('allows editing before the order ships or is paid', () => {
     expect(editability(placed)).toEqual({ editable: true });
+    expect(editability(confirmed)).toEqual({ editable: true });
     expect(editability(processing)).toEqual({ editable: true });
   });
 

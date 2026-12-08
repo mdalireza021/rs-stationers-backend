@@ -109,6 +109,7 @@ describe('ReportService', () => {
     });
     expect(report.statuses.map((s) => s.orderStatus)).toEqual([
       'Pending',
+      'Confirmed',
       'Processing',
       'Complete',
       'Cancelled',

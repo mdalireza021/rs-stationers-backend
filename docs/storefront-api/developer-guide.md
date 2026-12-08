@@ -183,8 +183,9 @@ the store's minimum order.
 `GET /order/history?PageNumber=1&PageSize=10` (newest first), `GET /order/{orderId}` (with the notes
 the store wrote for the customer), `POST /order/{orderId}/cancel` (only while `IsCancellable`; else
 409), `POST /order/{orderId}/reorder` (adds the products to the cart at today's prices, then open the
-cart). The shop moves an order through Pending, Processing, Shipped and Delivered; show the statuses
-the response gives, do not invent your own.
+cart). The shop moves an order through Order Placed, Confirmed, Processing,
+Delivering and Delivered (or Cancelled); show `StatusName` and `StatusHistory`
+([order status changes](../mobile-order-status-api.md)).
 
 ### 5.8 Account
 
