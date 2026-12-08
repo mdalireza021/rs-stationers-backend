@@ -22,6 +22,27 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Result: succeeded, failed or rolled back, with follow-ups
 ```
 
+## 2026-12-08: cart page progress and add to cart from product cards
+
+- Tag / commit: `deploy-2026-12-08-4` (`28e98c7`)
+- Previous: `deploy-2026-12-08-3` (`07de18a`)
+- Changes: free delivery and minimum order progress on the cart; move a cart line to the wishlist;
+  `GET /shoppingcart/products` and `PUT /shoppingcart/products/{productId}` for the quantity control
+  on product cards; order minimum and maximum quantities in product lists
+- Client impact: additions only. See [cart page](mobile-cart-api.md) and
+  [add to cart from the product card](mobile-quick-add-api.md)
+- Environment: no changes
+- Database: nothing run (no schema or index changes)
+- Checks: lint, unit (1162), e2e (296), integration (105), build and loading the modules with
+  `require(esm)` off passed. Live: health 200 with the database connected, the new paths in the API
+  docs, Swagger UI renders; with a guest test device, the new routes answered as expected for a
+  product with attributes, one with buying disabled, a removal, an unknown product and a negative
+  quantity; no errors in the logs read
+- Not verified: a successful add on production (the one product found without attributes,
+  Dust-Free Eraser, has buying disabled); move to wishlist and the new cart fields with a filled cart;
+  CI (the branch was not pushed)
+- Result: succeeded
+
 ## 2026-12-08: order steps, invoices, shipping and directory tools
 
 - Tag / commit: `deploy-2026-12-08-3` (`07de18a`),

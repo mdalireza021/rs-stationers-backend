@@ -1,8 +1,5 @@
 # Storefront app: add to cart from the product card
 
-> **Not deployed yet.** These routes and fields work on the live server only after the next
-> deployment ([deployment log](deployment-log.md)).
-
 For the team working on the storefront app (`rs_stationers`, Flutter).
 
 Base URL `https://rs-stationers-api.vercel.app/api/v1`. Headers: `deviceId`, and `Token` when signed
