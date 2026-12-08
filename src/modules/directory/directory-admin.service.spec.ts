@@ -1,4 +1,6 @@
 import { Test } from '@nestjs/testing';
+import { IdSequenceService } from '../../database/id-sequence.service.js';
+import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CustomerRepository } from '../customer/customer.repository.js';
 import { ShippingRateRepository } from '../shipping/shipping-rate.repository.js';
 import { DirectoryAdminService } from './directory-admin.service.js';
@@ -60,6 +62,8 @@ describe('DirectoryAdminService', () => {
         { provide: DirectoryRepository, useValue: directory },
         { provide: ShippingRateRepository, useValue: rates },
         { provide: CustomerRepository, useValue: customers },
+        { provide: IdSequenceService, useValue: {} },
+        { provide: TransactionRunner, useValue: {} },
       ],
     }).compile();
     service = moduleRef.get(DirectoryAdminService);

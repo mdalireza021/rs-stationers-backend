@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Model, QueryFilter } from 'mongoose';
+import {
+  type ClientSession,
+  type Model,
+  mongo,
+  type QueryFilter,
+} from 'mongoose';
 import { escapeRegex } from '../../common/utils/regex.util.js';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
 import { isDuplicateKeyOn } from '../../database/duplicate-key.js';
@@ -12,6 +17,7 @@ import { City } from './schemas/city.schema.js';
 import { District } from './schemas/district.schema.js';
 
 const DISPLAY_ORDER = { displayOrder: 1, name: 1 } as const;
+const DUPLICATE_KEY_ERROR = 11000;
 
 /** What an administrator saves of a district or a city. */
 export interface PlaceInput {
@@ -131,6 +137,51 @@ export class DirectoryRepository {
   /** A city, published or not. */
   findCity(cityId: number): Promise<City | null> {
     return this.cities.findOne({ cityId }).lean<City>().exec();
+  }
+
+  /** Every district, published or not, in display order. */
+  findAllDistricts(): Promise<District[]> {
+    return this.districts
+      .find()
+      .sort({ ...DISPLAY_ORDER, districtId: 1 })
+      .lean<District[]>()
+      .exec();
+  }
+
+  /** Every city of every district, published or not, in display order. */
+  findAllCities(): Promise<City[]> {
+    return this.cities
+      .find()
+      .sort({ ...DISPLAY_ORDER, cityId: 1 })
+      .lean<City[]>()
+      .exec();
+  }
+
+  /**
+   * Saves places whose ids are already reserved, within a transaction.
+   * @throws DuplicatePlaceNameError when one of the names was taken meanwhile.
+   */
+  async insertPlaces(
+    districts: readonly District[],
+    cities: readonly City[],
+    session: ClientSession,
+  ): Promise<void> {
+    try {
+      if (districts.length > 0) {
+        await this.districts.insertMany([...districts], { session });
+      }
+      if (cities.length > 0) {
+        await this.cities.insertMany([...cities], { session });
+      }
+    } catch (error) {
+      if (
+        error instanceof mongo.MongoServerError &&
+        error.code === DUPLICATE_KEY_ERROR
+      ) {
+        throw new DuplicatePlaceNameError('of an imported place');
+      }
+      throw error;
+    }
   }
 
   /** @throws DuplicatePlaceNameError when another district has the name. */

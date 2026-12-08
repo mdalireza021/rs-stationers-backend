@@ -160,3 +160,50 @@ export class AdminCityResponseDto extends ApiSuccessResponseDto<AdminCityDto> {
   @ApiProperty({ type: () => AdminCityDto })
   data: AdminCityDto;
 }
+
+export class PlaceImportQueryDto {
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    default: 'false',
+    description: '`true` checks the file and saves nothing.',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  dryRun?: 'true' | 'false';
+}
+
+export class PlaceImportResultDto {
+  @ApiProperty({ example: false })
+  dryRun: boolean;
+
+  @ApiProperty({ example: 503, description: 'Rows with a district.' })
+  totalRows: number;
+
+  @ApiProperty({ example: 0 })
+  districtsAdded: number;
+
+  @ApiProperty({ example: 503 })
+  areasAdded: number;
+
+  @ApiProperty({
+    example: 0,
+    description:
+      'Rows that add nothing: their places exist or came earlier in the file.',
+  })
+  rowsSkipped: number;
+
+  @ApiProperty({
+    type: [String],
+    example: [],
+    description: 'The districts added; give them shipping rates.',
+  })
+  newDistricts: string[];
+}
+
+export class PlaceImportResponseDto extends ApiSuccessResponseDto<PlaceImportResultDto> {
+  @ApiProperty({ example: 'Directory imported' })
+  declare message: string;
+
+  @ApiProperty({ type: () => PlaceImportResultDto })
+  data: PlaceImportResultDto;
+}

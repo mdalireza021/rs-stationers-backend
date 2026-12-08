@@ -1687,6 +1687,27 @@ class InMemoryDirectoryRepository implements PublicApi<DirectoryRepository> {
     return Promise.resolve(city ? structuredClone(city) : null);
   }
 
+  findAllDistricts(): Promise<District[]> {
+    return Promise.resolve(
+      structuredClone(InMemoryDirectoryRepository.ordered(this.districts)),
+    );
+  }
+
+  findAllCities(): Promise<City[]> {
+    return Promise.resolve(
+      structuredClone(InMemoryDirectoryRepository.ordered(this.cities)),
+    );
+  }
+
+  insertPlaces(
+    districts: readonly District[],
+    cities: readonly City[],
+  ): Promise<void> {
+    this.districts.push(...structuredClone(districts));
+    this.cities.push(...structuredClone(cities));
+    return Promise.resolve();
+  }
+
   createDistrict(input: PlaceInput): Promise<District> {
     if (
       this.districts.some((d) =>
@@ -6398,6 +6419,58 @@ describe('Rs Stationers API (e2e)', () => {
         'District 14 has 2 cities; delete them first',
       ]);
       await call('delete', '/districts/99', token).expect(200);
+    });
+
+    it('imports the new places of a CSV file, after a dry run', async () => {
+      const token = await adminToken();
+      const upload = (query: string, csv: string) =>
+        call('post', `/import${query}`, token).attach(
+          'file',
+          Buffer.from(csv),
+          'places.csv',
+        );
+      const csv = 'District,Area\nDhaka,Mirpur\nDhaka,Savar\nFeni,Parshuram\n';
+      const result = {
+        totalRows: 3,
+        districtsAdded: 1,
+        areasAdded: 2,
+        rowsSkipped: 1,
+        newDistricts: ['Feni'],
+      };
+
+      let res = await upload('?dryRun=true', csv).expect(200);
+      expect(data(res)).toEqual({ dryRun: true, ...result });
+      res = await upload('', csv).expect(200);
+      expect(res.body).toMatchObject({ message: 'Directory imported' });
+      expect(data(res)).toEqual({ dryRun: false, ...result });
+      res = await upload('', csv).expect(200);
+      expect(data(res)).toMatchObject({ areasAdded: 0, rowsSkipped: 3 });
+
+      const file = await call('get', '/export', token).expect(200);
+      expect(file.headers['content-type']).toContain('text/csv');
+      expect(file.text).toContain('District,Area\r\n');
+      expect(file.text).toContain('Dhaka,Savar\r\n');
+      expect(file.text).toContain('Feni,Parshuram\r\n');
+      expect(file.text).toContain('Chattogram,\r\n');
+    });
+
+    it('refuses a bad or missing import file, saving nothing', async () => {
+      await call('post', '/import').expect(401);
+      const token = await adminToken();
+      const res = await call('post', '/import', token)
+        .attach('file', Buffer.from('District,Area\nFeni,A\n,B\n'), 'a.csv')
+        .expect(400);
+      expect(res.body).toMatchObject({
+        message: 'The file cannot be imported',
+        errors: ['Row 3: District is required'],
+      });
+      await call('post', '/import', token).expect(400);
+      await call('post', '/import?dryRun=yes', token).expect(400);
+      await call('post', '/import', token)
+        .attach('file', Buffer.alloc(1024 * 1024 + 1, 'a'), 'big.csv')
+        .expect(413);
+      const districts = await call('get', '/districts?q=feni', token);
+      expect(data<{ totalCount: number }>(districts).totalCount).toBe(0);
     });
 
     it('records changes in the activity log', async () => {

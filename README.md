@@ -404,6 +404,8 @@ Clients send these headers on every request:
 | `GET\|PUT\|DELETE /api/v1/admin/directory/districts/:districtId` | `ManageDirectory` | Get (with every city), replace or delete a district |
 | `GET\|POST /api/v1/admin/directory/districts/:districtId/cities` | `ManageDirectory` | Every city of a district, published or not / create one |
 | `GET\|PUT\|DELETE /api/v1/admin/directory/cities/:cityId` | `ManageDirectory` | Get, replace or delete a city (it stays in its district) |
+| `POST /api/v1/admin/directory/import` | `ManageDirectory` | Add the districts and areas of a CSV file; `dryRun=true` only checks it |
+| `GET /api/v1/admin/directory/export` | `ManageDirectory` | Every district and area as that CSV file |
 | `GET /api/v1/admin/shopping-carts` | `ManageCurrentCarts` | Current carts or wishlists, one entry per customer or guest, most recently changed first, priced now; `shoppingCartType` (required), `ownerType`, `customerId`, `productId`, `updatedFrom`, `updatedTo` |
 | `GET /api/v1/admin/customers/:customerId/cart` | `ManageCustomers` | A customer's shopping cart, priced now |
 | `GET /api/v1/admin/customers/:customerId/wishlist` | `ManageCustomers` | A customer's wishlist, priced now |
@@ -524,6 +526,10 @@ countries and states:
   they were placed with.
 - `npm run db:seed:directory` skips starter places whose name an administrator already gave another
   place, and says how many.
+- `POST /api/v1/admin/directory/import` adds the missing places of a `District,Area` CSV file in one
+  transaction; `GET /api/v1/admin/directory/export` downloads the same file
+  ([admin directory import](docs/admin-directory-import-api.md)). Once a district has a published
+  area, checkout there needs one.
 
 ### Current carts and maintenance
 

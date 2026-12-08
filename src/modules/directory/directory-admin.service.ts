@@ -1,11 +1,27 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
+  type StreamableFile,
 } from '@nestjs/common';
+import { csvExport } from '../../common/csv/csv-export.js';
 import { totalPages } from '../../common/paging.js';
+import {
+  ID_SEQUENCES,
+  IdSequenceService,
+} from '../../database/id-sequence.service.js';
+import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CustomerRepository } from '../customer/customer.repository.js';
 import { ShippingRateRepository } from '../shipping/shipping-rate.repository.js';
+import {
+  type ImportPlan,
+  PLACE_COLUMNS,
+  placeKey,
+  type PlaceRow,
+  planImport,
+  readPlaceFile,
+} from './directory-import.js';
 import {
   DirectoryRepository,
   DuplicatePlaceNameError,
@@ -18,12 +34,20 @@ import type {
   AdminDistrictListQueryDto,
   AdminDistrictPageDto,
   PlaceFormDto,
+  PlaceImportResultDto,
 } from './dto/admin-directory.dto.js';
 import type { City } from './schemas/city.schema.js';
 import type { District } from './schemas/district.schema.js';
 
 export const NAME_IN_USE_MESSAGE = 'Name is already in use';
 export const CANNOT_DELETE_MESSAGE = 'The place cannot be deleted';
+export const CANNOT_IMPORT_MESSAGE = 'The file cannot be imported';
+export const DIRECTORY_CHANGED_MESSAGE = 'The directory has changed';
+
+/** The uploaded file, as multer keeps it in memory. */
+export interface UploadedPlaceFile {
+  buffer: Buffer;
+}
 
 type PlaceKind = 'district' | 'city';
 
@@ -51,7 +75,110 @@ export class DirectoryAdminService {
     private readonly directory: DirectoryRepository,
     private readonly rates: ShippingRateRepository,
     private readonly customers: CustomerRepository,
+    private readonly ids: IdSequenceService,
+    private readonly transactions: TransactionRunner,
   ) {}
+
+  /**
+   * Adds the districts and areas of a CSV file that the directory does not
+   * have, published, all together or not at all. Existing places stay as they
+   * are. A dry run only says what would be added.
+   * @throws BadRequestException when there is no file or any row is invalid.
+   * @throws ConflictException when a name was taken while importing.
+   */
+  async importPlaces(
+    file: UploadedPlaceFile | undefined,
+    dryRun: boolean,
+  ): Promise<PlaceImportResultDto> {
+    const read = file
+      ? readPlaceFile(file.buffer)
+      : { ok: false as const, errors: ['Send the CSV file as `file`'] };
+    if (!read.ok) {
+      throw new BadRequestException({
+        message: CANNOT_IMPORT_MESSAGE,
+        errors: read.errors,
+      });
+    }
+    const [districts, cities] = await Promise.all([
+      this.directory.findAllDistricts(),
+      this.directory.findAllCities(),
+    ]);
+    const plan = planImport(read.rows, districts, cities);
+    if (!dryRun) await this.addPlaces(plan, districts);
+    return toImportResult(read.rows, plan, dryRun);
+  }
+
+  /** The directory as a CSV file an import reads back. */
+  async exportPlaces(now: Date = new Date()): Promise<StreamableFile> {
+    const [districts, cities] = await Promise.all([
+      this.directory.findAllDistricts(),
+      this.directory.findAllCities(),
+    ]);
+    const areas = new Map<number, City[]>();
+    for (const city of cities) {
+      const group = areas.get(city.districtId);
+      if (group) group.push(city);
+      else areas.set(city.districtId, [city]);
+    }
+    const rows: PlaceRow[] = districts.flatMap((district) =>
+      (areas.get(district.districtId) ?? [null]).map((city) => ({
+        district: district.name,
+        area: city?.name ?? null,
+      })),
+    );
+    return csvExport(
+      'districts-areas',
+      [
+        { header: PLACE_COLUMNS[0], value: (row) => row.district },
+        { header: PLACE_COLUMNS[1], value: (row) => row.area },
+      ],
+      rows,
+      now,
+    );
+  }
+
+  private async addPlaces(
+    plan: ImportPlan,
+    existing: readonly District[],
+  ): Promise<void> {
+    if (plan.newDistricts.length + plan.newAreas.length === 0) return;
+    const [districtIds, cityIds] = await Promise.all([
+      this.ids.reserve(ID_SEQUENCES.DISTRICT, plan.newDistricts.length),
+      this.ids.reserve(ID_SEQUENCES.CITY, plan.newAreas.length),
+    ]);
+    const defaults = { published: true, displayOrder: 0 };
+    const districts = plan.newDistricts.map((name, i) => ({
+      districtId: districtIds[i],
+      name,
+      ...defaults,
+    }));
+    const idByKey = new Map(
+      [...existing, ...districts].map((district) => [
+        placeKey(district.name),
+        district.districtId,
+      ]),
+    );
+    const cities = plan.newAreas.map((area, i) => ({
+      cityId: cityIds[i],
+      // Every area's district exists or is added with it.
+      districtId: idByKey.get(area.district)!,
+      name: area.name,
+      ...defaults,
+    }));
+    try {
+      await this.transactions.run((session) =>
+        this.directory.insertPlaces(districts, cities, session),
+      );
+    } catch (error) {
+      if (!(error instanceof DuplicatePlaceNameError)) throw error;
+      throw new ConflictException({
+        message: DIRECTORY_CHANGED_MESSAGE,
+        errors: [
+          'Someone added the same place meanwhile; nothing was imported, upload the file again',
+        ],
+      });
+    }
+  }
 
   /** A page of districts, published or not, with their number of cities. */
   async listDistricts(
@@ -257,6 +384,19 @@ function assertUnpublished(kind: PlaceKind, place: District | City): void {
     );
   }
 }
+
+const toImportResult = (
+  rows: readonly PlaceRow[],
+  plan: ImportPlan,
+  dryRun: boolean,
+): PlaceImportResultDto => ({
+  dryRun,
+  totalRows: rows.length,
+  districtsAdded: plan.newDistricts.length,
+  areasAdded: plan.newAreas.length,
+  rowsSkipped: plan.rowsSkipped,
+  newDistricts: plan.newDistricts,
+});
 
 const toInput = (form: PlaceFormDto): PlaceInput => ({
   name: form.name,

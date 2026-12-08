@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { IdSequenceModule } from '../../database/id-sequence.module.js';
+import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CustomerModule } from '../customer/customer.module.js';
 import { ShippingModule } from '../shipping/shipping.module.js';
 import { AdminDirectoryController } from './admin-directory.controller.js';
@@ -10,8 +12,8 @@ import { DirectoryModule } from './directory.module.js';
  * checks customers and shipping rates, whose modules import DirectoryModule.
  */
 @Module({
-  imports: [DirectoryModule, CustomerModule, ShippingModule],
+  imports: [DirectoryModule, CustomerModule, ShippingModule, IdSequenceModule],
   controllers: [AdminDirectoryController],
-  providers: [DirectoryAdminService],
+  providers: [DirectoryAdminService, TransactionRunner],
 })
 export class DirectoryAdminModule {}

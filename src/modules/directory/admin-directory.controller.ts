@@ -4,21 +4,34 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   Put,
   Query,
+  type StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
+  ApiBody,
+  ApiConsumes,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiPayloadTooLargeResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import {
+  CSV_EXPORT_NOTE,
+  CsvExportRoute,
+} from '../../common/csv/csv-export.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response.decorators.js';
 import {
   AdminEmptyResponseDto,
@@ -29,9 +42,14 @@ import {
   ParsePositiveIntPipe,
 } from '../../common/pipes/parse-positive-int.pipe.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
+import { AuditRead } from '../activity-log/activity-log.decorators.js';
 import { Permission } from '../security/permissions.js';
 import { RequirePermission } from '../security/require-permission.decorator.js';
-import { DirectoryAdminService } from './directory-admin.service.js';
+import {
+  DirectoryAdminService,
+  type UploadedPlaceFile,
+} from './directory-admin.service.js';
+import { MAX_IMPORT_BYTES, MAX_IMPORT_ROWS } from './directory-import.js';
 import {
   AdminCityDto,
   AdminCityListResponseDto,
@@ -42,6 +60,9 @@ import {
   AdminDistrictPageResponseDto,
   AdminDistrictResponseDto,
   PlaceFormDto,
+  PlaceImportQueryDto,
+  PlaceImportResponseDto,
+  PlaceImportResultDto,
 } from './dto/admin-directory.dto.js';
 
 const DISTRICT_ID = 'districtId';
@@ -89,6 +110,59 @@ const DELETE_CONFLICT_DOCS = ApiConflictResponse({
 @Controller('admin/directory')
 export class AdminDirectoryController {
   constructor(private readonly directory: DirectoryAdminService) {}
+
+  @Post('import')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Directory imported')
+  // Read into memory after the permission check; one small file.
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_IMPORT_BYTES, files: 1, fields: 0 },
+    }),
+  )
+  @ApiOperation({
+    summary: 'Import districts and areas',
+    description: `${ADMIN_NOTE} Send a UTF-8 CSV file as the multipart field \`file\`: the headings \`District,Area\`, then one area a row (\`Area\` may be empty), at most ${MAX_IMPORT_ROWS.toLocaleString('en-US')} rows and 1 MB. Places the directory does not have are added, published; names match ignoring case, and existing places are not changed. Any invalid row refuses the whole file. \`dryRun=true\` saves nothing.`,
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOkResponse({ type: PlaceImportResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      'No file, or an invalid one; `errors` names each bad row. Nothing was saved.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiConflictResponse({
+    description: 'A place was added meanwhile; nothing was saved.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiPayloadTooLargeResponse({
+    description: 'The file is larger than 1 MB.',
+    type: ApiErrorResponseDto,
+  })
+  importPlaces(
+    @UploadedFile() file: UploadedPlaceFile | undefined,
+    @Query() query: PlaceImportQueryDto,
+  ): Promise<PlaceImportResultDto> {
+    return this.directory.importPlaces(file, query.dryRun === 'true');
+  }
+
+  @Get('export')
+  @CsvExportRoute()
+  @AuditRead()
+  @ApiOperation({
+    summary: 'Export districts and areas',
+    description: `${ADMIN_NOTE} Every district and area, published or not, as the import reads them. ${CSV_EXPORT_NOTE}`,
+  })
+  exportPlaces(): Promise<StreamableFile> {
+    return this.directory.exportPlaces();
+  }
 
   @Get('districts')
   @ResponseMessage('Districts')
