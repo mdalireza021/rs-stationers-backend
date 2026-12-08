@@ -22,6 +22,20 @@ const resolver = new ProductVariantResolver();
 const open: CartContext = {
   shoppingCartEnabled: true,
   orderMinimumSubtotal: 0,
+  freeShippingOverAmount: null,
+  freeShippingProductIds: new Set(),
+};
+/** What a cart with no minimum and no free delivery offer says. */
+const noOffers = {
+  OrderMinimumSubTotal: 0,
+  FormattedOrderMinimumSubTotal: null,
+  AmountToOrderMinimum: 0,
+  FormattedAmountToOrderMinimum: null,
+  FreeShippingOverAmount: null,
+  FormattedFreeShippingOverAmount: null,
+  AmountToFreeShipping: null,
+  FormattedAmountToFreeShipping: null,
+  IsFreeShipping: false,
 };
 
 /** Three large red sneakers with gift wrap: tk 1,300 overridden + 50. */
@@ -173,6 +187,9 @@ describe('toCartDto', () => {
       SubTotalDiscount: 0,
       FormattedSubTotalDiscount: null,
       AppliedCoupons: [],
+      ...noOffers,
+      TotalBeforeShipping: 4290,
+      FormattedTotalBeforeShipping: 'tk 4,290.00',
       TotalShoppingCartProducts: 5,
       Warnings: [],
       IsCheckoutAllowed: true,
@@ -212,6 +229,13 @@ describe('toCartDto', () => {
         SubTotalDiscount: 0,
         FormattedSubTotalDiscount: null,
         AppliedCoupons: [],
+        ...noOffers,
+        OrderMinimumSubTotal: 500,
+        FormattedOrderMinimumSubTotal: 'tk 500.00',
+        AmountToOrderMinimum: 500,
+        FormattedAmountToOrderMinimum: 'tk 500.00',
+        TotalBeforeShipping: 0,
+        FormattedTotalBeforeShipping: 'tk 0.00',
         TotalShoppingCartProducts: 0,
         Warnings: [],
         IsCheckoutAllowed: false,
@@ -226,6 +250,86 @@ describe('toCartDto', () => {
       Warnings: [CART_DISABLED_WARNING],
       IsCheckoutAllowed: false,
     });
+  });
+});
+
+describe('toCartDto: minimum order and free delivery', () => {
+  /** Two notebooks: tk 240. */
+  const book = itemOf(notebooks, notebook());
+
+  it('says what is still needed below both amounts', () => {
+    expect(
+      toCartDto([book], {
+        ...open,
+        orderMinimumSubtotal: 500,
+        freeShippingOverAmount: 1000,
+      }),
+    ).toMatchObject({
+      OrderMinimumSubTotal: 500,
+      AmountToOrderMinimum: 260,
+      FormattedAmountToOrderMinimum: 'tk 260.00',
+      FreeShippingOverAmount: 1000,
+      AmountToFreeShipping: 760,
+      FormattedAmountToFreeShipping: 'tk 760.00',
+      IsFreeShipping: false,
+    });
+  });
+
+  it.each([240, 200])('needs nothing more at or above %i', (amount) => {
+    expect(
+      toCartDto([book], {
+        ...open,
+        orderMinimumSubtotal: amount,
+        freeShippingOverAmount: amount,
+      }),
+    ).toMatchObject({
+      AmountToOrderMinimum: 0,
+      FormattedAmountToOrderMinimum: null,
+      AmountToFreeShipping: 0,
+      FormattedAmountToFreeShipping: null,
+      IsFreeShipping: true,
+    });
+  });
+
+  it('is free when every product ships free, whatever the offer', () => {
+    expect(
+      toCartDto([book], {
+        ...open,
+        freeShippingProductIds: new Set([notebooks.productId]),
+      }),
+    ).toMatchObject({
+      FreeShippingOverAmount: null,
+      AmountToFreeShipping: 0,
+      IsFreeShipping: true,
+    });
+  });
+
+  it('counts the subtotal discount against free delivery, not the minimum', () => {
+    const calculator = new DiscountCalculator([
+      discountOf({
+        discountType: DiscountType.AssignedToOrderSubTotal,
+        requiresCouponCode: false,
+      }),
+    ]);
+
+    expect(
+      toCartDto(
+        [book],
+        { ...open, orderMinimumSubtotal: 240, freeShippingOverAmount: 240 },
+        { calculator, coupons: [], products: [] },
+      ),
+    ).toMatchObject({
+      TotalBeforeShipping: 216,
+      AmountToOrderMinimum: 0,
+      AmountToFreeShipping: 24,
+      IsFreeShipping: false,
+    });
+  });
+
+  it('promises an empty cart nothing', () => {
+    expect(
+      toCartDto([], { ...open, freeShippingOverAmount: 1000 }),
+    ).toMatchObject({ AmountToFreeShipping: 1000, IsFreeShipping: false });
   });
 });
 

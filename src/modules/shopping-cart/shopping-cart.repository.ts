@@ -109,9 +109,14 @@ export class ShoppingCartRepository {
     owner: CartOwner,
     type: ShoppingCartType,
     line: Pick<CartLineInput, 'productId' | 'attributesKey'>,
+    session?: ClientSession,
   ): Promise<number> {
-    const item = await this.items
-      .findOne(this.lineFilter(owner, type, line))
+    const filter = this.lineFilter(owner, type, line);
+    const item = await (
+      session
+        ? this.items.findOne(filter, null, { session })
+        : this.items.findOne(filter)
+    )
       .select({ quantity: 1 })
       .lean<Pick<ShoppingCartItem, 'quantity'>>()
       .exec();

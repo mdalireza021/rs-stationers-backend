@@ -4,6 +4,7 @@ import { CatalogModule } from '../catalog/catalog.module.js';
 import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { ShoppingCartModule } from '../shopping-cart/shopping-cart.module.js';
+import { CartToWishlistController } from './cart-to-wishlist.controller.js';
 import { WishlistController } from './wishlist.controller.js';
 import { WishlistService } from './wishlist.service.js';
 
@@ -20,7 +21,7 @@ import { WishlistService } from './wishlist.service.js';
     DiscountDataModule,
     SettingsModule,
   ],
-  controllers: [WishlistController],
+  controllers: [WishlistController, CartToWishlistController],
   providers: [WishlistService, TransactionRunner],
 })
 export class WishlistModule {}

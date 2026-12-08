@@ -442,7 +442,7 @@ describe('ShoppingCartService', () => {
       products.findPublishedByIds.mockResolvedValue([]);
 
       const { Data } = await service.getCart(shopper);
-      expect(Data).toEqual({
+      expect(Data).toMatchObject({
         Items: [],
         SubTotal: 0,
         FormattedSubTotal: 'tk 0.00',
@@ -452,6 +452,35 @@ describe('ShoppingCartService', () => {
         TotalShoppingCartProducts: 0,
         Warnings: [],
         IsCheckoutAllowed: false,
+      });
+    });
+  });
+
+  describe('free delivery in the cart', () => {
+    it('is free when every product in the cart ships free', async () => {
+      products.findPublishedByIds.mockResolvedValue([
+        { ...sneaker(), isFreeShipping: true },
+        { ...notebook(), isFreeShipping: true },
+      ]);
+
+      const { Data } = await service.getCart(shopper);
+      expect(Data).toMatchObject({ IsFreeShipping: true });
+    });
+
+    it("offers the store's amount", async () => {
+      settings.getStoreSettings.mockResolvedValue({
+        ...DEFAULT_STORE_SETTINGS,
+        freeShippingOverAmount: 100000,
+      });
+      products.findPublishedByIds.mockResolvedValue([
+        { ...sneaker(), isFreeShipping: false },
+        { ...notebook(), isFreeShipping: false },
+      ]);
+
+      const { Data } = await service.getCart(shopper);
+      expect(Data).toMatchObject({
+        FreeShippingOverAmount: 100000,
+        IsFreeShipping: false,
       });
     });
   });

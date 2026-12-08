@@ -156,4 +156,30 @@ describe('Racing requests against MongoDB', () => {
     expect(moves).toEqual([200, 404, 404, 404, 404]);
     expect(await store.cartQuantities(token)).toEqual({ [ERASER]: 1 });
   });
+
+  it('moves a cart line to the wishlist once, however many requests race', async () => {
+    const token = await store.customer(1);
+    await store
+      .call('post', '/shoppingcart/items', { token })
+      .send({ Data: { ProductId: ERASER, Quantity: 2, Attributes: [] } })
+      .expect(ok);
+    const cart = await store.call('get', '/shoppingcart', { token }).expect(ok);
+    const itemId = (cart.body as { Data: { Items: { Id: string }[] } }).Data
+      .Items[0].Id;
+
+    const moves = await statuses(
+      Array.from({ length: 5 }, () =>
+        store.call('post', `/shoppingcart/items/${itemId}/movetowishlist`, {
+          token,
+        }),
+      ),
+    );
+
+    expect(moves).toEqual([200, 404, 404, 404, 404]);
+    expect(await store.cartQuantities(token)).toEqual({});
+    const wishlist = await store.call('get', '/wishlist', { token }).expect(ok);
+    expect(wishlist.body).toMatchObject({
+      Data: { Items: [{ ProductId: ERASER, Quantity: 2 }] },
+    });
+  });
 });

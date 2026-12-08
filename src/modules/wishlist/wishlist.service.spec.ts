@@ -25,6 +25,7 @@ import {
 import { ShoppingCartService } from '../shopping-cart/shopping-cart.service.js';
 import { ShoppingCartType } from '../shopping-cart/shopping-cart-type.js';
 import {
+  CART_ITEM_MOVED_TO_WISHLIST_MESSAGE,
   PRODUCT_ADDED_TO_WISHLIST_MESSAGE,
   WISHLIST_ITEM_MOVED_MESSAGE,
   WISHLIST_ITEM_REMOVED_MESSAGE,
@@ -72,7 +73,7 @@ describe('WishlistService', () => {
     deleteLine: vi.fn(),
     takeLine: vi.fn(),
   };
-  const shoppingCart = { addProduct: vi.fn() };
+  const shoppingCart = { addProduct: vi.fn(), getCart: vi.fn() };
   const session = { id: 'session-1' } as unknown as ClientSession;
   const transactions = {
     run: vi.fn((work: (session: ClientSession) => Promise<unknown>) =>
@@ -168,6 +169,8 @@ describe('WishlistService', () => {
         1,
         10,
         now,
+        // No session: outside a transaction.
+        undefined,
       );
       expect(lists.countProducts).toHaveBeenCalledWith(guest, WISHLIST);
     });
@@ -396,6 +399,87 @@ describe('WishlistService', () => {
         service.moveToCart(shopper, xlGreen.id),
       ).rejects.toMatchObject({
         status: 404,
+      });
+    });
+  });
+
+  describe('moveFromCart', () => {
+    const emptyCart = { Data: { Items: [] }, Message: '', ErrorList: [''] };
+
+    beforeEach(() => {
+      lists.findLine.mockResolvedValue(xlGreen);
+      lists.takeLine.mockResolvedValue(xlGreen);
+      shoppingCart.getCart.mockResolvedValue(emptyCart);
+    });
+
+    it('adds the line to the wishlist, then takes it from the cart, in one transaction', async () => {
+      const result = await service.moveFromCart(shopper, xlGreen.id, now);
+
+      expect(transactions.run).toHaveBeenCalledOnce();
+      // Out of stock, which the wishlist keeps.
+      expect(lists.addQuantity).toHaveBeenCalledWith(
+        guest,
+        WISHLIST,
+        expect.objectContaining({ productId: 1001 }),
+        1,
+        sneaker().orderMaximumQuantity,
+        now,
+        session,
+      );
+      expect(lists.takeLine).toHaveBeenCalledWith(
+        guest,
+        CART,
+        xlGreen.id,
+        session,
+      );
+      expect(result).toEqual({
+        ...emptyCart,
+        Message: CART_ITEM_MOVED_TO_WISHLIST_MESSAGE,
+      });
+    });
+
+    it('keeps the line while the wishlist is off', async () => {
+      settings.getStorefrontSettings.mockResolvedValue({
+        ...STOREFRONT_SETTINGS.defaults,
+        wishlistEnabled: false,
+      });
+
+      await expectRefused(service.moveFromCart(shopper, xlGreen.id), [
+        'The wishlist is disabled',
+      ]);
+      expect(lists.takeLine).not.toHaveBeenCalled();
+    });
+
+    it('keeps the line when the wishlist would hold more than the maximum', async () => {
+      const maximum = sneaker().orderMaximumQuantity;
+      lists.findLineQuantity.mockResolvedValue(maximum);
+
+      await expectRefused(service.moveFromCart(shopper, xlGreen.id), [
+        `You can buy at most ${maximum} of this product (${maximum} already in your wishlist)`,
+      ]);
+      expect(lists.takeLine).not.toHaveBeenCalled();
+    });
+
+    it('keeps a line whose product is no longer sold', async () => {
+      products.findPublished.mockResolvedValue(null);
+
+      await expectRefused(service.moveFromCart(shopper, xlGreen.id), [
+        'This product is no longer available',
+      ]);
+      expect(lists.takeLine).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['is not in the cart', () => lists.findLine.mockResolvedValue(null)],
+      ['was taken first', () => lists.takeLine.mockResolvedValue(null)],
+    ])('answers 404 when the line %s', async (_case, arrange) => {
+      arrange();
+
+      await expect(
+        service.moveFromCart(shopper, xlGreen.id),
+      ).rejects.toMatchObject({
+        status: 404,
+        response: { errors: [`There is no item ${xlGreen.id} in your cart`] },
       });
     });
   });

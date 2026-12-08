@@ -3,14 +3,20 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { ClientSession } from 'mongoose';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { PRODUCT_NOT_FOUND_MESSAGE } from '../catalog/catalog.constants.js';
 import { toAttributeSelections } from '../catalog/dto/selected-attribute.dto.js';
-import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
+import {
+  type AttributeSelection,
+  ProductVariantResolver,
+} from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
+import type { Product } from '../catalog/schemas/product.schema.js';
 import { DiscountService } from '../discount/discount.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { CartOwner, Shopper } from '../shopping-cart/cart-owner.js';
+import type { CartResponseDto } from '../shopping-cart/dto/cart.dto.js';
 import {
   alreadyInNote,
   limitProblems,
@@ -23,6 +29,7 @@ import {
 } from '../shopping-cart/shopping-cart.repository.js';
 import {
   cannotAddToCart,
+  cartItemNotFound,
   ShoppingCartService,
 } from '../shopping-cart/shopping-cart.service.js';
 import { ShoppingCartType } from '../shopping-cart/shopping-cart-type.js';
@@ -34,6 +41,7 @@ import type {
 } from './dto/wishlist.dto.js';
 import { toWishlistDto, toWishlistItemDto } from './wishlist.mapper.js';
 
+const CART = ShoppingCartType.ShoppingCart;
 const WISHLIST = ShoppingCartType.Wishlist;
 
 export const PRODUCT_ADDED_TO_WISHLIST_MESSAGE =
@@ -42,6 +50,8 @@ export const WISHLIST_ITEM_REMOVED_MESSAGE =
   'The product has been removed from your wishlist';
 export const WISHLIST_ITEM_MOVED_MESSAGE =
   'The product has been moved to your shopping cart';
+export const CART_ITEM_MOVED_TO_WISHLIST_MESSAGE =
+  'The product has been moved to your wishlist';
 export const WISHLIST_ITEM_NOT_FOUND_MESSAGE = 'Wishlist item not found';
 export const WISHLIST_DISABLED_WARNING = 'The wishlist is disabled';
 const CANNOT_ADD_MESSAGE = 'The product could not be added to the wishlist';
@@ -96,9 +106,7 @@ export class WishlistService {
   ): Promise<AddToWishlistResponseDto> {
     const { ProductId, Quantity, Attributes } = request.Data;
 
-    if (!(await this.settings.getStorefrontSettings()).wishlistEnabled) {
-      throw cannotAdd(WISHLIST_DISABLED_WARNING);
-    }
+    await this.assertWishlistEnabled();
     const product = await this.products.findPublished(ProductId);
     if (!product) {
       throw new NotFoundException({
@@ -107,46 +115,13 @@ export class WishlistService {
       });
     }
 
-    const resolution = this.variants.resolve(
+    const lineQuantity = await this.addProduct(
+      owner,
       product,
+      Quantity,
       toAttributeSelections(Attributes),
+      now,
     );
-    if (!resolution.ok) throw cannotAdd(...resolution.errors);
-    const variant = resolution.variant;
-    const selection = selectionProblems(product, variant);
-    if (selection.length > 0) throw cannotAdd(...selection);
-
-    const line = {
-      productId: product.productId,
-      attributes: variant.selections,
-      attributesKey: variant.selectionKey,
-    };
-    const inWishlist = await this.lists.findLineQuantity(owner, WISHLIST, line);
-    const [problem] = limitProblems(
-      product,
-      inWishlist + Quantity,
-      alreadyInNote(inWishlist, 'wishlist'),
-    );
-    if (problem) throw cannotAdd(problem);
-
-    let lineQuantity: number;
-    try {
-      lineQuantity = await this.lists.addQuantity(
-        owner,
-        WISHLIST,
-        line,
-        Quantity,
-        product.orderMaximumQuantity,
-        now,
-      );
-    } catch (error) {
-      if (error instanceof CartLineLimitError) {
-        throw cannotAdd(
-          `You can buy at most ${error.maxQuantity} of this product`,
-        );
-      }
-      throw error;
-    }
 
     return {
       Data: {
@@ -222,6 +197,114 @@ export class WishlistService {
   }
 
   /**
+   * Adds a cart line to the owner's wishlist, with its quantity and values,
+   * and removes it from the cart, in one transaction: requests that race to
+   * move the same line add it once, and the others get 404. Returns the cart.
+   * @throws NotFoundException when the owner's cart has no such line (or no
+   *   longer: a concurrent request moved or removed it).
+   * @throws BadRequestException when the wishlist refuses the line (as adding
+   *   to the wishlist does: off, not sold, options changed, maximum); the
+   *   line then stays in the cart.
+   */
+  async moveFromCart(
+    shopper: Shopper,
+    itemId: string,
+    now: Date = new Date(),
+  ): Promise<CartResponseDto> {
+    const { owner } = shopper;
+    await this.assertWishlistEnabled();
+    await this.transactions.run(async (session) => {
+      const line = await this.lists.findLine(owner, CART, itemId, session);
+      if (!line) throw cartItemNotFound(itemId);
+
+      const product = await this.products.findPublished(line.productId);
+      if (!product) throw cannotAdd(PRODUCT_UNAVAILABLE_WARNING);
+      await this.addProduct(
+        owner,
+        product,
+        line.quantity,
+        line.attributes,
+        now,
+        session,
+      );
+      // Taken by a concurrent request since it was read: throwing rolls the
+      // wishlist back, so the line is added once.
+      if (!(await this.lists.takeLine(owner, CART, line.id, session))) {
+        throw cartItemNotFound(itemId);
+      }
+    });
+
+    const cart = await this.shoppingCart.getCart(shopper);
+    return { ...cart, Message: CART_ITEM_MOVED_TO_WISHLIST_MESSAGE };
+  }
+
+  /**
+   * Adds `quantity` of a published product with these values to the owner's
+   * wishlist, with every check of adding to it, and returns the line's new
+   * quantity. With `session` the list's reads and writes are part of that
+   * transaction.
+   * @throws BadRequestException when the selection is invalid or incomplete,
+   *   the variant is not sold, or the quantity breaks the product's limits.
+   */
+  private async addProduct(
+    owner: CartOwner,
+    product: Product,
+    quantity: number,
+    selections: readonly AttributeSelection[],
+    now: Date,
+    session?: ClientSession,
+  ): Promise<number> {
+    const resolution = this.variants.resolve(product, selections);
+    if (!resolution.ok) throw cannotAdd(...resolution.errors);
+    const variant = resolution.variant;
+    const selection = selectionProblems(product, variant);
+    if (selection.length > 0) throw cannotAdd(...selection);
+
+    const line = {
+      productId: product.productId,
+      attributes: variant.selections,
+      attributesKey: variant.selectionKey,
+    };
+    const inWishlist = await this.lists.findLineQuantity(
+      owner,
+      WISHLIST,
+      line,
+      session,
+    );
+    const [problem] = limitProblems(
+      product,
+      inWishlist + quantity,
+      alreadyInNote(inWishlist, 'wishlist'),
+    );
+    if (problem) throw cannotAdd(problem);
+
+    try {
+      return await this.lists.addQuantity(
+        owner,
+        WISHLIST,
+        line,
+        quantity,
+        product.orderMaximumQuantity,
+        now,
+        session,
+      );
+    } catch (error) {
+      if (error instanceof CartLineLimitError) {
+        throw cannotAdd(
+          `You can buy at most ${error.maxQuantity} of this product`,
+        );
+      }
+      throw error;
+    }
+  }
+
+  private async assertWishlistEnabled(): Promise<void> {
+    if (!(await this.settings.getStorefrontSettings()).wishlistEnabled) {
+      throw cannotAdd(WISHLIST_DISABLED_WARNING);
+    }
+  }
+
+  /**
    * Every line priced and checked against the product as it is now. Lines
    * are never dropped silently: one that can no longer be bought stays, with
    * warnings, until the customer removes it.
@@ -230,7 +313,7 @@ export class WishlistService {
     const { owner } = shopper;
     const [lines, totalShoppingCartProducts, discounts] = await Promise.all([
       this.lists.findByOwner(owner, WISHLIST),
-      this.lists.countProducts(owner, ShoppingCartType.ShoppingCart),
+      this.lists.countProducts(owner, CART),
       this.discounts.forShopper(shopper),
     ]);
     const products = new Map(

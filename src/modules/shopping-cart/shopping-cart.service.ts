@@ -58,6 +58,8 @@ interface PricedLine {
 /** The priced lines with the discounts that priced them. */
 interface PricedCart {
   lines: PricedLine[];
+  /** The published products of the lines. */
+  products: Product[];
   discounts: CartDiscounts;
 }
 
@@ -78,7 +80,7 @@ const CANNOT_UPDATE_MESSAGE = 'The cart item could not be updated';
 export const cannotAddToCart = (...errors: string[]): BadRequestException =>
   new BadRequestException({ message: CANNOT_ADD_TO_CART_MESSAGE, errors });
 
-const cartItemNotFound = (itemId: string): NotFoundException =>
+export const cartItemNotFound = (itemId: string): NotFoundException =>
   new NotFoundException({
     message: CART_ITEM_NOT_FOUND_MESSAGE,
     errors: [`There is no item ${itemId} in your cart`],
@@ -323,15 +325,19 @@ export class ShoppingCartService {
    * be bought stays, with warnings, until the customer removes it.
    */
   private async buildCart(shopper: Shopper): Promise<CartDto> {
-    const [{ lines, discounts }, { store, storefront }] = await Promise.all([
-      this.priceCart(shopper),
-      this.settings.getSettings(),
-    ]);
+    const [{ lines, products, discounts }, { store, storefront }] =
+      await Promise.all([this.priceCart(shopper), this.settings.getSettings()]);
     return toCartDto(
       lines.map((line) => line.item),
       {
         shoppingCartEnabled: storefront.shoppingCartEnabled,
         orderMinimumSubtotal: store.orderMinimumSubtotal,
+        freeShippingOverAmount: store.freeShippingOverAmount,
+        freeShippingProductIds: new Set(
+          products
+            .filter((product) => product.isFreeShipping)
+            .map((product) => product.productId),
+        ),
       },
       discounts,
     );
@@ -366,6 +372,7 @@ export class ShoppingCartService {
           otherLines: besides[index],
         }),
       })),
+      products,
       discounts: { calculator, coupons, products },
     };
   }

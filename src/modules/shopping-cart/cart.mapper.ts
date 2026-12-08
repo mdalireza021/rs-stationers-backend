@@ -19,6 +19,7 @@ import {
 import type { AppliedCoupon } from '../discount/discount.service.js';
 import { orderSubTotal } from '../pricing/order-totals.js';
 import { toPictureModel } from '../product/product.mapper.js';
+import { qualifiesForFreeShipping } from '../shipping/shipping-rates.js';
 import { type CartQuantities, cartLineWarnings } from './cart-warnings.js';
 import type { AppliedCouponDto, CartDto, CartItemDto } from './dto/cart.dto.js';
 import type { StoredCartLine } from './shopping-cart.repository.js';
@@ -28,6 +29,10 @@ export interface CartContext {
   shoppingCartEnabled: boolean;
   /** Orders below this subtotal cannot be placed; 0 means no minimum. */
   orderMinimumSubtotal: number;
+  /** Delivery is free from this discounted subtotal on; null turns it off. */
+  freeShippingOverAmount: number | null;
+  /** The products in the cart that always ship free. */
+  freeShippingProductIds: ReadonlySet<number>;
 }
 
 /** The shopper's discounts, and the products in the cart they may target. */
@@ -181,7 +186,8 @@ export function toAppliedCouponDto(
 
 /**
  * The whole cart from its lines, with the totals, the subtotal discount, the
- * coupon codes and cart-wide warnings.
+ * coupon codes, how far the cart is from the minimum order and from free
+ * delivery, and cart-wide warnings.
  */
 export function toCartDto(
   items: CartItemDto[],
@@ -190,6 +196,26 @@ export function toCartDto(
 ): CartDto {
   const subTotal = orderSubTotal(items.map((item) => item.SubTotal));
   const subTotalDiscount = discounts.calculator.forSubTotal(subTotal).amount;
+  const total = roundMoney(subTotal - subTotalDiscount);
+  const minimum = context.orderMinimumSubtotal;
+  // As checkout: the minimum counts the subtotal before its discount.
+  const toMinimum = roundMoney(Math.max(0, minimum - subTotal));
+  const threshold = context.freeShippingOverAmount;
+  // As checkout: the same rule, over the discounted subtotal.
+  const isFreeShipping = qualifiesForFreeShipping(
+    items
+      .filter((item) => item.SubTotal !== null)
+      .map((item) => ({
+        isFreeShipping: context.freeShippingProductIds.has(item.ProductId),
+      })),
+    total,
+    threshold,
+  );
+  const toFreeShipping = isFreeShipping
+    ? 0
+    : threshold === null
+      ? null
+      : roundMoney(Math.max(0, threshold - total));
   const warnings: string[] = [];
 
   if (!context.shoppingCartEnabled) {
@@ -216,6 +242,21 @@ export function toCartDto(
         subTotalDiscount,
       ),
     ),
+    TotalBeforeShipping: total,
+    FormattedTotalBeforeShipping: formatPrice(total),
+    OrderMinimumSubTotal: minimum,
+    FormattedOrderMinimumSubTotal: minimum > 0 ? formatPrice(minimum) : null,
+    AmountToOrderMinimum: toMinimum,
+    FormattedAmountToOrderMinimum:
+      toMinimum > 0 ? formatPrice(toMinimum) : null,
+    FreeShippingOverAmount: threshold,
+    FormattedFreeShippingOverAmount:
+      threshold === null ? null : formatPrice(threshold),
+    AmountToFreeShipping: toFreeShipping,
+    FormattedAmountToFreeShipping: toFreeShipping
+      ? formatPrice(toFreeShipping)
+      : null,
+    IsFreeShipping: isFreeShipping,
     TotalShoppingCartProducts: items.reduce(
       (total, item) => total + item.Quantity,
       0,

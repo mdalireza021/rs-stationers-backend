@@ -178,6 +178,88 @@ export class CartDto {
   AppliedCoupons: AppliedCouponDto[];
 
   @ApiProperty({
+    example: 3100,
+    description:
+      '`SubTotal` less `SubTotalDiscount`. Delivery, shipping and order total discounts and the payment fee come at checkout.',
+  })
+  TotalBeforeShipping: number;
+
+  @ApiProperty({
+    example: 'tk 3,100.00',
+  })
+  FormattedTotalBeforeShipping: string;
+
+  @ApiProperty({
+    example: 500,
+    description:
+      "The store's minimum order, compared with `SubTotal`; 0 when there is none.",
+  })
+  OrderMinimumSubTotal: number;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'tk 500.00',
+    description: 'Null when there is no minimum.',
+  })
+  FormattedOrderMinimumSubTotal: string | null;
+
+  @ApiProperty({
+    example: 0,
+    description:
+      'What `SubTotal` still needs to reach the minimum order; 0 when it does.',
+  })
+  AmountToOrderMinimum: number;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: null,
+    description: 'Null when nothing more is needed.',
+  })
+  FormattedAmountToOrderMinimum: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 5000,
+    description:
+      'Delivery is free from this `TotalBeforeShipping` on; null when the store has no such offer.',
+  })
+  FreeShippingOverAmount: number | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'tk 5,000.00',
+  })
+  FormattedFreeShippingOverAmount: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 1900,
+    description:
+      'What `TotalBeforeShipping` still needs for free delivery; 0 when delivery is already free; null when there is no such offer and it is not.',
+  })
+  AmountToFreeShipping: number | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'tk 1,900.00',
+    description: 'Null when nothing more is needed or there is no offer.',
+  })
+  FormattedAmountToFreeShipping: string | null;
+
+  @ApiProperty({
+    example: false,
+    description:
+      "Delivery is free, as checkout will say: every product ships free, or `TotalBeforeShipping` reaches the store's amount.",
+  })
+  IsFreeShipping: boolean;
+
+  @ApiProperty({
     example: 2,
     description: 'All items in the cart: the sum of line quantities.',
   })
