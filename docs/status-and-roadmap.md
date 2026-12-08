@@ -22,9 +22,7 @@ update it when something here changes. Last verified against commit `3be726a` (2
 
 | Item                                                       | Effect                                                                            | What to do                                                                                                                              |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| No administrator account yet                               | The admin app cannot sign in as an admin                                          | Register a customer, then `npm run admin:grant` ([deployment.md](deployment.md#make-an-administrator))                                  |
 | SMTP not configured                                        | No order emails; password recovery answers 503                                    | Set `SMTP_HOST`, `EMAIL_FROM`, ... on Vercel; set `CRON_SECRET` in GitHub for the 5-minute job                                          |
-| Cloudinary not configured                                  | `POST /admin/pictures` answers 503; products have no pictures                     | Set `CLOUDINARY_URL`                                                                                                                    |
 | Apps do not call the mobile API yet                        | No devices are registered                                                         | Add FCM and `appstart` to the storefront app and screens to the admin app; upload the Firebase service account                          |
 | `WEBSITE_URL` not set                                      | Product share links are null                                                      | Set it when the website exists                                                                                                          |
 | Demo catalog in the live database                          | Sample products 1001-1003, coupons `WELCOME100`, `FREESHIP`                       | Replace through the admin API before trading                                                                                            |
@@ -49,7 +47,7 @@ Suggested first milestones, in order (each maps to existing routes):
 3. **Orders:** list and filter, detail, process/ship/deliver/mark paid/cancel, notes, edit items and
    addresses, CSV export.
 4. **Catalog:** products (stock and published toggles first, full edit later), categories, brands,
-   picture upload (needs Cloudinary).
+   picture upload.
 5. **Customers:** search, view, activate/deactivate, unlock.
 6. **Discounts, shipping, content, settings, email queue, activity log** as later screens.
 

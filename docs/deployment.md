@@ -34,7 +34,7 @@ Set in Vercel → Project Settings → Environment Variables (Production). Meani
 | yes | `APP_NAME`                                                                                | `Rs Stationers`                                                                                                       |
 | no  | `WEBSITE_URL`                                                                             | Needed for password recovery links and product share links                                                            |
 | no  | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`, `STORE_OWNER_EMAIL` | Email stays off until `SMTP_HOST` is set. Order emails and password recovery need it                                  |
-| no  | `CLOUDINARY_URL`                                                                          | Picture uploads answer 503 until set                                                                                  |
+| yes | `CLOUDINARY_URL`                                                                          | Picture uploads. A wrong API secret makes uploads answer 502 (`Invalid Signature` in the logs). Sensitive             |
 | yes | `CREDENTIALS_ENCRYPTION_KEY`                                                              | `openssl rand -base64 32`. Encrypts the Firebase service account. Sensitive. After changing it, upload the file again |
 
 Never set `NODE_OPTIONS=--experimental-require-module`; it makes the function fail
@@ -164,8 +164,6 @@ secret `CRON_SECRET` and variable `API_BASE_URL`) or any external scheduler. See
 ## What is not configured yet
 
 - Email (SMTP) and `STORE_OWNER_EMAIL`: no order emails, password recovery answers 503.
-- Picture uploads (`CLOUDINARY_URL`): uploads answer 503, so products have no pictures.
 - `WEBSITE_URL`: product share links are null, password recovery is off.
 - A Firebase service account: none uploaded, so no credentials are stored for push.
-- An administrator account.
 - Deploys from GitHub (auto-deploy on push). Today deployment is manual with the CLI.

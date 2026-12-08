@@ -22,6 +22,21 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Result: succeeded, failed or rolled back, with follow-ups
 ```
 
+## 2026-12-08: Cloudinary variable
+
+- Tag / commit: `deploy-2026-12-08-2` (`d282edd`)
+- Previous: `deploy-2026-12-08` (`d2440ed`)
+- Changes: no code changes (only documentation since the previous tag); redeployed to apply a
+  corrected `CLOUDINARY_URL`
+- Client impact: none
+- Environment: `CLOUDINARY_URL` corrected. The first value was rejected by Cloudinary with
+  `Invalid Signature` (wrong API secret), so uploads answered 502
+- Database: nothing run
+- Checks: live health 200 with the database connected, Swagger UI renders; a test picture uploaded
+  (201) and its three URLs served at 150, 600 and 800 px
+- Not verified: attaching an uploaded picture to a product
+- Result: succeeded
+
 ## 2026-12-08: new address model
 
 - Tag / commit: `deploy-2026-12-08` (`d2440ed`),
