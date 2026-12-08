@@ -415,12 +415,19 @@ export class CheckoutService {
       districtId: shippingAddress.districtId,
       cityId: shippingAddress.cityId,
     });
-    const option = shipping.options.find(
-      (candidate) => candidate.shippingMethodId === form.ShippingMethodId,
-    );
+    // Without a choice, the first method that delivers, in display order.
+    const chosen = form.ShippingMethodId ?? null;
+    const option =
+      chosen === null
+        ? shipping.options.at(0)
+        : shipping.options.find(
+            (candidate) => candidate.shippingMethodId === chosen,
+          );
     if (!option) {
       throw invalid(
-        'Data.ShippingMethodId must be a shipping method that delivers to the address',
+        chosen === null
+          ? 'No shipping method delivers to the address'
+          : 'Data.ShippingMethodId must be a shipping method that delivers to the address',
       );
     }
 

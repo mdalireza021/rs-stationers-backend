@@ -81,7 +81,6 @@ describe('ShippingService', () => {
         },
       ],
       freeShipping: false,
-      amountToFreeShipping: 500,
     });
     expect(directory.addressChoices).toHaveBeenCalledWith(14);
     expect(rates.findForAddress).toHaveBeenCalledWith([1, 2], 14, 6);
@@ -113,7 +112,6 @@ describe('ShippingService', () => {
     const result = await service.getOptions({ ...request, subTotal: 2000 });
 
     expect(result.freeShipping).toBe(true);
-    expect(result.amountToFreeShipping).toBeNull();
     expect(result.options.map((option) => option.rate)).toEqual([0, 0]);
   });
 

@@ -6,7 +6,7 @@ update it when something here changes. Last verified against commit `3be726a` (2
 ## Done
 
 - Complete storefront API for the Flutter app and the planned website: catalog and search, product
-  page, cart, wishlist, coupons, shipping estimate, cash-on-delivery checkout, order history,
+  page, cart, wishlist, coupons, delivery charges by place, cash-on-delivery checkout, order history,
   customer account, address book, password recovery.
 - Complete admin API (117 endpoints, [reference](admin-api/README.md)): catalog, orders and their state machine, customers, discounts,
   shipping, directory, settings, topics, home slider, email queue and templates, activity log,

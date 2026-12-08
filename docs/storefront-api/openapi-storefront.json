@@ -2296,83 +2296,6 @@
         ]
       }
     },
-    "/api/v1/shoppingcart/estimateshipping": {
-      "get": {
-        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Lists every shipping method that delivers to the district and city, with its price for this cart: the city's rate, else the district's, else the method's default. Shipping is free when every product ships free or the subtotal reaches the store's free-shipping amount; `AmountToFreeShipping` says how much is missing. Checkout charges the same prices.",
-        "operationId": "ShoppingCartController_estimateShipping",
-        "parameters": [
-          {
-            "name": "DistrictId",
-            "required": true,
-            "in": "query",
-            "description": "A published district (`GET /directory/districts`).",
-            "schema": {
-              "minimum": 1,
-              "maximum": 2147483647,
-              "example": 14,
-              "type": "number"
-            }
-          },
-          {
-            "name": "AreaId",
-            "required": false,
-            "in": "query",
-            "description": "A published area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas.",
-            "schema": {
-              "minimum": 1,
-              "maximum": 2147483647,
-              "example": 6,
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The shipping options.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EstimateShippingResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The headers or the query are invalid, the district is not published, or the city is missing (for a district with cities), not published or not in the district. `ErrorList` says why.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MobileErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A `Token` header was sent but is invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MobileErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          },
-          {
-            "deviceId": []
-          }
-        ],
-        "summary": "Estimate shipping",
-        "tags": [
-          "Shopping cart"
-        ]
-      }
-    },
     "/api/v1/shoppingcart/items/{itemId}": {
       "put": {
         "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Sets the line to the new quantity. With the cart's other lines of the product, it must respect the product's minimum and maximum, and with the lines that share its stock, the stock. Returns the whole cart.",
@@ -2541,7 +2464,7 @@
     },
     "/api/v1/shoppingcart/applycoupon": {
       "post": {
-        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Applies the coupon code of a discount to the cart, as nopCommerce's discount box: its discount then counts in the cart, the shipping estimate and checkout while the shopper may use it. The discount must be active and current, for the shopper's roles, and not used up; a per-customer discount needs a signed-in customer. A code that does not exist, is inactive, has not started or has expired gets the same `<CODE>: The coupon code is not valid`. A minimum subtotal is not needed yet: `AppliedCoupons` says how much more the cart needs. At most 5 codes; applying one again changes nothing. A guest's codes move to their account when they sign in. Placing an order uses them up. Returns the whole cart.",
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Applies the coupon code of a discount to the cart, as nopCommerce's discount box: its discount then counts in the cart and at checkout while the shopper may use it. The discount must be active and current, for the shopper's roles, and not used up; a per-customer discount needs a signed-in customer. A code that does not exist, is inactive, has not started or has expired gets the same `<CODE>: The coupon code is not valid`. A minimum subtotal is not needed yet: `AppliedCoupons` says how much more the cart needs. At most 5 codes; applying one again changes nothing. A guest's codes move to their account when they sign in. Placing an order uses them up. Returns the whole cart.",
         "operationId": "ShoppingCartController_applyCoupon",
         "parameters": [],
         "requestBody": {
@@ -3488,7 +3411,7 @@
     },
     "/api/v1/checkout/summary": {
       "post": {
-        "description": "Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart. Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. `ShippingMethodId` must be one of the shipping options for the delivery address (`GET /shoppingcart/estimateshipping`). Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum. Returns what confirming this form would order now: the items at today's prices, the addresses, shipping, the payment method's fee and the total. Changes nothing.",
+        "description": "Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart. Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. Leave out `ShippingMethodId` to use the first active shipping method that delivers to the delivery address; the charge follows its district and area. Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum. Returns what confirming this form would order now: the items at today's prices, the addresses, shipping, the payment method's fee and the total. Changes nothing.",
         "operationId": "CheckoutController_summary",
         "parameters": [],
         "requestBody": {
@@ -3504,7 +3427,6 @@
                   "value": {
                     "Data": {
                       "ShippingAddressId": 1,
-                      "ShippingMethodId": 1,
                       "PaymentMethod": "Payments.CashOnDelivery",
                       "CustomerNote": "Please call before delivery"
                     }
@@ -3524,7 +3446,6 @@
                         "StreetAddress": "House 12, Road 5",
                         "ZipPostalCode": "1216"
                       },
-                      "ShippingMethodId": 1,
                       "PaymentMethod": "Payments.CashOnDelivery"
                     }
                   }
@@ -3582,7 +3503,7 @@
     },
     "/api/v1/checkout/confirm": {
       "post": {
-        "description": "Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart. Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. `ShippingMethodId` must be one of the shipping options for the delivery address (`GET /shoppingcart/estimateshipping`). Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum. Places the order the summary shows: takes the stock, empties the purchased lines from the cart and saves the order, all or nothing. Cash on delivery: the payment stays Pending until delivery. Send a new `Idempotency-Key` for each order and the same one, with the same body, when retrying: a retry returns the order already placed instead of placing another. Send `ExpectedTotal` (the summary's `OrderTotal`) to place it only at that total.",
+        "description": "Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart. Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. Leave out `ShippingMethodId` to use the first active shipping method that delivers to the delivery address; the charge follows its district and area. Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum. Places the order the summary shows: takes the stock, empties the purchased lines from the cart and saves the order, all or nothing. Cash on delivery: the payment stays Pending until delivery. Send a new `Idempotency-Key` for each order and the same one, with the same body, when retrying: a retry returns the order already placed instead of placing another. Send `ExpectedTotal` (the summary's `OrderTotal`) to place it only at that total.",
         "operationId": "CheckoutController_confirm",
         "parameters": [
           {
@@ -3609,7 +3530,6 @@
                   "value": {
                     "Data": {
                       "ShippingAddressId": 1,
-                      "ShippingMethodId": 1,
                       "PaymentMethod": "Payments.CashOnDelivery",
                       "CustomerNote": "Please call before delivery"
                     }
@@ -3629,7 +3549,6 @@
                         "StreetAddress": "House 12, Road 5",
                         "ZipPostalCode": "1216"
                       },
-                      "ShippingMethodId": 1,
                       "PaymentMethod": "Payments.CashOnDelivery"
                     }
                   }
@@ -5503,10 +5422,11 @@
           },
           "ShippingMethodId": {
             "type": "number",
+            "nullable": true,
             "minimum": 1,
             "maximum": 2147483647,
             "example": 1,
-            "description": "One of the options of `GET /shoppingcart/estimateshipping` for the delivery address."
+            "description": "Leave out to use the first active shipping method (by display order) that delivers to the address."
           },
           "PaymentMethod": {
             "type": "string",
@@ -5530,7 +5450,6 @@
           }
         },
         "required": [
-          "ShippingMethodId",
           "PaymentMethod"
         ]
       },
@@ -7178,77 +7097,6 @@
             "example": ""
           },
           "ErrorList": {
-            "example": [
-              ""
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "Data",
-          "Message",
-          "ErrorList"
-        ]
-      },
-      "EstimateShippingDto": {
-        "type": "object",
-        "properties": {
-          "ShippingOptions": {
-            "description": "Every shipping method that delivers to the place, in display order. Empty when none does, or the cart is empty.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ShippingOptionDto"
-            }
-          },
-          "IsFreeShipping": {
-            "type": "boolean",
-            "example": false,
-            "description": "True when every product ships free, or the cart's subtotal reaches the store's free-shipping amount."
-          },
-          "AmountToFreeShipping": {
-            "type": "number",
-            "nullable": true,
-            "example": 550,
-            "description": "How much more to add to the cart to ship free; null when it already does or the store has no free-shipping amount."
-          },
-          "FormattedAmountToFreeShipping": {
-            "type": "string",
-            "nullable": true,
-            "example": "tk 550.00"
-          },
-          "Warnings": {
-            "example": [],
-            "description": "Why there are no options: the cart is empty, or no method delivers to the place.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "ShippingOptions",
-          "IsFreeShipping",
-          "AmountToFreeShipping",
-          "FormattedAmountToFreeShipping",
-          "Warnings"
-        ]
-      },
-      "EstimateShippingResponseDto": {
-        "type": "object",
-        "properties": {
-          "Data": {
-            "$ref": "#/components/schemas/EstimateShippingDto"
-          },
-          "Message": {
-            "type": "string",
-            "nullable": true,
-            "example": ""
-          },
-          "ErrorList": {
-            "nullable": true,
             "example": [
               ""
             ],
@@ -9174,40 +9022,6 @@
         "required": [
           "AttributeId",
           "ValueIds"
-        ]
-      },
-      "ShippingOptionDto": {
-        "type": "object",
-        "properties": {
-          "ShippingMethodId": {
-            "type": "number",
-            "example": 1
-          },
-          "Name": {
-            "type": "string",
-            "example": "Standard delivery"
-          },
-          "Description": {
-            "type": "string",
-            "nullable": true,
-            "example": "2 to 4 days"
-          },
-          "Rate": {
-            "type": "number",
-            "example": 60,
-            "description": "In Taka; 0 when the order ships free."
-          },
-          "FormattedRate": {
-            "type": "string",
-            "example": "tk 60.00"
-          }
-        },
-        "required": [
-          "ShippingMethodId",
-          "Name",
-          "Description",
-          "Rate",
-          "FormattedRate"
         ]
       },
       "ShippingStatus": {

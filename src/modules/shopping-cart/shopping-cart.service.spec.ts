@@ -10,7 +10,6 @@ import {
   STOREFRONT_SETTINGS,
 } from '../settings/setting-groups.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { ShippingService } from '../shipping/shipping.service.js';
 import {
   discountOf,
   welcomeCoupon,
@@ -103,7 +102,6 @@ describe('ShoppingCartService', () => {
     getStorefrontSettings: vi.fn(),
     getSettings: vi.fn(),
   };
-  const shipping = { getOptions: vi.fn() };
   const discounts = {
     forShopper: vi.fn(),
     applyCoupon: vi.fn(),
@@ -169,7 +167,6 @@ describe('ShoppingCartService', () => {
         { provide: ProductRepository, useValue: products },
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: SettingsService, useValue: settings },
-        { provide: ShippingService, useValue: shipping },
         { provide: DiscountService, useValue: discounts },
       ],
     }).compile();
@@ -665,128 +662,6 @@ describe('ShoppingCartService', () => {
         service.removeCoupon(shopper, 'WELCOME100'),
       ).resolves.toMatchObject({ Message: COUPON_REMOVED_MESSAGE });
       expect(discounts.removeCoupon).toHaveBeenCalledWith(guest, 'WELCOME100');
-    });
-
-    it('estimates shipping with the shipping discount', async () => {
-      shipping.getOptions.mockResolvedValue({
-        options: [
-          {
-            shippingMethodId: 1,
-            name: 'Standard delivery',
-            description: null,
-            rate: 60,
-          },
-        ],
-        freeShipping: false,
-        amountToFreeShipping: null,
-      });
-      const { Data } = await service.estimateShipping(shopper, {
-        DistrictId: 14,
-        AreaId: 6,
-      });
-      expect(Data.ShippingOptions).toMatchObject([
-        { Rate: 30, FormattedRate: 'tk 30.00' },
-      ]);
-      // Free shipping looks at the subtotal after WELCOME100's tk 100.
-      expect(shipping.getOptions).toHaveBeenCalledWith(
-        expect.objectContaining({ subTotal: 3124 }),
-      );
-    });
-  });
-
-  describe('estimateShipping', () => {
-    const standard = {
-      shippingMethodId: 1,
-      name: 'Standard delivery',
-      description: '2 to 4 days',
-      rate: 60,
-    };
-
-    beforeEach(() => {
-      shipping.getOptions.mockResolvedValue({
-        options: [standard],
-        freeShipping: false,
-        amountToFreeShipping: 740,
-      });
-    });
-
-    it("prices shipping for the cart's lines to the place", async () => {
-      await expect(
-        service.estimateShipping(shopper, { DistrictId: 14, AreaId: 6 }),
-      ).resolves.toEqual({
-        Data: {
-          ShippingOptions: [
-            {
-              ShippingMethodId: 1,
-              Name: 'Standard delivery',
-              Description: '2 to 4 days',
-              Rate: 60,
-              FormattedRate: 'tk 60.00',
-            },
-          ],
-          IsFreeShipping: false,
-          AmountToFreeShipping: 740,
-          FormattedAmountToFreeShipping: 'tk 740.00',
-          Warnings: [],
-        },
-        Message: '',
-        ErrorList: [''],
-      });
-      // The sneaker ships free, the notebook does not.
-      expect(shipping.getOptions).toHaveBeenCalledWith({
-        items: [
-          { isFreeShipping: true, subTotal: 2900 },
-          { isFreeShipping: false, subTotal: 360 },
-        ],
-        subTotal: 3260,
-        districtId: 14,
-        cityId: 6,
-      });
-    });
-
-    it('leaves out lines that can no longer be priced', async () => {
-      products.findPublishedByIds.mockResolvedValue([notebook()]);
-
-      await service.estimateShipping(shopper, { DistrictId: 14 });
-
-      expect(shipping.getOptions).toHaveBeenCalledWith({
-        items: [{ isFreeShipping: false, subTotal: 360 }],
-        subTotal: 360,
-        districtId: 14,
-        cityId: null,
-      });
-    });
-
-    it('offers nothing for an empty cart, but still checks the place', async () => {
-      cart.findByOwner.mockResolvedValue([]);
-
-      const { Data } = await service.estimateShipping(shopper, {
-        DistrictId: 14,
-      });
-
-      expect(shipping.getOptions).toHaveBeenCalledTimes(1);
-      expect(Data).toEqual({
-        ShippingOptions: [],
-        IsFreeShipping: false,
-        AmountToFreeShipping: null,
-        FormattedAmountToFreeShipping: null,
-        Warnings: ['Your shopping cart is empty'],
-      });
-    });
-
-    it('says so when no method delivers to the place', async () => {
-      shipping.getOptions.mockResolvedValue({
-        options: [],
-        freeShipping: false,
-        amountToFreeShipping: null,
-      });
-
-      const { Data } = await service.estimateShipping(shopper, {
-        DistrictId: 14,
-      });
-      expect(Data.Warnings).toEqual([
-        'No shipping method delivers to this place',
-      ]);
     });
   });
 });

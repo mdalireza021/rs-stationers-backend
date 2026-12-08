@@ -314,7 +314,6 @@ describe('OrderEditService', () => {
       shipping.getOptions.mockResolvedValue({
         options: [{ shippingMethodId: 1, name: 'Standard delivery', rate: 80 }],
         freeShipping: false,
-        amountToFreeShipping: null,
       });
       const items = [{ productId: 1003, quantity: 2 }];
 
@@ -351,7 +350,6 @@ describe('OrderEditService', () => {
       shipping.getOptions.mockResolvedValue({
         options: [],
         freeShipping: false,
-        amountToFreeShipping: null,
       });
       await expect(
         service.editItems(

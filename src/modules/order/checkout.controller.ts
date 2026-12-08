@@ -45,12 +45,11 @@ const CALLER_NOTE =
   "Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart.";
 
 const FORM_RULES =
-  "Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. `ShippingMethodId` must be one of the shipping options for the delivery address (`GET /shoppingcart/estimateshipping`). Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum.";
+  "Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. Leave out `ShippingMethodId` to use the first active shipping method that delivers to the delivery address; the charge follows its district and area. Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum.";
 
 const CHECKOUT_EXAMPLE = {
   Data: {
     ShippingAddressId: 1,
-    ShippingMethodId: 1,
     PaymentMethod: CASH_ON_DELIVERY,
     CustomerNote: 'Please call before delivery',
   },
@@ -68,7 +67,6 @@ const GUEST_CHECKOUT_EXAMPLE = {
       StreetAddress: 'House 12, Road 5',
       ZipPostalCode: '1216',
     },
-    ShippingMethodId: 1,
     PaymentMethod: CASH_ON_DELIVERY,
   },
 };

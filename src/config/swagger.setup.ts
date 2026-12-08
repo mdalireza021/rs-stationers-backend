@@ -67,7 +67,7 @@ export function setupSwagger(app: INestApplication, path: string): void {
   );
   builder.addTag(
     API_TAGS.SHOPPING_CART,
-    'Shopping cart of a customer or guest: coupon codes and the shipping estimate',
+    'Shopping cart of a customer or guest: coupon codes',
   );
   builder.addTag(
     API_TAGS.WISHLIST,

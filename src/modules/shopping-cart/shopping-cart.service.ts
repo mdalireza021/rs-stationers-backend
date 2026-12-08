@@ -10,19 +10,8 @@ import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { AttributeSelection } from '../catalog/product-variant.resolver.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
-import {
-  discountedRate,
-  discountedSubTotal,
-} from '../discount/discount-pricing.js';
 import { DiscountService } from '../discount/discount.service.js';
-import { orderSubTotal } from '../pricing/order-totals.js';
 import { SettingsService } from '../settings/settings.service.js';
-import type {
-  EstimateShippingQueryDto,
-  EstimateShippingResponseDto,
-} from '../shipping/dto/estimate-shipping.dto.js';
-import { toEstimateShippingDto } from '../shipping/shipping.mapper.js';
-import { ShippingService } from '../shipping/shipping.service.js';
 import type { CartOwner, Shopper } from './cart-owner.js';
 import {
   alreadyInNote,
@@ -61,10 +50,9 @@ import { ShoppingCartType } from './shopping-cart-type.js';
 
 const CART = ShoppingCartType.ShoppingCart;
 
-/** A cart line priced against its product as it is now (null: no longer sold). */
+/** A cart line priced against its product as it is now. */
 interface PricedLine {
   item: CartItemDto;
-  product: Product | null;
 }
 
 /** The priced lines with the discounts that priced them. */
@@ -103,7 +91,6 @@ export class ShoppingCartService {
     private readonly variants: ProductVariantResolver,
     private readonly cart: ShoppingCartRepository,
     private readonly settings: SettingsService,
-    private readonly shipping: ShippingService,
     private readonly discounts: DiscountService,
   ) {}
 
@@ -378,7 +365,6 @@ export class ShoppingCartService {
           discounts: calculator,
           otherLines: besides[index],
         }),
-        product,
       })),
       discounts: { calculator, coupons, products },
     };
@@ -414,51 +400,6 @@ export class ShoppingCartService {
       product.productId,
       stockKey,
     );
-  }
-
-  /**
-   * The shipping options for the shopper's cart to a district and city, as
-   * nopCommerce's shipping estimate: the same prices, shipping discounts
-   * included, that checkout will charge. Lines that can no longer be priced
-   * are left out.
-   * @throws BadRequestException when the place is not one customers can
-   *   choose.
-   */
-  async estimateShipping(
-    shopper: Shopper,
-    query: EstimateShippingQueryDto,
-  ): Promise<EstimateShippingResponseDto> {
-    const {
-      lines,
-      discounts: { calculator },
-    } = await this.priceCart(shopper);
-    const shippable = lines.flatMap(({ item, product }) =>
-      product && item.SubTotal !== null
-        ? [{ isFreeShipping: product.isFreeShipping, subTotal: item.SubTotal }]
-        : [],
-    );
-    const subTotal = discountedSubTotal(
-      calculator,
-      orderSubTotal(shippable.map((line) => line.subTotal)),
-    );
-    const result = await this.shipping.getOptions({
-      items: shippable,
-      subTotal,
-      districtId: query.DistrictId,
-      cityId: query.AreaId ?? null,
-    });
-    const options = result.options.map((option) => ({
-      ...option,
-      rate: discountedRate(calculator, option.rate, subTotal),
-    }));
-    return {
-      Data: toEstimateShippingDto(
-        { ...result, options },
-        shippable.length === 0,
-      ),
-      Message: '',
-      ErrorList: [''],
-    };
   }
 
   private async assertCartEnabled(): Promise<void> {

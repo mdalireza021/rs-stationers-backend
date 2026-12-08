@@ -5,7 +5,6 @@ import {
 import { DiscountCalculator } from './discount-engine.js';
 import {
   discountLine,
-  discountedRate,
   discountedSubTotal,
   discountedTotals,
 } from './discount-pricing.js';
@@ -69,7 +68,6 @@ describe('discount pricing', () => {
       [3, 30],
       [4, 57.5],
     ]);
-    expect(discountedRate(calculator, 60, 1200)).toBe(30);
   });
 
   it('checks shipping and total minimums against the subtotal after its discount', () => {

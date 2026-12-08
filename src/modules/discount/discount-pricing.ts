@@ -51,17 +51,6 @@ export const discountedSubTotal = (
 ): number => roundMoney(subTotal - calculator.forSubTotal(subTotal).amount);
 
 /**
- * A shipping rate less the shopper's shipping discount, for a cart with this
- * subtotal (after subtotal discounts).
- */
-export const discountedRate = (
-  calculator: DiscountCalculator,
-  rate: number,
-  discountedSubTotal: number,
-): number =>
-  roundMoney(rate - calculator.forShipping(rate, discountedSubTotal).amount);
-
-/**
  * The order's totals with the subtotal, shipping and order total discounts,
  * in that order, and what each discount took off. Shipping and order total
  * discounts check their minimum against the subtotal after subtotal

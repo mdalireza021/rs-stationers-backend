@@ -1,8 +1,4 @@
-import {
-  amountToFreeShipping,
-  qualifiesForFreeShipping,
-  rateFor,
-} from './shipping-rates.js';
+import { qualifiesForFreeShipping, rateFor } from './shipping-rates.js';
 
 const rates = [
   { districtId: null, cityId: null, rate: 120 },
@@ -46,13 +42,5 @@ describe('qualifiesForFreeShipping', () => {
 
   it('never ships an empty cart free', () => {
     expect(qualifiesForFreeShipping([], 0, 0)).toBe(false);
-  });
-});
-
-describe('amountToFreeShipping', () => {
-  it('is what the subtotal lacks, or null when not applicable', () => {
-    expect(amountToFreeShipping(false, 1450.5, 2000)).toBe(549.5);
-    expect(amountToFreeShipping(true, 100, 2000)).toBeNull();
-    expect(amountToFreeShipping(false, 100, null)).toBeNull();
   });
 });

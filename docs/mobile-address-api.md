@@ -1,7 +1,7 @@
 # Mobile address API
 
-For the storefront app team. Covers the new address model, the address form, the address book,
-shipping estimate and checkout addresses. The examples are real responses from the new code, run on a
+For the storefront app team. Covers the new address model, the address form, the address book
+and checkout addresses. The examples are real responses from the new code, run on a
 test database. District and area lists are shortened here.
 
 > **Live since 2026-12-08** ([deployment log](deployment-log.md)).
@@ -30,7 +30,6 @@ Every response is `{ "Data": ..., "Message": "...", "ErrorList": [...] }`. A suc
 | `POST`   | `/customer/addresses`                        | Add                       | Required                                   |
 | `PUT`    | `/customer/addresses/{addressId}`            | Edit (send every field)   | Required                                   |
 | `DELETE` | `/customer/addresses/{addressId}`            | Delete                    | Required                                   |
-| `GET`    | `/shoppingcart/estimateshipping`             | Shipping options          | Optional                                   |
 | `POST`   | `/checkout/summary`, `/checkout/confirm`     | Checkout                  | Optional (guests only if the store allows) |
 
 ## 3. Address model
@@ -463,31 +462,11 @@ Show `ErrorList` to the user; each entry is one problem.
 
 A full address book is a `400` with `Message: "Your address book is full"`.
 
-## 7. Shipping estimate
+## 7. Delivery charge
 
-`GET /shoppingcart/estimateshipping?DistrictId=14&AreaId=6` (`CityId` is gone).
-
-```json
-{
-  "Data": {
-    "ShippingOptions": [
-      {
-        "ShippingMethodId": 1,
-        "Name": "Standard delivery",
-        "Description": null,
-        "Rate": 60,
-        "FormattedRate": "tk 60.00"
-      }
-    ],
-    "IsFreeShipping": false,
-    "AmountToFreeShipping": null,
-    "FormattedAmountToFreeShipping": null,
-    "Warnings": []
-  },
-  "Message": "",
-  "ErrorList": [""]
-}
-```
+There is no separate shipping estimate (`/shoppingcart/estimateshipping` was removed). Call
+`POST /checkout/summary` with the delivery address: `Data.Shipping` is the charge for its district and
+area.
 
 ## 8. Checkout and orders
 
@@ -509,7 +488,6 @@ same way and defaults to the shipping address.
       "StreetAddress": "House 12, Road 5",
       "ZipPostalCode": "1216"
     },
-    "ShippingMethodId": 1,
     "PaymentMethod": "Payments.CashOnDelivery"
   }
 }
@@ -549,7 +527,7 @@ Addresses in the checkout summary and order details have these fields only (no `
 - [ ] Add address type and default address
 - [ ] Use the form flags and dropdown lists
 - [ ] Load areas with `getareasbydistrictid`
-- [ ] Send `AreaId` to the shipping estimate
+- [ ] Show the delivery charge from the checkout summary
 - [ ] Update checkout and order screens
 
 `/customer/info` and `/customer/register` are unchanged and still use `FirstName`, `LastName`,

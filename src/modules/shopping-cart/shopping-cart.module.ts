@@ -3,7 +3,6 @@ import { CatalogModule } from '../catalog/catalog.module.js';
 import { CustomerModule } from '../customer/customer.module.js';
 import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
-import { ShippingModule } from '../shipping/shipping.module.js';
 import { AdminCartViewService } from './admin-cart-view.service.js';
 import { AdminCustomerCartController } from './admin-customer-cart.controller.js';
 import { AdminShoppingCartController } from './admin-shopping-cart.controller.js';
@@ -21,8 +20,6 @@ import { ShoppingCartService } from './shopping-cart.service.js';
     CustomerModule,
     // For the minimum order subtotal the cart warns about.
     SettingsModule,
-    // For the shipping estimate.
-    ShippingModule,
     // For discounts and coupon codes.
     DiscountDataModule,
   ],

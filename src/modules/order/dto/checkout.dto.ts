@@ -76,17 +76,20 @@ export class CheckoutFormDto {
   @Type(() => CustomerAddressFormDto)
   BillingAddress?: CustomerAddressFormDto | null;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
     minimum: 1,
     maximum: MAX_ID,
     example: 1,
     description:
-      'One of the options of `GET /shoppingcart/estimateshipping` for the delivery address.',
+      'Leave out to use the first active shipping method (by display order) that delivers to the address.',
   })
+  @IsOptional()
   @IsInt()
   @Min(1)
   @Max(MAX_ID)
-  ShippingMethodId: number;
+  ShippingMethodId?: number | null;
 
   @ApiProperty({ enum: [CASH_ON_DELIVERY], example: CASH_ON_DELIVERY })
   @IsString()

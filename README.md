@@ -8,8 +8,8 @@ business rules.
 
 > Status: feature-complete for a first release. Configuration, MongoDB connectivity, response/error
 > conventions, Swagger, a health check, customer sign-in, password change and recovery, the address
-> book, catalog browsing and search, the product details page, the shopping cart and its shipping
-> estimate, the wishlist, districts and cities, discounts and coupon codes, checkout with cash on
+> book, catalog browsing and search, the product details page, the shopping cart, shipping
+> charges by district and area, the wishlist, districts and cities, discounts and coupon codes, checkout with cash on
 > delivery, order history, order emails, rate limiting, admin roles and permissions, store settings,
 > the admin activity log, picture uploads, the dashboard and reports, CSV exports, content pages (topics), the home page slider, message templates, and the catalog, customer,
 > shipping, discount, order, directory, current carts, maintenance and email admin API are in place. Online payment gateways, tax, reviews and returns are out of scope
@@ -767,7 +767,6 @@ can call them (`deviceId` required, `Token` optional).
 | `PUT /api/v1/shoppingcart/items/:itemId`     | Sets a line's quantity (`{ "Data": { "Quantity": 3 } }`) and returns the cart               |
 | `DELETE /api/v1/shoppingcart/items/:itemId`  | Removes a line and returns the cart                                                         |
 | `DELETE /api/v1/shoppingcart`                | Empties the cart                                                                            |
-| `GET /api/v1/shoppingcart/estimateshipping`  | Shipping options and prices for the cart to a district and city (see _Shipping_)            |
 | `POST /api/v1/shoppingcart/applycoupon`      | Applies a coupon code (`{ "Data": { "CouponCode": "WELCOME100" } }`) and returns the cart    |
 | `DELETE /api/v1/shoppingcart/coupon/:couponCode` | Removes an applied coupon code and returns the cart                                      |
 
@@ -886,13 +885,8 @@ nopCommerce's shipping by weight and place without the weight.
 - Shipping is free when every product in the cart ships free (`isFreeShipping`), or when the subtotal
   after discounts (product and subtotal discounts) reaches the `freeShippingOverAmount` store setting
   (off while null).
-- `GET /api/v1/shoppingcart/estimateshipping?DistrictId=14&AreaId=6` (cart envelope and headers;
-  guests and customers) lists the options for the caller's cart, `IsFreeShipping`, and
-  `AmountToFreeShipping`, how much more the cart needs to ship free. `AreaId` is required when the
-  district has areas. `Warnings` says why there are no options: the cart is empty, or no method
-  delivers there. Lines that cannot be bought do not count towards the subtotal.
-- Checkout prices shipping the same way, so the estimate and the order agree. Both take the
-  shopper's shipping discounts off the rates.
+- Checkout prices shipping for the delivery address and takes the shopper's shipping discounts off
+  the rate. `POST /api/v1/checkout/summary` shows the charge before the order is placed.
 - Deactivate a method to stop offering it for a while; deleting it deletes its rates too.
 
 ### Checkout and orders
@@ -928,8 +922,8 @@ The body of both checkout routes:
   `anonymousCheckoutAllowed` store setting is on; guests then send a whole `ShippingAddress` (the
   fields of an address book entry). Order routes always need a `Token`.
 - `ShippingAddressId` or `ShippingAddress` is required; `BillingAddressId` / `BillingAddress`
-  default to the delivery address. `ShippingMethodId` must be one of the options the shipping
-  estimate gives for the delivery address.
+  default to the delivery address. `ShippingMethodId` may be left out: the first active method (by
+  display order) that delivers to the address is used.
 - The cart is checked as a whole: every line must be buyable as it is (no cart `Warnings`), and the
   subtotal must reach the `orderMinimumSubtotal` setting. Otherwise it is a 400 naming each problem.
 - **Payment:** cash on delivery only (`Payments.CashOnDelivery`), adding the `codAdditionalFee`
@@ -1175,7 +1169,7 @@ src/
 │   ├── shipping/               # /api/v1/admin/shipping/{methods,rates}; shipping_methods + shipping_rates collections; ShippingService (options by place)
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
 │   ├── rate-limit/             # @RateLimit() policies, RateLimitGuard and its MongoDB storage (rate_limits)
-│   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{estimateshipping,applycoupon,coupon/:couponCode}, /api/v1/admin/shopping-carts, /api/v1/admin/customers/:id/{cart,wishlist}; shopping_cart_items collection (carts and wishlists)
+│   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{applycoupon,coupon/:couponCode}, /api/v1/admin/shopping-carts, /api/v1/admin/customers/:id/{cart,wishlist}; shopping_cart_items collection (carts and wishlists)
 │   ├── maintenance/            # /api/v1/admin/maintenance/{delete-guest-carts,system-info}
 │   ├── report/                 # /api/v1/admin/reports/*: the dashboard and reports (aggregations over orders, customers and products)
 │   ├── topic/                  # /api/v1/topics/*, /api/v1/admin/topics: content pages; topics collection; default system topics

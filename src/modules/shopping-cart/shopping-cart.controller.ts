@@ -8,7 +8,6 @@ import {
   Param,
   Post,
   Put,
-  Query,
   UseFilters,
 } from '@nestjs/common';
 import { Authenticate, CurrentSession } from '@nestjs/authentication';
@@ -40,10 +39,6 @@ import {
 } from './dto/add-to-cart.dto.js';
 import { CartResponseDto, UpdateCartItemRequestDto } from './dto/cart.dto.js';
 import { ApplyCouponRequestDto } from './dto/coupon.dto.js';
-import {
-  EstimateShippingQueryDto,
-  EstimateShippingResponseDto,
-} from '../shipping/dto/estimate-shipping.dto.js';
 import { ShoppingCartService } from './shopping-cart.service.js';
 import { COUPON_CODE_PATTERN } from '../discount/coupon-code.js';
 import { ParseCouponCodePipe } from '../discount/parse-coupon-code.pipe.js';
@@ -100,30 +95,6 @@ export class ShoppingCartController {
   ): Promise<CartResponseDto> {
     const shopper = await this.cartOwners.shopperFor(session, client);
     return this.shoppingCartService.getCart(shopper);
-  }
-
-  @Get('estimateshipping')
-  @SkipResponseWrap()
-  @ApiOperation({
-    summary: 'Estimate shipping',
-    description: `${CART_OWNER_NOTE} Lists every shipping method that delivers to the district and city, with its price for this cart: the city's rate, else the district's, else the method's default. Shipping is free when every product ships free or the subtotal reaches the store's free-shipping amount; \`AmountToFreeShipping\` says how much is missing. Checkout charges the same prices.`,
-  })
-  @ApiOkResponse({
-    description: 'The shipping options.',
-    type: EstimateShippingResponseDto,
-  })
-  @ApiBadRequestResponse({
-    description:
-      'The headers or the query are invalid, the district is not published, or the city is missing (for a district with cities), not published or not in the district. `ErrorList` says why.',
-    type: MobileErrorResponseDto,
-  })
-  async estimateShipping(
-    @Query() query: EstimateShippingQueryDto,
-    @CurrentSession() session: CustomerTokenClaims | null,
-    @Client() client: ClientInfo | undefined,
-  ): Promise<EstimateShippingResponseDto> {
-    const shopper = await this.cartOwners.shopperFor(session, client);
-    return this.shoppingCartService.estimateShipping(shopper, query);
   }
 
   @Put('items/:itemId')
@@ -205,7 +176,7 @@ export class ShoppingCartController {
   @SkipResponseWrap()
   @ApiOperation({
     summary: 'Apply a coupon code',
-    description: `${CART_OWNER_NOTE} Applies the coupon code of a discount to the cart, as nopCommerce's discount box: its discount then counts in the cart, the shipping estimate and checkout while the shopper may use it. The discount must be active and current, for the shopper's roles, and not used up; a per-customer discount needs a signed-in customer. A code that does not exist, is inactive, has not started or has expired gets the same \`<CODE>: The coupon code is not valid\`. A minimum subtotal is not needed yet: \`AppliedCoupons\` says how much more the cart needs. At most 5 codes; applying one again changes nothing. A guest's codes move to their account when they sign in. Placing an order uses them up. Returns the whole cart.`,
+    description: `${CART_OWNER_NOTE} Applies the coupon code of a discount to the cart, as nopCommerce's discount box: its discount then counts in the cart and at checkout while the shopper may use it. The discount must be active and current, for the shopper's roles, and not used up; a per-customer discount needs a signed-in customer. A code that does not exist, is inactive, has not started or has expired gets the same \`<CODE>: The coupon code is not valid\`. A minimum subtotal is not needed yet: \`AppliedCoupons\` says how much more the cart needs. At most 5 codes; applying one again changes nothing. A guest's codes move to their account when they sign in. Placing an order uses them up. Returns the whole cart.`,
   })
   @ApiBody({
     type: ApplyCouponRequestDto,

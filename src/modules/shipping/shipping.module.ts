@@ -40,8 +40,8 @@ import { ShippingService } from './shipping.service.js';
     ShippingMethodRepository,
     ShippingRateRepository,
   ],
-  // The cart estimates shipping; checkout prices it. The directory admin
-  // counts rates for a place before deleting it.
+  // Checkout prices shipping. The directory admin counts rates for a place
+  // before deleting it.
   exports: [ShippingService, ShippingRateRepository],
 })
 export class ShippingModule {}

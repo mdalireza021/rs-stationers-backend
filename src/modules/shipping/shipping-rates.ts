@@ -37,16 +37,3 @@ export function qualifiesForFreeShipping(
   if (items.every((item) => item.isFreeShipping)) return true;
   return freeShippingOverAmount !== null && subTotal >= freeShippingOverAmount;
 }
-
-/**
- * How much more the order needs to ship free, or null when it already does or
- * the store has no free-shipping amount.
- */
-export function amountToFreeShipping(
-  freeShipping: boolean,
-  subTotal: number,
-  freeShippingOverAmount: number | null,
-): number | null {
-  if (freeShipping || freeShippingOverAmount === null) return null;
-  return roundMoney(Math.max(0, freeShippingOverAmount - subTotal));
-}

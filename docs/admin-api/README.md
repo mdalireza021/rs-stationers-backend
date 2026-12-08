@@ -88,8 +88,8 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 - [Activity log](activity-log.md): 1 endpoints
 - [Home page sliders](home-page-sliders.md): 5 endpoints
 - [Current carts](current-carts.md): 1 endpoints
-- [Shipping](shipping.md): 11 endpoints
 - [Topics](topics.md): 5 endpoints
+- [Shipping](shipping.md): 11 endpoints
 - [Orders](orders.md): 14 endpoints
 - [Discounts](discounts.md): 6 endpoints
 - [Pictures](pictures.md): 1 endpoints
@@ -173,6 +173,11 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `PUT`    | [`/admin/home-sliders/{sliderId}`](home-page-sliders.md#put-adminhome-sliderssliderid)                                  | Replace a slide                              | `ManageContent`                |
 | `DELETE` | [`/admin/home-sliders/{sliderId}`](home-page-sliders.md#delete-adminhome-sliderssliderid)                               | Delete a slide                               | `ManageContent`                |
 | `GET`    | [`/admin/shopping-carts`](current-carts.md#get-adminshopping-carts)                                                     | List current shopping carts or wishlists     | `ManageCurrentCarts`           |
+| `GET`    | [`/admin/topics`](topics.md#get-admintopics)                                                                            | List topics                                  | `ManageContent`                |
+| `POST`   | [`/admin/topics`](topics.md#post-admintopics)                                                                           | Create a topic                               | `ManageContent`                |
+| `GET`    | [`/admin/topics/{topicId}`](topics.md#get-admintopicstopicid)                                                           | Get a topic                                  | `ManageContent`                |
+| `PUT`    | [`/admin/topics/{topicId}`](topics.md#put-admintopicstopicid)                                                           | Replace a topic                              | `ManageContent`                |
+| `DELETE` | [`/admin/topics/{topicId}`](topics.md#delete-admintopicstopicid)                                                        | Delete a topic                               | `ManageContent`                |
 | `GET`    | [`/admin/shipping/methods`](shipping.md#get-adminshippingmethods)                                                       | List shipping methods                        | `ManageShipping`               |
 | `POST`   | [`/admin/shipping/methods`](shipping.md#post-adminshippingmethods)                                                      | Create a shipping method                     | `ManageShipping`               |
 | `GET`    | [`/admin/shipping/methods/{shippingMethodId}`](shipping.md#get-adminshippingmethodsshippingmethodid)                    | Get a shipping method                        | `ManageShipping`               |
@@ -184,11 +189,6 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `PUT`    | [`/admin/shipping/rates/{shippingRateId}`](shipping.md#put-adminshippingratesshippingrateid)                            | Replace a shipping rate                      | `ManageShipping`               |
 | `DELETE` | [`/admin/shipping/rates/{shippingRateId}`](shipping.md#delete-adminshippingratesshippingrateid)                         | Delete a shipping rate                       | `ManageShipping`               |
 | `PUT`    | [`/admin/shipping/rates/districts`](shipping.md#put-adminshippingratesdistricts)                                        | Set one rate for many districts              | `ManageShipping`               |
-| `GET`    | [`/admin/topics`](topics.md#get-admintopics)                                                                            | List topics                                  | `ManageContent`                |
-| `POST`   | [`/admin/topics`](topics.md#post-admintopics)                                                                           | Create a topic                               | `ManageContent`                |
-| `GET`    | [`/admin/topics/{topicId}`](topics.md#get-admintopicstopicid)                                                           | Get a topic                                  | `ManageContent`                |
-| `PUT`    | [`/admin/topics/{topicId}`](topics.md#put-admintopicstopicid)                                                           | Replace a topic                              | `ManageContent`                |
-| `DELETE` | [`/admin/topics/{topicId}`](topics.md#delete-admintopicstopicid)                                                        | Delete a topic                               | `ManageContent`                |
 | `GET`    | [`/admin/orders`](orders.md#get-adminorders)                                                                            | List orders                                  | `ManageOrders`                 |
 | `GET`    | [`/admin/orders/export`](orders.md#get-adminordersexport)                                                               | Export orders                                | `ManageOrders`                 |
 | `GET`    | [`/admin/orders/{orderId}`](orders.md#get-adminordersorderid)                                                           | Get an order                                 | `ManageOrders`                 |

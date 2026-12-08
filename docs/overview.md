@@ -28,7 +28,7 @@ discounts, shipping and order state all come from the API).
 ## In scope and out of scope
 
 In: catalog and search, product pages with attributes and combinations, cart, wishlist, coupon
-codes, shipping estimate, checkout with cash on delivery, order history and cancel/reorder, customer
+codes, delivery charges by district and area, checkout with cash on delivery, order history and cancel/reorder, customer
 account, address book, password recovery, order emails, rate limiting, roles and permissions,
 dashboard and reports, CSV exports, picture uploads, content pages, home slider, message
 templates, maintenance tools.

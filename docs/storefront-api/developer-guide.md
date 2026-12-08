@@ -86,7 +86,7 @@ Most of the shop works without an account. Build the app as a guest first.
 - Ids are **numbers**. Cart and wishlist line ids (`Items[].Id`) are 24-character strings.
 - Prices come twice: a number (`UnitPrice: 1450`) for maths and a string (`FormattedUnitPrice:
 "tk 1,450.00"`) for display. Show the string; do not format money yourself.
-- Never calculate totals on the device. The cart, the shipping estimate and the checkout summary come
+- Never calculate totals on the device. The cart and the checkout summary come
   from the server and agree with each other.
 - A cart line stores only the product and the selected options. Price, stock and limits are read
   again on every request, so a line can gain `Warnings` later (unpublished, out of stock, quantity
@@ -155,23 +155,22 @@ checks stock; if it refuses the line stays in the wishlist and `ErrorList` says 
    from `GET /directory/addressform`, and when a district is chosen load its areas with
    `GET /district/getareasbydistrictid?districtId=14`. `AreaId` is required when the district has
    areas.
-2. **Shipping options**: `GET /shoppingcart/estimateshipping?DistrictId=14&AreaId=6`. Show the options,
-   `IsFreeShipping` and `AmountToFreeShipping` ("add tk 300 more for free delivery"). `Warnings` says
-   why there are no options.
-3. **Summary**: `POST /checkout/summary` with the whole form (address, `ShippingMethodId`,
-   `PaymentMethod`, `CustomerNote`). It changes nothing and returns the lines, shipping, fees,
-   discounts and `OrderTotal`. Call it again whenever the form changes.
-4. **Place the order**: `POST /checkout/confirm`, same body plus:
+2. **Summary**: `POST /checkout/summary` with the whole form (address, `PaymentMethod`,
+   `CustomerNote`). It changes nothing and returns the lines, the delivery charge for the district and
+   area (`Shipping`, `IsFreeShipping`), fees, discounts and `OrderTotal`. Call it again whenever the
+   form changes. You do not need to send `ShippingMethodId`: the store picks the method and returns
+   `ShippingMethodId` and `ShippingMethodName`. A 400 says when the store does not deliver there.
+3. **Place the order**: `POST /checkout/confirm`, same body plus:
    - `ExpectedTotal`: the `OrderTotal` the customer saw.
    - header `Idempotency-Key`: a new UUID **when the customer taps "Place order"**.
-5. **Idempotency key rules**: keep the key and the body for that order. On a timeout, a lost response
+4. **Idempotency key rules**: keep the key and the body for that order. On a timeout, a lost response
    or a double tap, send the **same key and same body** again: the server returns the order it
    already placed instead of ordering twice. If the customer edits the form, make a **new key**.
    The same key with another body is a 422.
-6. **409 on confirm** means the total changed (price, discount or shipping) or stock ran out. For a
+5. **409 on confirm** means the total changed (price, discount or shipping) or stock ran out. For a
    changed total `Data` holds the new summary: show it, and if the customer agrees confirm again with
    the new `ExpectedTotal` and a new key.
-7. Payment is **cash on delivery** only (`Payments.CashOnDelivery`); it may add a fee shown in the
+6. Payment is **cash on delivery** only (`Payments.CashOnDelivery`); it may add a fee shown in the
    summary. Order numbers look like `RS-000123`. On success, clear the local cart state and show the
    order.
 
@@ -211,7 +210,7 @@ order.
 | 3         | Product page with options and `attributechange`                         |
 | 4         | Guest cart, coupon, wishlist                                            |
 | 5         | Register, login, logout, token storage; guest cart merge                |
-| 6         | Address book, directory, shipping estimate                              |
+| 6         | Address book, directory                                                 |
 | 7         | Checkout summary and confirm with idempotency; order history and detail |
 | 8         | Cancel, reorder, profile, change password, topics, polish               |
 

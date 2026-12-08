@@ -169,7 +169,6 @@ describe('CheckoutService', () => {
         },
       ],
       freeShipping: false,
-      amountToFreeShipping: null,
     });
     orders.findByIdempotencyKey.mockResolvedValue(null);
     discounts.forShopper.mockResolvedValue({
@@ -508,6 +507,47 @@ describe('CheckoutService', () => {
       );
     });
 
+    it('uses the first method that delivers when none is chosen', async () => {
+      shipping.getOptions.mockResolvedValue({
+        options: [
+          { shippingMethodId: 3, name: 'Courier', description: null, rate: 80 },
+          {
+            shippingMethodId: 1,
+            name: 'Standard',
+            description: null,
+            rate: 60,
+          },
+        ],
+        freeShipping: false,
+      });
+
+      for (const ShippingMethodId of [undefined, null]) {
+        const res = await summary(signedIn, { ShippingMethodId });
+        expect(res.Data).toMatchObject({
+          ShippingMethodId: 3,
+          ShippingMethodName: 'Courier',
+          Shipping: 80,
+        });
+      }
+      const res = await summary(signedIn, { ShippingMethodId: 1 });
+      expect(res.Data).toMatchObject({ ShippingMethodId: 1, Shipping: 60 });
+    });
+
+    it('refuses the order when no method delivers to the address', async () => {
+      shipping.getOptions.mockResolvedValue({
+        options: [],
+        freeShipping: false,
+      });
+
+      await expect(
+        summary(signedIn, { ShippingMethodId: undefined }),
+      ).rejects.toMatchObject({
+        response: {
+          errors: ['No shipping method delivers to the address'],
+        },
+      });
+    });
+
     it('charges no shipping when the order ships free', async () => {
       shipping.getOptions.mockResolvedValue({
         options: [
@@ -519,7 +559,6 @@ describe('CheckoutService', () => {
           },
         ],
         freeShipping: true,
-        amountToFreeShipping: null,
       });
 
       const res = await summary(signedIn);

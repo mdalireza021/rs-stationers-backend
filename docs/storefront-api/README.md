@@ -3,7 +3,7 @@
 # Storefront API reference
 
 For the storefront mobile app team. Every storefront endpoint with its HTTP method, path, parameters,
-request body and response JSON. 53 endpoints in 11 areas.
+request body and response JSON. 52 endpoints in 11 areas.
 
 Start with the [developer guide](developer-guide.md): the flows, the order to build the screens in
 and the rules that cause most bugs. This reference is the field-level detail.
@@ -70,7 +70,7 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 - [Customer](customer.md): 16 endpoints
 - [Directory](directory.md): 4 endpoints
 - [Catalog](catalog.md): 5 endpoints
-- [Shopping cart](shopping-cart.md): 8 endpoints
+- [Shopping cart](shopping-cart.md): 7 endpoints
 - [Topics](topics.md): 3 endpoints
 - [Product](product.md): 2 endpoints
 - [Wishlist](wishlist.md): 4 endpoints
@@ -112,7 +112,6 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 | `GET`    | [`/catalog/search`](catalog.md#get-catalogsearch)                                                             | Search products                                     | `optional` |
 | `GET`    | [`/shoppingcart`](shopping-cart.md#get-shoppingcart)                                                          | Get the shopping cart                               | `optional` |
 | `DELETE` | [`/shoppingcart`](shopping-cart.md#delete-shoppingcart)                                                       | Empty the shopping cart                             | `optional` |
-| `GET`    | [`/shoppingcart/estimateshipping`](shopping-cart.md#get-shoppingcartestimateshipping)                         | Estimate shipping                                   | `optional` |
 | `PUT`    | [`/shoppingcart/items/{itemId}`](shopping-cart.md#put-shoppingcartitemsitemid)                                | Change the quantity of a cart line                  | `optional` |
 | `DELETE` | [`/shoppingcart/items/{itemId}`](shopping-cart.md#delete-shoppingcartitemsitemid)                             | Remove a cart line                                  | `optional` |
 | `POST`   | [`/shoppingcart/applycoupon`](shopping-cart.md#post-shoppingcartapplycoupon)                                  | Apply a coupon code                                 | `optional` |

@@ -4,11 +4,7 @@ import { DirectoryService } from '../directory/directory.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { ShippingMethodRepository } from './shipping-method.repository.js';
 import { ShippingRateRepository } from './shipping-rate.repository.js';
-import {
-  amountToFreeShipping,
-  qualifiesForFreeShipping,
-  rateFor,
-} from './shipping-rates.js';
+import { qualifiesForFreeShipping, rateFor } from './shipping-rates.js';
 
 /** What is being shipped, and where. */
 export interface ShippingRequest {
@@ -33,15 +29,13 @@ export interface ShippingOptions {
   /** Every active method that delivers to the address, in display order. */
   options: ShippingOption[];
   freeShipping: boolean;
-  /** How much more the order needs to ship free; null if not applicable. */
-  amountToFreeShipping: number | null;
 }
 
 /**
  * Shipping options and prices for an address, as nopCommerce's shipping
  * service with rates by place: each active method's most specific rate for
- * the district and city, free when the order qualifies. Checkout uses the
- * same options, so the estimate and the order always agree.
+ * the district and city, free when the order qualifies. Checkout and admin
+ * order editing use these options.
  */
 @Injectable()
 export class ShippingService {
@@ -89,15 +83,7 @@ export class ShippingService {
         },
       ];
     });
-    return {
-      options,
-      freeShipping,
-      amountToFreeShipping: amountToFreeShipping(
-        freeShipping,
-        subTotal,
-        threshold,
-      ),
-    };
+    return { options, freeShipping };
   }
 
   /** The address must be one customers can choose. */

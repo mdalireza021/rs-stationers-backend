@@ -114,10 +114,11 @@ The ids are examples; take real ones from the district list.
 3. Enter one charge, with a switch "Also replace area charges" (`removeAreaRates`).
 4. Save, then reload the rate list.
 
-## Storefront app (no change)
+## Storefront app
 
-`GET /shoppingcart/estimateshipping?DistrictId=14&AreaId=6` returns the charge for the caller's cart
-in `Data.ShippingOptions[].Rate`. `AreaId` is required when the district has areas. `Rate` is 0 when
-the order ships free, and shipping discounts are already taken off. `Data.Warnings` says why there are
-no options (empty cart, or no delivery to that place). Checkout takes one of these
-`ShippingMethodId` values.
+The shipping estimate (`GET /shoppingcart/estimateshipping`) is **removed**. Show the charge from
+`POST /checkout/summary`: send the delivery address and `PaymentMethod`, and read `Data.Shipping`
+(0 when the order ships free; shipping discounts are already taken off) and `Data.IsFreeShipping`.
+
+`ShippingMethodId` is now optional in checkout. Left out, the first active method (by display order)
+that delivers to the address is used. When none delivers, checkout answers 400.

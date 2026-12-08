@@ -8,7 +8,6 @@ Back to the [storefront API overview](README.md). Base URL `https://rs-stationer
 | -------- | --------------------------------------------------------------------------- | ---------------------------------- | ---------- |
 | `GET`    | [`/shoppingcart`](#get-shoppingcart)                                        | Get the shopping cart              | `optional` |
 | `DELETE` | [`/shoppingcart`](#delete-shoppingcart)                                     | Empty the shopping cart            | `optional` |
-| `GET`    | [`/shoppingcart/estimateshipping`](#get-shoppingcartestimateshipping)       | Estimate shipping                  | `optional` |
 | `PUT`    | [`/shoppingcart/items/{itemId}`](#put-shoppingcartitemsitemid)              | Change the quantity of a cart line | `optional` |
 | `DELETE` | [`/shoppingcart/items/{itemId}`](#delete-shoppingcartitemsitemid)           | Remove a cart line                 | `optional` |
 | `POST`   | [`/shoppingcart/applycoupon`](#post-shoppingcartapplycoupon)                | Apply a coupon code                | `optional` |
@@ -161,52 +160,6 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
 ```
 
 - **400** The `deviceId` header is missing or invalid.
-- **401** A `Token` header was sent but is invalid or expired.
-
----
-
-### GET /shoppingcart/estimateshipping
-
-**Estimate shipping**
-
-Token: optional (guest or signed-in customer; one that is sent must be valid).
-
-Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Lists every shipping method that delivers to the district and city, with its price for this cart: the city's rate, else the district's, else the method's default. Shipping is free when every product ships free or the subtotal reaches the store's free-shipping amount; `AmountToFreeShipping` says how much is missing. Checkout charges the same prices.
-
-**Parameters**
-
-| Name         | In    | Type   | Required | Rules                 | Description                                                                                                    |
-| ------------ | ----- | ------ | -------- | --------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `DistrictId` | query | number | yes      | min 1; max 2147483647 | A published district (`GET /directory/districts`).                                                             |
-| `AreaId`     | query | number | no       | min 1; max 2147483647 | A published area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas. |
-
-**Responses**
-
-- **200** The shipping options.
-
-```json
-{
-  "Data": {
-    "ShippingOptions": [
-      {
-        "ShippingMethodId": 1,
-        "Name": "Standard delivery",
-        "Description": "2 to 4 days",
-        "Rate": 60,
-        "FormattedRate": "tk 60.00"
-      }
-    ],
-    "IsFreeShipping": false,
-    "AmountToFreeShipping": 550,
-    "FormattedAmountToFreeShipping": "tk 550.00",
-    "Warnings": []
-  },
-  "Message": "",
-  "ErrorList": [""]
-}
-```
-
-- **400** The headers or the query are invalid, the district is not published, or the city is missing (for a district with cities), not published or not in the district. `ErrorList` says why.
 - **401** A `Token` header was sent but is invalid or expired.
 
 ---
@@ -398,7 +351,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
 
 Token: optional (guest or signed-in customer; one that is sent must be valid).
 
-Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Applies the coupon code of a discount to the cart, as nopCommerce's discount box: its discount then counts in the cart, the shipping estimate and checkout while the shopper may use it. The discount must be active and current, for the shopper's roles, and not used up; a per-customer discount needs a signed-in customer. A code that does not exist, is inactive, has not started or has expired gets the same `<CODE>: The coupon code is not valid`. A minimum subtotal is not needed yet: `AppliedCoupons` says how much more the cart needs. At most 5 codes; applying one again changes nothing. A guest's codes move to their account when they sign in. Placing an order uses them up. Returns the whole cart.
+Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Applies the coupon code of a discount to the cart, as nopCommerce's discount box: its discount then counts in the cart and at checkout while the shopper may use it. The discount must be active and current, for the shopper's roles, and not used up; a per-customer discount needs a signed-in customer. A code that does not exist, is inactive, has not started or has expired gets the same `<CODE>: The coupon code is not valid`. A minimum subtotal is not needed yet: `AppliedCoupons` says how much more the cart needs. At most 5 codes; applying one again changes nothing. A guest's codes move to their account when they sign in. Placing an order uses them up. Returns the whole cart.
 
 **Request body** (`application/json`, required)
 
