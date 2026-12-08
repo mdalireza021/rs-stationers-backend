@@ -4,12 +4,12 @@ For the mobile team working on the Rs Stationers storefront app (`rs_stationers`
 
 ## Status
 
-|                  |                                                                                              |
-| ---------------- | -------------------------------------------------------------------------------------------- |
-| Backend          | Built and tested. **Not deployed yet**: the live API answers 404 on `/appstart` (7 Dec 2026) |
-| Base URL         | `https://rs-stationers-api.vercel.app/api/v1`                                                |
-| Push sending     | **Not built.** This work registers devices so that notifications can be sent later           |
-| Firebase project | Needed from the project owner before step 1                                                  |
+|                  |                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| Backend          | Live since 2026-12-07 ([deployment log](deployment-log.md))                        |
+| Base URL         | `https://rs-stationers-api.vercel.app/api/v1`                                      |
+| Push sending     | **Not built.** This work registers devices so that notifications can be sent later |
+| Firebase project | Needed from the project owner before step 1                                        |
 
 ## What you need to do
 

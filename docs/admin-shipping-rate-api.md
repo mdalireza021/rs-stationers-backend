@@ -1,8 +1,6 @@
 # App team: delivery charge by district and area
 
-> **Status:** `PUT /admin/shipping/rates/districts` is **built in the backend, not yet live**. Build
-> against this; we will confirm when it is deployed. The other endpoints here existed before this
-> change.
+> **Live since 2026-12-08** ([deployment log](deployment-log.md)).
 
 Base URL `https://rs-stationers-api.vercel.app/api/v1`.
 Headers (admin): `deviceId`, `Token` (administrator with `ManageShipping`; listing districts and areas

@@ -22,6 +22,29 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Result: succeeded, failed or rolled back, with follow-ups
 ```
 
+## 2026-12-08: order steps, invoices, shipping and directory tools
+
+- Tag / commit: `deploy-2026-12-08-3` (`07de18a`),
+  [pull request 1](https://github.com/mdalireza021/rs-stationers-backend/pull/1)
+- Previous: `deploy-2026-12-08-2` (`d282edd`)
+- Changes: admin order confirm step and a dated status timeline for customers; PDF invoices for
+  customers and administrators (new dependency `pdfkit`); one shipping rate for many districts
+  (`PUT /admin/shipping/rates/districts`); CSV import and export of districts and areas; the shipping
+  estimate is removed and `ShippingMethodId` is optional at checkout
+- Client impact: **breaking.** Processing needs a confirmed order and shipping needs a processing
+  one. `GET /shoppingcart/estimateshipping` answers 404; the delivery charge is `Data.Shipping` of
+  `POST /checkout/summary`. See [order status, admin](admin-order-status-api.md),
+  [order status, storefront](mobile-order-status-api.md) and [addresses](mobile-address-api.md)
+- Environment: no changes
+- Database: nothing run (no new indexes or seeds); the districts CSV was not imported
+- Checks: format, lint, unit (1136), e2e (296), integration (100), build, boot with `require(esm)` off
+  and CI passed. Live: health 200 with the database connected, 127 API paths including the new ones
+  and without the estimate, new protected routes 401 without a token, Swagger UI renders, no errors
+  or 5xx in the latest 100 log entries of the new deployment
+- Not verified: downloading an invoice, confirming an order and checking out on production (they need
+  an account or write data); whether app builds that follow these changes are released
+- Result: succeeded
+
 ## 2026-12-08: Cloudinary variable
 
 - Tag / commit: `deploy-2026-12-08-2` (`d282edd`)

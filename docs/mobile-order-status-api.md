@@ -1,7 +1,6 @@
 # Customer app: order status changes
 
-> **Status: built in the backend, not yet live.** Build against this; we will confirm when it is
-> deployed.
+> **Live since 2026-12-08** ([deployment log](deployment-log.md)).
 
 Base URL `https://rs-stationers-api.vercel.app/api/v1`. Headers: `deviceId`, `Token`.
 Envelope: `{ Data, Message, ErrorList }`. Dates are ISO 8601 UTC.

@@ -4,11 +4,11 @@ For the mobile team working on the Rs Stationers admin app (`rs_sta_admin_app`, 
 
 ## Status
 
-|              |                                                                                           |
-| ------------ | ----------------------------------------------------------------------------------------- |
-| Backend      | Built and tested. **Not deployed yet**: these routes are not on the live API (7 Dec 2026) |
-| Base URL     | `https://rs-stationers-api.vercel.app/api/v1`                                             |
-| Push sending | **Not built.** No "send notification" screen is needed yet                                |
+|              |                                                             |
+| ------------ | ----------------------------------------------------------- |
+| Backend      | Live since 2026-12-07 ([deployment log](deployment-log.md)) |
+| Base URL     | `https://rs-stationers-api.vercel.app/api/v1`               |
+| Push sending | **Not built.** No "send notification" screen is needed yet  |
 
 ## What to build
 
