@@ -1,7 +1,11 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { ClientSession } from 'mongoose';
-import { notebook, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
+import {
+  eraser,
+  notebook,
+  sneaker,
+} from '../../../test/fixtures/catalog.fixtures.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import { DEFAULT_STORE_SETTINGS } from '../settings/store-settings.js';
@@ -96,6 +100,8 @@ describe('ShoppingCartService', () => {
     setQuantity: vi.fn(),
     deleteLine: vi.fn(),
     deleteByOwner: vi.fn(),
+    setProductQuantity: vi.fn(),
+    deleteProductLine: vi.fn(),
   };
   const settings = {
     getStoreSettings: vi.fn(),
@@ -691,6 +697,129 @@ describe('ShoppingCartService', () => {
         service.removeCoupon(shopper, 'WELCOME100'),
       ).resolves.toMatchObject({ Message: COUPON_REMOVED_MESSAGE });
       expect(discounts.removeCoupon).toHaveBeenCalledWith(guest, 'WELCOME100');
+    });
+  });
+
+  describe('setting a quantity from a product card', () => {
+    const set = (quantity: number) =>
+      service.setProductQuantity(guest, 1003, quantity, now);
+    const eraserLine = otherLine(1003, [], 2);
+
+    beforeEach(() => {
+      products.findPublished.mockResolvedValue(eraser());
+    });
+
+    it('sets the quantity and returns it with the badge count', async () => {
+      cart.findProductLines
+        .mockResolvedValueOnce([])
+        .mockResolvedValue([eraserLine]);
+
+      await expect(set(2)).resolves.toMatchObject({
+        Data: {
+          ProductId: 1003,
+          Quantity: 2,
+          RedirectToProductDetails: false,
+          TotalShoppingCartProducts: 5,
+        },
+      });
+      expect(cart.setProductQuantity).toHaveBeenCalledWith(
+        guest,
+        CART,
+        1003,
+        2,
+        now,
+      );
+    });
+
+    it('removes the product at 0, also one that is no longer sold', async () => {
+      products.findPublished.mockResolvedValue(null);
+
+      await expect(set(0)).resolves.toMatchObject({
+        Data: { Quantity: 0 },
+        Message: CART_ITEM_REMOVED_MESSAGE,
+      });
+      expect(cart.deleteProductLine).toHaveBeenCalledWith(
+        guest,
+        CART,
+        1003,
+        now,
+      );
+    });
+
+    it.each([
+      ['required', sneaker()],
+      [
+        'optional',
+        sneaker({
+          attributes: sneaker().attributes.map((attribute) => ({
+            ...attribute,
+            isRequired: false,
+          })),
+        }),
+      ],
+    ])(
+      'sends a product with %s attributes to its details page',
+      async (_kind, product) => {
+        products.findPublished.mockResolvedValue(product);
+
+        for (const quantity of [1, 0]) {
+          await expect(set(quantity)).resolves.toMatchObject({
+            Data: { RedirectToProductDetails: true },
+          });
+        }
+        expect(cart.setProductQuantity).not.toHaveBeenCalled();
+        expect(cart.deleteProductLine).not.toHaveBeenCalled();
+      },
+    );
+
+    it('returns 404 when adding a product that is not sold', async () => {
+      products.findPublished.mockResolvedValue(null);
+
+      await expect(set(1)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it.each([
+      [eraser(), 51, 'You can buy at most 50 of this product'],
+      [
+        eraser({ orderMinimumQuantity: 3 }),
+        1,
+        'The minimum quantity for this product is 3',
+      ],
+      [eraser({ stockQuantity: 4 }), 5, 'Only 4 left in stock'],
+      [
+        eraser({ disableBuyButton: true }),
+        1,
+        'Dust-Free Eraser cannot be bought at the moment',
+      ],
+    ])(
+      'refuses what cannot be bought (%#)',
+      async (product, quantity, error) => {
+        products.findPublished.mockResolvedValue(product);
+
+        await expect(set(quantity)).rejects.toMatchObject({
+          response: { errors: [error] },
+        });
+        expect(cart.setProductQuantity).not.toHaveBeenCalled();
+      },
+    );
+
+    it('lists each product once, with the quantity of all its lines', async () => {
+      cart.findByOwner.mockResolvedValue([
+        sneakerLine,
+        otherLine(1001, [[1, [12]]], 1),
+        eraserLine,
+      ]);
+      products.findPublishedByIds.mockResolvedValue([sneaker(), eraser()]);
+
+      await expect(service.getProductQuantities(guest)).resolves.toMatchObject({
+        Data: {
+          Items: [
+            { ProductId: 1001, Quantity: 3, RedirectToProductDetails: true },
+            { ProductId: 1003, Quantity: 2, RedirectToProductDetails: false },
+          ],
+          TotalShoppingCartProducts: 5,
+        },
+      });
     });
   });
 });

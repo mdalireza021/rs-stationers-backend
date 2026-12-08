@@ -29,6 +29,10 @@ import { SkipResponseWrap } from '../../common/decorators/response.decorators.js
 import { MobileErrorResponseDto } from '../../common/dto/api-response.dto.js';
 import { MobileEnvelopeExceptionFilter } from '../../common/filters/mobile-envelope-exception.filter.js';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe.js';
+import {
+  MAX_ID,
+  ParsePositiveIntPipe,
+} from '../../common/pipes/parse-positive-int.pipe.js';
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
@@ -38,6 +42,11 @@ import {
   AddToCartResponseDto,
 } from './dto/add-to-cart.dto.js';
 import { CartResponseDto, UpdateCartItemRequestDto } from './dto/cart.dto.js';
+import {
+  CartProductsResponseDto,
+  SetProductQuantityRequestDto,
+  SetProductQuantityResponseDto,
+} from './dto/cart-product.dto.js';
 import { ApplyCouponRequestDto } from './dto/coupon.dto.js';
 import { ShoppingCartService } from './shopping-cart.service.js';
 import { COUPON_CODE_PATTERN } from '../discount/coupon-code.js';
@@ -95,6 +104,71 @@ export class ShoppingCartController {
   ): Promise<CartResponseDto> {
     const shopper = await this.cartOwners.shopperFor(session, client);
     return this.shoppingCartService.getCart(shopper);
+  }
+
+  @Get('products')
+  @SkipResponseWrap()
+  @ApiOperation({
+    summary: 'Get the quantity of each product in the cart',
+    description: `${CART_OWNER_NOTE} For the quantity control on product cards: one entry per product in the cart, with how many it holds, and the number of items for the cart badge. Prices nothing, so it is cheaper than \`GET /shoppingcart\`.`,
+  })
+  @ApiOkResponse({
+    description: 'The products in the cart.',
+    type: CartProductsResponseDto,
+  })
+  async getProductQuantities(
+    @CurrentSession() session: CustomerTokenClaims | null,
+    @Client() client: ClientInfo | undefined,
+  ): Promise<CartProductsResponseDto> {
+    const owner = await this.cartOwners.forRequest(session, client);
+    return this.shoppingCartService.getProductQuantities(owner);
+  }
+
+  @Put('products/:productId')
+  @SkipResponseWrap()
+  @ApiOperation({
+    summary: 'Set the quantity of a product from its card',
+    description: `${CART_OWNER_NOTE} Sets how many of the product the cart holds: adds it, raises or lowers the quantity, or removes it with 0. Sending the same request again changes nothing. A product with attributes is not changed: \`RedirectToProductDetails\` is true, so open its details page and add it with \`POST /shoppingcart/items\`.`,
+  })
+  @ApiParam({
+    name: 'productId',
+    schema: { type: 'integer', minimum: 1, maximum: MAX_ID },
+    example: 1003,
+    description: 'The product id.',
+  })
+  @ApiBody({
+    type: SetProductQuantityRequestDto,
+    examples: {
+      add: { summary: 'The first +', value: { Data: { Quantity: 1 } } },
+      remove: { summary: 'Remove', value: { Data: { Quantity: 0 } } },
+    },
+  })
+  @ApiOkResponse({
+    description:
+      'The quantity was set, or `RedirectToProductDetails` is true and nothing changed.',
+    type: SetProductQuantityResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description:
+      'The headers, the product id or the body is invalid, or the product cannot be bought in that quantity. `ErrorList` says why.',
+    type: MobileErrorResponseDto,
+  })
+  @ApiNotFoundResponse({
+    description: 'There is no such product, or it is not published.',
+    type: MobileErrorResponseDto,
+  })
+  async setProductQuantity(
+    @Param('productId', ParsePositiveIntPipe) productId: number,
+    @Body() request: SetProductQuantityRequestDto,
+    @CurrentSession() session: CustomerTokenClaims | null,
+    @Client() client: ClientInfo | undefined,
+  ): Promise<SetProductQuantityResponseDto> {
+    const owner = await this.cartOwners.forRequest(session, client);
+    return this.shoppingCartService.setProductQuantity(
+      owner,
+      productId,
+      request.Data.Quantity,
+    );
   }
 
   @Put('items/:itemId')

@@ -126,6 +126,8 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       "MarkAsNew": false,
       "IsFreeShipping": true,
       "DisableBuyButton": false,
+      "OrderMinimumQuantity": 1,
+      "OrderMaximumQuantity": 10,
       "RequiresAttributes": true
     }
   ],

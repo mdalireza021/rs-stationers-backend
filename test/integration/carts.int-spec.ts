@@ -2,7 +2,7 @@ import type { Model } from 'mongoose';
 import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
 import { ShoppingCartItem } from '../../src/modules/shopping-cart/schemas/shopping-cart-item.schema.js';
 import { GUEST_CART_TTL_MS } from '../../src/modules/shopping-cart/shopping-cart.repository.js';
-import { eraser } from '../fixtures/catalog.fixtures.js';
+import { eraser, sneaker } from '../fixtures/catalog.fixtures.js';
 import { ok, TestApp } from './support/test-app.js';
 
 const ERASER = 1003;
@@ -122,5 +122,83 @@ describe('Admin carts against MongoDB', () => {
     expect(JSON.stringify(explained)).toContain(
       '"indexName":"shoppingCartType_1_updatedAt_-1"',
     );
+  });
+});
+
+/** The quantity control of product cards, against MongoDB. */
+describe('Product quantities against MongoDB', () => {
+  let store: TestApp;
+  let lines: Model<ShoppingCartItem>;
+
+  beforeAll(async () => {
+    store = await TestApp.start();
+    lines = store.model<ShoppingCartItem>(ShoppingCartItem.name);
+    await lines.createIndexes();
+  });
+
+  afterAll(async () => {
+    await store.close();
+  });
+
+  beforeEach(async () => {
+    await store.clear();
+    await store.seedStore();
+    await store.model<Product>(Product.name).create([eraser(), sneaker()]);
+  });
+
+  const set = (productId: number, quantity: number) =>
+    store
+      .call('put', `/shoppingcart/products/${productId}`)
+      .send({ Data: { Quantity: quantity } });
+  const quantities = async (): Promise<unknown> => {
+    const res = await store.call('get', '/shoppingcart/products').expect(200);
+    return (res.body as { Data: unknown }).Data;
+  };
+
+  it('adds, changes and removes a product', async () => {
+    for (const quantity of [1, 3, 2]) {
+      const res = await set(ERASER, quantity).expect(200);
+      expect((res.body as { Data: unknown }).Data).toEqual({
+        ProductId: ERASER,
+        Quantity: quantity,
+        RedirectToProductDetails: false,
+        TotalShoppingCartProducts: quantity,
+      });
+    }
+    expect(await quantities()).toEqual({
+      Items: [
+        { ProductId: ERASER, Quantity: 2, RedirectToProductDetails: false },
+      ],
+      TotalShoppingCartProducts: 2,
+    });
+
+    await set(ERASER, 0).expect(200);
+    await set(ERASER, 0).expect(200);
+    expect(await quantities()).toEqual({
+      Items: [],
+      TotalShoppingCartProducts: 0,
+    });
+  });
+
+  it('keeps one line when requests race', async () => {
+    await Promise.all([1, 2, 3, 4, 5].map(() => set(ERASER, 2).expect(200)));
+
+    expect(await lines.find().lean().exec()).toEqual([
+      expect.objectContaining({ productId: ERASER, quantity: 2 }),
+    ]);
+  });
+
+  it('adds nothing for a product with attributes', async () => {
+    const res = await set(sneaker().productId, 1).expect(200);
+
+    expect((res.body as { Data: unknown }).Data).toMatchObject({
+      Quantity: 0,
+      RedirectToProductDetails: true,
+    });
+    expect(await lines.countDocuments().exec()).toBe(0);
+  });
+
+  it('refuses a negative quantity', async () => {
+    await set(ERASER, -1).expect(400);
   });
 });

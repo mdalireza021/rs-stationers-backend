@@ -2296,6 +2296,161 @@
         ]
       }
     },
+    "/api/v1/shoppingcart/products": {
+      "get": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. For the quantity control on product cards: one entry per product in the cart, with how many it holds, and the number of items for the cart badge. Prices nothing, so it is cheaper than `GET /shoppingcart`.",
+        "operationId": "ShoppingCartController_getProductQuantities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The products in the cart.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartProductsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Get the quantity of each product in the cart",
+        "tags": [
+          "Shopping cart"
+        ]
+      }
+    },
+    "/api/v1/shoppingcart/products/{productId}": {
+      "put": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Sets how many of the product the cart holds: adds it, raises or lowers the quantity, or removes it with 0. Sending the same request again changes nothing. A product with attributes is not changed: `RedirectToProductDetails` is true, so open its details page and add it with `POST /shoppingcart/items`.",
+        "operationId": "ShoppingCartController_setProductQuantity",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1003
+            },
+            "description": "The product id."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProductQuantityRequestDto"
+              },
+              "examples": {
+                "add": {
+                  "summary": "The first +",
+                  "value": {
+                    "Data": {
+                      "Quantity": 1
+                    }
+                  }
+                },
+                "remove": {
+                  "summary": "Remove",
+                  "value": {
+                    "Data": {
+                      "Quantity": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The quantity was set, or `RedirectToProductDetails` is true and nothing changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetProductQuantityResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The headers, the product id or the body is invalid, or the product cannot be bought in that quantity. `ErrorList` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such product, or it is not published.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Set the quantity of a product from its card",
+        "tags": [
+          "Shopping cart"
+        ]
+      }
+    },
     "/api/v1/shoppingcart/items/{itemId}": {
       "put": {
         "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Sets the line to the new quantity. With the cart's other lines of the product, it must respect the product's minimum and maximum, and with the lines that share its stock, the stock. Returns the whole cart.",
@@ -3406,6 +3561,80 @@
         "summary": "Move a wishlist line to the cart",
         "tags": [
           "Wishlist"
+        ]
+      }
+    },
+    "/api/v1/shoppingcart/items/{itemId}/movetowishlist": {
+      "post": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Adds the line to the wishlist with its quantity and values, with every check of adding to the wishlist (stock is not checked), and removes it from the cart, in one transaction. If the wishlist refuses it, the line stays in the cart; of requests racing to move the same line, one moves it and the others get 404. Returns the cart.",
+        "operationId": "CartToWishlistController_moveToWishlist",
+        "parameters": [
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$",
+              "example": "6750a1b2c3d4e5f601234567"
+            },
+            "description": "The cart line id (`Items[].Id`)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cart without the line.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The headers or the line id are invalid, or the wishlist refuses the line: the wishlist is off, the product is no longer sold, its options changed, or the wishlist would hold more than the maximum. `ErrorList` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such line in the caller's cart.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Move a cart line to the wishlist",
+        "tags": [
+          "Shopping cart"
         ]
       }
     },
@@ -4935,6 +5164,65 @@
               "$ref": "#/components/schemas/AppliedCouponDto"
             }
           },
+          "TotalBeforeShipping": {
+            "type": "number",
+            "example": 3100,
+            "description": "`SubTotal` less `SubTotalDiscount`. Delivery, shipping and order total discounts and the payment fee come at checkout."
+          },
+          "FormattedTotalBeforeShipping": {
+            "type": "string",
+            "example": "tk 3,100.00"
+          },
+          "OrderMinimumSubTotal": {
+            "type": "number",
+            "example": 500,
+            "description": "The store's minimum order, compared with `SubTotal`; 0 when there is none."
+          },
+          "FormattedOrderMinimumSubTotal": {
+            "type": "string",
+            "nullable": true,
+            "example": "tk 500.00",
+            "description": "Null when there is no minimum."
+          },
+          "AmountToOrderMinimum": {
+            "type": "number",
+            "example": 0,
+            "description": "What `SubTotal` still needs to reach the minimum order; 0 when it does."
+          },
+          "FormattedAmountToOrderMinimum": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "Null when nothing more is needed."
+          },
+          "FreeShippingOverAmount": {
+            "type": "number",
+            "nullable": true,
+            "example": 5000,
+            "description": "Delivery is free from this `TotalBeforeShipping` on; null when the store has no such offer."
+          },
+          "FormattedFreeShippingOverAmount": {
+            "type": "string",
+            "nullable": true,
+            "example": "tk 5,000.00"
+          },
+          "AmountToFreeShipping": {
+            "type": "number",
+            "nullable": true,
+            "example": 1900,
+            "description": "What `TotalBeforeShipping` still needs for free delivery; 0 when delivery is already free; null when there is no such offer and it is not."
+          },
+          "FormattedAmountToFreeShipping": {
+            "type": "string",
+            "nullable": true,
+            "example": "tk 1,900.00",
+            "description": "Null when nothing more is needed or there is no offer."
+          },
+          "IsFreeShipping": {
+            "type": "boolean",
+            "example": false,
+            "description": "Delivery is free, as checkout will say: every product ships free, or `TotalBeforeShipping` reaches the store's amount."
+          },
           "TotalShoppingCartProducts": {
             "type": "number",
             "example": 2,
@@ -4961,6 +5249,17 @@
           "SubTotalDiscount",
           "FormattedSubTotalDiscount",
           "AppliedCoupons",
+          "TotalBeforeShipping",
+          "FormattedTotalBeforeShipping",
+          "OrderMinimumSubTotal",
+          "FormattedOrderMinimumSubTotal",
+          "AmountToOrderMinimum",
+          "FormattedAmountToOrderMinimum",
+          "FreeShippingOverAmount",
+          "FormattedFreeShippingOverAmount",
+          "AmountToFreeShipping",
+          "FormattedAmountToFreeShipping",
+          "IsFreeShipping",
           "TotalShoppingCartProducts",
           "Warnings",
           "IsCheckoutAllowed"
@@ -5091,6 +5390,77 @@
           "OrderMinimumQuantity",
           "OrderMaximumQuantity",
           "Warnings"
+        ]
+      },
+      "CartProductDto": {
+        "type": "object",
+        "properties": {
+          "ProductId": {
+            "type": "number",
+            "example": 1001
+          },
+          "Quantity": {
+            "type": "number",
+            "example": 2,
+            "description": "How many of the product the cart holds, with any options. 0 when none."
+          },
+          "RedirectToProductDetails": {
+            "type": "boolean",
+            "example": false,
+            "description": "True when the product has attributes: its quantity is not set from a card. Open the product details page, where the customer chooses them."
+          }
+        },
+        "required": [
+          "ProductId",
+          "Quantity",
+          "RedirectToProductDetails"
+        ]
+      },
+      "CartProductsDto": {
+        "type": "object",
+        "properties": {
+          "Items": {
+            "description": "One entry per product, in the order first added.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartProductDto"
+            }
+          },
+          "TotalShoppingCartProducts": {
+            "type": "number",
+            "example": 5,
+            "description": "All items in the cart: the sum of line quantities."
+          }
+        },
+        "required": [
+          "Items",
+          "TotalShoppingCartProducts"
+        ]
+      },
+      "CartProductsResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/CartProductsDto"
+          },
+          "Message": {
+            "type": "string",
+            "example": ""
+          },
+          "ErrorList": {
+            "example": [
+              ""
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
         ]
       },
       "CartResponseDto": {
@@ -8696,6 +9066,16 @@
             "type": "boolean",
             "example": false
           },
+          "OrderMinimumQuantity": {
+            "type": "number",
+            "example": 1,
+            "description": "The fewest the cart may hold: what the first + adds."
+          },
+          "OrderMaximumQuantity": {
+            "type": "number",
+            "example": 10,
+            "description": "The most the cart may hold."
+          },
           "RequiresAttributes": {
             "type": "boolean",
             "example": true,
@@ -8721,6 +9101,8 @@
           "MarkAsNew",
           "IsFreeShipping",
           "DisableBuyButton",
+          "OrderMinimumQuantity",
+          "OrderMaximumQuantity",
           "RequiresAttributes"
         ]
       },
@@ -9022,6 +9404,88 @@
         "required": [
           "AttributeId",
           "ValueIds"
+        ]
+      },
+      "SetProductQuantityFormDto": {
+        "type": "object",
+        "properties": {
+          "Quantity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000,
+            "example": 2,
+            "description": "The new total, not an amount to add. 0 removes the product from the cart."
+          }
+        },
+        "required": [
+          "Quantity"
+        ]
+      },
+      "SetProductQuantityRequestDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/SetProductQuantityFormDto"
+          }
+        },
+        "required": [
+          "Data"
+        ]
+      },
+      "SetProductQuantityResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/SetProductQuantityResultDto"
+          },
+          "Message": {
+            "type": "string",
+            "example": "The shopping cart has been updated"
+          },
+          "ErrorList": {
+            "example": [
+              ""
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "SetProductQuantityResultDto": {
+        "type": "object",
+        "properties": {
+          "ProductId": {
+            "type": "number",
+            "example": 1001
+          },
+          "Quantity": {
+            "type": "number",
+            "example": 2,
+            "description": "How many of the product the cart holds, with any options. 0 when none."
+          },
+          "RedirectToProductDetails": {
+            "type": "boolean",
+            "example": false,
+            "description": "True when the product has attributes: its quantity is not set from a card. Open the product details page, where the customer chooses them."
+          },
+          "TotalShoppingCartProducts": {
+            "type": "number",
+            "example": 5,
+            "description": "All items in the cart: the sum of line quantities."
+          }
+        },
+        "required": [
+          "ProductId",
+          "Quantity",
+          "RedirectToProductDetails",
+          "TotalShoppingCartProducts"
         ]
       },
       "ShippingStatus": {

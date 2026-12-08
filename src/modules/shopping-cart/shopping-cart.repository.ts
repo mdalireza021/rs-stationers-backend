@@ -403,6 +403,57 @@ export class ShoppingCartRepository {
   }
 
   /**
+   * Sets the quantity of the owner's line of a product without options,
+   * creating the line if needed, in one atomic write. Concurrent requests
+   * leave one line, with the quantity of the last.
+   */
+  async setProductQuantity(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    productId: number,
+    quantity: number,
+    now: Date = new Date(),
+  ): Promise<void> {
+    const line = { productId, attributes: [], attributesKey: '' };
+    const expiresAt = this.expiryOf(owner, now);
+    const upsert = () =>
+      this.items
+        .updateOne(
+          this.lineFilter(owner, type, line),
+          {
+            $set: { quantity, expiresAt },
+            $setOnInsert: this.newLineFields(owner, line),
+          },
+          { upsert: true },
+        )
+        .exec();
+    try {
+      await upsert();
+    } catch (error) {
+      // A concurrent request created the line first; set it instead.
+      if (!this.isDuplicateKey(error)) throw error;
+      await upsert();
+    }
+    await this.renewGuestList(owner, type, expiresAt);
+  }
+
+  /**
+   * Removes the owner's line of a product without options. Succeeds when
+   * there is none.
+   */
+  async deleteProductLine(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    productId: number,
+    now: Date = new Date(),
+  ): Promise<void> {
+    await this.items
+      .deleteOne(this.lineFilter(owner, type, { productId, attributesKey: '' }))
+      .exec();
+    await this.renewGuestList(owner, type, this.expiryOf(owner, now));
+  }
+
+  /**
    * Removes a line from the owner's list. Returns false when the owner's list
    * has no such line.
    */

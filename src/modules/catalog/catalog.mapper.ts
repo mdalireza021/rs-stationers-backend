@@ -44,6 +44,8 @@ export function toProductOverviewDto(
     MarkAsNew: product.markAsNew,
     IsFreeShipping: product.isFreeShipping,
     DisableBuyButton: product.disableBuyButton,
+    OrderMinimumQuantity: product.orderMinimumQuantity,
+    OrderMaximumQuantity: product.orderMaximumQuantity,
     RequiresAttributes: product.attributes.some(
       (attribute) => attribute.isRequired,
     ),

@@ -142,6 +142,9 @@ Every cart change returns the whole updated cart: replace the screen state with 
 product and options again raises the existing line. The badge count comes from the cart (and the
 wishlist) responses.
 
+Product cards (the **+** and **−** quantity control) use `GET /shoppingcart/products` and
+`PUT /shoppingcart/products/{productId}`: see [add to cart from the product card](../mobile-quick-add-api.md).
+
 ### 5.5 Wishlist
 
 `GET /wishlist`, `POST /wishlist/items` (same body as add to cart), `DELETE /wishlist/items/{itemId}`,

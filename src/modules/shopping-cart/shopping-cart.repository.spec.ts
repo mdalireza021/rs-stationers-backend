@@ -463,6 +463,46 @@ describe('ShoppingCartRepository', () => {
     });
   });
 
+  describe('setProductQuantity', () => {
+    it('upserts the line without options and renews a guest cart', async () => {
+      items.updateOne.mockReturnValue(result({}));
+
+      await repository.setProductQuantity(guest, CART, 1003, 4, now);
+
+      expect(items.updateOne).toHaveBeenCalledWith(
+        {
+          owner: 'guest:device-1',
+          shoppingCartType: CART,
+          productId: 1003,
+          attributesKey: '',
+        },
+        {
+          $set: { quantity: 4, expiresAt: guestExpiry },
+          $setOnInsert: {
+            customerId: null,
+            deviceId: 'device-1',
+            attributes: [],
+          },
+        },
+        { upsert: true },
+      );
+      expect(items.updateMany).toHaveBeenCalledOnce();
+    });
+
+    it('removes the line without options', async () => {
+      items.deleteOne.mockReturnValue(result({ deletedCount: 0 }));
+
+      await repository.deleteProductLine(customer, CART, 1003, now);
+
+      expect(items.deleteOne).toHaveBeenCalledWith({
+        owner: 'customer:7',
+        shoppingCartType: CART,
+        productId: 1003,
+        attributesKey: '',
+      });
+    });
+  });
+
   describe('deleteLine', () => {
     it("removes a line from the owner's cart and renews a guest cart", async () => {
       items.deleteOne.mockReturnValue(result({ deletedCount: 1 }));

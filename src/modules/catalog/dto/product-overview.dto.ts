@@ -89,6 +89,15 @@ export class ProductOverviewDto {
   DisableBuyButton: boolean;
 
   @ApiProperty({
+    example: 1,
+    description: 'The fewest the cart may hold: what the first + adds.',
+  })
+  OrderMinimumQuantity: number;
+
+  @ApiProperty({ example: 10, description: 'The most the cart may hold.' })
+  OrderMaximumQuantity: number;
+
+  @ApiProperty({
     example: true,
     description:
       'True when options must be chosen on the product page before adding to the cart.',

@@ -41,10 +41,16 @@ import type {
   AddToCartResponseDto,
   AddToCartResultDto,
 } from './dto/add-to-cart.dto.js';
+import type {
+  CartProductDto,
+  CartProductsResponseDto,
+  SetProductQuantityResponseDto,
+} from './dto/cart-product.dto.js';
 import type { ApplyCouponRequestDto } from './dto/coupon.dto.js';
 import {
   CartLineLimitError,
   ShoppingCartRepository,
+  type StoredCartLine,
 } from './shopping-cart.repository.js';
 import { ShoppingCartType } from './shopping-cart-type.js';
 
@@ -65,6 +71,7 @@ interface PricedCart {
 
 export const PRODUCT_ADDED_TO_CART_MESSAGE =
   'The product has been added to your shopping cart';
+export const SELECT_ATTRIBUTES_MESSAGE = 'Please choose the product options';
 export const CART_UPDATED_MESSAGE = 'The shopping cart has been updated';
 export const CART_ITEM_REMOVED_MESSAGE =
   'The product has been removed from your shopping cart';
@@ -200,6 +207,89 @@ export class ShoppingCartService {
     return this.respond(await this.buildCart(shopper), CART_CLEARED_MESSAGE);
   }
 
+  /** The products in the owner's cart, for the quantity controls of cards. */
+  async getProductQuantities(
+    owner: CartOwner,
+  ): Promise<CartProductsResponseDto> {
+    const lines = await this.cart.findByOwner(owner, CART);
+    const products = await this.products.findPublishedByIds(
+      lines.map((line) => line.productId),
+    );
+    const byId = new Map(products.map((p) => [p.productId, p]));
+
+    const items = new Map<number, CartProductDto>();
+    for (const line of lines) {
+      const held = items.get(line.productId);
+      const redirect = this.needsDetailsPage(byId.get(line.productId) ?? null, [
+        line,
+      ]);
+      items.set(line.productId, {
+        ProductId: line.productId,
+        Quantity: (held?.Quantity ?? 0) + line.quantity,
+        RedirectToProductDetails:
+          redirect || (held?.RedirectToProductDetails ?? false),
+      });
+    }
+
+    return {
+      Data: {
+        Items: [...items.values()],
+        TotalShoppingCartProducts: lines.reduce(
+          (total, line) => total + line.quantity,
+          0,
+        ),
+      },
+      Message: '',
+      ErrorList: [''],
+    };
+  }
+
+  /**
+   * Sets how many of a product without attributes the owner's cart holds;
+   * 0 removes it. For a product with attributes nothing changes and the
+   * result says to open the product details page.
+   * @throws NotFoundException when adding a product that does not exist or
+   *   is hidden. Removing one always succeeds.
+   * @throws BadRequestException when the cart or the product's buy button is
+   *   off, or the quantity breaks the product's limits or its stock.
+   */
+  async setProductQuantity(
+    owner: CartOwner,
+    productId: number,
+    quantity: number,
+    now: Date = new Date(),
+  ): Promise<SetProductQuantityResponseDto> {
+    const [product, lines] = await Promise.all([
+      this.products.findPublished(productId),
+      this.cart.findProductLines(owner, CART, productId),
+    ]);
+
+    if (product && this.needsDetailsPage(product, lines)) {
+      return this.productResult(owner, productId, {
+        redirect: true,
+        message: SELECT_ATTRIBUTES_MESSAGE,
+      });
+    }
+
+    if (quantity === 0) {
+      await this.cart.deleteProductLine(owner, CART, productId, now);
+      return this.productResult(owner, productId, {
+        message: CART_ITEM_REMOVED_MESSAGE,
+      });
+    }
+
+    if (!product) throw this.productNotFound(productId);
+    await this.assertCartEnabled();
+    const resolution = this.variants.resolve(product, []);
+    const [problem] = cartLineWarnings(product, resolution, quantity);
+    if (problem) throw this.cannotUpdate(problem);
+
+    await this.cart.setProductQuantity(owner, CART, productId, quantity, now);
+    return this.productResult(owner, productId, {
+      message: CART_UPDATED_MESSAGE,
+    });
+  }
+
   /**
    * Adds a product with its selected attribute values to the owner's cart.
    * Adding the same product and values again raises that line's quantity.
@@ -215,12 +305,7 @@ export class ShoppingCartService {
 
     await this.assertCartEnabled();
     const product = await this.products.findPublished(ProductId);
-    if (!product) {
-      throw new NotFoundException({
-        message: PRODUCT_NOT_FOUND_MESSAGE,
-        errors: [`There is no product with id ${ProductId}`],
-      });
-    }
+    if (!product) throw this.productNotFound(ProductId);
 
     return {
       Data: await this.addProduct(
@@ -317,6 +402,49 @@ export class ShoppingCartService {
         session,
       ),
     };
+  }
+
+  /**
+   * Whether the product's quantity cannot be set from a card: it has
+   * attributes to choose, or the cart holds it with chosen options.
+   */
+  private needsDetailsPage(
+    product: Product | null,
+    lines: readonly StoredCartLine[],
+  ): boolean {
+    return (
+      (product?.attributes.length ?? 0) > 0 ||
+      lines.some((line) => line.attributesKey !== '')
+    );
+  }
+
+  /** What the cart holds of the product now, with the badge count. */
+  private async productResult(
+    owner: CartOwner,
+    productId: number,
+    { redirect = false, message }: { redirect?: boolean; message: string },
+  ): Promise<SetProductQuantityResponseDto> {
+    const [lines, total] = await Promise.all([
+      this.cart.findProductLines(owner, CART, productId),
+      this.cart.countProducts(owner, CART),
+    ]);
+    return {
+      Data: {
+        ProductId: productId,
+        Quantity: lines.reduce((sum, line) => sum + line.quantity, 0),
+        RedirectToProductDetails: redirect,
+        TotalShoppingCartProducts: total,
+      },
+      Message: message,
+      ErrorList: [''],
+    };
+  }
+
+  private productNotFound(productId: number): NotFoundException {
+    return new NotFoundException({
+      message: PRODUCT_NOT_FOUND_MESSAGE,
+      errors: [`There is no product with id ${productId}`],
+    });
   }
 
   /**

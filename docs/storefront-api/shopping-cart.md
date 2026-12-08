@@ -4,15 +4,18 @@
 
 Back to the [storefront API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method   | Path                                                                        | What it does                       | Token      |
-| -------- | --------------------------------------------------------------------------- | ---------------------------------- | ---------- |
-| `GET`    | [`/shoppingcart`](#get-shoppingcart)                                        | Get the shopping cart              | `optional` |
-| `DELETE` | [`/shoppingcart`](#delete-shoppingcart)                                     | Empty the shopping cart            | `optional` |
-| `PUT`    | [`/shoppingcart/items/{itemId}`](#put-shoppingcartitemsitemid)              | Change the quantity of a cart line | `optional` |
-| `DELETE` | [`/shoppingcart/items/{itemId}`](#delete-shoppingcartitemsitemid)           | Remove a cart line                 | `optional` |
-| `POST`   | [`/shoppingcart/applycoupon`](#post-shoppingcartapplycoupon)                | Apply a coupon code                | `optional` |
-| `DELETE` | [`/shoppingcart/coupon/{couponCode}`](#delete-shoppingcartcouponcouponcode) | Remove a coupon code               | `optional` |
-| `POST`   | [`/shoppingcart/items`](#post-shoppingcartitems)                            | Add a product to the cart          | `optional` |
+| Method   | Path                                                                                         | What it does                                 | Token      |
+| -------- | -------------------------------------------------------------------------------------------- | -------------------------------------------- | ---------- |
+| `GET`    | [`/shoppingcart`](#get-shoppingcart)                                                         | Get the shopping cart                        | `optional` |
+| `DELETE` | [`/shoppingcart`](#delete-shoppingcart)                                                      | Empty the shopping cart                      | `optional` |
+| `GET`    | [`/shoppingcart/products`](#get-shoppingcartproducts)                                        | Get the quantity of each product in the cart | `optional` |
+| `PUT`    | [`/shoppingcart/products/{productId}`](#put-shoppingcartproductsproductid)                   | Set the quantity of a product from its card  | `optional` |
+| `PUT`    | [`/shoppingcart/items/{itemId}`](#put-shoppingcartitemsitemid)                               | Change the quantity of a cart line           | `optional` |
+| `DELETE` | [`/shoppingcart/items/{itemId}`](#delete-shoppingcartitemsitemid)                            | Remove a cart line                           | `optional` |
+| `POST`   | [`/shoppingcart/applycoupon`](#post-shoppingcartapplycoupon)                                 | Apply a coupon code                          | `optional` |
+| `DELETE` | [`/shoppingcart/coupon/{couponCode}`](#delete-shoppingcartcouponcouponcode)                  | Remove a coupon code                         | `optional` |
+| `POST`   | [`/shoppingcart/items`](#post-shoppingcartitems)                                             | Add a product to the cart                    | `optional` |
+| `POST`   | [`/shoppingcart/items/{itemId}/movetowishlist`](#post-shoppingcartitemsitemidmovetowishlist) | Move a cart line to the wishlist             | `optional` |
 
 ### GET /shoppingcart
 
@@ -75,6 +78,17 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
         "Message": null
       }
     ],
+    "TotalBeforeShipping": 3100,
+    "FormattedTotalBeforeShipping": "tk 3,100.00",
+    "OrderMinimumSubTotal": 500,
+    "FormattedOrderMinimumSubTotal": "tk 500.00",
+    "AmountToOrderMinimum": 0,
+    "FormattedAmountToOrderMinimum": null,
+    "FreeShippingOverAmount": 5000,
+    "FormattedFreeShippingOverAmount": "tk 5,000.00",
+    "AmountToFreeShipping": 1900,
+    "FormattedAmountToFreeShipping": "tk 1,900.00",
+    "IsFreeShipping": false,
     "TotalShoppingCartProducts": 2,
     "Warnings": [],
     "IsCheckoutAllowed": true
@@ -150,6 +164,17 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
         "Message": null
       }
     ],
+    "TotalBeforeShipping": 3100,
+    "FormattedTotalBeforeShipping": "tk 3,100.00",
+    "OrderMinimumSubTotal": 500,
+    "FormattedOrderMinimumSubTotal": "tk 500.00",
+    "AmountToOrderMinimum": 0,
+    "FormattedAmountToOrderMinimum": null,
+    "FreeShippingOverAmount": 5000,
+    "FormattedFreeShippingOverAmount": "tk 5,000.00",
+    "AmountToFreeShipping": 1900,
+    "FormattedAmountToFreeShipping": "tk 1,900.00",
+    "IsFreeShipping": false,
     "TotalShoppingCartProducts": 2,
     "Warnings": [],
     "IsCheckoutAllowed": true
@@ -161,6 +186,94 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
 
 - **400** The `deviceId` header is missing or invalid.
 - **401** A `Token` header was sent but is invalid or expired.
+
+---
+
+### GET /shoppingcart/products
+
+**Get the quantity of each product in the cart**
+
+Token: optional (guest or signed-in customer; one that is sent must be valid).
+
+Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. For the quantity control on product cards: one entry per product in the cart, with how many it holds, and the number of items for the cart badge. Prices nothing, so it is cheaper than `GET /shoppingcart`.
+
+**Responses**
+
+- **200** The products in the cart.
+
+```json
+{
+  "Data": {
+    "Items": [
+      {
+        "ProductId": 1001,
+        "Quantity": 2,
+        "RedirectToProductDetails": false
+      }
+    ],
+    "TotalShoppingCartProducts": 5
+  },
+  "Message": "",
+  "ErrorList": [""]
+}
+```
+
+- **400** The `deviceId` header is missing or invalid.
+- **401** A `Token` header was sent but is invalid or expired.
+
+---
+
+### PUT /shoppingcart/products/{productId}
+
+**Set the quantity of a product from its card**
+
+Token: optional (guest or signed-in customer; one that is sent must be valid).
+
+Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Sets how many of the product the cart holds: adds it, raises or lowers the quantity, or removes it with 0. Sending the same request again changes nothing. A product with attributes is not changed: `RedirectToProductDetails` is true, so open its details page and add it with `POST /shoppingcart/items`.
+
+**Parameters**
+
+| Name        | In   | Type    | Required | Rules                 | Description     |
+| ----------- | ---- | ------- | -------- | --------------------- | --------------- |
+| `productId` | path | integer | yes      | min 1; max 2147483647 | The product id. |
+
+**Request body** (`application/json`, required)
+
+| Field           | Type   | Required | Rules            | Description                                                               |
+| --------------- | ------ | -------- | ---------------- | ------------------------------------------------------------------------- |
+| `Data`          | object | yes      |                  |                                                                           |
+| `Data.Quantity` | number | yes      | min 0; max 10000 | The new total, not an amount to add. 0 removes the product from the cart. |
+
+Example:
+
+```json
+{
+  "Data": {
+    "Quantity": 2
+  }
+}
+```
+
+**Responses**
+
+- **200** The quantity was set, or `RedirectToProductDetails` is true and nothing changed.
+
+```json
+{
+  "Data": {
+    "ProductId": 1001,
+    "Quantity": 2,
+    "RedirectToProductDetails": false,
+    "TotalShoppingCartProducts": 5
+  },
+  "Message": "The shopping cart has been updated",
+  "ErrorList": [""]
+}
+```
+
+- **400** The headers, the product id or the body is invalid, or the product cannot be bought in that quantity. `ErrorList` says why.
+- **401** A `Token` header was sent but is invalid or expired.
+- **404** There is no such product, or it is not published.
 
 ---
 
@@ -248,6 +361,17 @@ Example:
         "Message": null
       }
     ],
+    "TotalBeforeShipping": 3100,
+    "FormattedTotalBeforeShipping": "tk 3,100.00",
+    "OrderMinimumSubTotal": 500,
+    "FormattedOrderMinimumSubTotal": "tk 500.00",
+    "AmountToOrderMinimum": 0,
+    "FormattedAmountToOrderMinimum": null,
+    "FreeShippingOverAmount": 5000,
+    "FormattedFreeShippingOverAmount": "tk 5,000.00",
+    "AmountToFreeShipping": 1900,
+    "FormattedAmountToFreeShipping": "tk 1,900.00",
+    "IsFreeShipping": false,
     "TotalShoppingCartProducts": 2,
     "Warnings": [],
     "IsCheckoutAllowed": true
@@ -330,6 +454,17 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
         "Message": null
       }
     ],
+    "TotalBeforeShipping": 3100,
+    "FormattedTotalBeforeShipping": "tk 3,100.00",
+    "OrderMinimumSubTotal": 500,
+    "FormattedOrderMinimumSubTotal": "tk 500.00",
+    "AmountToOrderMinimum": 0,
+    "FormattedAmountToOrderMinimum": null,
+    "FreeShippingOverAmount": 5000,
+    "FormattedFreeShippingOverAmount": "tk 5,000.00",
+    "AmountToFreeShipping": 1900,
+    "FormattedAmountToFreeShipping": "tk 1,900.00",
+    "IsFreeShipping": false,
     "TotalShoppingCartProducts": 2,
     "Warnings": [],
     "IsCheckoutAllowed": true
@@ -423,6 +558,17 @@ Example:
         "Message": null
       }
     ],
+    "TotalBeforeShipping": 3100,
+    "FormattedTotalBeforeShipping": "tk 3,100.00",
+    "OrderMinimumSubTotal": 500,
+    "FormattedOrderMinimumSubTotal": "tk 500.00",
+    "AmountToOrderMinimum": 0,
+    "FormattedAmountToOrderMinimum": null,
+    "FreeShippingOverAmount": 5000,
+    "FormattedFreeShippingOverAmount": "tk 5,000.00",
+    "AmountToFreeShipping": 1900,
+    "FormattedAmountToFreeShipping": "tk 1,900.00",
+    "IsFreeShipping": false,
     "TotalShoppingCartProducts": 2,
     "Warnings": [],
     "IsCheckoutAllowed": true
@@ -505,6 +651,17 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
         "Message": null
       }
     ],
+    "TotalBeforeShipping": 3100,
+    "FormattedTotalBeforeShipping": "tk 3,100.00",
+    "OrderMinimumSubTotal": 500,
+    "FormattedOrderMinimumSubTotal": "tk 500.00",
+    "AmountToOrderMinimum": 0,
+    "FormattedAmountToOrderMinimum": null,
+    "FreeShippingOverAmount": 5000,
+    "FormattedFreeShippingOverAmount": "tk 5,000.00",
+    "AmountToFreeShipping": 1900,
+    "FormattedAmountToFreeShipping": "tk 1,900.00",
+    "IsFreeShipping": false,
     "TotalShoppingCartProducts": 2,
     "Warnings": [],
     "IsCheckoutAllowed": true
@@ -575,3 +732,96 @@ Example:
 - **400** The `deviceId` header or the body is invalid, or the product cannot be added: an invalid or incomplete selection, a quantity outside the limits, or not enough stock. `ErrorList` says why.
 - **401** A `Token` header was sent but is invalid or expired.
 - **404** There is no such product, or it is not published.
+
+---
+
+### POST /shoppingcart/items/{itemId}/movetowishlist
+
+**Move a cart line to the wishlist**
+
+Token: optional (guest or signed-in customer; one that is sent must be valid).
+
+Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Adds the line to the wishlist with its quantity and values, with every check of adding to the wishlist (stock is not checked), and removes it from the cart, in one transaction. If the wishlist refuses it, the line stays in the cart; of requests racing to move the same line, one moves it and the others get 404. Returns the cart.
+
+**Parameters**
+
+| Name     | In   | Type   | Required | Rules                       | Description                      |
+| -------- | ---- | ------ | -------- | --------------------------- | -------------------------------- |
+| `itemId` | path | string | yes      | pattern `^[0-9a-fA-F]{24}$` | The cart line id (`Items[].Id`). |
+
+**Responses**
+
+- **200** The cart without the line.
+
+```json
+{
+  "Data": {
+    "Items": [
+      {
+        "Id": "6750a1b2c3d4e5f601234567",
+        "ProductId": 1001,
+        "ProductName": "Classic Canvas Sneaker",
+        "ProductSeName": "classic-canvas-sneaker",
+        "Sku": "SNK-L-RED",
+        "Picture": {
+          "Id": 1,
+          "ImageUrl": "https://cdn.example.com/p/1001-white.jpg",
+          "ThumbImageUrl": "https://cdn.example.com/p/1001-white-thumb.jpg",
+          "FullSizeImageUrl": "https://cdn.example.com/p/1001-white-full.jpg",
+          "Title": "White sneaker",
+          "AlternateText": "Classic Canvas Sneaker in white"
+        },
+        "AttributeInfo": "Size: L; Color: Red",
+        "Attributes": [
+          {
+            "AttributeId": 1,
+            "ValueIds": [12]
+          }
+        ],
+        "UnitPrice": 1550,
+        "FormattedUnitPrice": "tk 1,550.00",
+        "SubTotal": 3100,
+        "FormattedSubTotal": "tk 3,100.00",
+        "Discount": 0,
+        "FormattedDiscount": null,
+        "Quantity": 2,
+        "OrderMinimumQuantity": 1,
+        "OrderMaximumQuantity": 10,
+        "Warnings": []
+      }
+    ],
+    "SubTotal": 3100,
+    "FormattedSubTotal": "tk 3,100.00",
+    "SubTotalDiscount": 0,
+    "FormattedSubTotalDiscount": null,
+    "AppliedCoupons": [
+      {
+        "CouponCode": "WELCOME100",
+        "DiscountName": "Welcome tk 100 off",
+        "IsValid": true,
+        "Message": null
+      }
+    ],
+    "TotalBeforeShipping": 3100,
+    "FormattedTotalBeforeShipping": "tk 3,100.00",
+    "OrderMinimumSubTotal": 500,
+    "FormattedOrderMinimumSubTotal": "tk 500.00",
+    "AmountToOrderMinimum": 0,
+    "FormattedAmountToOrderMinimum": null,
+    "FreeShippingOverAmount": 5000,
+    "FormattedFreeShippingOverAmount": "tk 5,000.00",
+    "AmountToFreeShipping": 1900,
+    "FormattedAmountToFreeShipping": "tk 1,900.00",
+    "IsFreeShipping": false,
+    "TotalShoppingCartProducts": 2,
+    "Warnings": [],
+    "IsCheckoutAllowed": true
+  },
+  "Message": "",
+  "ErrorList": [""]
+}
+```
+
+- **400** The headers or the line id are invalid, or the wishlist refuses the line: the wishlist is off, the product is no longer sold, its options changed, or the wishlist would hold more than the maximum. `ErrorList` says why.
+- **401** A `Token` header was sent but is invalid or expired.
+- **404** There is no such line in the caller's cart.

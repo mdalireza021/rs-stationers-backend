@@ -48,6 +48,8 @@ describe('toProductOverviewDto', () => {
       MarkAsNew: false,
       IsFreeShipping: true,
       DisableBuyButton: false,
+      OrderMinimumQuantity: 1,
+      OrderMaximumQuantity: 10,
       RequiresAttributes: true,
     });
   });

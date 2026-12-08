@@ -10093,6 +10093,8 @@ describe('Rs Stationers API (e2e)', () => {
       MarkAsNew: false,
       IsFreeShipping: false,
       DisableBuyButton: false,
+      OrderMinimumQuantity: 1,
+      OrderMaximumQuantity: 50,
       RequiresAttributes: false,
     };
     const notebookOverview = {
@@ -10114,6 +10116,8 @@ describe('Rs Stationers API (e2e)', () => {
       MarkAsNew: true,
       IsFreeShipping: false,
       DisableBuyButton: false,
+      OrderMinimumQuantity: 2,
+      OrderMaximumQuantity: 100,
       RequiresAttributes: true,
     };
 
