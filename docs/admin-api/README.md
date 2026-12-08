@@ -3,7 +3,7 @@
 # Admin API reference
 
 For the mobile app team. Every admin endpoint with its HTTP method, path, permission, parameters,
-request body and response JSON. 119 endpoints in 19 areas.
+request body and response JSON. 124 endpoints in 19 areas.
 
 Also available:
 
@@ -88,12 +88,12 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 - [Activity log](activity-log.md): 1 endpoints
 - [Home page sliders](home-page-sliders.md): 5 endpoints
 - [Current carts](current-carts.md): 1 endpoints
-- [Shipping](shipping.md): 10 endpoints
+- [Shipping](shipping.md): 11 endpoints
 - [Topics](topics.md): 5 endpoints
-- [Orders](orders.md): 12 endpoints
+- [Orders](orders.md): 14 endpoints
 - [Discounts](discounts.md): 6 endpoints
 - [Pictures](pictures.md): 1 endpoints
-- [Directory](directory.md): 10 endpoints
+- [Directory](directory.md): 12 endpoints
 - [Maintenance](maintenance.md): 2 endpoints
 
 ## All endpoints
@@ -183,6 +183,7 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `GET`    | [`/admin/shipping/rates/{shippingRateId}`](shipping.md#get-adminshippingratesshippingrateid)                            | Get a shipping rate                          | `ManageShipping`               |
 | `PUT`    | [`/admin/shipping/rates/{shippingRateId}`](shipping.md#put-adminshippingratesshippingrateid)                            | Replace a shipping rate                      | `ManageShipping`               |
 | `DELETE` | [`/admin/shipping/rates/{shippingRateId}`](shipping.md#delete-adminshippingratesshippingrateid)                         | Delete a shipping rate                       | `ManageShipping`               |
+| `PUT`    | [`/admin/shipping/rates/districts`](shipping.md#put-adminshippingratesdistricts)                                        | Set one rate for many districts              | `ManageShipping`               |
 | `GET`    | [`/admin/topics`](topics.md#get-admintopics)                                                                            | List topics                                  | `ManageContent`                |
 | `POST`   | [`/admin/topics`](topics.md#post-admintopics)                                                                           | Create a topic                               | `ManageContent`                |
 | `GET`    | [`/admin/topics/{topicId}`](topics.md#get-admintopicstopicid)                                                           | Get a topic                                  | `ManageContent`                |
@@ -191,6 +192,8 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `GET`    | [`/admin/orders`](orders.md#get-adminorders)                                                                            | List orders                                  | `ManageOrders`                 |
 | `GET`    | [`/admin/orders/export`](orders.md#get-adminordersexport)                                                               | Export orders                                | `ManageOrders`                 |
 | `GET`    | [`/admin/orders/{orderId}`](orders.md#get-adminordersorderid)                                                           | Get an order                                 | `ManageOrders`                 |
+| `GET`    | [`/admin/orders/{orderId}/invoice`](orders.md#get-adminordersorderidinvoice)                                            | Download an invoice (PDF)                    | `ManageOrders`                 |
+| `POST`   | [`/admin/orders/{orderId}/confirm`](orders.md#post-adminordersorderidconfirm)                                           | Confirm an order                             | `ManageOrders`                 |
 | `POST`   | [`/admin/orders/{orderId}/process`](orders.md#post-adminordersorderidprocess)                                           | Start processing an order                    | `ManageOrders`                 |
 | `POST`   | [`/admin/orders/{orderId}/ship`](orders.md#post-adminordersorderidship)                                                 | Mark an order shipped                        | `ManageOrders`                 |
 | `POST`   | [`/admin/orders/{orderId}/deliver`](orders.md#post-adminordersorderiddeliver)                                           | Mark an order delivered                      | `ManageOrders`                 |
@@ -207,6 +210,8 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `DELETE` | [`/admin/discounts/{discountId}`](discounts.md#delete-admindiscountsdiscountid)                                         | Delete a discount                            | `ManageDiscounts`              |
 | `GET`    | [`/admin/discounts/{discountId}/usage`](discounts.md#get-admindiscountsdiscountidusage)                                 | List a discount's usage                      | `ManageDiscounts`              |
 | `POST`   | [`/admin/pictures`](pictures.md#post-adminpictures)                                                                     | Upload a picture                             | `ManageCatalog`                |
+| `POST`   | [`/admin/directory/import`](directory.md#post-admindirectoryimport)                                                     | Import districts and areas                   | `ManageDirectory`              |
+| `GET`    | [`/admin/directory/export`](directory.md#get-admindirectoryexport)                                                      | Export districts and areas                   | `ManageDirectory`              |
 | `GET`    | [`/admin/directory/districts`](directory.md#get-admindirectorydistricts)                                                | List districts                               | `ManageDirectory`              |
 | `POST`   | [`/admin/directory/districts`](directory.md#post-admindirectorydistricts)                                               | Create a district                            | `ManageDirectory`              |
 | `GET`    | [`/admin/directory/districts/{districtId}`](directory.md#get-admindirectorydistrictsdistrictid)                         | Get a district                               | `ManageDirectory`              |

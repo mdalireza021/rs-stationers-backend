@@ -9,6 +9,8 @@ Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api
 | `GET`  | [`/admin/orders`](#get-adminorders)                                     | List orders               | `ManageOrders` |
 | `GET`  | [`/admin/orders/export`](#get-adminordersexport)                        | Export orders             | `ManageOrders` |
 | `GET`  | [`/admin/orders/{orderId}`](#get-adminordersorderid)                    | Get an order              | `ManageOrders` |
+| `GET`  | [`/admin/orders/{orderId}/invoice`](#get-adminordersorderidinvoice)     | Download an invoice (PDF) | `ManageOrders` |
+| `POST` | [`/admin/orders/{orderId}/confirm`](#post-adminordersorderidconfirm)    | Confirm an order          | `ManageOrders` |
 | `POST` | [`/admin/orders/{orderId}/process`](#post-adminordersorderidprocess)    | Start processing an order | `ManageOrders` |
 | `POST` | [`/admin/orders/{orderId}/ship`](#post-adminordersorderidship)          | Mark an order shipped     | `ManageOrders` |
 | `POST` | [`/admin/orders/{orderId}/deliver`](#post-adminordersorderiddeliver)    | Mark an order delivered   | `ManageOrders` |
@@ -29,17 +31,17 @@ A page of orders, newest first. Filter by status, customer, date placed, or `q`:
 
 **Parameters**
 
-| Name             | In    | Type   | Required | Rules                                                   | Description                                                                       |
-| ---------------- | ----- | ------ | -------- | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `pageNumber`     | query | number | no       | min 1; max 10000; default `1`                           |                                                                                   |
-| `pageSize`       | query | number | no       | min 1; max 100; default `20`                            |                                                                                   |
-| `orderStatus`    | query | enum   | no       | one of `Pending`, `Processing`, `Complete`, `Cancelled` |                                                                                   |
-| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                      |                                                                                   |
-| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                                   |
-| `customerId`     | query | number | no       | min 1; max 2147483647                                   | A customer's orders.                                                              |
-| `createdFrom`    | query | string | no       |                                                         | Placed at or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
-| `createdTo`      | query | string | no       |                                                         | Placed at or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `q`              | query | string | no       |                                                         | Part of the order number, the customer's email or the delivery phone.             |
+| Name             | In    | Type   | Required | Rules                                                                | Description                                                                       |
+| ---------------- | ----- | ------ | -------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `pageNumber`     | query | number | no       | min 1; max 10000; default `1`                                        |                                                                                   |
+| `pageSize`       | query | number | no       | min 1; max 100; default `20`                                         |                                                                                   |
+| `orderStatus`    | query | enum   | no       | one of `Pending`, `Confirmed`, `Processing`, `Complete`, `Cancelled` |                                                                                   |
+| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                                   |                                                                                   |
+| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`                       |                                                                                   |
+| `customerId`     | query | number | no       | min 1; max 2147483647                                                | A customer's orders.                                                              |
+| `createdFrom`    | query | string | no       |                                                                      | Placed at or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`      | query | string | no       |                                                                      | Placed at or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `q`              | query | string | no       |                                                                      | Part of the order number, the customer's email or the delivery phone.             |
 
 **Responses**
 
@@ -77,25 +79,25 @@ A page of orders, newest first. Filter by status, customer, date placed, or `q`:
 
 <details><summary>Fields of <code>data</code></summary>
 
-| Field                            | Type                       | Rules                                                   | Description                       |
-| -------------------------------- | -------------------------- | ------------------------------------------------------- | --------------------------------- |
-| `data.items`                     | object[]                   |                                                         |                                   |
-| `data.items[].orderId`           | number                     |                                                         |                                   |
-| `data.items[].customOrderNumber` | string                     |                                                         |                                   |
-| `data.items[].customerId`        | number or null             |                                                         |                                   |
-| `data.items[].customerName`      | string                     |                                                         | The name on the delivery address. |
-| `data.items[].customerEmail`     | string or null             |                                                         |                                   |
-| `data.items[].phone`             | string or null             |                                                         | The delivery phone.               |
-| `data.items[].orderStatus`       | enum                       | one of `Pending`, `Processing`, `Complete`, `Cancelled` |                                   |
-| `data.items[].paymentStatus`     | enum                       | one of `Pending`, `Paid`, `Voided`                      |                                   |
-| `data.items[].shippingStatus`    | enum                       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                   |
-| `data.items[].itemCount`         | number                     |                                                         |                                   |
-| `data.items[].orderTotal`        | number                     |                                                         |                                   |
-| `data.items[].createdAt`         | string (date-time) or null |                                                         |                                   |
-| `data.pageNumber`                | number                     |                                                         |                                   |
-| `data.pageSize`                  | number                     |                                                         |                                   |
-| `data.totalCount`                | number                     |                                                         |                                   |
-| `data.totalPages`                | number                     |                                                         |                                   |
+| Field                            | Type                       | Rules                                                                | Description                       |
+| -------------------------------- | -------------------------- | -------------------------------------------------------------------- | --------------------------------- |
+| `data.items`                     | object[]                   |                                                                      |                                   |
+| `data.items[].orderId`           | number                     |                                                                      |                                   |
+| `data.items[].customOrderNumber` | string                     |                                                                      |                                   |
+| `data.items[].customerId`        | number or null             |                                                                      |                                   |
+| `data.items[].customerName`      | string                     |                                                                      | The name on the delivery address. |
+| `data.items[].customerEmail`     | string or null             |                                                                      |                                   |
+| `data.items[].phone`             | string or null             |                                                                      | The delivery phone.               |
+| `data.items[].orderStatus`       | enum                       | one of `Pending`, `Confirmed`, `Processing`, `Complete`, `Cancelled` |                                   |
+| `data.items[].paymentStatus`     | enum                       | one of `Pending`, `Paid`, `Voided`                                   |                                   |
+| `data.items[].shippingStatus`    | enum                       | one of `NotYetShipped`, `Shipped`, `Delivered`                       |                                   |
+| `data.items[].itemCount`         | number                     |                                                                      |                                   |
+| `data.items[].orderTotal`        | number                     |                                                                      |                                   |
+| `data.items[].createdAt`         | string (date-time) or null |                                                                      |                                   |
+| `data.pageNumber`                | number                     |                                                                      |                                   |
+| `data.pageSize`                  | number                     |                                                                      |                                   |
+| `data.totalCount`                | number                     |                                                                      |                                   |
+| `data.totalPages`                | number                     |                                                                      |                                   |
 
 </details>
 
@@ -115,15 +117,15 @@ The orders that pass the list's filters, newest first, one line each with its it
 
 **Parameters**
 
-| Name             | In    | Type   | Required | Rules                                                   | Description                                                                       |
-| ---------------- | ----- | ------ | -------- | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `orderStatus`    | query | enum   | no       | one of `Pending`, `Processing`, `Complete`, `Cancelled` |                                                                                   |
-| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                      |                                                                                   |
-| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                                   |
-| `customerId`     | query | number | no       | min 1; max 2147483647                                   | A customer's orders.                                                              |
-| `createdFrom`    | query | string | no       |                                                         | Placed at or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
-| `createdTo`      | query | string | no       |                                                         | Placed at or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `q`              | query | string | no       |                                                         | Part of the order number, the customer's email or the delivery phone.             |
+| Name             | In    | Type   | Required | Rules                                                                | Description                                                                       |
+| ---------------- | ----- | ------ | -------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `orderStatus`    | query | enum   | no       | one of `Pending`, `Confirmed`, `Processing`, `Complete`, `Cancelled` |                                                                                   |
+| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                                   |                                                                                   |
+| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`                       |                                                                                   |
+| `customerId`     | query | number | no       | min 1; max 2147483647                                                | A customer's orders.                                                              |
+| `createdFrom`    | query | string | no       |                                                                      | Placed at or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`      | query | string | no       |                                                                      | Placed at or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `q`              | query | string | no       |                                                                      | Part of the order number, the customer's email or the delivery phone.             |
 
 **Responses**
 
@@ -236,6 +238,8 @@ The whole order with its history (every note).
       }
     ],
     "createdAt": "2026-01-01T00:00:00.000Z",
+    "confirmedAt": "2026-01-01T00:00:00.000Z",
+    "processingAt": "2026-01-01T00:00:00.000Z",
     "paidAt": "2026-01-01T00:00:00.000Z",
     "shippedAt": "2026-01-01T00:00:00.000Z",
     "deliveredAt": "2026-01-01T00:00:00.000Z",
@@ -255,7 +259,7 @@ The whole order with its history (every note).
 | `data.customOrderNumber`                | string                     |                                                                                                                                                     |                                                                                                               |
 | `data.customerId`                       | number or null             |                                                                                                                                                     | Null for a guest's order.                                                                                     |
 | `data.customerEmail`                    | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.orderStatus`                      | enum                       | one of `Pending`, `Processing`, `Complete`, `Cancelled`                                                                                             |                                                                                                               |
+| `data.orderStatus`                      | enum                       | one of `Pending`, `Confirmed`, `Processing`, `Complete`, `Cancelled`                                                                                |                                                                                                               |
 | `data.paymentStatus`                    | enum                       | one of `Pending`, `Paid`, `Voided`                                                                                                                  |                                                                                                               |
 | `data.shippingStatus`                   | enum                       | one of `NotYetShipped`, `Shipped`, `Delivered`                                                                                                      |                                                                                                               |
 | `data.paymentMethodSystemName`          | string                     |                                                                                                                                                     |                                                                                                               |
@@ -314,13 +318,15 @@ The whole order with its history (every note).
 | `data.notes[].displayToCustomer`        | boolean                    |                                                                                                                                                     |                                                                                                               |
 | `data.notes[].createdAt`                | string (date-time)         |                                                                                                                                                     |                                                                                                               |
 | `data.createdAt`                        | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
+| `data.confirmedAt`                      | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
+| `data.processingAt`                     | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
 | `data.paidAt`                           | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
 | `data.shippedAt`                        | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
 | `data.deliveredAt`                      | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
 | `data.cancelledAt`                      | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
 | `data.returnedAt`                       | string (date-time) or null |                                                                                                                                                     | When a refused parcel came back (`return`); the order was cancelled then too.                                 |
 | `data.updatedAt`                        | string (date-time) or null |                                                                                                                                                     | When the order last changed. Send it back with an edit: the edit is refused (409) if the order changed since. |
-| `data.editable`                         | boolean                    |                                                                                                                                                     | Whether the items and addresses can be edited: Pending or Processing, not shipped and not paid.               |
+| `data.editable`                         | boolean                    |                                                                                                                                                     | Whether the items and addresses can be edited: Pending, Confirmed or Processing, not shipped and not paid.    |
 
 </details>
 
@@ -331,13 +337,37 @@ The whole order with its history (every note).
 
 ---
 
-### POST /admin/orders/{orderId}/process
+### GET /admin/orders/{orderId}/invoice
 
-**Start processing an order**
+**Download an invoice (PDF)**
 
 Permission: `ManageOrders`.
 
-Pending → Processing. The customer can no longer cancel it.
+Any order; a cancelled one is marked CANCELLED.
+
+**Parameters**
+
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 |             |
+
+**Responses**
+
+- **200** The invoice, as `invoice-<order number>.pdf`. (`application/pdf`, not JSON: a file download)
+- **400** The `deviceId` header is missing or invalid.
+- **401** The `Token` header is missing, invalid or expired.
+- **403** The customer's roles do not grant the `ManageOrders` permission.
+- **404** There is no such order.
+
+---
+
+### POST /admin/orders/{orderId}/confirm
+
+**Confirm an order**
+
+Permission: `ManageOrders`.
+
+Pending → Confirmed. The customer can no longer cancel it.
 
 **Parameters**
 
@@ -432,6 +462,132 @@ Pending → Processing. The customer can no longer cancel it.
       }
     ],
     "createdAt": "2026-01-01T00:00:00.000Z",
+    "confirmedAt": "2026-01-01T00:00:00.000Z",
+    "processingAt": "2026-01-01T00:00:00.000Z",
+    "paidAt": "2026-01-01T00:00:00.000Z",
+    "shippedAt": "2026-01-01T00:00:00.000Z",
+    "deliveredAt": "2026-01-01T00:00:00.000Z",
+    "cancelledAt": "2026-01-01T00:00:00.000Z",
+    "returnedAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "editable": true
+  }
+}
+```
+
+Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorderid).
+
+- **400** The `deviceId` header is missing or invalid.
+- **401** The `Token` header is missing, invalid or expired.
+- **403** The customer's roles do not grant the `ManageOrders` permission.
+- **404** There is no such order.
+- **409** The order's state does not allow it (e.g. it was already shipped, or is cancelled), or someone changed the order first. `errors` says why.
+
+---
+
+### POST /admin/orders/{orderId}/process
+
+**Start processing an order**
+
+Permission: `ManageOrders`.
+
+Confirmed → Processing.
+
+**Parameters**
+
+| Name      | In   | Type    | Required | Rules                 | Description |
+| --------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 |             |
+
+**Responses**
+
+- **200** Success
+
+```json
+{
+  "success": true,
+  "message": "Order",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "orderId": 1,
+    "customOrderNumber": "RS-000001",
+    "customerId": 5,
+    "customerEmail": "jane@example.com",
+    "orderStatus": "Pending",
+    "paymentStatus": "Pending",
+    "shippingStatus": "NotYetShipped",
+    "paymentMethodSystemName": "Payments.CashOnDelivery",
+    "paymentMethodName": "Cash on delivery",
+    "shippingMethodId": 1,
+    "shippingMethodName": "Standard delivery",
+    "shippingAddress": {
+      "addressType": 1,
+      "fullName": "Jane Doe",
+      "email": "jane@example.com",
+      "phone": "+8801700000000",
+      "districtId": 14,
+      "districtName": "Dhaka",
+      "cityId": 6,
+      "cityName": "Mirpur",
+      "streetAddress": "House 12, Road 5",
+      "zipPostalCode": "1216"
+    },
+    "billingAddress": {
+      "addressType": 1,
+      "fullName": "Jane Doe",
+      "email": "jane@example.com",
+      "phone": "+8801700000000",
+      "districtId": 14,
+      "districtName": "Dhaka",
+      "cityId": 6,
+      "cityName": "Mirpur",
+      "streetAddress": "House 12, Road 5",
+      "zipPostalCode": "1216"
+    },
+    "items": [
+      {
+        "productId": 1001,
+        "productName": "Classic Canvas Sneaker",
+        "sku": "SNK-12-21",
+        "attributeInfo": "Size: L; Color: Red",
+        "attributes": [
+          {
+            "attributeId": 1,
+            "valueIds": [12]
+          }
+        ],
+        "quantity": 2,
+        "unitPrice": 1450,
+        "subTotal": 2900,
+        "discount": 0
+      }
+    ],
+    "orderSubtotal": 2900,
+    "orderSubTotalDiscount": 0,
+    "orderShipping": 60,
+    "paymentMethodAdditionalFee": 0,
+    "orderDiscount": 0,
+    "orderTotal": 2960,
+    "discounts": [
+      {
+        "discountId": 2,
+        "name": "Welcome tk 100 off",
+        "discountType": "AssignedToOrderTotal",
+        "couponCode": "WELCOME100",
+        "amount": 100
+      }
+    ],
+    "customerNote": null,
+    "notes": [
+      {
+        "note": "The order has been shipped",
+        "displayToCustomer": false,
+        "createdAt": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "confirmedAt": "2026-01-01T00:00:00.000Z",
+    "processingAt": "2026-01-01T00:00:00.000Z",
     "paidAt": "2026-01-01T00:00:00.000Z",
     "shippedAt": "2026-01-01T00:00:00.000Z",
     "deliveredAt": "2026-01-01T00:00:00.000Z",
@@ -554,6 +710,8 @@ Not yet shipped → Shipped; the order becomes Processing.
       }
     ],
     "createdAt": "2026-01-01T00:00:00.000Z",
+    "confirmedAt": "2026-01-01T00:00:00.000Z",
+    "processingAt": "2026-01-01T00:00:00.000Z",
     "paidAt": "2026-01-01T00:00:00.000Z",
     "shippedAt": "2026-01-01T00:00:00.000Z",
     "deliveredAt": "2026-01-01T00:00:00.000Z",
@@ -676,6 +834,8 @@ Shipped → Delivered. Cash on delivery is paid then too, which completes the or
       }
     ],
     "createdAt": "2026-01-01T00:00:00.000Z",
+    "confirmedAt": "2026-01-01T00:00:00.000Z",
+    "processingAt": "2026-01-01T00:00:00.000Z",
     "paidAt": "2026-01-01T00:00:00.000Z",
     "shippedAt": "2026-01-01T00:00:00.000Z",
     "deliveredAt": "2026-01-01T00:00:00.000Z",
@@ -798,6 +958,8 @@ Pending payment → Paid, e.g. paid in advance by bank transfer. A delivered and
       }
     ],
     "createdAt": "2026-01-01T00:00:00.000Z",
+    "confirmedAt": "2026-01-01T00:00:00.000Z",
+    "processingAt": "2026-01-01T00:00:00.000Z",
     "paidAt": "2026-01-01T00:00:00.000Z",
     "shippedAt": "2026-01-01T00:00:00.000Z",
     "deliveredAt": "2026-01-01T00:00:00.000Z",
@@ -920,6 +1082,8 @@ Only before it ships and is paid. The products go back into stock, the payment i
       }
     ],
     "createdAt": "2026-01-01T00:00:00.000Z",
+    "confirmedAt": "2026-01-01T00:00:00.000Z",
+    "processingAt": "2026-01-01T00:00:00.000Z",
     "paidAt": "2026-01-01T00:00:00.000Z",
     "shippedAt": "2026-01-01T00:00:00.000Z",
     "deliveredAt": "2026-01-01T00:00:00.000Z",
@@ -1042,6 +1206,8 @@ For a shipped order that was not accepted on delivery and has come back, still u
       }
     ],
     "createdAt": "2026-01-01T00:00:00.000Z",
+    "confirmedAt": "2026-01-01T00:00:00.000Z",
+    "processingAt": "2026-01-01T00:00:00.000Z",
     "paidAt": "2026-01-01T00:00:00.000Z",
     "shippedAt": "2026-01-01T00:00:00.000Z",
     "deliveredAt": "2026-01-01T00:00:00.000Z",
@@ -1180,6 +1346,8 @@ Example:
       }
     ],
     "createdAt": "2026-01-01T00:00:00.000Z",
+    "confirmedAt": "2026-01-01T00:00:00.000Z",
+    "processingAt": "2026-01-01T00:00:00.000Z",
     "paidAt": "2026-01-01T00:00:00.000Z",
     "shippedAt": "2026-01-01T00:00:00.000Z",
     "deliveredAt": "2026-01-01T00:00:00.000Z",
@@ -1207,7 +1375,7 @@ Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorder
 
 Permission: `ManageOrders`.
 
-Replaces the items with `items`. A line with the product and attribute values of an item keeps that item at the new quantity, with its unit price and discount per unit; items left out are removed. Other lines are new, priced now with the customer's product discounts (coupon codes and limited discounts do not apply); `unitPrice` sets a line's price instead. More stock is taken and less put back in the same transaction. Only while the order is Pending or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.
+Replaces the items with `items`. A line with the product and attribute values of an item keeps that item at the new quantity, with its unit price and discount per unit; items left out are removed. Other lines are new, priced now with the customer's product discounts (coupon codes and limited discounts do not apply); `unitPrice` sets a line's price instead. More stock is taken and less put back in the same transaction. Only while the order is Pending, Confirmed or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.
 
 **Parameters**
 
@@ -1339,6 +1507,8 @@ Example:
       }
     ],
     "createdAt": "2026-01-01T00:00:00.000Z",
+    "confirmedAt": "2026-01-01T00:00:00.000Z",
+    "processingAt": "2026-01-01T00:00:00.000Z",
     "paidAt": "2026-01-01T00:00:00.000Z",
     "shippedAt": "2026-01-01T00:00:00.000Z",
     "deliveredAt": "2026-01-01T00:00:00.000Z",
@@ -1366,7 +1536,7 @@ Fields of `data`: same as in [GET /admin/orders/{orderId}](#get-adminordersorder
 
 Permission: `ManageOrders`.
 
-Replaces the delivery address, the billing address or both, with the address book's rules (published district and city). Only while the order is Pending or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.
+Replaces the delivery address, the billing address or both, with the address book's rules (published district and city). Only while the order is Pending, Confirmed or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.
 
 **Parameters**
 
@@ -1525,6 +1695,8 @@ Example:
       }
     ],
     "createdAt": "2026-01-01T00:00:00.000Z",
+    "confirmedAt": "2026-01-01T00:00:00.000Z",
+    "processingAt": "2026-01-01T00:00:00.000Z",
     "paidAt": "2026-01-01T00:00:00.000Z",
     "shippedAt": "2026-01-01T00:00:00.000Z",
     "deliveredAt": "2026-01-01T00:00:00.000Z",

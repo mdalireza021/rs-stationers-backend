@@ -31,6 +31,8 @@ import { API_TAGS } from '../../shared/constants/app.constants.js';
 import { Permission } from '../security/permissions.js';
 import { RequirePermission } from '../security/require-permission.decorator.js';
 import {
+  AdminDistrictRatesDto,
+  AdminDistrictRatesResponseDto,
   AdminShippingMethodDto,
   AdminShippingMethodListResponseDto,
   AdminShippingMethodResponseDto,
@@ -39,6 +41,7 @@ import {
   AdminShippingRatePageDto,
   AdminShippingRatePageResponseDto,
   AdminShippingRateResponseDto,
+  DistrictRatesFormDto,
   ShippingMethodFormDto,
   ShippingRateFormDto,
 } from './dto/admin-shipping.dto.js';
@@ -189,6 +192,21 @@ export class AdminShippingController {
   @RATE_CONFLICT_DOCS
   createRate(@Body() form: ShippingRateFormDto): Promise<AdminShippingRateDto> {
     return this.shipping.createRate(form);
+  }
+
+  // Before `rates/:shippingRateId`, which would take `districts` as an id.
+  @Put('rates/districts')
+  @ResponseMessage('District rates saved')
+  @ApiOperation({
+    summary: 'Set one rate for many districts',
+    description: `${ADMIN_NOTE} Creates or replaces the district rate (\`cityId\` null) of the method in every district sent; other districts and the default rate are untouched. Area rates keep applying before the district rate unless \`removeAreaRates\` is true. Nothing is saved when the method or any district is invalid. Repeating the request is safe.`,
+  })
+  @ApiOkResponse({ type: AdminDistrictRatesResponseDto })
+  @BAD_REQUEST_DOCS
+  setDistrictRates(
+    @Body() form: DistrictRatesFormDto,
+  ): Promise<AdminDistrictRatesDto> {
+    return this.shipping.setDistrictRates(form);
   }
 
   @Put('rates/:shippingRateId')

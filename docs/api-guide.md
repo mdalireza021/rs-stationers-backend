@@ -91,7 +91,7 @@ Rules that apply to both:
 - Unknown JSON properties in a body are a 400 (`forbidNonWhitelisted`). Send only documented fields.
 - `errors` / `ErrorList` carry field-level messages. A 500 hides its message in production.
 - A 429 always has `Retry-After` (seconds). A 503 may have one too (the store is busy, retry).
-- Files (CSV exports) are returned raw, with no envelope.
+- Files (CSV exports, PDF invoices) are returned raw, with no envelope. Errors keep their envelope.
 
 ## 4. Paging, dates and exports
 
@@ -101,6 +101,11 @@ Rules that apply to both:
 - **Dates in requests:** `2026-12-31T10:00:00+06:00`, or a date alone, which means that whole day in
   Dhaka time (a "from" starts at 00:00:00.000, a "to" ends at 23:59:59.999). Responses are UTC (`Z`).
   See [README: Dates](../README.md#dates).
+- **PDF invoices:** `GET /order/:orderId/invoice` (the customer's own order; 400 once it is
+  cancelled) and `GET /admin/orders/:orderId/invoice` (any order). Both need the usual `deviceId`
+  and `Token` headers, so download the bytes in the app and save them; a browser link does not work.
+  Order details has `IsInvoiceAvailable` for showing the button. The invoice is English only:
+  characters outside the Latin alphabet, such as Bangla, print as `?`.
 - **CSV exports** (`/admin/orders/export`, `/products/export`, `/customers/export`) take the list's
   filters, no paging, and are capped at 10,000 rows and 4 MB.
 - **Picture upload:** `POST /admin/pictures`, multipart field `file`, JPEG, PNG, WebP or GIF up to
@@ -126,13 +131,13 @@ generation). The table below is only the short map.
 | Area                  | Routes                                                                                                                                                                                                                                                           | Permission                     | README section                                                              |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------- |
 | Dashboard and reports | `GET /reports/dashboard`, `/reports/orders/{by-status,over-time,incomplete}`, `/reports/customers/over-time`, `/reports/bestsellers`, `/reports/products/{low-stock,never-purchased}`, `/reports/sales-by-district`, `/reports/top-customers`                    | `ViewReports`                  | [Dashboard and reports](../README.md#dashboard-and-reports)                 |
-| Orders                | `GET /orders`, `/orders/export`, `/orders/:orderId`; `POST /orders/:orderId/{confirm,process,ship,deliver,markpaid,cancel,return,notes}`; `PUT /orders/:orderId/{items,addresses}`                                                                               | `ManageOrders`                 | [Checkout and orders](../README.md#checkout-and-orders)                     |
+| Orders                | `GET /orders`, `/orders/export`, `/orders/:orderId`, `/orders/:orderId/invoice`; `POST /orders/:orderId/{confirm,process,ship,deliver,markpaid,cancel,return,notes}`; `PUT /orders/:orderId/{items,addresses}`                                                   | `ManageOrders`                 | [Checkout and orders](../README.md#checkout-and-orders)                     |
 | Products              | `GET\|POST /products`, `/products/export`, `GET\|PUT\|DELETE /products/:productId`, `PUT /products/:productId/{published,stock}`                                                                                                                                 | `ManageCatalog`                | [Catalog](../README.md#catalog)                                             |
 | Categories, brands    | `GET\|POST /categories`, `/manufacturers`; `GET\|PUT\|DELETE .../:id`                                                                                                                                                                                            | `ManageCatalog`                | [Catalog](../README.md#catalog)                                             |
 | Pictures              | `POST /pictures`                                                                                                                                                                                                                                                 | `ManageCatalog`                | [Pictures](../README.md#pictures)                                           |
 | Customers             | `GET\|POST /customers`, `/customers/export`, `GET\|PUT\|DELETE /customers/:id`, `PUT /customers/:id/{password,roles,active}`, `POST /customers/:id/{password-recovery,unlock}`, addresses under `/customers/:id/addresses`, `GET /customers/:id/{cart,wishlist}` | `ManageCustomers`              | [Customer account](../README.md#customer-account-and-address-book)          |
 | Discounts             | `GET\|POST /discounts`, `GET\|PUT\|DELETE /discounts/:id`, `GET /discounts/:id/usage`                                                                                                                                                                            | `ManageDiscounts`              | [Discounts](../README.md#discounts-and-coupon-codes)                        |
-| Shipping              | `/shipping/methods[/:id]`, `/shipping/rates[/:id]` (GET, POST, PUT, DELETE)                                                                                                                                                                                      | `ManageShipping`               | [Shipping](../README.md#shipping)                                           |
+| Shipping              | `/shipping/methods[/:id]`, `/shipping/rates[/:id]` (GET, POST, PUT, DELETE), `PUT /shipping/rates/districts` ([district prices](#district-delivery-charges))                                                                                                                                                                                      | `ManageShipping`               | [Shipping](../README.md#shipping)                                           |
 | Districts and cities  | `/directory/districts[/:id]`, `/directory/districts/:id/cities`, `/directory/cities/:id`, `POST /directory/import`, `GET /directory/export` ([bulk upload](admin-directory-import-api.md))                                                                       | `ManageDirectory`              | [Directory](../README.md#directory)                                         |
 | Settings              | `GET\|PUT /settings`, `/settings/storefront`, `/settings/address`                                                                                                                                                                                                | `ManageSettings`               | [Roles table](../README.md#roles-permissions-and-the-admin-api)             |
 | App configuration     | `GET\|PUT /settings/app-landing`                                                                                                                                                                                                                                 | `ManageMobileApiConfiguration` | [Mobile API](../README.md#mobile-api)                                       |
@@ -149,6 +154,24 @@ generation). The table below is only the short map.
 The order lifecycle is a state machine (`src/modules/order/order-state.ts`): the action routes
 (`confirm`, `process`, `ship`, `deliver`, `markpaid`, `cancel`, `return`) answer 409 when the current state does
 not allow the move. Show only the actions the order's state allows.
+
+### District delivery charges
+
+To charge, say, 80 tk everywhere in Dhaka and 150 tk everywhere in Bogura:
+
+1. Create a shipping method once (`POST /admin/shipping/methods`).
+2. List the districts (`GET /admin/directory/districts`).
+3. Send one request per price with every district that has it:
+
+   ```json
+   PUT /api/v1/admin/shipping/rates/districts
+   { "shippingMethodId": 1, "districtIds": [10, 11, 12], "rate": 150 }
+   ```
+
+It creates the missing district rates and replaces the others, so the same call also changes a price.
+Area rates still apply before the district rate; send `"removeAreaRates": true` to delete them in
+those districts. A district with no rate uses the method's default rate (`POST /admin/shipping/rates`
+with `districtId` and `cityId` null), and without one the method is not offered there.
 
 ## 7. Tips for the admin app
 

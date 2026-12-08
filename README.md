@@ -879,6 +879,8 @@ nopCommerce's shipping by weight and place without the weight.
 - A rate belongs to one method and one place: a city of a district, a whole district (`cityId` null)
   or anywhere (`districtId` and `cityId` null, the method's default). A method has at most one rate
   per place (409 otherwise); districts and cities must be published.
+- `PUT /api/v1/admin/shipping/rates/districts` sets one rate for many districts of a method at once
+  (creating or replacing their district rates), optionally removing their city rates.
 - For an address, each active method costs its most specific rate: the city's, else the district's,
   else the default. A method with none of these does not deliver there and is not offered.
 - Shipping is free when every product in the cart ships free (`isFreeShipping`), or when the subtotal
@@ -904,6 +906,7 @@ and nothing is kept between the summary and the order.
 | `POST /api/v1/checkout/confirm` | Place the order (same body, plus the `Idempotency-Key` header); returns the order |
 | `GET /api/v1/order/history?PageNumber=1&PageSize=10` | The customer's orders, newest first |
 | `GET /api/v1/order/:orderId` | One of the customer's orders, with the notes the store wrote for them |
+| `GET /api/v1/order/:orderId/invoice` | The order's PDF invoice (a file, no envelope); 400 for a cancelled order. Administrators: `GET /api/v1/admin/orders/:orderId/invoice` |
 | `POST /api/v1/order/:orderId/cancel` | Cancel an order while it is still Pending (`IsCancellable`; always false for a guest's order, which has no account to cancel it from) |
 | `POST /api/v1/order/:orderId/reorder` | Add the order's products to the cart again, at today's prices |
 

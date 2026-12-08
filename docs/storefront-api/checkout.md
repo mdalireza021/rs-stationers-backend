@@ -305,6 +305,16 @@ Example:
     "OrderStatus": "Pending",
     "PaymentStatus": "Pending",
     "ShippingStatus": "NotYetShipped",
+    "Status": "Processing",
+    "StatusName": "Processing",
+    "StatusHistory": [
+      {
+        "Status": "Processing",
+        "StatusName": "Processing",
+        "Date": "2026-01-01T00:00:00.000Z",
+        "IsCompleted": true
+      }
+    ],
     "Items": [
       {
         "ProductId": 1001,
@@ -366,7 +376,8 @@ Example:
         "CreatedOn": "2026-01-01T00:00:00.000Z"
       }
     ],
-    "IsCancellable": true
+    "IsCancellable": true,
+    "IsInvoiceAvailable": true
   },
   "Message": "",
   "ErrorList": [""]

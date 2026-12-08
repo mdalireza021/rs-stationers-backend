@@ -13,6 +13,7 @@ import type {
   AdminOrderNoteFormDto,
   AdminOrderPageDto,
 } from './dto/admin-order.dto.js';
+import { InvoiceService } from './invoice/invoice.service.js';
 import { toAdminOrderDto, toAdminOrderListItemDto } from './order.mapper.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { ORDER_EXPORT_COLUMNS } from './order-export.js';
@@ -46,6 +47,7 @@ export class OrderAdminService {
   constructor(
     private readonly orders: OrderRepository,
     private readonly processing: OrderProcessingService,
+    private readonly invoices: InvoiceService,
   ) {}
 
   async list(query: AdminOrderListQueryDto): Promise<AdminOrderPageDto> {
@@ -80,6 +82,14 @@ export class OrderAdminService {
   /** @throws NotFoundException when there is no such order. */
   async get(orderId: number): Promise<AdminOrderDto> {
     return toAdminOrderDto(await this.find(orderId));
+  }
+
+  /**
+   * The invoice as a PDF; a cancelled order's says so.
+   * @throws NotFoundException when there is no such order.
+   */
+  async invoice(orderId: number): Promise<StreamableFile> {
+    return this.invoices.file(await this.find(orderId));
   }
 
   /**

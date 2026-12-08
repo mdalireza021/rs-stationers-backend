@@ -67,30 +67,30 @@ Orders placed today (Dhaka time, cancelled ones left out), pending, unpaid and u
 
 <details><summary>Fields of <code>data</code></summary>
 
-| Field                                   | Type                       | Rules                                                   | Description                                                          |
-| --------------------------------------- | -------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- |
-| `data.today`                            | object                     |                                                         | Orders placed today in Dhaka, cancelled ones left out.               |
-| `data.today.orderCount`                 | number                     |                                                         |                                                                      |
-| `data.today.orderTotal`                 | number                     |                                                         |                                                                      |
-| `data.pendingOrders`                    | number                     |                                                         | Order status Pending.                                                |
-| `data.unpaidOrders`                     | number                     |                                                         | Payment pending, cancelled orders left out.                          |
-| `data.notYetShippedOrders`              | number                     |                                                         | Not yet shipped, cancelled orders left out.                          |
-| `data.newCustomersToday`                | number                     |                                                         | Accounts created today in Dhaka.                                     |
-| `data.lowStockProducts`                 | number                     |                                                         | Products and combinations with at most `lowStockThreshold` in stock. |
-| `data.lowStockThreshold`                | number                     |                                                         |                                                                      |
-| `data.latestOrders`                     | object[]                   |                                                         | The 5 latest orders, any status.                                     |
-| `data.latestOrders[].orderId`           | number                     |                                                         |                                                                      |
-| `data.latestOrders[].customOrderNumber` | string                     |                                                         |                                                                      |
-| `data.latestOrders[].customerId`        | number or null             |                                                         |                                                                      |
-| `data.latestOrders[].customerName`      | string                     |                                                         | The name on the delivery address.                                    |
-| `data.latestOrders[].customerEmail`     | string or null             |                                                         |                                                                      |
-| `data.latestOrders[].phone`             | string or null             |                                                         | The delivery phone.                                                  |
-| `data.latestOrders[].orderStatus`       | enum                       | one of `Pending`, `Processing`, `Complete`, `Cancelled` |                                                                      |
-| `data.latestOrders[].paymentStatus`     | enum                       | one of `Pending`, `Paid`, `Voided`                      |                                                                      |
-| `data.latestOrders[].shippingStatus`    | enum                       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                      |
-| `data.latestOrders[].itemCount`         | number                     |                                                         |                                                                      |
-| `data.latestOrders[].orderTotal`        | number                     |                                                         |                                                                      |
-| `data.latestOrders[].createdAt`         | string (date-time) or null |                                                         |                                                                      |
+| Field                                   | Type                       | Rules                                                                | Description                                                          |
+| --------------------------------------- | -------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `data.today`                            | object                     |                                                                      | Orders placed today in Dhaka, cancelled ones left out.               |
+| `data.today.orderCount`                 | number                     |                                                                      |                                                                      |
+| `data.today.orderTotal`                 | number                     |                                                                      |                                                                      |
+| `data.pendingOrders`                    | number                     |                                                                      | Order status Pending.                                                |
+| `data.unpaidOrders`                     | number                     |                                                                      | Payment pending, cancelled orders left out.                          |
+| `data.notYetShippedOrders`              | number                     |                                                                      | Not yet shipped, cancelled orders left out.                          |
+| `data.newCustomersToday`                | number                     |                                                                      | Accounts created today in Dhaka.                                     |
+| `data.lowStockProducts`                 | number                     |                                                                      | Products and combinations with at most `lowStockThreshold` in stock. |
+| `data.lowStockThreshold`                | number                     |                                                                      |                                                                      |
+| `data.latestOrders`                     | object[]                   |                                                                      | The 5 latest orders, any status.                                     |
+| `data.latestOrders[].orderId`           | number                     |                                                                      |                                                                      |
+| `data.latestOrders[].customOrderNumber` | string                     |                                                                      |                                                                      |
+| `data.latestOrders[].customerId`        | number or null             |                                                                      |                                                                      |
+| `data.latestOrders[].customerName`      | string                     |                                                                      | The name on the delivery address.                                    |
+| `data.latestOrders[].customerEmail`     | string or null             |                                                                      |                                                                      |
+| `data.latestOrders[].phone`             | string or null             |                                                                      | The delivery phone.                                                  |
+| `data.latestOrders[].orderStatus`       | enum                       | one of `Pending`, `Confirmed`, `Processing`, `Complete`, `Cancelled` |                                                                      |
+| `data.latestOrders[].paymentStatus`     | enum                       | one of `Pending`, `Paid`, `Voided`                                   |                                                                      |
+| `data.latestOrders[].shippingStatus`    | enum                       | one of `NotYetShipped`, `Shipped`, `Delivered`                       |                                                                      |
+| `data.latestOrders[].itemCount`         | number                     |                                                                      |                                                                      |
+| `data.latestOrders[].orderTotal`        | number                     |                                                                      |                                                                      |
+| `data.latestOrders[].createdAt`         | string (date-time) or null |                                                                      |                                                                      |
 
 </details>
 
@@ -172,41 +172,41 @@ How many orders of each status were placed today, this week (from Saturday), thi
 
 <details><summary>Fields of <code>data</code></summary>
 
-| Field                                  | Type     | Rules                                                   | Description                               |
-| -------------------------------------- | -------- | ------------------------------------------------------- | ----------------------------------------- |
-| `data.statuses`                        | object[] |                                                         | Every status, in the order of their life. |
-| `data.statuses[].today`                | object   |                                                         |                                           |
-| `data.statuses[].today.orderCount`     | number   |                                                         |                                           |
-| `data.statuses[].today.orderTotal`     | number   |                                                         |                                           |
-| `data.statuses[].thisWeek`             | object   |                                                         | Since Saturday.                           |
-| `data.statuses[].thisWeek.orderCount`  | number   |                                                         |                                           |
-| `data.statuses[].thisWeek.orderTotal`  | number   |                                                         |                                           |
-| `data.statuses[].thisMonth`            | object   |                                                         |                                           |
-| `data.statuses[].thisMonth.orderCount` | number   |                                                         |                                           |
-| `data.statuses[].thisMonth.orderTotal` | number   |                                                         |                                           |
-| `data.statuses[].thisYear`             | object   |                                                         |                                           |
-| `data.statuses[].thisYear.orderCount`  | number   |                                                         |                                           |
-| `data.statuses[].thisYear.orderTotal`  | number   |                                                         |                                           |
-| `data.statuses[].allTime`              | object   |                                                         |                                           |
-| `data.statuses[].allTime.orderCount`   | number   |                                                         |                                           |
-| `data.statuses[].allTime.orderTotal`   | number   |                                                         |                                           |
-| `data.statuses[].orderStatus`          | enum     | one of `Pending`, `Processing`, `Complete`, `Cancelled` |                                           |
-| `data.sales`                           | object   |                                                         | Every status but Cancelled.               |
-| `data.sales.today`                     | object   |                                                         |                                           |
-| `data.sales.today.orderCount`          | number   |                                                         |                                           |
-| `data.sales.today.orderTotal`          | number   |                                                         |                                           |
-| `data.sales.thisWeek`                  | object   |                                                         | Since Saturday.                           |
-| `data.sales.thisWeek.orderCount`       | number   |                                                         |                                           |
-| `data.sales.thisWeek.orderTotal`       | number   |                                                         |                                           |
-| `data.sales.thisMonth`                 | object   |                                                         |                                           |
-| `data.sales.thisMonth.orderCount`      | number   |                                                         |                                           |
-| `data.sales.thisMonth.orderTotal`      | number   |                                                         |                                           |
-| `data.sales.thisYear`                  | object   |                                                         |                                           |
-| `data.sales.thisYear.orderCount`       | number   |                                                         |                                           |
-| `data.sales.thisYear.orderTotal`       | number   |                                                         |                                           |
-| `data.sales.allTime`                   | object   |                                                         |                                           |
-| `data.sales.allTime.orderCount`        | number   |                                                         |                                           |
-| `data.sales.allTime.orderTotal`        | number   |                                                         |                                           |
+| Field                                  | Type     | Rules                                                                | Description                               |
+| -------------------------------------- | -------- | -------------------------------------------------------------------- | ----------------------------------------- |
+| `data.statuses`                        | object[] |                                                                      | Every status, in the order of their life. |
+| `data.statuses[].today`                | object   |                                                                      |                                           |
+| `data.statuses[].today.orderCount`     | number   |                                                                      |                                           |
+| `data.statuses[].today.orderTotal`     | number   |                                                                      |                                           |
+| `data.statuses[].thisWeek`             | object   |                                                                      | Since Saturday.                           |
+| `data.statuses[].thisWeek.orderCount`  | number   |                                                                      |                                           |
+| `data.statuses[].thisWeek.orderTotal`  | number   |                                                                      |                                           |
+| `data.statuses[].thisMonth`            | object   |                                                                      |                                           |
+| `data.statuses[].thisMonth.orderCount` | number   |                                                                      |                                           |
+| `data.statuses[].thisMonth.orderTotal` | number   |                                                                      |                                           |
+| `data.statuses[].thisYear`             | object   |                                                                      |                                           |
+| `data.statuses[].thisYear.orderCount`  | number   |                                                                      |                                           |
+| `data.statuses[].thisYear.orderTotal`  | number   |                                                                      |                                           |
+| `data.statuses[].allTime`              | object   |                                                                      |                                           |
+| `data.statuses[].allTime.orderCount`   | number   |                                                                      |                                           |
+| `data.statuses[].allTime.orderTotal`   | number   |                                                                      |                                           |
+| `data.statuses[].orderStatus`          | enum     | one of `Pending`, `Confirmed`, `Processing`, `Complete`, `Cancelled` |                                           |
+| `data.sales`                           | object   |                                                                      | Every status but Cancelled.               |
+| `data.sales.today`                     | object   |                                                                      |                                           |
+| `data.sales.today.orderCount`          | number   |                                                                      |                                           |
+| `data.sales.today.orderTotal`          | number   |                                                                      |                                           |
+| `data.sales.thisWeek`                  | object   |                                                                      | Since Saturday.                           |
+| `data.sales.thisWeek.orderCount`       | number   |                                                                      |                                           |
+| `data.sales.thisWeek.orderTotal`       | number   |                                                                      |                                           |
+| `data.sales.thisMonth`                 | object   |                                                                      |                                           |
+| `data.sales.thisMonth.orderCount`      | number   |                                                                      |                                           |
+| `data.sales.thisMonth.orderTotal`      | number   |                                                                      |                                           |
+| `data.sales.thisYear`                  | object   |                                                                      |                                           |
+| `data.sales.thisYear.orderCount`       | number   |                                                                      |                                           |
+| `data.sales.thisYear.orderTotal`       | number   |                                                                      |                                           |
+| `data.sales.allTime`                   | object   |                                                                      |                                           |
+| `data.sales.allTime.orderCount`        | number   |                                                                      |                                           |
+| `data.sales.allTime.orderTotal`        | number   |                                                                      |                                           |
 
 </details>
 
@@ -227,14 +227,14 @@ How many orders were placed in each period and what they total. Cancelled orders
 
 **Parameters**
 
-| Name             | In    | Type   | Required | Rules                                                   | Description                                                                |
-| ---------------- | ----- | ------ | -------- | ------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `createdFrom`    | query | string | no       |                                                         | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
-| `createdTo`      | query | string | no       |                                                         | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `orderStatus`    | query | enum   | no       | one of `Pending`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out.               |
-| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                      |                                                                            |
-| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                            |
-| `period`         | query | enum   | no       | one of `day`, `week`, `month`, `year`; default `"day"`  | How long each bucket is. Weeks start on Saturday.                          |
+| Name             | In    | Type   | Required | Rules                                                                | Description                                                                |
+| ---------------- | ----- | ------ | -------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `createdFrom`    | query | string | no       |                                                                      | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`      | query | string | no       |                                                                      | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `orderStatus`    | query | enum   | no       | one of `Pending`, `Confirmed`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out.               |
+| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                                   |                                                                            |
+| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`                       |                                                                            |
+| `period`         | query | enum   | no       | one of `day`, `week`, `month`, `year`; default `"day"`               | How long each bucket is. Weeks start on Saturday.                          |
 
 **Responses**
 
@@ -417,16 +417,16 @@ Products by quantity sold or by amount (after product discounts), largest first.
 
 **Parameters**
 
-| Name             | In    | Type   | Required | Rules                                                   | Description                                                                |
-| ---------------- | ----- | ------ | -------- | ------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `createdFrom`    | query | string | no       |                                                         | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
-| `createdTo`      | query | string | no       |                                                         | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `orderStatus`    | query | enum   | no       | one of `Pending`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out.               |
-| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                      |                                                                            |
-| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                            |
-| `pageNumber`     | query | number | no       | min 1; max 10000; default `1`                           |                                                                            |
-| `pageSize`       | query | number | no       | min 1; max 100; default `20`                            |                                                                            |
-| `orderBy`        | query | enum   | no       | one of `quantity`, `amount`; default `"quantity"`       | Largest quantity sold, or largest amount, first.                           |
+| Name             | In    | Type   | Required | Rules                                                                | Description                                                                |
+| ---------------- | ----- | ------ | -------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `createdFrom`    | query | string | no       |                                                                      | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`      | query | string | no       |                                                                      | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `orderStatus`    | query | enum   | no       | one of `Pending`, `Confirmed`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out.               |
+| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                                   |                                                                            |
+| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`                       |                                                                            |
+| `pageNumber`     | query | number | no       | min 1; max 10000; default `1`                                        |                                                                            |
+| `pageSize`       | query | number | no       | min 1; max 100; default `20`                                         |                                                                            |
+| `orderBy`        | query | enum   | no       | one of `quantity`, `amount`; default `"quantity"`                    | Largest quantity sold, or largest amount, first.                           |
 
 **Responses**
 
@@ -628,13 +628,13 @@ Orders and their totals per delivery district, largest total first. Cancelled or
 
 **Parameters**
 
-| Name             | In    | Type   | Required | Rules                                                   | Description                                                                |
-| ---------------- | ----- | ------ | -------- | ------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `createdFrom`    | query | string | no       |                                                         | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
-| `createdTo`      | query | string | no       |                                                         | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `orderStatus`    | query | enum   | no       | one of `Pending`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out.               |
-| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                      |                                                                            |
-| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                            |
+| Name             | In    | Type   | Required | Rules                                                                | Description                                                                |
+| ---------------- | ----- | ------ | -------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `createdFrom`    | query | string | no       |                                                                      | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`      | query | string | no       |                                                                      | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `orderStatus`    | query | enum   | no       | one of `Pending`, `Confirmed`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out.               |
+| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                                   |                                                                            |
+| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`                       |                                                                            |
 
 **Responses**
 
@@ -673,16 +673,16 @@ Registered customers by what their orders total or by how many they placed, larg
 
 **Parameters**
 
-| Name             | In    | Type   | Required | Rules                                                   | Description                                                                |
-| ---------------- | ----- | ------ | -------- | ------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `createdFrom`    | query | string | no       |                                                         | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
-| `createdTo`      | query | string | no       |                                                         | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
-| `orderStatus`    | query | enum   | no       | one of `Pending`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out.               |
-| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                      |                                                                            |
-| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`          |                                                                            |
-| `pageNumber`     | query | number | no       | min 1; max 10000; default `1`                           |                                                                            |
-| `pageSize`       | query | number | no       | min 1; max 100; default `20`                            |                                                                            |
-| `orderBy`        | query | enum   | no       | one of `total`, `count`; default `"total"`              | Largest order total, or most orders, first.                                |
+| Name             | In    | Type   | Required | Rules                                                                | Description                                                                |
+| ---------------- | ----- | ------ | -------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `createdFrom`    | query | string | no       |                                                                      | At or after. A date alone (`2026-12-31`) is that whole day in Dhaka time.  |
+| `createdTo`      | query | string | no       |                                                                      | At or before. A date alone (`2026-12-31`) is that whole day in Dhaka time. |
+| `orderStatus`    | query | enum   | no       | one of `Pending`, `Confirmed`, `Processing`, `Complete`, `Cancelled` | Only this status. Without it, cancelled orders are left out.               |
+| `paymentStatus`  | query | enum   | no       | one of `Pending`, `Paid`, `Voided`                                   |                                                                            |
+| `shippingStatus` | query | enum   | no       | one of `NotYetShipped`, `Shipped`, `Delivered`                       |                                                                            |
+| `pageNumber`     | query | number | no       | min 1; max 10000; default `1`                                        |                                                                            |
+| `pageSize`       | query | number | no       | min 1; max 100; default `20`                                         |                                                                            |
+| `orderBy`        | query | enum   | no       | one of `total`, `count`; default `"total"`                           | Largest order total, or most orders, first.                                |
 
 **Responses**
 

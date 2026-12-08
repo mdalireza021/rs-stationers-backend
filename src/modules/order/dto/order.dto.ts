@@ -301,6 +301,13 @@ export class OrderDetailsDto extends OrderTotalsDto {
       "Whether the customer can still cancel it: it is Pending, not shipped and not paid. Always false for a guest's order.",
   })
   IsCancellable: boolean;
+
+  @ApiProperty({
+    example: true,
+    description:
+      'Whether `GET order/{orderId}/invoice` gives a PDF invoice: every order that is not cancelled.',
+  })
+  IsInvoiceAvailable: boolean;
 }
 
 export class OrderDetailsResponseDto {

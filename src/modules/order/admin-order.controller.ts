@@ -45,6 +45,7 @@ import {
   AdminOrderPageResponseDto,
   AdminOrderResponseDto,
 } from './dto/admin-order.dto.js';
+import { InvoiceRoute } from './invoice/invoice-route.decorator.js';
 import { OrderAdminService } from './order-admin.service.js';
 import { OrderEditService } from './order-edit.service.js';
 import { OrderAction } from './order-state.js';
@@ -125,6 +126,21 @@ export class AdminOrderController {
     @Param(ORDER_ID, ParsePositiveIntPipe) orderId: number,
   ): Promise<AdminOrderDto> {
     return this.orders.get(orderId);
+  }
+
+  @Get(':orderId/invoice')
+  @InvoiceRoute()
+  @AuditRead()
+  @ApiOperation({
+    summary: 'Download an invoice (PDF)',
+    description: `${ADMIN_NOTE} Any order; a cancelled one is marked CANCELLED.`,
+  })
+  @ORDER_ID_PARAM
+  @NOT_FOUND_DOCS
+  invoice(
+    @Param(ORDER_ID, ParsePositiveIntPipe) orderId: number,
+  ): Promise<StreamableFile> {
+    return this.orders.invoice(orderId);
   }
 
   @Post(':orderId/confirm')

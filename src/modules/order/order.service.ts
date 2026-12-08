@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  type StreamableFile,
 } from '@nestjs/common';
 import { totalPages } from '../../common/paging.js';
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
@@ -19,7 +20,12 @@ import type {
   OrderListResponseDto,
   ReorderResponseDto,
 } from './dto/order.dto.js';
-import { toOrderDetailsDto, toOrderSummaryDto } from './order.mapper.js';
+import { InvoiceService } from './invoice/invoice.service.js';
+import {
+  isInvoiceAvailable,
+  toOrderDetailsDto,
+  toOrderSummaryDto,
+} from './order.mapper.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { OrderRepository } from './order.repository.js';
 import { OrderAction } from './order-state.js';
@@ -54,6 +60,7 @@ export class OrderService {
     private readonly products: ProductRepository,
     private readonly shoppingCart: ShoppingCartService,
     private readonly cart: ShoppingCartRepository,
+    private readonly invoices: InvoiceService,
   ) {}
 
   /** The customer's orders, newest first. */
@@ -86,6 +93,25 @@ export class OrderService {
   ): Promise<OrderDetailsResponseDto> {
     const { order } = await this.ownOrder(session, orderId);
     return { Data: toOrderDetailsDto(order), Message: '', ErrorList: [''] };
+  }
+
+  /**
+   * The order's invoice as a PDF.
+   * @throws NotFoundException when it is not one of the customer's orders.
+   * @throws BadRequestException when the order is cancelled.
+   */
+  async invoice(
+    session: CustomerTokenClaims,
+    orderId: number,
+  ): Promise<StreamableFile> {
+    const { order } = await this.ownOrder(session, orderId);
+    if (!isInvoiceAvailable(order)) {
+      throw new BadRequestException({
+        message: 'The invoice is not available',
+        errors: ['A cancelled order has no invoice'],
+      });
+    }
+    return this.invoices.file(order);
   }
 
   /**

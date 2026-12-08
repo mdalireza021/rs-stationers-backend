@@ -50,6 +50,8 @@ describe('ShippingAdminService', () => {
     update: vi.fn(),
     delete: vi.fn(),
     deleteByMethod: vi.fn(),
+    upsertDistrictRates: vi.fn(),
+    deleteCityRates: vi.fn(),
   };
   const directory = { addressChoices: vi.fn() };
 
@@ -191,6 +193,46 @@ describe('ShippingAdminService', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
     await expect(service.getRate(9)).rejects.toBeInstanceOf(NotFoundException);
     expect(directory.addressChoices).not.toHaveBeenCalled();
+  });
+
+  it('sets district rates, removing area rates only when asked', async () => {
+    rates.upsertDistrictRates.mockResolvedValue([dhakaRate]);
+    rates.deleteCityRates.mockResolvedValue(2);
+    const form = { shippingMethodId: 1, districtIds: [14], rate: 60 };
+
+    await expect(service.setDistrictRates(form)).resolves.toEqual({
+      rates: [dhakaRate],
+      removedAreaRates: 0,
+    });
+    expect(rates.upsertDistrictRates).toHaveBeenCalledWith(1, [14], 60);
+    expect(rates.deleteCityRates).not.toHaveBeenCalled();
+
+    await expect(
+      service.setDistrictRates({ ...form, removeAreaRates: true }),
+    ).resolves.toMatchObject({ removedAreaRates: 2 });
+    expect(rates.deleteCityRates).toHaveBeenCalledWith(1, [14]);
+  });
+
+  it('saves no district rate when the method or any district is invalid', async () => {
+    methods.findById.mockResolvedValue(null);
+
+    await expect(
+      service.setDistrictRates({
+        shippingMethodId: 7,
+        districtIds: [14, 98, 99],
+        rate: 60,
+      }),
+    ).rejects.toMatchObject({
+      response: {
+        message: RATE_NOT_VALID_MESSAGE,
+        errors: [
+          'There is no shipping method with id 7',
+          'District 98 is not a published district',
+          'District 99 is not a published district',
+        ],
+      },
+    });
+    expect(rates.upsertDistrictRates).not.toHaveBeenCalled();
   });
 
   it('lists a page of rates', async () => {

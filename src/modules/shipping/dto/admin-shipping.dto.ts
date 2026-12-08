@@ -1,6 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
   IsInt,
   IsNotEmpty,
@@ -24,6 +28,8 @@ import { unlessNull } from '../../../common/validators/nullable.validator.js';
 const MAX_RATE = 1_000_000;
 const AMOUNT = { allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 };
 const MAX_DISPLAY_ORDER = 1_000_000;
+/** Most districts one bulk request prices; Bangladesh has 64. */
+const MAX_BULK_DISTRICTS = 500;
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
@@ -200,6 +206,71 @@ export class AdminShippingRatePageResponseDto extends ApiSuccessResponseDto<Admi
 
   @ApiProperty({ type: () => AdminShippingRatePageDto })
   data: AdminShippingRatePageDto;
+}
+
+/** Body of `PUT /admin/shipping/rates/districts`. */
+export class DistrictRatesFormDto {
+  @ApiProperty({ minimum: 1, maximum: MAX_ID, example: 1 })
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
+  shippingMethodId: number;
+
+  @ApiProperty({
+    type: [Number],
+    example: [10, 14],
+    minItems: 1,
+    maxItems: MAX_BULK_DISTRICTS,
+    uniqueItems: true,
+    description: 'Published districts that get this rate.',
+  })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(MAX_BULK_DISTRICTS)
+  @ArrayUnique()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(MAX_ID, { each: true })
+  districtIds: number[];
+
+  @ApiProperty({
+    minimum: 0,
+    maximum: MAX_RATE,
+    example: 150,
+    description: 'In Taka.',
+  })
+  @IsNumber(AMOUNT)
+  @Min(0)
+  @Max(MAX_RATE)
+  rate: number;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Also delete the area (city) rates of the method in these districts, so every area charges `rate`. Otherwise they stay and apply before the district rate.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  removeAreaRates?: boolean;
+}
+
+export class AdminDistrictRatesDto {
+  @ApiProperty({
+    type: () => [AdminShippingRateDto],
+    description: 'The district rates of the districts sent.',
+  })
+  rates: AdminShippingRateDto[];
+
+  @ApiProperty({ example: 0 })
+  removedAreaRates: number;
+}
+
+export class AdminDistrictRatesResponseDto extends ApiSuccessResponseDto<AdminDistrictRatesDto> {
+  @ApiProperty({ example: 'District rates saved' })
+  declare message: string;
+
+  @ApiProperty({ type: () => AdminDistrictRatesDto })
+  data: AdminDistrictRatesDto;
 }
 
 /** Query of `GET /admin/shipping/rates`. */

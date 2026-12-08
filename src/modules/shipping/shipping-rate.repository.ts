@@ -123,6 +123,59 @@ export class ShippingRateRepository {
     }
   }
 
+  /**
+   * Gives each district this district-wide rate of the method, creating the
+   * rate or replacing its amount, and returns them by district. Safe to
+   * repeat and to run at the same time as another request.
+   */
+  async upsertDistrictRates(
+    shippingMethodId: number,
+    districtIds: readonly number[],
+    rate: number,
+  ): Promise<ShippingRate[]> {
+    // Used only by the rates that are new; the gaps this leaves are harmless.
+    const ids = await this.ids.reserve(
+      ID_SEQUENCES.SHIPPING_RATE,
+      districtIds.length,
+    );
+    await this.rates.bulkWrite(
+      districtIds.map((districtId, index) => ({
+        updateOne: {
+          filter: { shippingMethodId, districtId, cityId: null },
+          update: {
+            $set: { rate },
+            $setOnInsert: { shippingRateId: ids[index] },
+          },
+          upsert: true,
+        },
+      })),
+    );
+    return this.rates
+      .find({
+        shippingMethodId,
+        districtId: { $in: [...districtIds] },
+        cityId: null,
+      })
+      .sort(PLACE_ORDER)
+      .lean<ShippingRate[]>()
+      .exec();
+  }
+
+  /** Deletes the method's city rates in these districts; returns how many. */
+  async deleteCityRates(
+    shippingMethodId: number,
+    districtIds: readonly number[],
+  ): Promise<number> {
+    const result = await this.rates
+      .deleteMany({
+        shippingMethodId,
+        districtId: { $in: [...districtIds] },
+        cityId: { $ne: null },
+      })
+      .exec();
+    return result.deletedCount;
+  }
+
   /** Deletes the rate; false when there is no such rate. */
   async delete(shippingRateId: number): Promise<boolean> {
     const result = await this.rates.deleteOne({ shippingRateId }).exec();

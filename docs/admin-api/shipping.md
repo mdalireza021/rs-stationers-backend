@@ -4,18 +4,19 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method   | Path                                                                                         | What it does              | Permission       |
-| -------- | -------------------------------------------------------------------------------------------- | ------------------------- | ---------------- |
-| `GET`    | [`/admin/shipping/methods`](#get-adminshippingmethods)                                       | List shipping methods     | `ManageShipping` |
-| `POST`   | [`/admin/shipping/methods`](#post-adminshippingmethods)                                      | Create a shipping method  | `ManageShipping` |
-| `GET`    | [`/admin/shipping/methods/{shippingMethodId}`](#get-adminshippingmethodsshippingmethodid)    | Get a shipping method     | `ManageShipping` |
-| `PUT`    | [`/admin/shipping/methods/{shippingMethodId}`](#put-adminshippingmethodsshippingmethodid)    | Replace a shipping method | `ManageShipping` |
-| `DELETE` | [`/admin/shipping/methods/{shippingMethodId}`](#delete-adminshippingmethodsshippingmethodid) | Delete a shipping method  | `ManageShipping` |
-| `GET`    | [`/admin/shipping/rates`](#get-adminshippingrates)                                           | List shipping rates       | `ManageShipping` |
-| `POST`   | [`/admin/shipping/rates`](#post-adminshippingrates)                                          | Create a shipping rate    | `ManageShipping` |
-| `GET`    | [`/admin/shipping/rates/{shippingRateId}`](#get-adminshippingratesshippingrateid)            | Get a shipping rate       | `ManageShipping` |
-| `PUT`    | [`/admin/shipping/rates/{shippingRateId}`](#put-adminshippingratesshippingrateid)            | Replace a shipping rate   | `ManageShipping` |
-| `DELETE` | [`/admin/shipping/rates/{shippingRateId}`](#delete-adminshippingratesshippingrateid)         | Delete a shipping rate    | `ManageShipping` |
+| Method   | Path                                                                                         | What it does                    | Permission       |
+| -------- | -------------------------------------------------------------------------------------------- | ------------------------------- | ---------------- |
+| `GET`    | [`/admin/shipping/methods`](#get-adminshippingmethods)                                       | List shipping methods           | `ManageShipping` |
+| `POST`   | [`/admin/shipping/methods`](#post-adminshippingmethods)                                      | Create a shipping method        | `ManageShipping` |
+| `GET`    | [`/admin/shipping/methods/{shippingMethodId}`](#get-adminshippingmethodsshippingmethodid)    | Get a shipping method           | `ManageShipping` |
+| `PUT`    | [`/admin/shipping/methods/{shippingMethodId}`](#put-adminshippingmethodsshippingmethodid)    | Replace a shipping method       | `ManageShipping` |
+| `DELETE` | [`/admin/shipping/methods/{shippingMethodId}`](#delete-adminshippingmethodsshippingmethodid) | Delete a shipping method        | `ManageShipping` |
+| `GET`    | [`/admin/shipping/rates`](#get-adminshippingrates)                                           | List shipping rates             | `ManageShipping` |
+| `POST`   | [`/admin/shipping/rates`](#post-adminshippingrates)                                          | Create a shipping rate          | `ManageShipping` |
+| `GET`    | [`/admin/shipping/rates/{shippingRateId}`](#get-adminshippingratesshippingrateid)            | Get a shipping rate             | `ManageShipping` |
+| `PUT`    | [`/admin/shipping/rates/{shippingRateId}`](#put-adminshippingratesshippingrateid)            | Replace a shipping rate         | `ManageShipping` |
+| `DELETE` | [`/admin/shipping/rates/{shippingRateId}`](#delete-adminshippingratesshippingrateid)         | Delete a shipping rate          | `ManageShipping` |
+| `PUT`    | [`/admin/shipping/rates/districts`](#put-adminshippingratesdistricts)                        | Set one rate for many districts | `ManageShipping` |
 
 ### GET /admin/shipping/methods
 
@@ -529,3 +530,77 @@ Permission: `ManageShipping`.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageShipping` permission.
 - **404** There is no such shipping rate.
+
+---
+
+### PUT /admin/shipping/rates/districts
+
+**Set one rate for many districts**
+
+Permission: `ManageShipping`.
+
+Creates or replaces the district rate (`cityId` null) of the method in every district sent; other districts and the default rate are untouched. Area rates keep applying before the district rate unless `removeAreaRates` is true. Nothing is saved when the method or any district is invalid. Repeating the request is safe.
+
+**Request body** (`application/json`, required)
+
+| Field              | Type     | Required | Rules                      | Description                                                                                                                                               |
+| ------------------ | -------- | -------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shippingMethodId` | number   | yes      | min 1; max 2147483647      |                                                                                                                                                           |
+| `districtIds`      | number[] | yes      | min 1 items; max 500 items | Published districts that get this rate.                                                                                                                   |
+| `rate`             | number   | yes      | min 0; max 1000000         | In Taka.                                                                                                                                                  |
+| `removeAreaRates`  | boolean  | no       | default `false`            | Also delete the area (city) rates of the method in these districts, so every area charges `rate`. Otherwise they stay and apply before the district rate. |
+
+Example:
+
+```json
+{
+  "shippingMethodId": 1,
+  "districtIds": [10, 14],
+  "rate": 150,
+  "removeAreaRates": false
+}
+```
+
+**Responses**
+
+- **200** Success
+
+```json
+{
+  "success": true,
+  "message": "District rates saved",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "rates": [
+      {
+        "shippingRateId": 1,
+        "shippingMethodId": 1,
+        "districtId": 14,
+        "cityId": null,
+        "rate": 60,
+        "createdAt": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "removedAreaRates": 0
+  }
+}
+```
+
+<details><summary>Fields of <code>data</code></summary>
+
+| Field                           | Type                       | Rules | Description                               |
+| ------------------------------- | -------------------------- | ----- | ----------------------------------------- |
+| `data.rates`                    | object[]                   |       | The district rates of the districts sent. |
+| `data.rates[].shippingRateId`   | number                     |       |                                           |
+| `data.rates[].shippingMethodId` | number                     |       |                                           |
+| `data.rates[].districtId`       | number or null             |       |                                           |
+| `data.rates[].cityId`           | number or null             |       |                                           |
+| `data.rates[].rate`             | number                     |       |                                           |
+| `data.rates[].createdAt`        | string (date-time) or null |       |                                           |
+| `data.removedAreaRates`         | number                     |       |                                           |
+
+</details>
+
+- **400** The headers or the body are invalid, or the item breaks a rule. `errors` lists every problem.
+- **401** The `Token` header is missing, invalid or expired.
+- **403** The customer's roles do not grant the `ManageShipping` permission.

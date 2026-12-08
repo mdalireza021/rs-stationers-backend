@@ -6077,6 +6077,75 @@
         ]
       }
     },
+    "/api/v1/admin/shipping/rates/districts": {
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. Creates or replaces the district rate (`cityId` null) of the method in every district sent; other districts and the default rate are untouched. Area rates keep applying before the district rate unless `removeAreaRates` is true. Nothing is saved when the method or any district is invalid. Repeating the request is safe.",
+        "operationId": "AdminShippingController_setDistrictRates",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DistrictRatesFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDistrictRatesResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The headers or the body are invalid, or the item breaks a rule. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageShipping` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Set one rate for many districts",
+        "tags": [
+          "Admin - Shipping"
+        ]
+      }
+    },
     "/api/v1/admin/topics": {
       "get": {
         "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. A page of topics, published or not, in display order then by title, without their bodies. Filter by part of the system name or title, or by published state.",
@@ -6898,9 +6967,182 @@
         ]
       }
     },
+    "/api/v1/admin/orders/{orderId}/invoice": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageOrders` permission. Any order; a cancelled one is marked CANCELLED.",
+        "operationId": "AdminOrderController_invoice",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invoice, as `invoice-<order number>.pdf`.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageOrders` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such order.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Download an invoice (PDF)",
+        "tags": [
+          "Admin - Orders"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{orderId}/confirm": {
+      "post": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageOrders` permission. Pending → Confirmed. The customer can no longer cancel it.",
+        "operationId": "AdminOrderController_confirm",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageOrders` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The order's state does not allow it (e.g. it was already shipped, or is cancelled), or someone changed the order first. `errors` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Confirm an order",
+        "tags": [
+          "Admin - Orders"
+        ]
+      }
+    },
     "/api/v1/admin/orders/{orderId}/process": {
       "post": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageOrders` permission. Pending → Processing. The customer can no longer cancel it.",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageOrders` permission. Confirmed → Processing.",
         "operationId": "AdminOrderController_process",
         "parameters": [
           {
@@ -7547,7 +7789,7 @@
     },
     "/api/v1/admin/orders/{orderId}/items": {
       "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageOrders` permission. Replaces the items with `items`. A line with the product and attribute values of an item keeps that item at the new quantity, with its unit price and discount per unit; items left out are removed. Other lines are new, priced now with the customer's product discounts (coupon codes and limited discounts do not apply); `unitPrice` sets a line's price instead. More stock is taken and less put back in the same transaction. Only while the order is Pending or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageOrders` permission. Replaces the items with `items`. A line with the product and attribute values of an item keeps that item at the new quantity, with its unit price and discount per unit; items left out are removed. Other lines are new, priced now with the customer's product discounts (coupon codes and limited discounts do not apply); `unitPrice` sets a line's price instead. More stock is taken and less put back in the same transaction. Only while the order is Pending, Confirmed or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.",
         "operationId": "AdminOrderController_editItems",
         "parameters": [
           {
@@ -7648,7 +7890,7 @@
     },
     "/api/v1/admin/orders/{orderId}/addresses": {
       "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageOrders` permission. Replaces the delivery address, the billing address or both, with the address book's rules (published district and city). Only while the order is Pending or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageOrders` permission. Replaces the delivery address, the billing address or both, with the address book's rules (published district and city). Only while the order is Pending, Confirmed or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.",
         "operationId": "AdminOrderController_editAddresses",
         "parameters": [
           {
@@ -8403,6 +8645,194 @@
         "summary": "Upload a picture",
         "tags": [
           "Admin - Pictures"
+        ]
+      }
+    },
+    "/api/v1/admin/directory/import": {
+      "post": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageDirectory` permission. Send a UTF-8 CSV file as the multipart field `file`: the headings `District,Area`, then one area a row (`Area` may be empty), at most 5,000 rows and 1 MB. Places the directory does not have are added, published; names match ignoring case, and existing places are not changed. Any invalid row refuses the whole file. `dryRun=true` saves nothing.",
+        "operationId": "AdminDirectoryController_importPlaces",
+        "parameters": [
+          {
+            "name": "dryRun",
+            "required": false,
+            "in": "query",
+            "description": "`true` checks the file and saves nothing.",
+            "schema": {
+              "default": "false",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceImportResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, or an invalid one; `errors` names each bad row. Nothing was saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageDirectory` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A place was added meanwhile; nothing was saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than 1 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Import districts and areas",
+        "tags": [
+          "Admin - Directory"
+        ]
+      }
+    },
+    "/api/v1/admin/directory/export": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageDirectory` permission. Every district and area, published or not, as the import reads them. A UTF-8 CSV file (with a BOM, for Excel) of everything that passes the filters, as an attachment. Text a spreadsheet would run as a formula starts with `'`. At most 10,000 rows and 4 MB: narrow the filters for more. Each export is written to the activity log with its filters.",
+        "operationId": "AdminDirectoryController_exportPlaces",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The CSV file.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageDirectory` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "More rows or bytes than an export allows.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Export districts and areas",
+        "tags": [
+          "Admin - Directory"
         ]
       }
     },
@@ -13101,6 +13531,52 @@
           "data"
         ]
       },
+      "AdminDistrictRatesDto": {
+        "type": "object",
+        "properties": {
+          "rates": {
+            "description": "The district rates of the districts sent.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminShippingRateDto"
+            }
+          },
+          "removedAreaRates": {
+            "type": "number",
+            "example": 0
+          }
+        },
+        "required": [
+          "rates",
+          "removedAreaRates"
+        ]
+      },
+      "AdminDistrictRatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "District rates saved"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminDistrictRatesDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
       "AdminDistrictResponseDto": {
         "type": "object",
         "properties": {
@@ -14608,6 +15084,16 @@
             "type": "string",
             "nullable": true
           },
+          "confirmedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "processingAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
           "paidAt": {
             "format": "date-time",
             "type": "string",
@@ -14643,7 +15129,7 @@
           "editable": {
             "type": "boolean",
             "example": true,
-            "description": "Whether the items and addresses can be edited: Pending or Processing, not shipped and not paid."
+            "description": "Whether the items and addresses can be edited: Pending, Confirmed or Processing, not shipped and not paid."
           }
         },
         "required": [
@@ -14671,6 +15157,8 @@
           "customerNote",
           "notes",
           "createdAt",
+          "confirmedAt",
+          "processingAt",
           "paidAt",
           "shippedAt",
           "deliveredAt",
@@ -16813,6 +17301,48 @@
           "AssignedToOrderSubTotal"
         ]
       },
+      "DistrictRatesFormDto": {
+        "type": "object",
+        "properties": {
+          "shippingMethodId": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 1
+          },
+          "districtIds": {
+            "example": [
+              10,
+              14
+            ],
+            "minItems": 1,
+            "maxItems": 500,
+            "uniqueItems": true,
+            "description": "Published districts that get this rate.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "rate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "example": 150,
+            "description": "In Taka."
+          },
+          "removeAreaRates": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also delete the area (city) rates of the method in these districts, so every area charges `rate`. Otherwise they stay and apply before the district rate."
+          }
+        },
+        "required": [
+          "shippingMethodId",
+          "districtIds",
+          "rate"
+        ]
+      },
       "EmailTemplate": {
         "type": "string",
         "enum": [
@@ -17170,6 +17700,7 @@
         "type": "string",
         "enum": [
           "Pending",
+          "Confirmed",
           "Processing",
           "Complete",
           "Cancelled"
@@ -17237,6 +17768,75 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "PlaceImportResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Directory imported"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PlaceImportResultDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "PlaceImportResultDto": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean",
+            "example": false
+          },
+          "totalRows": {
+            "type": "number",
+            "example": 503,
+            "description": "Rows with a district."
+          },
+          "districtsAdded": {
+            "type": "number",
+            "example": 0
+          },
+          "areasAdded": {
+            "type": "number",
+            "example": 503
+          },
+          "rowsSkipped": {
+            "type": "number",
+            "example": 0,
+            "description": "Rows that add nothing: their places exist or came earlier in the file."
+          },
+          "newDistricts": {
+            "example": [],
+            "description": "The districts added; give them shipping rates.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "dryRun",
+          "totalRows",
+          "districtsAdded",
+          "areasAdded",
+          "rowsSkipped",
+          "newDistricts"
         ]
       },
       "ProductAttributeFormDto": {

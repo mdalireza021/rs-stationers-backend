@@ -12,8 +12,8 @@ const exec = <T>(value: T) => ({ exec: () => Promise.resolve(value) });
 const lean = <T>(value: T) => ({ lean: () => exec(value) });
 
 describe('ShippingRateRepository', () => {
-  const model = { find: vi.fn(), create: vi.fn() };
-  const ids = { next: vi.fn() };
+  const model = { find: vi.fn(), create: vi.fn(), bulkWrite: vi.fn() };
+  const ids = { next: vi.fn(), reserve: vi.fn() };
   let repository: ShippingRateRepository;
 
   beforeEach(async () => {
@@ -73,5 +73,25 @@ describe('ShippingRateRepository', () => {
       new DuplicateShippingRateError(input),
     );
     expect(model.create).toHaveBeenCalledWith({ ...input, shippingRateId: 5 });
+  });
+
+  it('upserts one district-wide rate per district', async () => {
+    ids.reserve.mockResolvedValue([7, 8]);
+    model.find.mockReturnValue({ sort: () => lean([]) });
+
+    await repository.upsertDistrictRates(1, [14, 10], 80);
+
+    expect(model.bulkWrite).toHaveBeenCalledWith(
+      [14, 10].map((districtId, index) => ({
+        updateOne: {
+          filter: { shippingMethodId: 1, districtId, cityId: null },
+          update: {
+            $set: { rate: 80 },
+            $setOnInsert: { shippingRateId: 7 + index },
+          },
+          upsert: true,
+        },
+      })),
+    );
   });
 });

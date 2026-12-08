@@ -134,6 +134,10 @@ export function toOrderInput(
 const isCancellable = (order: Order): boolean =>
   order.customerId !== null && isCancellableByCustomer(stateOf(order));
 
+/** Customers get an invoice for every order that is not cancelled. */
+export const isInvoiceAvailable = (order: Order): boolean =>
+  order.orderStatus !== OrderStatus.Cancelled;
+
 export function toOrderAddressDto(address: OrderAddress): OrderAddressDto {
   const { addressType, fullName, streetAddress } = addressText(address);
   return {
@@ -260,6 +264,7 @@ export function toOrderDetailsDto(order: Order): OrderDetailsDto {
       .filter((note) => note.displayToCustomer)
       .map((note) => ({ Note: note.note, CreatedOn: note.createdAt })),
     IsCancellable: isCancellable(order),
+    IsInvoiceAvailable: isInvoiceAvailable(order),
     ...toTotalsDto(totalsOf(order), order.discounts ?? []),
   };
 }

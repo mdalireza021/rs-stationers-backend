@@ -31,6 +31,13 @@ curl -s localhost:3100/api/v1/health
 A `ERR_REQUIRE_ESM` in the output names the offending package pair. Prefer an ESM or dual
 (CJS + ESM) package, an older release that is dual, or a small in-repo replacement.
 
+## PDF invoices (`pdfkit`)
+
+- `src/modules/order/invoice/invoice.pdf.ts` imports Helvetica and registers it. Without that,
+  pdfkit reads font metrics from disk on first use, which a deployment may not package. Register
+  any further built-in font the same way.
+- The built-in fonts are Latin only. Bangla needs an embedded Unicode font (not added).
+
 ## `src/main.ts` rules
 
 - **Keep `bufferLogs: false`** in `NestFactory.create`. With `bufferLogs: true` the function never

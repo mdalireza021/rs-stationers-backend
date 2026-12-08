@@ -3877,6 +3877,79 @@
         ]
       }
     },
+    "/api/v1/order/{orderId}/invoice": {
+      "get": {
+        "description": "Requires the `deviceId` header and a valid customer `Token`: the signed-in customer's own orders only. The response is the file itself, not the JSON envelope; errors keep the envelope.",
+        "operationId": "OrderController_invoice",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            },
+            "description": "The order id (`OrderId`)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invoice, as `invoice-<order number>.pdf`.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The order is cancelled.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The signed-in customer has no such order.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Download the invoice (PDF)",
+        "tags": [
+          "Order"
+        ]
+      }
+    },
     "/api/v1/order/{orderId}/cancel": {
       "post": {
         "description": "Requires the `deviceId` header and a valid customer `Token`: the signed-in customer's own orders only. Only while the order is Pending: not yet processed, shipped or paid (`IsCancellable`). The products go back into stock. Returns the cancelled order.",
@@ -6636,6 +6709,18 @@
           "ErrorList"
         ]
       },
+      "CustomerOrderStatus": {
+        "type": "string",
+        "enum": [
+          "OrderPlaced",
+          "Confirmed",
+          "Processing",
+          "Delivering",
+          "Delivered",
+          "Cancelled"
+        ],
+        "description": "The status to show the customer."
+      },
       "CustomerPasswordRecoveryCheckRequestDto": {
         "type": "object",
         "properties": {
@@ -7723,6 +7808,27 @@
               }
             ]
           },
+          "Status": {
+            "example": "Processing",
+            "description": "The status to show the customer.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerOrderStatus"
+              }
+            ]
+          },
+          "StatusName": {
+            "type": "string",
+            "example": "Processing",
+            "description": "`Status` as text."
+          },
+          "StatusHistory": {
+            "description": "Every step for an active order; for a cancelled one, the steps it reached, then Cancelled.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderStatusStepDto"
+            }
+          },
           "Items": {
             "type": "array",
             "items": {
@@ -7763,6 +7869,11 @@
             "type": "boolean",
             "example": true,
             "description": "Whether the customer can still cancel it: it is Pending, not shipped and not paid. Always false for a guest's order."
+          },
+          "IsInvoiceAvailable": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether `GET order/{orderId}/invoice` gives a PDF invoice: every order that is not cancelled."
           }
         },
         "required": [
@@ -7785,6 +7896,9 @@
           "OrderStatus",
           "PaymentStatus",
           "ShippingStatus",
+          "Status",
+          "StatusName",
+          "StatusHistory",
           "Items",
           "ShippingAddress",
           "BillingAddress",
@@ -7793,7 +7907,8 @@
           "PaymentMethodName",
           "CustomerNote",
           "Notes",
-          "IsCancellable"
+          "IsCancellable",
+          "IsInvoiceAvailable"
         ]
       },
       "OrderDetailsResponseDto": {
@@ -8017,9 +8132,45 @@
         "type": "string",
         "enum": [
           "Pending",
+          "Confirmed",
           "Processing",
           "Complete",
           "Cancelled"
+        ]
+      },
+      "OrderStatusStepDto": {
+        "type": "object",
+        "properties": {
+          "Status": {
+            "example": "Processing",
+            "description": "The status to show the customer.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerOrderStatus"
+              }
+            ]
+          },
+          "StatusName": {
+            "type": "string",
+            "example": "Processing",
+            "description": "`Status` as text."
+          },
+          "Date": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Null for a step not reached, or reached before its date was recorded."
+          },
+          "IsCompleted": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "Status",
+          "StatusName",
+          "Date",
+          "IsCompleted"
         ]
       },
       "OrderSummaryDto": {
@@ -8061,6 +8212,28 @@
               }
             ]
           },
+          "Status": {
+            "example": "Processing",
+            "description": "The status to show the customer.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerOrderStatus"
+              }
+            ]
+          },
+          "StatusName": {
+            "type": "string",
+            "example": "Processing",
+            "description": "`Status` as text."
+          },
+          "PaymentMethod": {
+            "type": "string",
+            "example": "Payments.CashOnDelivery"
+          },
+          "PaymentMethodName": {
+            "type": "string",
+            "example": "Cash on delivery"
+          },
           "ItemCount": {
             "type": "number",
             "example": 3,
@@ -8087,6 +8260,10 @@
           "OrderStatus",
           "PaymentStatus",
           "ShippingStatus",
+          "Status",
+          "StatusName",
+          "PaymentMethod",
+          "PaymentMethodName",
           "ItemCount",
           "OrderTotal",
           "FormattedOrderTotal",

@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { csvLines } from '../../../test/fixtures/csv.js';
 import { placedOrder } from '../../../test/fixtures/order.fixtures.js';
 import { EXPORT_READ_LIMIT } from '../../common/csv/csv-export.js';
+import { InvoiceService } from './invoice/invoice.service.js';
 import { OrderAdminService } from './order-admin.service.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { OrderRepository } from './order.repository.js';
@@ -20,6 +21,7 @@ describe('OrderAdminService', () => {
     addNote: vi.fn(),
   };
   const processing = { apply: vi.fn() };
+  const invoices = { file: vi.fn() };
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -28,6 +30,7 @@ describe('OrderAdminService', () => {
         OrderAdminService,
         { provide: OrderRepository, useValue: orders },
         { provide: OrderProcessingService, useValue: processing },
+        { provide: InvoiceService, useValue: invoices },
       ],
     }).compile();
     service = moduleRef.get(OrderAdminService);
@@ -59,6 +62,16 @@ describe('OrderAdminService', () => {
     );
     expect(row.split(',')).toContain(String(order.orderTotal));
     expect(end).toBe('');
+  });
+
+  it('gives the invoice of any order, cancelled ones too', async () => {
+    const order = placedOrder({ orderStatus: OrderStatus.Cancelled });
+    orders.findById.mockResolvedValue(order);
+    await service.invoice(7);
+    expect(invoices.file).toHaveBeenCalledWith(order);
+
+    orders.findById.mockResolvedValue(null);
+    await expect(service.invoice(8)).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('pages orders with the filters', async () => {

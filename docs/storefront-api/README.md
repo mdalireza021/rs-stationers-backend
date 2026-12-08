@@ -3,7 +3,7 @@
 # Storefront API reference
 
 For the storefront mobile app team. Every storefront endpoint with its HTTP method, path, parameters,
-request body and response JSON. 52 endpoints in 11 areas.
+request body and response JSON. 53 endpoints in 11 areas.
 
 Start with the [developer guide](developer-guide.md): the flows, the order to build the screens in
 and the rules that cause most bugs. This reference is the field-level detail.
@@ -75,7 +75,7 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 - [Product](product.md): 2 endpoints
 - [Wishlist](wishlist.md): 4 endpoints
 - [Checkout](checkout.md): 2 endpoints
-- [Order](order.md): 4 endpoints
+- [Order](order.md): 5 endpoints
 - [App start](app-start.md): 1 endpoints
 
 ## All endpoints
@@ -131,6 +131,7 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 | `POST`   | [`/checkout/confirm`](checkout.md#post-checkoutconfirm)                                                       | Place the order                                     | `optional` |
 | `GET`    | [`/order/history`](order.md#get-orderhistory)                                                                 | Order history                                       | `required` |
 | `GET`    | [`/order/{orderId}`](order.md#get-orderorderid)                                                               | Order details                                       | `required` |
+| `GET`    | [`/order/{orderId}/invoice`](order.md#get-orderorderidinvoice)                                                | Download the invoice (PDF)                          | `required` |
 | `POST`   | [`/order/{orderId}/cancel`](order.md#post-orderorderidcancel)                                                 | Cancel an order                                     | `required` |
 | `POST`   | [`/order/{orderId}/reorder`](order.md#post-orderorderidreorder)                                               | Reorder                                             | `required` |
 | `POST`   | [`/appstart`](app-start.md#post-appstart)                                                                     | Register the device when the app starts             | `optional` |

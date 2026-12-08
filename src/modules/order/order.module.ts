@@ -14,6 +14,7 @@ import { ShoppingCartModule } from '../shopping-cart/shopping-cart.module.js';
 import { AdminOrderController } from './admin-order.controller.js';
 import { CheckoutController } from './checkout.controller.js';
 import { CheckoutService } from './checkout.service.js';
+import { InvoiceService } from './invoice/invoice.service.js';
 import { OrderAdminService } from './order-admin.service.js';
 import { OrderEditService } from './order-edit.service.js';
 import { OrderController } from './order.controller.js';
@@ -45,6 +46,7 @@ import { Order, OrderSchema } from './schemas/order.schema.js';
   controllers: [CheckoutController, OrderController, AdminOrderController],
   providers: [
     CheckoutService,
+    InvoiceService,
     OrderService,
     OrderAdminService,
     OrderEditService,

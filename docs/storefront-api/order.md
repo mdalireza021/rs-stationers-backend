@@ -4,12 +4,13 @@
 
 Back to the [storefront API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path                                                    | What it does    | Token      |
-| ------ | ------------------------------------------------------- | --------------- | ---------- |
-| `GET`  | [`/order/history`](#get-orderhistory)                   | Order history   | `required` |
-| `GET`  | [`/order/{orderId}`](#get-orderorderid)                 | Order details   | `required` |
-| `POST` | [`/order/{orderId}/cancel`](#post-orderorderidcancel)   | Cancel an order | `required` |
-| `POST` | [`/order/{orderId}/reorder`](#post-orderorderidreorder) | Reorder         | `required` |
+| Method | Path                                                    | What it does               | Token      |
+| ------ | ------------------------------------------------------- | -------------------------- | ---------- |
+| `GET`  | [`/order/history`](#get-orderhistory)                   | Order history              | `required` |
+| `GET`  | [`/order/{orderId}`](#get-orderorderid)                 | Order details              | `required` |
+| `GET`  | [`/order/{orderId}/invoice`](#get-orderorderidinvoice)  | Download the invoice (PDF) | `required` |
+| `POST` | [`/order/{orderId}/cancel`](#post-orderorderidcancel)   | Cancel an order            | `required` |
+| `POST` | [`/order/{orderId}/reorder`](#post-orderorderidreorder) | Reorder                    | `required` |
 
 ### GET /order/history
 
@@ -41,6 +42,10 @@ Requires the `deviceId` header and a valid customer `Token`: the signed-in custo
         "OrderStatus": "Pending",
         "PaymentStatus": "Pending",
         "ShippingStatus": "NotYetShipped",
+        "Status": "Processing",
+        "StatusName": "Processing",
+        "PaymentMethod": "Payments.CashOnDelivery",
+        "PaymentMethodName": "Cash on delivery",
         "ItemCount": 3,
         "OrderTotal": 2960,
         "FormattedOrderTotal": "tk 2,960.00",
@@ -109,6 +114,16 @@ Requires the `deviceId` header and a valid customer `Token`: the signed-in custo
     "OrderStatus": "Pending",
     "PaymentStatus": "Pending",
     "ShippingStatus": "NotYetShipped",
+    "Status": "Processing",
+    "StatusName": "Processing",
+    "StatusHistory": [
+      {
+        "Status": "Processing",
+        "StatusName": "Processing",
+        "Date": "2026-01-01T00:00:00.000Z",
+        "IsCompleted": true
+      }
+    ],
     "Items": [
       {
         "ProductId": 1001,
@@ -170,7 +185,8 @@ Requires the `deviceId` header and a valid customer `Token`: the signed-in custo
         "CreatedOn": "2026-01-01T00:00:00.000Z"
       }
     ],
-    "IsCancellable": true
+    "IsCancellable": true,
+    "IsInvoiceAvailable": true
   },
   "Message": "",
   "ErrorList": [""]
@@ -178,6 +194,29 @@ Requires the `deviceId` header and a valid customer `Token`: the signed-in custo
 ```
 
 - **400** The `deviceId` header is missing or invalid.
+- **401** The `Token` header is missing, invalid or expired.
+- **404** The signed-in customer has no such order.
+
+---
+
+### GET /order/{orderId}/invoice
+
+**Download the invoice (PDF)**
+
+Token: **required** (signed-in customer).
+
+Requires the `deviceId` header and a valid customer `Token`: the signed-in customer's own orders only. The response is the file itself, not the JSON envelope; errors keep the envelope.
+
+**Parameters**
+
+| Name      | In   | Type    | Required | Rules                 | Description               |
+| --------- | ---- | ------- | -------- | --------------------- | ------------------------- |
+| `orderId` | path | integer | yes      | min 1; max 2147483647 | The order id (`OrderId`). |
+
+**Responses**
+
+- **200** The invoice, as `invoice-<order number>.pdf`. (`application/pdf`, not JSON: a file download)
+- **400** The order is cancelled.
 - **401** The `Token` header is missing, invalid or expired.
 - **404** The signed-in customer has no such order.
 
@@ -230,6 +269,16 @@ Requires the `deviceId` header and a valid customer `Token`: the signed-in custo
     "OrderStatus": "Pending",
     "PaymentStatus": "Pending",
     "ShippingStatus": "NotYetShipped",
+    "Status": "Processing",
+    "StatusName": "Processing",
+    "StatusHistory": [
+      {
+        "Status": "Processing",
+        "StatusName": "Processing",
+        "Date": "2026-01-01T00:00:00.000Z",
+        "IsCompleted": true
+      }
+    ],
     "Items": [
       {
         "ProductId": 1001,
@@ -291,7 +340,8 @@ Requires the `deviceId` header and a valid customer `Token`: the signed-in custo
         "CreatedOn": "2026-01-01T00:00:00.000Z"
       }
     ],
-    "IsCancellable": true
+    "IsCancellable": true,
+    "IsInvoiceAvailable": true
   },
   "Message": "",
   "ErrorList": [""]

@@ -6,6 +6,8 @@ Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api
 
 | Method   | Path                                                                                              | What it does                  | Permission        |
 | -------- | ------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------- |
+| `POST`   | [`/admin/directory/import`](#post-admindirectoryimport)                                           | Import districts and areas    | `ManageDirectory` |
+| `GET`    | [`/admin/directory/export`](#get-admindirectoryexport)                                            | Export districts and areas    | `ManageDirectory` |
 | `GET`    | [`/admin/directory/districts`](#get-admindirectorydistricts)                                      | List districts                | `ManageDirectory` |
 | `POST`   | [`/admin/directory/districts`](#post-admindirectorydistricts)                                     | Create a district             | `ManageDirectory` |
 | `GET`    | [`/admin/directory/districts/{districtId}`](#get-admindirectorydistrictsdistrictid)               | Get a district                | `ManageDirectory` |
@@ -16,6 +18,85 @@ Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api
 | `GET`    | [`/admin/directory/cities/{cityId}`](#get-admindirectorycitiescityid)                             | Get a city                    | `ManageDirectory` |
 | `PUT`    | [`/admin/directory/cities/{cityId}`](#put-admindirectorycitiescityid)                             | Replace a city                | `ManageDirectory` |
 | `DELETE` | [`/admin/directory/cities/{cityId}`](#delete-admindirectorycitiescityid)                          | Delete a city                 | `ManageDirectory` |
+
+### POST /admin/directory/import
+
+**Import districts and areas**
+
+Permission: `ManageDirectory`.
+
+Send a UTF-8 CSV file as the multipart field `file`: the headings `District,Area`, then one area a row (`Area` may be empty), at most 5,000 rows and 1 MB. Places the directory does not have are added, published; names match ignoring case, and existing places are not changed. Any invalid row refuses the whole file. `dryRun=true` saves nothing.
+
+**Parameters**
+
+| Name     | In    | Type | Required | Rules                                     | Description                               |
+| -------- | ----- | ---- | -------- | ----------------------------------------- | ----------------------------------------- |
+| `dryRun` | query | enum | no       | one of `true`, `false`; default `"false"` | `true` checks the file and saves nothing. |
+
+**Request body** (`multipart/form-data`, required)
+
+| Field  | Type            | Required | Rules | Description |
+| ------ | --------------- | -------- | ----- | ----------- |
+| `file` | string (binary) | yes      |       |             |
+
+**Responses**
+
+- **200** Success
+
+```json
+{
+  "success": true,
+  "message": "Directory imported",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "dryRun": false,
+    "totalRows": 503,
+    "districtsAdded": 0,
+    "areasAdded": 503,
+    "rowsSkipped": 0,
+    "newDistricts": []
+  }
+}
+```
+
+<details><summary>Fields of <code>data</code></summary>
+
+| Field                 | Type     | Rules | Description                                                            |
+| --------------------- | -------- | ----- | ---------------------------------------------------------------------- |
+| `data.dryRun`         | boolean  |       |                                                                        |
+| `data.totalRows`      | number   |       | Rows with a district.                                                  |
+| `data.districtsAdded` | number   |       |                                                                        |
+| `data.areasAdded`     | number   |       |                                                                        |
+| `data.rowsSkipped`    | number   |       | Rows that add nothing: their places exist or came earlier in the file. |
+| `data.newDistricts`   | string[] |       | The districts added; give them shipping rates.                         |
+
+</details>
+
+- **400** No file, or an invalid one; `errors` names each bad row. Nothing was saved.
+- **401** The `Token` header is missing, invalid or expired.
+- **403** The customer's roles do not grant the `ManageDirectory` permission.
+- **409** A place was added meanwhile; nothing was saved.
+- **413** The file is larger than 1 MB.
+
+---
+
+### GET /admin/directory/export
+
+**Export districts and areas**
+
+Permission: `ManageDirectory`.
+
+Every district and area, published or not, as the import reads them. A UTF-8 CSV file (with a BOM, for Excel) of everything that passes the filters, as an attachment. Text a spreadsheet would run as a formula starts with `'`. At most 10,000 rows and 4 MB: narrow the filters for more. Each export is written to the activity log with its filters.
+
+**Responses**
+
+- **200** The CSV file. (`text/csv`, not JSON: a file download)
+- **400** The `deviceId` header is missing or invalid.
+- **401** The `Token` header is missing, invalid or expired.
+- **403** The customer's roles do not grant the `ManageDirectory` permission.
+- **413** More rows or bytes than an export allows.
+
+---
 
 ### GET /admin/directory/districts
 

@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { eraser, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
 import {
@@ -13,6 +13,7 @@ import {
   ShoppingCartService,
 } from '../shopping-cart/shopping-cart.service.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
+import { InvoiceService } from './invoice/invoice.service.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { OrderRepository } from './order.repository.js';
 import {
@@ -37,6 +38,7 @@ describe('OrderService', () => {
   const products = { findPublished: vi.fn() };
   const shoppingCart = { addProduct: vi.fn() };
   const cart = { countProducts: vi.fn() };
+  const invoices = { file: vi.fn() };
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -51,6 +53,7 @@ describe('OrderService', () => {
         { provide: ProductRepository, useValue: products },
         { provide: ShoppingCartService, useValue: shoppingCart },
         { provide: ShoppingCartRepository, useValue: cart },
+        { provide: InvoiceService, useValue: invoices },
       ],
     }).compile();
     service = moduleRef.get(OrderService);
@@ -91,6 +94,24 @@ describe('OrderService', () => {
       TotalItems: 21,
       TotalPages: 2,
     });
+  });
+
+  it("gives the invoice of the customer's own order that is not cancelled", async () => {
+    await service.invoice(session, 7);
+    expect(invoices.file).toHaveBeenCalledWith(placedOrder());
+
+    invoices.file.mockClear();
+    orders.findById.mockResolvedValue(placedOrder({ customerId: 6 }));
+    await expect(service.invoice(session, 7)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    orders.findById.mockResolvedValue(
+      placedOrder({ orderStatus: OrderStatus.Cancelled }),
+    );
+    await expect(service.invoice(session, 7)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(invoices.file).not.toHaveBeenCalled();
   });
 
   it("shows only the customer's own orders", async () => {

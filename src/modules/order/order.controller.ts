@@ -7,10 +7,12 @@ import {
   Post,
   Query,
   UseFilters,
+  type StreamableFile,
 } from '@nestjs/common';
 import { CurrentSession } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import {
+  ApiBadRequestResponse,
   ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -38,6 +40,7 @@ import {
   OrderListResponseDto,
   ReorderResponseDto,
 } from './dto/order.dto.js';
+import { InvoiceRoute } from './invoice/invoice-route.decorator.js';
 import { OrderService } from './order.service.js';
 
 const ORDER_ID = 'orderId';
@@ -95,6 +98,25 @@ export class OrderController {
     @CurrentSession() session: CustomerTokenClaims,
   ): Promise<OrderDetailsResponseDto> {
     return this.orders.details(session, orderId);
+  }
+
+  @Get(':orderId/invoice')
+  @InvoiceRoute()
+  @ApiOperation({
+    summary: 'Download the invoice (PDF)',
+    description: `${OWNER_NOTE} The response is the file itself, not the JSON envelope; errors keep the envelope.`,
+  })
+  @ORDER_ID_PARAM
+  @ApiBadRequestResponse({
+    description: 'The order is cancelled.',
+    type: MobileErrorResponseDto,
+  })
+  @NOT_FOUND_DOCS
+  invoice(
+    @Param(ORDER_ID, ParsePositiveIntPipe) orderId: number,
+    @CurrentSession() session: CustomerTokenClaims,
+  ): Promise<StreamableFile> {
+    return this.orders.invoice(session, orderId);
   }
 
   @Post(':orderId/cancel')

@@ -7,10 +7,12 @@ import {
 import { totalPages } from '../../common/paging.js';
 import { DirectoryService } from '../directory/directory.service.js';
 import type {
+  AdminDistrictRatesDto,
   AdminShippingMethodDto,
   AdminShippingRateDto,
   AdminShippingRateListQueryDto,
   AdminShippingRatePageDto,
+  DistrictRatesFormDto,
   ShippingMethodFormDto,
   ShippingRateFormDto,
 } from './dto/admin-shipping.dto.js';
@@ -142,6 +144,48 @@ export class ShippingAdminService {
     // Deleted by another request since it was read.
     if (!rate) throw notFound('shipping rate', shippingRateId);
     return toAdminRateDto(rate);
+  }
+
+  /**
+   * Sets one rate for many districts of a method at once.
+   * @throws BadRequestException, saving nothing, when the method does not
+   * exist or any district is not published.
+   */
+  async setDistrictRates(
+    form: DistrictRatesFormDto,
+  ): Promise<AdminDistrictRatesDto> {
+    const { shippingMethodId, districtIds, rate } = form;
+    const [method, choices] = await Promise.all([
+      this.methods.findById(shippingMethodId),
+      this.directory.addressChoices(null),
+    ]);
+    const errors: string[] = [];
+    if (!method) {
+      errors.push(`There is no shipping method with id ${shippingMethodId}`);
+    }
+    const published = new Set(choices.districts.map((d) => d.id));
+    for (const districtId of districtIds) {
+      if (!published.has(districtId)) {
+        errors.push(`District ${districtId} is not a published district`);
+      }
+    }
+    if (errors.length) {
+      throw new BadRequestException({
+        message: RATE_NOT_VALID_MESSAGE,
+        errors,
+      });
+    }
+
+    // The district rates first: an area is never left without a price.
+    const rates = await this.rates.upsertDistrictRates(
+      shippingMethodId,
+      districtIds,
+      rate,
+    );
+    const removedAreaRates = form.removeAreaRates
+      ? await this.rates.deleteCityRates(shippingMethodId, districtIds)
+      : 0;
+    return { rates: rates.map(toAdminRateDto), removedAreaRates };
   }
 
   /** @throws NotFoundException when there is no such rate. */
