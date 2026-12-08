@@ -2,7 +2,7 @@
 
 _Purpose: what is deployed where, and the runbook for redeploying and operating it. No secrets or
 account identifiers are written here; env vars are named, never valued. Read
-[gotchas.md](gotchas.md) before changing dependencies. Last verified against commit `3be726a`._
+[gotchas.md](gotchas.md) before changing dependencies. Last verified against commit `d2440ed`._
 
 ## What is live
 

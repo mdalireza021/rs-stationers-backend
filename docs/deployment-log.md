@@ -22,6 +22,28 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Result: succeeded, failed or rolled back, with follow-ups
 ```
 
+## 2026-12-08: new address model
+
+- Tag / commit: `deploy-2026-12-08` (`d2440ed`),
+  [pull request 1](https://github.com/mdalireza021/rs-stationers-backend/pull/1)
+- Previous: `deploy-2026-12-07` (`3be726a`)
+- Changes: addresses have `fullName` and a type; customers can choose a default address; address
+  settings (`/admin/settings/address`) decide which fields are shown and required; new
+  `GET /directory/addressform` and `GET /district/getareasbydistrictid`; address API guides for both
+  apps; preview launch configurations (`09e7596`, development only)
+- Client impact: **breaking.** Requests that send `firstName`, `lastName` or `area` get a 400; the
+  order CSV export has no `shippingArea` column; `phone` and `streetAddress` may be `null`. See
+  [mobile](mobile-address-api.md) and [admin](admin-address-api.md)
+- Environment: no changes
+- Database: nothing run (no new indexes or seeds); old addresses and orders are read as they are
+- Checks: format, lint, unit (1110), e2e (298), integration (92), build, boot with `require(esm)` off
+  and CI passed. Live: health 200 with the database connected, 122 API paths including the new ones,
+  address form and Dhaka areas 200, address settings 401 without a token, Swagger UI renders, no
+  errors or 5xx in the latest 100 log entries of the new deployment
+- Not verified: saving an address and placing an order on production (they would write data);
+  whether app builds that use the new fields are released
+- Result: succeeded
+
 ## 2026-12-07: mobile API
 
 - Tag / commit: `deploy-2026-12-07` (`3be726a`),

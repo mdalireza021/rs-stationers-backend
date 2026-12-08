@@ -4,8 +4,7 @@ For the storefront app team. Covers the new address model, the address form, the
 shipping estimate and checkout addresses. The examples are real responses from the new code, run on a
 test database. District and area lists are shortened here.
 
-> **Not live yet.** `https://rs-stationers-api.vercel.app` still uses the old address fields until the
-> backend is deployed. Build against this document and test on the live server after the release.
+> **Live since 2026-12-08** ([deployment log](deployment-log.md)).
 
 ## 1. Basics
 

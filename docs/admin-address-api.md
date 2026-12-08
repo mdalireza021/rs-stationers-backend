@@ -3,8 +3,7 @@
 For the admin app team: everything needed to implement the new address model and the address
 settings. The examples are real responses from the new code, run on a test database.
 
-> **Not live yet.** `https://rs-stationers-api.vercel.app` behaves the old way until the backend is
-> deployed. Build against this document and release the app together with the backend.
+> **Live since 2026-12-08** ([deployment log](deployment-log.md)).
 
 ## Before you start
 
