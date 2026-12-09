@@ -39,6 +39,6 @@ import { QueuedEmailRepository } from './queued-email.repository.js';
     { provide: EmailSender, useClass: SmtpEmailSender },
     { provide: BackgroundWork, useClass: DetachedBackgroundWork },
   ],
-  exports: [EmailOutbox],
+  exports: [EmailOutbox, BackgroundWork],
 })
 export class EmailModule {}

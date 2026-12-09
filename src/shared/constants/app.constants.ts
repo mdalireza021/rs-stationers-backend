@@ -35,6 +35,7 @@ export const API_TAGS = {
   ADMIN_HOME_SLIDERS: 'Admin - Home page sliders',
   ADMIN_MESSAGE_TEMPLATES: 'Admin - Message templates',
   ADMIN_MOBILE_API: 'Admin - Mobile API',
+  ADMIN_PUSH: 'Admin - Push notifications',
   TOPICS: 'Topics',
   JOBS: 'Jobs',
 } as const;

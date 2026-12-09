@@ -3,7 +3,7 @@
 # Admin API reference
 
 For the mobile app team. Every admin endpoint with its HTTP method, path, permission, parameters,
-request body and response JSON. 124 endpoints in 19 areas.
+request body and response JSON. 139 endpoints in 20 areas.
 
 Also available:
 
@@ -78,7 +78,7 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 
 - [Reports](reports.md): 10 endpoints
 - [Customers](customers.md): 18 endpoints
-- [Settings](settings.md): 6 endpoints
+- [Settings](settings.md): 8 endpoints
 - [Mobile API](mobile-api.md): 6 endpoints
 - [Categories](categories.md): 5 endpoints
 - [Manufacturers](manufacturers.md): 5 endpoints
@@ -91,6 +91,7 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 - [Topics](topics.md): 5 endpoints
 - [Shipping](shipping.md): 11 endpoints
 - [Orders](orders.md): 14 endpoints
+- [Push notifications](push-notifications.md): 13 endpoints
 - [Discounts](discounts.md): 6 endpoints
 - [Pictures](pictures.md): 1 endpoints
 - [Directory](directory.md): 12 endpoints
@@ -134,6 +135,8 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `PUT`    | [`/admin/settings/storefront`](settings.md#put-adminsettingsstorefront)                                                 | Replace storefront settings                  | `ManageSettings`               |
 | `GET`    | [`/admin/settings/address`](settings.md#get-adminsettingsaddress)                                                       | Get address settings                         | `ManageSettings`               |
 | `PUT`    | [`/admin/settings/address`](settings.md#put-adminsettingsaddress)                                                       | Replace address settings                     | `ManageSettings`               |
+| `GET`    | [`/admin/settings/push`](settings.md#get-adminsettingspush)                                                             | Get push settings                            | `ManageSettings`               |
+| `PUT`    | [`/admin/settings/push`](settings.md#put-adminsettingspush)                                                             | Replace push settings                        | `ManageSettings`               |
 | `GET`    | [`/admin/settings/app-landing`](mobile-api.md#get-adminsettingsapp-landing)                                             | Get app landing settings                     | `ManageMobileApiConfiguration` |
 | `PUT`    | [`/admin/settings/app-landing`](mobile-api.md#put-adminsettingsapp-landing)                                             | Replace app landing settings                 | `ManageMobileApiConfiguration` |
 | `GET`    | [`/admin/mobile-devices`](mobile-api.md#get-adminmobile-devices)                                                        | List mobile devices                          | `ManageMobileDevices`          |
@@ -203,6 +206,19 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `POST`   | [`/admin/orders/{orderId}/notes`](orders.md#post-adminordersorderidnotes)                                               | Add a note to an order                       | `ManageOrders`                 |
 | `PUT`    | [`/admin/orders/{orderId}/items`](orders.md#put-adminordersorderiditems)                                                | Edit an order's items                        | `ManageOrders`                 |
 | `PUT`    | [`/admin/orders/{orderId}/addresses`](orders.md#put-adminordersorderidaddresses)                                        | Edit an order's addresses                    | `ManageOrders`                 |
+| `GET`    | [`/admin/push/item-types`](push-notifications.md#get-adminpushitem-types)                                               | List the item types                          | `ManagePush`                   |
+| `GET`    | [`/admin/push/audience`](push-notifications.md#get-adminpushaudience)                                                   | Count the devices a campaign would reach     | `ManagePush`                   |
+| `POST`   | [`/admin/push/send`](push-notifications.md#post-adminpushsend)                                                          | Send a campaign push                         | `ManagePush`                   |
+| `POST`   | [`/admin/push/{pushNotificationId}/continue`](push-notifications.md#post-adminpushpushnotificationidcontinue)           | Send the next batch of a campaign            | `ManagePush`                   |
+| `GET`    | [`/admin/push/history`](push-notifications.md#get-adminpushhistory)                                                     | List the pushes sent                         | `ManagePush`                   |
+| `GET`    | [`/admin/push/templates`](push-notifications.md#get-adminpushtemplates)                                                 | List the campaign templates                  | `ManagePush`                   |
+| `POST`   | [`/admin/push/templates`](push-notifications.md#post-adminpushtemplates)                                                | Create a campaign template                   | `ManagePush`                   |
+| `GET`    | [`/admin/push/templates/{templateId}`](push-notifications.md#get-adminpushtemplatestemplateid)                          | Get a campaign template                      | `ManagePush`                   |
+| `PUT`    | [`/admin/push/templates/{templateId}`](push-notifications.md#put-adminpushtemplatestemplateid)                          | Replace a campaign template                  | `ManagePush`                   |
+| `DELETE` | [`/admin/push/templates/{templateId}`](push-notifications.md#delete-adminpushtemplatestemplateid)                       | Delete a campaign template                   | `ManagePush`                   |
+| `GET`    | [`/admin/push/event-templates`](push-notifications.md#get-adminpushevent-templates)                                     | List the order pushes                        | `ManagePush`                   |
+| `PUT`    | [`/admin/push/event-templates/{event}`](push-notifications.md#put-adminpushevent-templatesevent)                        | Reword an order push                         | `ManagePush`                   |
+| `DELETE` | [`/admin/push/event-templates/{event}`](push-notifications.md#delete-adminpushevent-templatesevent)                     | Reset an order push                          | `ManagePush`                   |
 | `GET`    | [`/admin/discounts`](discounts.md#get-admindiscounts)                                                                   | List discounts                               | `ManageDiscounts`              |
 | `POST`   | [`/admin/discounts`](discounts.md#post-admindiscounts)                                                                  | Create a discount                            | `ManageDiscounts`              |
 | `GET`    | [`/admin/discounts/{discountId}`](discounts.md#get-admindiscountsdiscountid)                                            | Get a discount                               | `ManageDiscounts`              |

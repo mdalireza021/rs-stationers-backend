@@ -7,6 +7,8 @@ import {
 } from '../discount/discount.service.js';
 import { EmailOutbox } from '../email/email-outbox.service.js';
 import { PaymentService } from '../payment/payment.service.js';
+import { eventOfAction, OrderPushEvent } from '../push/order-push.js';
+import { PushService } from '../push/push.service.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import type { CheckoutPlan, PlannedLine } from './checkout-plan.js';
 import { orderActionEmails, orderPlacedEmails } from './order-emails.js';
@@ -36,7 +38,8 @@ class CartChangedError extends Error {}
 /**
  * Places orders and moves them through their life, as nopCommerce's order
  * processing service. Writes that must happen together run in one PostgreSQL
- * transaction.
+ * transaction. Each change then pushes to the customer's phone, after the
+ * response, as the emails go.
  */
 @Injectable()
 export class OrderProcessingService {
@@ -48,6 +51,7 @@ export class OrderProcessingService {
     private readonly discounts: DiscountService,
     private readonly outbox: EmailOutbox,
     private readonly transactions: TransactionRunner,
+    private readonly push: PushService,
   ) {}
 
   /**
@@ -130,6 +134,7 @@ export class OrderProcessingService {
         return this.orders.create(order, session);
       });
       if (emails.length > 0) this.outbox.sendQueuedSoon();
+      this.push.notifyOrder(placed, OrderPushEvent.Placed);
       return placed;
     } catch (error) {
       if (
@@ -249,6 +254,8 @@ export class OrderProcessingService {
       });
     }
     if (emails.length > 0) this.outbox.sendQueuedSoon();
+    const event = eventOfAction(action);
+    if (event) this.push.notifyOrder(updated, event);
     return updated;
   }
 }

@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { cartStates, shoppingCartItems } from '../../database/schema/cart.js';
 import { queuedEmails } from '../../database/schema/email.js';
-import { activityLog, rateLimits } from '../../database/schema/system.js';
+import {
+  activityLog,
+  pushNotifications,
+  rateLimits,
+} from '../../database/schema/system.js';
 import {
   createTestDatabase,
   type TestDatabase,
@@ -33,6 +37,7 @@ describe('ExpiredDataPurger', () => {
     await testDb.db.delete(shoppingCartItems);
     await testDb.db.delete(cartStates);
     await testDb.db.delete(activityLog);
+    await testDb.db.delete(pushNotifications);
     await testDb.db.delete(queuedEmails);
     await testDb.db.delete(rateLimits);
   });
@@ -94,6 +99,18 @@ describe('ExpiredDataPurger', () => {
         createdAt: day(-10),
       },
     ]);
+    const push = (id: number, createdAt: Date) => ({
+      pushNotificationId: id,
+      kind: 'order',
+      target: 'order',
+      title: 't',
+      body: 'b',
+      status: 'sent',
+      createdAt,
+    });
+    await testDb.db
+      .insert(pushNotifications)
+      .values([push(1, day(-100)), push(2, day(-10))]);
     const repo = new QueuedEmailRepository(testDb.db);
     const email = (id: number) => ({
       queuedEmailId: id,
@@ -134,6 +151,7 @@ describe('ExpiredDataPurger', () => {
       guestCartStates: 1,
       activityLog: 1,
       sentEmails: 1,
+      pushHistory: 1,
     });
     expect(
       (await testDb.db.select().from(shoppingCartItems))
@@ -162,6 +180,7 @@ describe('ExpiredDataPurger', () => {
       guestCartStates: 0,
       activityLog: 0,
       sentEmails: 0,
+      pushHistory: 0,
     });
   });
 });

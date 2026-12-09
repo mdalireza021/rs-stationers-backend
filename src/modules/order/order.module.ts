@@ -7,6 +7,7 @@ import { DirectoryModule } from '../directory/directory.module.js';
 import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { EmailModule } from '../email/email.module.js';
 import { PaymentModule } from '../payment/payment.module.js';
+import { PushModule } from '../push/push.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { ShippingModule } from '../shipping/shipping.module.js';
 import { ShoppingCartModule } from '../shopping-cart/shopping-cart.module.js';
@@ -39,6 +40,8 @@ import { OrderService } from './order.service.js';
     PaymentModule,
     // Order emails go into its outbox.
     EmailModule,
+    // Order updates push to the customer's phone.
+    PushModule,
   ],
   controllers: [CheckoutController, OrderController, AdminOrderController],
   providers: [

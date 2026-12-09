@@ -4,10 +4,14 @@ import { DATABASE } from '../../database/database.constants.js';
 import type { Database } from '../../database/database.module.js';
 import { cartStates, shoppingCartItems } from '../../database/schema/cart.js';
 import { queuedEmails } from '../../database/schema/email.js';
-import { activityLog } from '../../database/schema/system.js';
+import {
+  activityLog,
+  pushNotifications,
+} from '../../database/schema/system.js';
 import { ACTIVITY_LOG_RETENTION_SECONDS } from '../activity-log/schemas/activity-log.schema.js';
 import { CustomerTokenService } from '../auth/customer-token.service.js';
 import { SENT_EMAIL_RETENTION_SECONDS } from '../email/schemas/queued-email.schema.js';
+import { PUSH_HISTORY_RETENTION_SECONDS } from '../push/schemas/push.schema.js';
 import { RateLimitStorage } from '../rate-limit/rate-limit.storage.js';
 
 /** How many rows the purge deleted, by kind. */
@@ -18,6 +22,7 @@ export interface PurgeResult {
   guestCartStates: number;
   activityLog: number;
   sentEmails: number;
+  pushHistory: number;
 }
 
 /**
@@ -70,6 +75,17 @@ export class ExpiredDataPurger {
           .delete(queuedEmails)
           .where(lt(queuedEmails.sentAt, ago(SENT_EMAIL_RETENTION_SECONDS)))
           .returning({ id: queuedEmails.queuedEmailId }),
+      ),
+      pushHistory: await count(
+        this.db
+          .delete(pushNotifications)
+          .where(
+            lt(
+              pushNotifications.createdAt,
+              ago(PUSH_HISTORY_RETENTION_SECONDS),
+            ),
+          )
+          .returning({ id: pushNotifications.pushNotificationId }),
       ),
     };
   }

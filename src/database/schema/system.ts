@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -101,3 +102,66 @@ export const firebaseServiceAccount = pgTable('firebase_service_account', {
   uploadedByCustomerId: integer('uploaded_by_customer_id').notNull(),
   ...timestamps,
 });
+
+/** A saved campaign message an administrator can send again. */
+export const pushTemplates = pgTable('push_templates', {
+  templateId: integer('template_id').primaryKey(),
+  name: text('name').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  imageUrl: text('image_url'),
+  /** A `NotificationType` value: what tapping the push opens in the app. */
+  itemType: smallint('item_type').notNull().default(0),
+  itemId: integer('item_id'),
+  ...timestamps,
+});
+
+/** An administrator's wording of an order push; no row means the default. */
+export const pushEventTemplates = pgTable('push_event_templates', {
+  event: text('event').primaryKey(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  ...timestamps,
+});
+
+/** One push send (a campaign or an order event) and how it went. */
+export const pushNotifications = pgTable(
+  'push_notifications',
+  {
+    pushNotificationId: integer('push_notification_id').primaryKey(),
+    /** `campaign` or `order`. */
+    kind: text('kind').notNull(),
+    /** `all`, `subscription`, `customer` or `order`. */
+    target: text('target').notNull(),
+    /** The customer id, or the start of the token; never a whole token. */
+    targetValue: text('target_value'),
+    /** The order event, for `order` pushes. */
+    event: text('event'),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    imageUrl: text('image_url'),
+    itemType: smallint('item_type').notNull().default(0),
+    itemId: integer('item_id'),
+    /** `sending`, `sent`, `partial`, `failed` or `skipped`. */
+    status: text('status').notNull(),
+    sentCount: integer('sent_count').notNull().default(0),
+    failedCount: integer('failed_count').notNull().default(0),
+    totalAudience: integer('total_audience').notNull().default(0),
+    /** The last `mobileDeviceId` a campaign batch took. */
+    cursor: integer('cursor').notNull().default(0),
+    /** The first failure's code; never a token or a key. */
+    error: text('error'),
+    idempotencyKey: text('idempotency_key'),
+    createdByCustomerId: integer('created_by_customer_id'),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('push_notifications_idempotency_uq').on(t.idempotencyKey),
+    index('push_notifications_created_idx').on(
+      t.createdAt.desc().nullsFirst(),
+      t.pushNotificationId.desc().nullsFirst(),
+    ),
+    index('push_notifications_status_idx').on(t.status),
+  ],
+);

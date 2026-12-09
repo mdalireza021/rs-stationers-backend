@@ -1,7 +1,9 @@
 import type { SettingsRepository } from './settings.repository.js';
 import { SettingsService } from './settings.service.js';
 import {
+  ADDRESS_SETTINGS,
   APP_LANDING_SETTINGS,
+  PUSH_SETTINGS,
   readGroup,
   STOREFRONT_SETTINGS,
 } from './setting-groups.js';
@@ -148,6 +150,23 @@ describe('store settings', () => {
       ).resolves.toStrictEqual(values);
       expect(repository.saveSettings).toHaveBeenCalledWith(values);
     });
+
+    it('keeps push off until it is turned on, and saves only that setting', async () => {
+      repository.findSettings.mockResolvedValue(null);
+      await expect(service.getPushSettings()).resolves.toEqual({
+        pushEnabled: false,
+      });
+
+      await expect(
+        service.updatePushSettings({
+          pushEnabled: true,
+          storeClosed: true,
+        } as { pushEnabled: boolean }),
+      ).resolves.toStrictEqual({ pushEnabled: true });
+      expect(repository.saveSettings).toHaveBeenCalledWith({
+        pushEnabled: true,
+      });
+    });
   });
 
   describe('setting groups', () => {
@@ -156,6 +175,8 @@ describe('store settings', () => {
         ...STORE_SETTINGS.keys,
         ...STOREFRONT_SETTINGS.keys,
         ...APP_LANDING_SETTINGS.keys,
+        ...ADDRESS_SETTINGS.keys,
+        ...PUSH_SETTINGS.keys,
       ];
 
       expect(new Set(keys).size).toBe(keys.length);

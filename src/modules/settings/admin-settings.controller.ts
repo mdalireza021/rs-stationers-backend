@@ -19,6 +19,10 @@ import {
   AddressSettingsResponseDto,
 } from './dto/address-settings.dto.js';
 import {
+  PushSettingsDto,
+  PushSettingsResponseDto,
+} from './dto/push-settings.dto.js';
+import {
   StorefrontSettingsDto,
   StorefrontSettingsResponseDto,
 } from './dto/storefront-settings.dto.js';
@@ -129,5 +133,34 @@ export class AdminSettingsController {
     @Body() settings: AddressSettingsDto,
   ): Promise<AddressSettingsDto> {
     return this.settingsService.updateAddressSettings(settings);
+  }
+
+  @Get('push')
+  @ResponseMessage('Push settings')
+  @ApiOperation({
+    summary: 'Get push settings',
+    description: `${ADMIN_NOTE} Whether push notifications are on. Never saved, they are off.`,
+  })
+  @ApiOkResponse({
+    description: 'The push settings in effect.',
+    type: PushSettingsResponseDto,
+  })
+  getPush(): Promise<PushSettingsDto> {
+    return this.settingsService.getPushSettings();
+  }
+
+  @Put('push')
+  @ResponseMessage('Push settings saved')
+  @ApiOperation({
+    summary: 'Replace push settings',
+    description: `${ADMIN_NOTE} ${REPLACE_NOTE} Off, no push is sent at all.`,
+  })
+  @ApiOkResponse({
+    description: 'The saved push settings.',
+    type: PushSettingsResponseDto,
+  })
+  @ApiBadRequestResponse(INVALID_DOCS)
+  updatePush(@Body() settings: PushSettingsDto): Promise<PushSettingsDto> {
+    return this.settingsService.updatePushSettings(settings);
   }
 }

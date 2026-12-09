@@ -5,6 +5,8 @@ import {
   APP_LANDING_SETTINGS,
   type AppLandingSettings,
   pickGroup,
+  PUSH_SETTINGS,
+  type PushSettings,
   readGroup,
   type SettingGroup,
   STOREFRONT_SETTINGS,
@@ -50,6 +52,16 @@ export class SettingsService {
   /** The address form settings, with defaults for any never saved. */
   getAddressSettings(): Promise<AddressSettings> {
     return this.read(ADDRESS_SETTINGS);
+  }
+
+  /** Whether push notifications are on, with the default for never saved. */
+  getPushSettings(): Promise<PushSettings> {
+    return this.read(PUSH_SETTINGS);
+  }
+
+  /** Replaces every push setting and returns what is now in effect. */
+  updatePushSettings(values: PushSettings): Promise<PushSettings> {
+    return this.save(PUSH_SETTINGS, values);
   }
 
   /** Replaces every address setting and returns what is now in effect. */

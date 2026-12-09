@@ -9845,12 +9845,16 @@ describe('Rs Stationers API (e2e)', () => {
           token,
           key: KEY,
         }).expect(200);
-        // A repeated confirmation queues and sends nothing more.
+        // A repeated confirmation queues and sends nothing more: one batch of
+        // emails and one push (which sends nothing while push is off).
         await checkout('confirm', form({ CustomerNote: 'Call first' }), {
           token,
           key: KEY,
         }).expect(200);
-        expect(backgroundWork.names).toEqual(['Sending queued emails']);
+        expect(backgroundWork.names).toEqual([
+          'Sending queued emails',
+          'Push for order 1',
+        ]);
 
         expect(
           queuedEmailRepository.emails.map(({ to, subject, orderId }) => ({

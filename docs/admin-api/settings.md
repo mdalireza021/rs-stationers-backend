@@ -12,6 +12,8 @@ Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api
 | `PUT`  | [`/admin/settings/storefront`](#put-adminsettingsstorefront) | Replace storefront settings | `ManageSettings` |
 | `GET`  | [`/admin/settings/address`](#get-adminsettingsaddress)       | Get address settings        | `ManageSettings` |
 | `PUT`  | [`/admin/settings/address`](#put-adminsettingsaddress)       | Replace address settings    | `ManageSettings` |
+| `GET`  | [`/admin/settings/push`](#get-adminsettingspush)             | Get push settings           | `ManageSettings` |
+| `PUT`  | [`/admin/settings/push`](#put-adminsettingspush)             | Replace push settings       | `ManageSettings` |
 
 ### GET /admin/settings
 
@@ -322,6 +324,88 @@ Example:
 ```
 
 Fields of `data`: same as in [GET /admin/settings/address](#get-adminsettingsaddress).
+
+- **400** The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.
+- **401** The `Token` header is missing, invalid or expired.
+- **403** The customer's roles do not grant the `ManageSettings` permission.
+
+---
+
+### GET /admin/settings/push
+
+**Get push settings**
+
+Permission: `ManageSettings`.
+
+Whether push notifications are on. Never saved, they are off.
+
+**Responses**
+
+- **200** The push settings in effect.
+
+```json
+{
+  "success": true,
+  "message": "Push settings",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "pushEnabled": true
+  }
+}
+```
+
+<details><summary>Fields of <code>data</code></summary>
+
+| Field              | Type    | Rules | Description                                                                                                                 |
+| ------------------ | ------- | ----- | --------------------------------------------------------------------------------------------------------------------------- |
+| `data.pushEnabled` | boolean |       | Off, the store sends no push at all: not order updates, not campaigns. Campaign sends are refused with 409 while it is off. |
+
+</details>
+
+- **400** The `deviceId` header is missing or invalid.
+- **401** The `Token` header is missing, invalid or expired.
+- **403** The customer's roles do not grant the `ManageSettings` permission.
+
+---
+
+### PUT /admin/settings/push
+
+**Replace push settings**
+
+Permission: `ManageSettings`.
+
+Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server. Returns the saved settings. Off, no push is sent at all.
+
+**Request body** (`application/json`, required)
+
+| Field         | Type    | Required | Rules | Description                                                                                                                 |
+| ------------- | ------- | -------- | ----- | --------------------------------------------------------------------------------------------------------------------------- |
+| `pushEnabled` | boolean | yes      |       | Off, the store sends no push at all: not order updates, not campaigns. Campaign sends are refused with 409 while it is off. |
+
+Example:
+
+```json
+{
+  "pushEnabled": true
+}
+```
+
+**Responses**
+
+- **200** The saved push settings.
+
+```json
+{
+  "success": true,
+  "message": "Push settings",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "pushEnabled": true
+  }
+}
+```
+
+Fields of `data`: same as in [GET /admin/settings/push](#get-adminsettingspush).
 
 - **400** The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.
 - **401** The `Token` header is missing, invalid or expired.

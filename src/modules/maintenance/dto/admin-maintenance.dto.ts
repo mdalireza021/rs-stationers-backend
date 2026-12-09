@@ -195,6 +195,12 @@ export class PurgeResultDto {
     description: 'Sent emails past their retention.',
   })
   sentEmails: number;
+
+  @ApiProperty({
+    example: 8,
+    description: 'Push history entries past their retention (90 days).',
+  })
+  pushHistory: number;
 }
 
 export class PurgeResponseDto extends ApiSuccessResponseDto<PurgeResultDto> {

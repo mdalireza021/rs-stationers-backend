@@ -1,9 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   and,
+  asc,
   count,
   desc,
   eq,
+  gt,
   inArray,
   isNotNull,
   like,
@@ -23,7 +25,7 @@ import {
 } from '../../database/id-sequence.service.js';
 import { mobileDevices } from '../../database/schema/system.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
-import type { DeviceType } from './device-type.js';
+import { DeviceType } from './device-type.js';
 import type { MobileDevice } from './schemas/mobile-device.schema.js';
 
 /** What a device registers itself with. */
@@ -195,6 +197,77 @@ export class MobileDeviceRepository {
       this.db.select({ value: count() }).from(mobileDevices).where(where),
     ]);
     return { items, totalCount: total.value };
+  }
+
+  /**
+   * Android devices to push to, by id ascending after `afterId`, with the
+   * token only: the push goes to Android alone for now. `customerId` limits
+   * it to one customer's devices.
+   */
+  findAndroidTokens(options: {
+    afterId: number;
+    limit: number;
+    customerId?: number;
+  }): Promise<{ mobileDeviceId: number; subscriptionId: string }[]> {
+    return this.db
+      .select({
+        mobileDeviceId: mobileDevices.mobileDeviceId,
+        subscriptionId: mobileDevices.subscriptionId,
+      })
+      .from(mobileDevices)
+      .where(
+        and(
+          eq(mobileDevices.deviceType, DeviceType.Android),
+          gt(mobileDevices.mobileDeviceId, options.afterId),
+          options.customerId === undefined
+            ? undefined
+            : eq(mobileDevices.customerId, options.customerId),
+        ),
+      )
+      .orderBy(asc(mobileDevices.mobileDeviceId))
+      .limit(options.limit);
+  }
+
+  /** How many Android devices a push to them would reach. */
+  async countAndroid(customerId?: number): Promise<number> {
+    const [row] = await this.db
+      .select({ value: count() })
+      .from(mobileDevices)
+      .where(
+        and(
+          eq(mobileDevices.deviceType, DeviceType.Android),
+          customerId === undefined
+            ? undefined
+            : eq(mobileDevices.customerId, customerId),
+        ),
+      );
+    return row.value;
+  }
+
+  /** The Android device registered with the token, if any. */
+  async findAndroidBySubscriptionId(
+    subscriptionId: string,
+  ): Promise<MobileDevice | null> {
+    const [device] = await this.db
+      .select()
+      .from(mobileDevices)
+      .where(
+        and(
+          eq(mobileDevices.subscriptionId, subscriptionId),
+          eq(mobileDevices.deviceType, DeviceType.Android),
+        ),
+      );
+    return device ?? null;
+  }
+
+  /** Forgets devices whose tokens FCM says are gone. */
+  async deleteBySubscriptionIds(
+    subscriptionIds: readonly string[],
+  ): Promise<void> {
+    if (subscriptionIds.length === 0) return;
+    await this.db
+      .delete(mobileDevices)
+      .where(inArray(mobileDevices.subscriptionId, [...subscriptionIds]));
   }
 
   async findById(mobileDeviceId: number): Promise<MobileDevice | null> {

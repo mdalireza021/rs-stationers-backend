@@ -27,5 +27,7 @@ import { MobileDeviceDataModule } from './mobile-device-data.module.js';
     FirebaseServiceAccountRepository,
     FirebaseServiceAccountService,
   ],
+  // The push module signs in to Firebase with it.
+  exports: [FirebaseServiceAccountService],
 })
 export class MobileApiModule {}

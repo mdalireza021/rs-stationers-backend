@@ -57,6 +57,9 @@
       "name": "Admin - Orders"
     },
     {
+      "name": "Admin - Push notifications"
+    },
+    {
       "name": "Admin - Discounts"
     },
     {
@@ -2030,6 +2033,132 @@
           }
         ],
         "summary": "Replace address settings",
+        "tags": [
+          "Admin - Settings"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/push": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Whether push notifications are on. Never saved, they are off.",
+        "operationId": "AdminSettingsController_getPush",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The push settings in effect.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageSettings` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get push settings",
+        "tags": [
+          "Admin - Settings"
+        ]
+      },
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageSettings` permission. Send every setting of the group; settings of other groups stay as they are. The change applies to the next request on every server. Returns the saved settings. Off, no push is sent at all.",
+        "operationId": "AdminSettingsController_updatePush",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved push settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid, or the body failed validation. `errors` names each problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageSettings` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Replace push settings",
         "tags": [
           "Admin - Settings"
         ]
@@ -7989,6 +8118,1397 @@
         ]
       }
     },
+    "/api/v1/admin/push/item-types": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission. What tapping a push can open, for a dropdown. The numbers are the apps' `NotificationType`. Types that need an item need `itemId`.",
+        "operationId": "AdminPushController_itemTypes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemTypeListResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "List the item types",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      }
+    },
+    "/api/v1/admin/push/audience": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission. Android devices only. Show it before sending to everyone.",
+        "operationId": "AdminPushController_audience",
+        "parameters": [
+          {
+            "name": "target",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/CampaignTarget"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 4096,
+              "type": "string"
+            }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 2147483647,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushAudienceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is invalid. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Count the devices a campaign would reach",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      }
+    },
+    "/api/v1/admin/push/send": {
+      "post": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission. Sends to all Android devices, one device by `subscriptionId`, or one customer's devices. The message is a saved template, inline `title` and `body`, or a template with fields overriding it. A large send goes out in batches: while the result's `status` is `sending`, call `POST /admin/push/{pushNotificationId}/continue` until it is not. Send an `Idempotency-Key` header so a retry never sends twice.",
+        "operationId": "AdminPushController_send",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "required": false,
+            "in": "header",
+            "description": "Up to 100 characters; a repeat returns the first send.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendCampaignDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushNotificationResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid, the template or item does not exist, or the device is not registered. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Push notifications are turned off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Send a campaign push",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      }
+    },
+    "/api/v1/admin/push/{pushNotificationId}/continue": {
+      "post": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission. Does nothing, and returns the send as it is, when it is not `sending`.",
+        "operationId": "AdminPushController_continue",
+        "parameters": [
+          {
+            "name": "pushNotificationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 12
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushNotificationResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Push is turned off, or another request is sending the next batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Send the next batch of a campaign",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      }
+    },
+    "/api/v1/admin/push/history": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission. Campaigns and order updates, newest first. Filter by `status` (`failed` shows what did not go out, with its `error`) or `kind`.",
+        "operationId": "AdminPushController_history",
+        "parameters": [
+          {
+            "name": "pageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/PushStatus"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/PushKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushNotificationPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is invalid. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "List the pushes sent",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      }
+    },
+    "/api/v1/admin/push/templates": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission. Saved campaign messages, by name.",
+        "operationId": "AdminPushTemplateController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushTemplateListResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "List the campaign templates",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      },
+      "post": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission. `itemType` and `itemId` say what tapping the push opens: Product, Category, Manufacturer and Order need an existing `itemId`; None and Account take none.",
+        "operationId": "AdminPushTemplateController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushTemplateFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushTemplateResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid, or the item does not fit its type or does not exist. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Create a campaign template",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      }
+    },
+    "/api/v1/admin/push/templates/{templateId}": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission.",
+        "operationId": "AdminPushTemplateController_get",
+        "parameters": [
+          {
+            "name": "templateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushTemplateResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such template.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get a campaign template",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      },
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission. Anything left out takes its default.",
+        "operationId": "AdminPushTemplateController_update",
+        "parameters": [
+          {
+            "name": "templateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushTemplateFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushTemplateResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid, or the item does not fit its type or does not exist. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such template.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Replace a campaign template",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      },
+      "delete": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission.",
+        "operationId": "AdminPushTemplateController_delete",
+        "parameters": [
+          {
+            "name": "templateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEmptyResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such template.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Delete a campaign template",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      }
+    },
+    "/api/v1/admin/push/event-templates": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission. The push each order event sends (placed, confirmed, processing, shipped, delivered, cancelled, returned), with its wording: the one saved, else the default. They always open the order: `itemType` Order, `itemId` the order id.",
+        "operationId": "AdminPushTemplateController_listEvents",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushEventTemplateListResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "List the order pushes",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      }
+    },
+    "/api/v1/admin/push/event-templates/{event}": {
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission. `title` and `body` may use `{{orderNumber}}`, `{{customerName}}` and `{{total}}`; anything else in braces is sent as written. `enabled: false` stops this event's push. Push text shows on a locked phone: think before including `{{total}}`.",
+        "operationId": "AdminPushTemplateController_updateEvent",
+        "parameters": [
+          {
+            "name": "event",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "placed",
+                "confirmed",
+                "processing",
+                "shipped",
+                "delivered",
+                "cancelled",
+                "returned"
+              ],
+              "type": "string",
+              "example": "shipped"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushEventTemplateFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushEventTemplateResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is invalid, or the item does not fit its type or does not exist. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such order event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Reword an order push",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      },
+      "delete": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManagePush` permission. Back to the default wording, switched on. Returns it.",
+        "operationId": "AdminPushTemplateController_resetEvent",
+        "parameters": [
+          {
+            "name": "event",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "placed",
+                "confirmed",
+                "processing",
+                "shipped",
+                "delivered",
+                "cancelled",
+                "returned"
+              ],
+              "type": "string",
+              "example": "shipped"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushEventTemplateResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManagePush` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such order event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Reset an order push",
+        "tags": [
+          "Admin - Push notifications"
+        ]
+      }
+    },
+    "/api/v1/admin/mobile-devices": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMobileDevices` permission. The phones registered through `POST /appstart`, last updated first. Filter by platform, or search by the start of the customer's email or of the FCM token.",
+        "operationId": "AdminMobileDeviceController_list",
+        "parameters": [
+          {
+            "name": "pageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "email",
+            "required": false,
+            "in": "query",
+            "description": "The start of the signed-in customer's email, any case. Guests never match.",
+            "schema": {
+              "example": "jane@",
+              "type": "string"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "required": false,
+            "in": "query",
+            "description": "The start of the FCM token, as written.",
+            "schema": {
+              "example": "fGx1c2Vy",
+              "type": "string"
+            }
+          },
+          {
+            "name": "deviceType",
+            "required": false,
+            "in": "query",
+            "description": "5 Android, 10 iOS, 20 others.",
+            "schema": {
+              "type": "number",
+              "enum": [
+                5,
+                10,
+                20
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMobileDevicePageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageMobileDevices` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "List mobile devices",
+        "tags": [
+          "Admin - Mobile API"
+        ]
+      }
+    },
+    "/api/v1/admin/mobile-devices/{mobileDeviceId}": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMobileDevices` permission.",
+        "operationId": "AdminMobileDeviceController_get",
+        "parameters": [
+          {
+            "name": "mobileDeviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMobileDeviceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageMobileDevices` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such device.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get a mobile device",
+        "tags": [
+          "Admin - Mobile API"
+        ]
+      }
+    },
+    "/api/v1/admin/firebase-service-account": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageFirebaseServiceAccount` permission. Whether a key file is stored, for which project, and who uploaded it when. The key itself is never returned.",
+        "operationId": "AdminFirebaseServiceAccountController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirebaseServiceAccountStatusResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageFirebaseServiceAccount` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get the Firebase service account status",
+        "tags": [
+          "Admin - Mobile API"
+        ]
+      },
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageFirebaseServiceAccount` permission. Send the JSON key file from Firebase Console → Project settings → Service accounts → Generate new private key, as the multipart field `file` (at most 32 KB). It replaces the one stored, and is kept encrypted. Returns the status.",
+        "operationId": "AdminFirebaseServiceAccountController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirebaseServiceAccountStatusResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, another field, or not a service account key file. `errors` names each problem without quoting the file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageFirebaseServiceAccount` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than 32 KB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "CREDENTIALS_ENCRYPTION_KEY is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Upload the Firebase service account",
+        "tags": [
+          "Admin - Mobile API"
+        ]
+      }
+    },
     "/api/v1/admin/discounts": {
       "get": {
         "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageDiscounts` permission. A page of discounts, newest first, with how often each was used. Filter by type, active or not, and part of the name or coupon code.",
@@ -10943,355 +12463,6 @@
         "summary": "Customers by order total or number of orders",
         "tags": [
           "Admin - Reports"
-        ]
-      }
-    },
-    "/api/v1/admin/mobile-devices": {
-      "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMobileDevices` permission. The phones registered through `POST /appstart`, last updated first. Filter by platform, or search by the start of the customer's email or of the FCM token.",
-        "operationId": "AdminMobileDeviceController_list",
-        "parameters": [
-          {
-            "name": "pageNumber",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "email",
-            "required": false,
-            "in": "query",
-            "description": "The start of the signed-in customer's email, any case. Guests never match.",
-            "schema": {
-              "example": "jane@",
-              "type": "string"
-            }
-          },
-          {
-            "name": "subscriptionId",
-            "required": false,
-            "in": "query",
-            "description": "The start of the FCM token, as written.",
-            "schema": {
-              "example": "fGx1c2Vy",
-              "type": "string"
-            }
-          },
-          {
-            "name": "deviceType",
-            "required": false,
-            "in": "query",
-            "description": "5 Android, 10 iOS, 20 others.",
-            "schema": {
-              "type": "number",
-              "enum": [
-                5,
-                10,
-                20
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminMobileDevicePageResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageMobileDevices` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "List mobile devices",
-        "tags": [
-          "Admin - Mobile API"
-        ]
-      }
-    },
-    "/api/v1/admin/mobile-devices/{mobileDeviceId}": {
-      "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMobileDevices` permission.",
-        "operationId": "AdminMobileDeviceController_get",
-        "parameters": [
-          {
-            "name": "mobileDeviceId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminMobileDeviceResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageMobileDevices` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "There is no such device.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Get a mobile device",
-        "tags": [
-          "Admin - Mobile API"
-        ]
-      }
-    },
-    "/api/v1/admin/firebase-service-account": {
-      "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageFirebaseServiceAccount` permission. Whether a key file is stored, for which project, and who uploaded it when. The key itself is never returned.",
-        "operationId": "AdminFirebaseServiceAccountController_status",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FirebaseServiceAccountStatusResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageFirebaseServiceAccount` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Get the Firebase service account status",
-        "tags": [
-          "Admin - Mobile API"
-        ]
-      },
-      "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageFirebaseServiceAccount` permission. Send the JSON key file from Firebase Console → Project settings → Service accounts → Generate new private key, as the multipart field `file` (at most 32 KB). It replaces the one stored, and is kept encrypted. Returns the status.",
-        "operationId": "AdminFirebaseServiceAccountController_upload",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "file"
-                ],
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FirebaseServiceAccountStatusResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "No file, another field, or not a service account key file. `errors` names each problem without quoting the file.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageFirebaseServiceAccount` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "The file is larger than 32 KB.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "CREDENTIALS_ENCRYPTION_KEY is not set.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Upload the Firebase service account",
-        "tags": [
-          "Admin - Mobile API"
         ]
       }
     }
@@ -16874,6 +18045,14 @@
           "path"
         ]
       },
+      "CampaignTarget": {
+        "type": "string",
+        "enum": [
+          "all",
+          "subscription",
+          "customer"
+        ]
+      },
       "CategoryFormDto": {
         "type": "object",
         "properties": {
@@ -17485,6 +18664,58 @@
           "pictureUrl"
         ]
       },
+      "ItemTypeDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number",
+            "example": 10
+          },
+          "label": {
+            "type": "string",
+            "example": "Product"
+          },
+          "needsItemId": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether the push must carry an `itemId`."
+          }
+        },
+        "required": [
+          "value",
+          "label",
+          "needsItemId"
+        ]
+      },
+      "ItemTypeListResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Item types"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemTypeDto"
+            }
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
       "ManufacturerFormDto": {
         "type": "object",
         "properties": {
@@ -17672,6 +18903,30 @@
           "required"
         ]
       },
+      "NotificationType": {
+        "type": "number",
+        "enum": [
+          0,
+          10,
+          20,
+          30,
+          40,
+          50
+        ],
+        "description": "Overrides the template's type, with `itemId`. Product, Category, Manufacturer and Order need `itemId`, which must exist; None and Account take none."
+      },
+      "OrderPushEvent": {
+        "type": "string",
+        "enum": [
+          "placed",
+          "confirmed",
+          "processing",
+          "shipped",
+          "delivered",
+          "cancelled",
+          "returned"
+        ]
+      },
       "OrderStatus": {
         "type": "string",
         "enum": [
@@ -17710,7 +18965,8 @@
           "ManageMessageTemplates",
           "ManageMobileApiConfiguration",
           "ManageMobileDevices",
-          "ManageFirebaseServiceAccount"
+          "ManageFirebaseServiceAccount",
+          "ManagePush"
         ]
       },
       "PictureType": {
@@ -18189,6 +19445,597 @@
           "stockQuantity"
         ]
       },
+      "PushAudienceDto": {
+        "type": "object",
+        "properties": {
+          "devices": {
+            "type": "number",
+            "example": 120,
+            "description": "Android devices it would reach."
+          }
+        },
+        "required": [
+          "devices"
+        ]
+      },
+      "PushAudienceResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Audience"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PushAudienceDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "PushEventTemplateDto": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderPushEvent"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "example": "Order placed"
+          },
+          "body": {
+            "type": "string",
+            "example": "Your order {{orderNumber}} is confirmed."
+          },
+          "enabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "customized": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether an administrator reworded it; false is the default."
+          },
+          "itemType": {
+            "example": 40,
+            "description": "Always Order: the push carries the order id as `itemId`.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationType"
+              }
+            ]
+          }
+        },
+        "required": [
+          "event",
+          "title",
+          "body",
+          "enabled",
+          "customized",
+          "itemType"
+        ]
+      },
+      "PushEventTemplateFormDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "example": "Order placed"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Thanks {{customerName}}! We've received order {{orderNumber}}.",
+            "description": "May use `{{orderNumber}}`, `{{customerName}}` and `{{total}}`. Anything else in braces is sent as written."
+          },
+          "enabled": {
+            "type": "boolean",
+            "example": true,
+            "description": "Off, this event sends no push."
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "enabled"
+        ]
+      },
+      "PushEventTemplateListResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Order pushes"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PushEventTemplateDto"
+            }
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "PushEventTemplateResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Order push"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PushEventTemplateDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "PushKind": {
+        "type": "string",
+        "enum": [
+          "campaign",
+          "order"
+        ]
+      },
+      "PushNotificationDto": {
+        "type": "object",
+        "properties": {
+          "pushNotificationId": {
+            "type": "number",
+            "example": 12
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PushKind"
+              }
+            ]
+          },
+          "target": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PushTarget"
+              }
+            ]
+          },
+          "targetValue": {
+            "type": "string",
+            "nullable": true,
+            "example": "42",
+            "description": "The customer id, or the first characters of the token; never a whole token."
+          },
+          "event": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderPushEvent"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "example": "Back to school sale"
+          },
+          "body": {
+            "type": "string",
+            "example": "Up to 30% off notebooks."
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationType"
+              }
+            ]
+          },
+          "itemId": {
+            "type": "number",
+            "nullable": true
+          },
+          "status": {
+            "description": "`sending` means devices are left: call continue until it is not.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PushStatus"
+              }
+            ]
+          },
+          "sentCount": {
+            "type": "number",
+            "example": 118
+          },
+          "failedCount": {
+            "type": "number",
+            "example": 2
+          },
+          "totalAudience": {
+            "type": "number",
+            "example": 120
+          },
+          "remaining": {
+            "type": "number",
+            "example": 0,
+            "description": "Devices not yet sent to."
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "example": "UNREGISTERED",
+            "description": "The first failure's code."
+          },
+          "createdByCustomerId": {
+            "type": "number",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pushNotificationId",
+          "kind",
+          "target",
+          "targetValue",
+          "event",
+          "title",
+          "body",
+          "imageUrl",
+          "itemType",
+          "itemId",
+          "status",
+          "sentCount",
+          "failedCount",
+          "totalAudience",
+          "remaining",
+          "error",
+          "createdByCustomerId",
+          "createdAt"
+        ]
+      },
+      "PushNotificationPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PushNotificationDto"
+            }
+          },
+          "pageNumber": {
+            "type": "number",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "number",
+            "example": 20
+          },
+          "totalCount": {
+            "type": "number",
+            "example": 42
+          },
+          "totalPages": {
+            "type": "number",
+            "example": 3
+          }
+        },
+        "required": [
+          "items",
+          "pageNumber",
+          "pageSize",
+          "totalCount",
+          "totalPages"
+        ]
+      },
+      "PushNotificationPageResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Push history"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PushNotificationPageDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "PushNotificationResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Push sent"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PushNotificationDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "PushSettingsDto": {
+        "type": "object",
+        "properties": {
+          "pushEnabled": {
+            "type": "boolean",
+            "example": true,
+            "description": "Off, the store sends no push at all: not order updates, not campaigns. Campaign sends are refused with 409 while it is off."
+          }
+        },
+        "required": [
+          "pushEnabled"
+        ]
+      },
+      "PushSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Push settings"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PushSettingsDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "PushStatus": {
+        "type": "string",
+        "enum": [
+          "sending",
+          "sent",
+          "partial",
+          "failed",
+          "skipped"
+        ],
+        "description": "`sending` means devices are left: call continue until it is not."
+      },
+      "PushTarget": {
+        "type": "string",
+        "enum": [
+          "all",
+          "subscription",
+          "customer",
+          "order"
+        ]
+      },
+      "PushTemplateDto": {
+        "type": "object",
+        "properties": {
+          "templateId": {
+            "type": "number",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "Back to school offer"
+          },
+          "title": {
+            "type": "string",
+            "example": "Back to school sale"
+          },
+          "body": {
+            "type": "string",
+            "example": "Up to 30% off notebooks."
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationType"
+              }
+            ]
+          },
+          "itemId": {
+            "type": "number",
+            "nullable": true,
+            "example": 1001
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "templateId",
+          "name",
+          "title",
+          "body",
+          "imageUrl",
+          "itemType",
+          "itemId",
+          "updatedAt"
+        ]
+      },
+      "PushTemplateFormDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "example": "Back to school offer"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "example": "Back to school sale"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Up to 30% off notebooks."
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000,
+            "description": "An https picture URL shown in the notification."
+          },
+          "itemType": {
+            "default": 0,
+            "description": "What tapping the push opens. Product, Category, Manufacturer and Order need `itemId`, which must exist; None and Account take none.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationType"
+              }
+            ]
+          },
+          "itemId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 1001
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "body"
+        ]
+      },
+      "PushTemplateListResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Push templates"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PushTemplateDto"
+            }
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "PushTemplateResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Push template"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PushTemplateDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
       "QueuedEmailStatus": {
         "type": "string",
         "enum": [
@@ -18233,6 +20080,66 @@
           "body",
           "isActive",
           "updatedAt"
+        ]
+      },
+      "SendCampaignDto": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "description": "`all` Android devices; one device by `subscriptionId`; or all of one customer's devices by `customerId`.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CampaignTarget"
+              }
+            ]
+          },
+          "subscriptionId": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "The FCM token; required for `subscription`."
+          },
+          "customerId": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "The customer; required for `customer`."
+          },
+          "templateId": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "A saved template to start from. Fields below override it; without one, `title` and `body` are required."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "itemType": {
+            "description": "Overrides the template's type, with `itemId`. Product, Category, Manufacturer and Order need `itemId`, which must exist; None and Account take none.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationType"
+              }
+            ]
+          },
+          "itemId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "target"
         ]
       },
       "ShippingMethodFormDto": {

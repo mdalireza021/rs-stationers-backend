@@ -27,6 +27,7 @@ export enum Permission {
   ManageMobileApiConfiguration = 'ManageMobileApiConfiguration',
   ManageMobileDevices = 'ManageMobileDevices',
   ManageFirebaseServiceAccount = 'ManageFirebaseServiceAccount',
+  ManagePush = 'ManagePush',
 }
 
 /**

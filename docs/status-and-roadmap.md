@@ -13,6 +13,9 @@ update it when something here changes. Last verified against commit `3be726a` (2
   reports and dashboard, CSV exports, picture upload, maintenance.
 - Mobile API: device registration (`POST /appstart`), admin device list, Firebase service account
   storage.
+- Push notifications (Android, FCM): order updates, admin campaigns (all devices, one device, one
+  customer), campaign templates, editable order wording, an on/off setting, history
+  ([admin guide](admin-push-notifications-api.md)). Built; not deployed yet.
 - Roles and permissions, rate limiting, activity log, email outbox and retry job.
 - Test suites (unit, e2e, integration) and CI.
 - **Deployed:** https://rs-stationers-api.vercel.app on Vercel with PostgreSQL on Neon, Swagger public
@@ -54,7 +57,7 @@ Suggested first milestones, in order (each maps to existing routes):
 Server-side items the app may prompt, to decide when they appear:
 
 - A "who am I / my permissions" endpoint (today the app probes an admin route).
-- Push notifications for new orders (devices and the Firebase key can be stored; sending is not built; email to `STORE_OWNER_EMAIL` exists once SMTP is on).
+- Push to the **store owner** for new orders (customers' pushes are built; the owner still gets email to `STORE_OWNER_EMAIL` once SMTP is on). iOS push, a per-customer campaign opt-out and an in-app notification inbox are not built.
 - A smaller order-list payload for mobile if the list response proves heavy.
 
 ## Where the full history is

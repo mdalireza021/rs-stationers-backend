@@ -145,3 +145,13 @@ export const ADDRESS_SETTINGS = settingGroup<AddressSettings>({
 });
 
 export const MAX_ADDRESSES_PER_CUSTOMER_LIMIT = 50;
+
+/** Whether the store sends push notifications at all. */
+export interface PushSettings {
+  /** Off, no push is sent: not order updates, not campaigns. */
+  pushEnabled: boolean;
+}
+
+export const PUSH_SETTINGS = settingGroup<PushSettings>({
+  pushEnabled: false,
+});

@@ -171,6 +171,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
     "The mobile app's configuration (ManageMobileApiConfiguration), registered devices (ManageMobileDevices) and the Firebase service account (ManageFirebaseServiceAccount).",
   );
   builder.addTag(
+    API_TAGS.ADMIN_PUSH,
+    'Android push notifications over Firebase: campaigns to all devices, one device or one customer, campaign templates, the wording of order pushes, and the send history. Whether push is on at all is a push setting. Requires the ManagePush permission.',
+  );
+  builder.addTag(
     API_TAGS.JOBS,
     'Scheduled jobs, called by Vercel Cron with the CRON_SECRET.',
   );

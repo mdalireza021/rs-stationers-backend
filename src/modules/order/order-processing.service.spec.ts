@@ -32,6 +32,8 @@ import {
   OrderProcessingService,
 } from './order-processing.service.js';
 import { DuplicateOrderError, OrderRepository } from './order.repository.js';
+import { OrderPushEvent } from '../push/order-push.js';
+import { PushService } from '../push/push.service.js';
 import { OrderAction } from './order-state.js';
 import { OrderStatus, ShippingStatus } from './order-status.js';
 
@@ -116,6 +118,7 @@ describe('OrderProcessingService', () => {
     save: vi.fn(),
     sendQueuedSoon: vi.fn(),
   };
+  const push = { notifyOrder: vi.fn() };
   /** Email off: nothing is queued. */
   const emailOff = () => outbox.prepare.mockResolvedValue([]);
 
@@ -142,12 +145,22 @@ describe('OrderProcessingService', () => {
         },
         { provide: EmailOutbox, useValue: outbox },
         { provide: TransactionRunner, useValue: transactions },
+        { provide: PushService, useValue: push },
       ],
     }).compile();
     service = moduleRef.get(OrderProcessingService);
   });
 
   describe('placeOrder', () => {
+    it('pushes the placed order to the customer', async () => {
+      const order = await service.placeOrder(plan(), request, now);
+
+      expect(push.notifyOrder).toHaveBeenCalledWith(
+        order,
+        OrderPushEvent.Placed,
+      );
+    });
+
     it('takes the stock, removes the cart lines and saves the order in one transaction', async () => {
       const order = await service.placeOrder(plan(), request, now);
 
@@ -578,6 +591,54 @@ describe('OrderProcessingService', () => {
       // The stock and discount uses go back only with the status change.
       expect(products.releaseStock).not.toHaveBeenCalled();
       expect(discounts.giveBackUses).not.toHaveBeenCalled();
+    });
+
+    it('pushes the update to the customer after saving it', async () => {
+      const shipped = placedOrder({ shippingStatus: ShippingStatus.Shipped });
+      orders.transition.mockResolvedValue(shipped);
+
+      await service.apply(
+        placedOrder({ orderStatus: OrderStatus.Processing }),
+        OrderAction.Ship,
+        { byCustomer: false },
+        now,
+      );
+
+      expect(push.notifyOrder).toHaveBeenCalledWith(
+        shipped,
+        OrderPushEvent.Shipped,
+      );
+    });
+
+    it('pushes nothing when another request changed the order first', async () => {
+      orders.transition.mockResolvedValue(null);
+
+      await expect(
+        service.apply(
+          placedOrder({ orderStatus: OrderStatus.Processing }),
+          OrderAction.Ship,
+          { byCustomer: false },
+          now,
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      expect(push.notifyOrder).not.toHaveBeenCalled();
+    });
+
+    it('pushes nothing for marking an order paid', async () => {
+      emailOff();
+      orders.transition.mockResolvedValue(
+        placedOrder({ paymentStatus: PaymentStatus.Paid }),
+      );
+
+      await service.apply(
+        placedOrder({ orderStatus: OrderStatus.Processing }),
+        OrderAction.MarkPaid,
+        { byCustomer: false },
+        now,
+      );
+
+      expect(push.notifyOrder).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,15 +1,15 @@
-# Storefront app: push device registration (app start)
+# Storefront app: push notifications (device registration and opening pushes)
 
 For the mobile team working on the Rs Stationers storefront app (`rs_stationers`, Flutter).
 
 ## Status
 
-|                  |                                                                                    |
-| ---------------- | ---------------------------------------------------------------------------------- |
-| Backend          | Live since 2026-12-07 ([deployment log](deployment-log.md))                        |
-| Base URL         | `https://rs-stationers-api.vercel.app/api/v1`                                      |
-| Push sending     | **Not built.** This work registers devices so that notifications can be sent later |
-| Firebase project | Needed from the project owner before step 1                                        |
+|                  |                                                                                                      |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| Backend          | Live since 2026-12-07 ([deployment log](deployment-log.md))                                          |
+| Base URL         | `https://rs-stationers-api.vercel.app/api/v1`                                                        |
+| Push sending     | Built on the server (Android only), not deployed yet. Section 6 says what arrives and how to open it |
+| Firebase project | Needed from the project owner before step 1                                                          |
 
 ## What you need to do
 
@@ -186,7 +186,80 @@ account is gone answers 401, so retry without it.
 
 To check what was stored, ask an administrator to look at `GET /admin/mobile-devices`.
 
-## 6. Not included yet
+## 6. Receiving a push and opening the right page
 
-Sending notifications, the notification payload, and what a tap should open are not defined. Do not
-build tap handling until the backend specifies the payload.
+Android only for now. The server sends through Firebase Cloud Messaging with the token you register
+in step 1, so a device must have called `POST /appstart` first.
+
+### What arrives
+
+Every push has a **notification** (title, body, optional picture) and a **data** map with two values:
+
+| `data` key | Type   | Meaning                                                                        |
+| ---------- | ------ | ------------------------------------------------------------------------------ |
+| `itemType` | string | A whole number as text, e.g. `"40"`. Parse it with `int.parse`                 |
+| `itemId`   | string | A whole number as text, e.g. `"1234"`; an empty string `""` when there is none |
+
+FCM allows only text in `data`, so parse both. Use the app's own type:
+
+```dart
+class NotificationType {
+  static const int none = 0;
+  static const int product = 10;
+  static const int category = 20;
+  static const int manufacturer = 30;
+  static const int order = 40;
+  static const int account = 50;
+}
+```
+
+| `itemType`        | `itemId`        | Open                                        |
+| ----------------- | --------------- | ------------------------------------------- |
+| `0` none          | `""`            | Just the app (home)                         |
+| `10` product      | the product id  | That product's page                         |
+| `20` category     | the category id | That category's products                    |
+| `30` manufacturer | the brand id    | That brand's products                       |
+| `40` order        | the order id    | That order's page (sign in first if needed) |
+| `50` account      | `""`            | The account page                            |
+
+An id of an item that was deleted since the push was sent can still arrive: show a "not found"
+state instead of crashing. Unknown `itemType` values should open the home page.
+
+**Order updates** (placed, confirmed, processing, shipped, delivered, cancelled, returned) always
+carry `itemType` `"40"` and `itemId` the order id. **Campaigns** carry whatever the admin chose.
+
+### What the app must do
+
+1. **Android 13+:** ask for the notification permission (`POST_NOTIFICATIONS`) at a good moment,
+   with `FirebaseMessaging.instance.requestPermission()`. Without it nothing shows.
+2. **Create a notification channel with the id `rs_stationers`** (importance high). Every push names
+   this channel; if it does not exist Android uses a default one.
+3. **Background and closed app:** Android shows the notification itself. When the customer taps it:
+   - app closed: read `FirebaseMessaging.instance.getInitialMessage()` at start;
+   - app in the background: listen to `FirebaseMessaging.onMessageOpenedApp`.
+     Read `message.data['itemType']` and `message.data['itemId']` in both and navigate.
+4. **Foreground:** Android shows nothing by itself. Listen to `FirebaseMessaging.onMessage` and show
+   a local notification (for example with `flutter_local_notifications`) on the `rs_stationers`
+   channel, carrying the same two values so a tap navigates the same way.
+5. Keep registering the token (`onTokenRefresh`, sign-in, sign-out) as in steps 1 and 2. A device
+   whose token Firebase reports as gone is deleted by the server.
+6. Sign-out detaches the customer from the device, so the next person on the phone does not receive
+   the previous customer's order pushes.
+
+### Things to know
+
+- Order updates reach only a **signed-in** customer's devices. Guest orders get none.
+- Pushes can be turned off by the store; then nothing arrives.
+- A newer update for the same order **replaces** one still waiting on an offline phone (collapse key
+  `order-<id>`). Pushes expire after 24 hours (order updates) or 12 hours (campaigns) if the phone
+  stays offline.
+- Order updates avoid showing the total, because notification text shows on a locked phone.
+
+### Test checklist
+
+- [ ] Android 13: the permission prompt appears; denying it does not crash the app.
+- [ ] App closed, in the background and in the foreground: a push shows each time.
+- [ ] Tap an **order** push in each of the three states: the order's page opens.
+- [ ] Tap a **product** push: the product page opens; an id that no longer exists shows "not found".
+- [ ] A push with `itemType` `"0"` opens the home page.
+- [ ] Sign out, then ask an admin to send an order update for the previous customer: this phone does not get it.
