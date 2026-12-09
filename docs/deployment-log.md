@@ -28,7 +28,7 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Previous: `deploy-2026-12-09` (`1a62e42`)
 - Changes: push notifications over FCM for Android. Order updates push to the customer's devices;
   admins send campaigns (all devices, one device, one customer), keep campaign templates, reword or
-  switch off each order push, turn push off entirely, and read the history. 22 new admin routes under
+  switch off each order push, turn push off entirely, and read the history. 15 new admin routes under
   `/admin/push` and `/admin/settings/push`, permission `ManagePush`. Purge job also deletes push
   history older than 90 days
 - Client impact: none breaking. The storefront app must handle `itemType`/`itemId` in the push data
