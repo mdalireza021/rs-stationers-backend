@@ -1,5 +1,5 @@
-import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
-import { Customer } from '../../src/modules/customer/schemas/customer.schema.js';
+import { and, count, eq, sql } from 'drizzle-orm';
+import { customers } from '../../src/database/schema/customer.js';
 import { eraser } from '../fixtures/catalog.fixtures.js';
 import {
   type Body,
@@ -17,7 +17,7 @@ const GUEST_DEVICE = 'integration-guest-0001';
  * here shows a finding of the Phase 1–9 review; an `it.fails` one fails until
  * the batch named fixes it, which turns it into `it`.
  */
-describe('Racing requests against MongoDB', () => {
+describe('Racing requests against PostgreSQL', () => {
   let store: TestApp;
 
   beforeAll(async () => {
@@ -31,7 +31,7 @@ describe('Racing requests against MongoDB', () => {
   beforeEach(async () => {
     await store.clear();
     await store.seedStore();
-    await store.model<Product>(Product.name).create(eraser());
+    await store.insertProducts(eraser());
   });
 
   // Finding B2, fixed in batch B: each attempt is counted, in one write,
@@ -80,14 +80,13 @@ describe('Racing requests against MongoDB', () => {
     'never lets two administrators %s each other at once',
     async (_change, route, body) => {
       const tokens = [await store.admin(1), await store.admin(2)];
-      const customers = store.model<Customer>(Customer.name);
       const ids = await Promise.all(
         [1, 2].map(async (n) => {
-          const found = await customers
-            .findOne({ email: `customer${n}@example.com` })
-            .lean()
-            .exec();
-          return found!.customerId;
+          const [found] = await store.db
+            .select({ id: customers.customerId })
+            .from(customers)
+            .where(eq(customers.email, `customer${n}@example.com`));
+          return found.id;
         }),
       );
 
@@ -108,12 +107,16 @@ describe('Racing requests against MongoDB', () => {
       // before the first committed, 403 after.
       expect(codes[0]).toBe(200);
       expect([403, 409]).toContain(codes[1]);
-      expect(
-        await customers.countDocuments({
-          roles: 'Administrators',
-          active: { $ne: false },
-        }),
-      ).toBe(1);
+      const [admins] = await store.db
+        .select({ value: count() })
+        .from(customers)
+        .where(
+          and(
+            sql`'Administrators' = any(${customers.roles})`,
+            eq(customers.active, true),
+          ),
+        );
+      expect(admins.value).toBe(1);
     },
   );
 
@@ -147,13 +150,14 @@ describe('Racing requests against MongoDB', () => {
       .Items[0].Id;
 
     const moves = await statuses(
-      Array.from({ length: 5 }, () =>
+      // More requests than pool connections: none may wait for a second one.
+      Array.from({ length: 12 }, () =>
         store.call('post', `/wishlist/items/${itemId}/movetocart`, { token }),
       ),
     );
 
     // One moved it; the others found it gone.
-    expect(moves).toEqual([200, 404, 404, 404, 404]);
+    expect(moves).toEqual([200, ...Array<number>(11).fill(404)]);
     expect(await store.cartQuantities(token)).toEqual({ [ERASER]: 1 });
   });
 
@@ -168,14 +172,14 @@ describe('Racing requests against MongoDB', () => {
       .Items[0].Id;
 
     const moves = await statuses(
-      Array.from({ length: 5 }, () =>
+      Array.from({ length: 12 }, () =>
         store.call('post', `/shoppingcart/items/${itemId}/movetowishlist`, {
           token,
         }),
       ),
     );
 
-    expect(moves).toEqual([200, 404, 404, 404, 404]);
+    expect(moves).toEqual([200, ...Array<number>(11).fill(404)]);
     expect(await store.cartQuantities(token)).toEqual({});
     const wishlist = await store.call('get', '/wishlist', { token }).expect(ok);
     expect(wishlist.body).toMatchObject({

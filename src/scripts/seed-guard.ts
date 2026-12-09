@@ -6,7 +6,7 @@ export interface SeedTarget {
   isProduction: boolean;
   /** Vercel's VERCEL_ENV, or null. */
   vercelEnv: string | null;
-  mongoUri: string;
+  databaseUrl: string;
   /** The database has at least one order. */
   hasOrders: boolean;
 }
@@ -15,52 +15,51 @@ export interface SeedTarget {
 export interface SeedFlags {
   /** `--force`: seed a production database. */
   force: boolean;
-  /** `--allow-remote`: seed a MongoDB that is not on this machine. */
+  /** `--allow-remote`: seed a PostgreSQL that is not on this machine. */
   allowRemote: boolean;
 }
 
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
-
-/** The host of a `host:port` or `[ipv6]:port` entry, without the port. */
-function hostOf(entry: string): string {
-  if (entry.startsWith('[')) return entry.slice(1, entry.indexOf(']'));
-  const colon = entry.lastIndexOf(':');
-  return colon === -1 ? entry : entry.slice(0, colon);
-}
-
 function isLocalHost(host: string): boolean {
-  const name = decodeURIComponent(host).toLowerCase();
+  const name = decodeURIComponent(host)
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
   return (
-    LOCAL_HOSTS.has(name) ||
+    name === 'localhost' ||
+    name === '::1' ||
     /^127(\.\d{1,3}){3}$/.test(name) ||
     name.endsWith('.localhost') ||
-    // A Unix socket, e.g. %2Ftmp%2Fmongodb-27017.sock.
+    // A Unix socket directory, e.g. host=%2Fvar%2Frun%2Fpostgresql.
     name.startsWith('/')
   );
 }
 
 /**
- * The hosts of a `mongodb://` connection string, without credentials or
- * ports; null for `mongodb+srv://`, whose hosts come from DNS.
+ * The host of a `postgres://` connection string, without credentials or
+ * port; null when it cannot be read. A `host` query parameter (libpq's way to
+ * name a socket directory) wins over the authority, as it does for the driver.
  */
-export function mongoHosts(uri: string): string[] | null {
-  const scheme = 'mongodb://';
-  if (!uri.startsWith(scheme)) return null;
-  const authority = uri.slice(scheme.length).split(/[/?]/, 1)[0];
-  const hosts = authority.slice(authority.lastIndexOf('@') + 1);
-  return hosts.split(',').map(hostOf);
+export function postgresHost(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+      return null;
+    }
+    return parsed.searchParams.get('host') ?? (parsed.hostname || null);
+  } catch {
+    return null;
+  }
 }
 
-/** Whether every host of the connection string is this machine. */
-export function isLocalMongoUri(uri: string): boolean {
-  const hosts = mongoHosts(uri);
-  return hosts !== null && hosts.length > 0 && hosts.every(isLocalHost);
+/** Whether the connection string points at this machine. */
+export function isLocalPostgresUrl(url: string): boolean {
+  const host = postgresHost(url);
+  return host !== null && isLocalHost(host);
 }
 
 /**
  * Why the seed must not write to this database, or null when it may. A
  * database with orders is a live store and is always refused; production
- * needs `--force`, and a MongoDB on another machine `--allow-remote`.
+ * needs `--force`, and a PostgreSQL on another machine `--allow-remote`.
  */
 export function seedRefusal(
   target: SeedTarget,
@@ -80,10 +79,9 @@ export function seedRefusal(
   if (production.length > 0 && !flags.force) {
     return `Refusing to seed a production database (${production.join(', ')}): ${overwrites}. Run with --force to do it anyway.`;
   }
-  if (!isLocalMongoUri(target.mongoUri) && !flags.allowRemote) {
-    const hosts = mongoHosts(target.mongoUri);
-    const where = hosts ? hosts.join(', ') : 'a mongodb+srv:// cluster';
-    return `Refusing to seed a MongoDB that is not on this machine (${where}): ${overwrites}. Run with --allow-remote to do it anyway.`;
+  if (!isLocalPostgresUrl(target.databaseUrl) && !flags.allowRemote) {
+    const host = postgresHost(target.databaseUrl) ?? 'an unreadable address';
+    return `Refusing to seed a PostgreSQL that is not on this machine (${host}): ${overwrites}. Run with --allow-remote to do it anyway.`;
   }
   return null;
 }

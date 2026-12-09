@@ -14,16 +14,16 @@ What it already broke, and the fix kept in the repo:
 
 | Problem                                                                                          | Fix                                                                                                                                                                                                                         |
 | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@nestjs/throttler` (CommonJS, latest 6.8.0, no NestJS 12 release) `require()`s `@nestjs/common` | Replaced by our own `RateLimitGuard` in `src/modules/rate-limit/` (same MongoDB storage, same 429 and `Retry-After` behaviour). Do not add `@nestjs/throttler` back                                                         |
+| `@nestjs/throttler` (CommonJS, latest 6.8.0, no NestJS 12 release) `require()`s `@nestjs/common` | Replaced by our own `RateLimitGuard` in `src/modules/rate-limit/` (same PostgreSQL storage, same 429 and `Retry-After` behaviour). Do not add `@nestjs/throttler` back                                                         |
 | `sanitize-html` 2.18 depends on `htmlparser2` 12 (ESM-only)                                      | `sanitize-html` is **pinned to exactly 2.17.5** in `package.json` (last release on `htmlparser2` 10, which also ships CommonJS). Do not bump it with `npm update` or a caret range until Vercel supports `require()` of ESM |
 | `NODE_OPTIONS=--experimental-require-module` (Vercel's documented workaround)                    | Tried: the function then failed with `INTERNAL_FUNCTION_INVOCATION_FAILED` and no logs. Do not set it                                                                                                                       |
 
 **Before adding or upgrading any dependency**, check it the way Vercel loads it. Build, then boot
-with `require(esm)` switched off, using a production-like environment and a reachable MongoDB:
+with `require(esm)` switched off, using a production-like environment and a reachable PostgreSQL:
 
 ```bash
 npm run build
-NODE_ENV=production PORT=3100 MONGODB_URI=... JWT_SECRET=<32+ random bytes> \
+NODE_ENV=production PORT=3100 DATABASE_URL=... JWT_SECRET=<32+ random bytes> \
   node --no-experimental-require-module dist/main.js
 curl -s localhost:3100/api/v1/health
 ```
@@ -69,8 +69,9 @@ A `ERR_REQUIRE_ESM` in the output names the offending package pair. Prefer an ES
   files in the browser console are expected and harmless. Check Swagger in a browser after a deploy.
 - `NODE_ENV` must be `production` when `VERCEL_ENV=production`, and production refuses the
   `.env.example` `JWT_SECRET`; the app exits at startup otherwise (by design).
-- Mongoose builds indexes automatically only outside production: run `npm run db:indexes` after
-  schema changes ([data-model.md](data-model.md#indexes-in-production)).
+- Schema changes are SQL migrations in `drizzle/`: change `src/database/schema/`, run
+  `npm run db:generate`, commit the new file and run `npm run db:migrate` against each database
+  ([data-model.md](data-model.md#migrations)).
 - Relative imports end in `.js`, tests use `vi.fn()`, and an injected class is never `import type`
   (dependency injection needs the runtime reference). See `AGENTS.md`.
 - npm 10 can crash on `npm install <pkg>` with `Cannot read properties of null (reading
@@ -99,13 +100,13 @@ Symptom: requests hang about a minute then answer `INTERNAL_FUNCTION_INVOCATION_
    `src/main.ts` with a tiny server that imports `NestFactory` (so Vercel detects Nest), listens
    at once on `process.env.PORT`, and on the first request `import()`s `./app.module.js`, runs
    `NestFactory.create` with a collecting logger and a timeout, then returns the stages reached and
-   the error text as JSON. This separates "Atlas unreachable" from "app code stalls".
+   the error text as JSON. This separates "the database is unreachable" from "app code stalls".
 3. Change one thing at a time (this is how `bufferLogs` was found) and redeploy the copy.
 
 ## Application behaviour worth knowing
 
 - **The startup log says `AuthenticationStorage: in-memory stores`.** It is informational today:
-  tokens are verified by our own `CustomerTokenProvider`, revocation is stored in MongoDB
+  tokens are verified by our own `CustomerTokenProvider`, revocation is stored in PostgreSQL
   (`revoked_tokens`) and the password-version check reads the customer, so nothing relies on that
   store. If you ever enable a feature of `@nestjs/authentication` that keeps state (refresh tokens,
   API keys, sessions), first give it a shared store: serverless instances do not share memory and
@@ -118,5 +119,12 @@ Symptom: requests hang about a minute then answer `INTERNAL_FUNCTION_INVOCATION_
   do not unify them.
 - **Dhaka time:** a date without a time means that whole Dhaka day. Use `@DayBoundaryDate`.
 - **Activity log skips request bodies** on purpose (they can hold passwords).
-- **Atlas M0 pauses** when idle ([deployment.md](deployment.md#mongodb-atlas-notes)).
+- **Neon compute scales to zero** when idle: the first request after a quiet period waits a moment
+  for the database to wake ([deployment.md](deployment.md#neon-notes)).
+- **Keep every database call of a transaction on its transaction.** The pool holds 5 connections: a
+  read made on the pool from inside `TransactionRunner.run` takes a second connection while the
+  transaction holds one, and a burst of requests then waits for each other until the 5-second
+  connection timeout. Read first, or pass the transaction (`executor`) down.
+- **Descending indexes are `NULLS FIRST`** (`desc().nullsFirst()` in the schema): PostgreSQL sorts
+  `DESC` with nulls first, and an index with another null order cannot serve `ORDER BY ... DESC`.
 - **Payload limits on Vercel:** 4.5 MB request and response, hence the 4 MB picture and CSV caps.

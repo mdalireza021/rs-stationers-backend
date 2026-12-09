@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { InjectModel } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
+import { eq, lte } from 'drizzle-orm';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
+import { revokedTokens } from '../../database/schema/system.js';
 import type { CustomerTokenClaims } from './interfaces/authenticated-customer.interface.js';
-import { RevokedToken } from './schemas/revoked-token.schema.js';
 
 /** How long a customer `Token` stays valid: 30 days. */
 export const CUSTOMER_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30;
@@ -16,15 +17,14 @@ const hashToken = (token: string): string =>
  * Issues and revokes customer tokens in the format `CustomerTokenProvider`
  * accepts: an HS256 JWT signed with JWT_SECRET that carries `CustomerId`,
  * the customer's token version `pv`, `iat` and `exp`, plus a random `jti`.
- * Revocations live in MongoDB (not process memory), so they hold across
+ * Revocations live in PostgreSQL (not process memory), so they hold across
  * serverless instances.
  */
 @Injectable()
 export class CustomerTokenService {
   constructor(
     private readonly jwt: JwtService,
-    @InjectModel(RevokedToken.name)
-    private readonly revokedTokens: Model<RevokedToken>,
+    @Inject(DATABASE) private readonly db: Database,
   ) {}
 
   /**
@@ -61,20 +61,28 @@ export class CustomerTokenService {
 
     const tokenHash = hashToken(token);
     // Upsert, so signing out twice is harmless.
-    await this.revokedTokens
-      .updateOne(
-        { tokenHash },
-        { $setOnInsert: { tokenHash, expiresAt: new Date(claims.exp * 1000) } },
-        { upsert: true },
-      )
-      .exec();
+    await this.db
+      .insert(revokedTokens)
+      .values({ tokenHash, expiresAt: new Date(claims.exp * 1000) })
+      .onConflictDoNothing();
     return true;
   }
 
   async isRevoked(token: string): Promise<boolean> {
-    const found = await this.revokedTokens
-      .exists({ tokenHash: hashToken(token) })
-      .exec();
-    return found !== null;
+    const found = await this.db
+      .select({ tokenHash: revokedTokens.tokenHash })
+      .from(revokedTokens)
+      .where(eq(revokedTokens.tokenHash, hashToken(token)))
+      .limit(1);
+    return found.length > 0;
+  }
+
+  /** Forgets revocations of tokens that have expired anyway; returns how many. */
+  async deleteExpired(now: Date): Promise<number> {
+    const deleted = await this.db
+      .delete(revokedTokens)
+      .where(lte(revokedTokens.expiresAt, now))
+      .returning({ tokenHash: revokedTokens.tokenHash });
+    return deleted.length;
   }
 }

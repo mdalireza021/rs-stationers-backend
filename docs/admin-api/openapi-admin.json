@@ -9806,7 +9806,7 @@
     },
     "/api/v1/admin/maintenance/system-info": {
       "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMaintenance` permission. Versions, the instance's uptime and memory, server time in UTC and Dhaka, MongoDB's version and collection sizes, and which optional features are set up. Never an address, a secret or a credential.",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageMaintenance` permission. Versions, the instance's uptime and memory, server time in UTC and Dhaka, PostgreSQL's version and table sizes, and which optional features are set up. Never an address, a secret or a credential.",
         "operationId": "AdminMaintenanceController_systemInfo",
         "parameters": [],
         "responses": {
@@ -11750,8 +11750,8 @@
         "type": "object",
         "properties": {
           "lineId": {
-            "type": "string",
-            "example": "6750a1f0c2a4b9e3d1f0a123"
+            "type": "number",
+            "example": 42
           },
           "productId": {
             "type": "number",
@@ -16930,24 +16930,6 @@
           "name"
         ]
       },
-      "CollectionInfoDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "orders"
-          },
-          "documents": {
-            "type": "number",
-            "example": 1250,
-            "description": "Estimated."
-          }
-        },
-        "required": [
-          "name",
-          "documents"
-        ]
-      },
       "CombinationAttributeFormDto": {
         "type": "object",
         "properties": {
@@ -17051,26 +17033,20 @@
       "DatabaseInfoDto": {
         "type": "object",
         "properties": {
-          "mongoVersion": {
+          "postgresVersion": {
             "type": "string",
-            "example": "8.0.4"
+            "example": "17.5"
           },
-          "replicaSet": {
-            "type": "boolean",
-            "example": true,
-            "description": "Whether MongoDB runs as a replica set, which orders need."
-          },
-          "collections": {
+          "tables": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CollectionInfoDto"
+              "$ref": "#/components/schemas/TableInfoDto"
             }
           }
         },
         "required": [
-          "mongoVersion",
-          "replicaSet",
-          "collections"
+          "postgresVersion",
+          "tables"
         ]
       },
       "DeleteGuestCartsFormDto": {
@@ -18486,10 +18462,6 @@
             "type": "string",
             "example": "v22.19.0"
           },
-          "mongooseVersion": {
-            "type": "string",
-            "example": "9.13.2"
-          },
           "platform": {
             "type": "string",
             "example": "linux x64"
@@ -18528,7 +18500,6 @@
           "region",
           "commit",
           "nodeVersion",
-          "mongooseVersion",
           "platform",
           "uptimeSeconds",
           "memoryMb",
@@ -18562,6 +18533,24 @@
           "message",
           "timestamp",
           "data"
+        ]
+      },
+      "TableInfoDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "orders"
+          },
+          "rows": {
+            "type": "number",
+            "example": 1250,
+            "description": "Estimated."
+          }
+        },
+        "required": [
+          "name",
+          "rows"
         ]
       },
       "TopicFormDto": {

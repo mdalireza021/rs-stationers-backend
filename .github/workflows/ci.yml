@@ -12,6 +12,18 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # The integration tests need a real PostgreSQL (concurrent transactions).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
 
@@ -19,12 +31,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-
-      # The integration tests download mongod (about 100 MB) once; keep it.
-      - uses: actions/cache@v6
-        with:
-          path: ~/.cache/mongodb-binaries
-          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - run: npm ci
       - run: npm run format:check

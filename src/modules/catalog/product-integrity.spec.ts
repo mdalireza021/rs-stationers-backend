@@ -1,8 +1,6 @@
-import { Mongoose } from 'mongoose';
 import { notebook, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
 import { productIntegrityErrors } from './product-integrity.js';
 import { AttributeControlType } from './schemas/attribute-control-type.js';
-import { ProductSchema } from './schemas/product.schema.js';
 
 describe('productIntegrityErrors', () => {
   it('accepts consistent products', () => {
@@ -138,14 +136,5 @@ describe('productIntegrityErrors', () => {
         'Combination 7 comes to -tk 5.00 with the values that cost least: every choice must cost more than tk 0.00',
       ]);
     });
-  });
-
-  it('makes schema validation fail, so the seed cannot store an inconsistent product', async () => {
-    const Product = new Mongoose().model('Product', ProductSchema);
-
-    await expect(new Product(sneaker()).validate()).resolves.toBeUndefined();
-    await expect(
-      new Product(sneaker({ orderMinimumQuantity: 20 })).validate(),
-    ).rejects.toThrow(/The minimum quantity \(20\) is above the maximum/);
   });
 });

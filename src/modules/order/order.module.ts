@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
@@ -21,12 +20,10 @@ import { OrderController } from './order.controller.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { OrderRepository } from './order.repository.js';
 import { OrderService } from './order.service.js';
-import { Order, OrderSchema } from './schemas/order.schema.js';
 
 /** Checkout, the customer's orders and the admin order API. */
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: Order.name, schema: OrderSchema }]),
     IdSequenceModule,
     // Products, prices and stock.
     CatalogModule,

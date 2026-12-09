@@ -1,29 +1,27 @@
-import type { QueryFilter } from 'mongoose';
-import { CustomerRepository } from '../../src/modules/customer/customer.repository.js';
-import { Customer } from '../../src/modules/customer/schemas/customer.schema.js';
-import { OrderStatus } from '../../src/modules/order/order-status.js';
-import { Order } from '../../src/modules/order/schemas/order.schema.js';
+import { sql } from 'drizzle-orm';
 import { TestApp } from './support/test-app.js';
 
-/** Every stage of a query plan, outermost first. */
-function stagesOf(plan: unknown): Record<string, unknown>[] {
-  if (Array.isArray(plan)) return plan.flatMap(stagesOf);
-  if (typeof plan !== 'object' || plan === null) return [];
-  const stage = plan as Record<string, unknown>;
-  return [
-    ...(typeof stage.stage === 'string' ? [stage] : []),
-    ...stagesOf(stage.inputStage),
-    ...stagesOf(stage.inputStages),
-    ...stagesOf(stage.queryPlan),
-  ];
+/**
+ * The plan PostgreSQL picks for `query` with sequential scans, sorts and bitmap scans
+ * discouraged, so that even these empty tables show which index a query can
+ * use, and whether an index can deliver the order asked for.
+ */
+async function planOf(
+  store: TestApp,
+  query: string,
+  { bitmap = false }: { bitmap?: boolean } = {},
+): Promise<string> {
+  return store.db.transaction(async (tx) => {
+    await tx.execute(sql`set local enable_seqscan = off`);
+    await tx.execute(sql`set local enable_sort = off`);
+    if (!bitmap) await tx.execute(sql`set local enable_bitmapscan = off`);
+    const result = await tx.execute(sql.raw(`explain ${query}`));
+    const rows = (result as { rows: Record<string, string>[] }).rows;
+    return rows.map((row) => Object.values(row)[0]).join('\n');
+  });
 }
 
-interface ProfiledQuery {
-  op: string;
-  planSummary: string;
-}
-
-describe('Query plans against MongoDB', () => {
+describe('Query plans against PostgreSQL', () => {
   let store: TestApp;
 
   beforeAll(async () => {
@@ -34,115 +32,68 @@ describe('Query plans against MongoDB', () => {
     await store.close();
   });
 
-  beforeEach(async () => {
-    await store.clear();
-  });
-
-  /** The plans MongoDB used for the queries `work` sent to `collection`. */
-  const profile = async (
-    collection: string,
-    work: () => Promise<unknown>,
-  ): Promise<ProfiledQuery[]> => {
-    const db = store.connection.db;
-    if (!db) throw new Error('Not connected');
-    await db.command({ profile: 2 });
-    try {
-      await work();
-    } finally {
-      await db.command({ profile: 0 });
-    }
-    const queries = await db
-      .collection<ProfiledQuery>('system.profile')
-      .find({
-        ns: `${db.databaseName}.${collection}`,
-        planSummary: { $exists: true },
-      })
-      .project<ProfiledQuery>({ _id: 0, op: 1, planSummary: 1 })
-      .toArray();
-    await db.collection('system.profile').drop();
-    return queries;
-  };
-
-  it('finds customers by email and phone through their partial indexes', async () => {
-    const customers = store.model<Customer>(Customer.name);
-    await customers.createIndexes();
-    await customers.insertMany(
-      Array.from({ length: 40 }, (_, i) => ({
-        customerId: 9000 + i,
-        email: `shopper${i}@example.com`,
-        phone: `0171000${String(i).padStart(4, '0')}`,
-      })),
-    );
-    const repository = store.app.get(CustomerRepository);
-    const now = new Date();
-
-    const queries = await profile('customers', async () => {
-      await repository.reserveLoginAttempt(
-        { email: 'shopper1@example.com' },
-        now,
-      );
-      // Unknown: the attempt finds no one, then the lockout check runs.
-      await repository.reserveLoginAttempt(
-        { email: 'nobody@example.com' },
-        now,
-      );
-      await repository.findTakenContactField({
-        email: 'new@example.com',
-        phone: '01710000007',
-      });
-      await repository.startPasswordRecovery(
-        { email: 'shopper3@example.com' },
-        'token-hash',
-        new Date(now.getTime() + 60_000),
-        now,
-        0,
-      );
-      await repository.addRole('shopper4@example.com', 'Administrators');
-      await repository.findAdminPage(
-        { text: 'Shopper5@' },
-        { pageNumber: 1, pageSize: 10 },
-      );
-    });
-
-    // Two sign-in attempts and a lockout check, two contact checks, one
-    // recovery, one role and the admin page with its count.
-    expect(queries).toHaveLength(9);
-    for (const query of queries) {
-      expect(query.planSummary).toMatch(
-        /^(EXPRESS_)?IXSCAN \{ (email|phone): 1 \}/,
-      );
-    }
-  });
-
-  it.each<[string, QueryFilter<Order>]>([
-    ['every order', {}],
-    ["a customer's orders", { customerId: 5 }],
-    ['orders by status', { orderStatus: OrderStatus.Pending }],
+  it.each([
+    ['email', "email = 'shopper1@example.com'", 'customers_email_uq'],
+    ['phone', "phone = '01710000001'", 'customers_phone_uq'],
+    [
+      'recovery token',
+      "password_recovery_token_hash = 'token-hash'",
+      'customers_recovery_token_uq',
+    ],
   ])(
-    'lists %s newest first from an index, without sorting',
-    async (_, filter) => {
-      const orders = store.model<Order>(Order.name);
-      await orders.createIndexes();
-
-      const explained = (await orders
-        .find(filter)
-        .sort({ createdAt: -1, orderId: -1 })
-        .limit(10)
-        .explain('queryPlanner')) as unknown as {
-        queryPlanner: { winningPlan: unknown };
-      };
-      const stages = stagesOf(explained.queryPlanner.winningPlan);
-
-      expect(stages.map((stage) => stage.stage)).not.toContain('SORT');
-      expect(stages).toContainEqual(
-        expect.objectContaining({
-          stage: 'IXSCAN',
-          keyPattern: expect.objectContaining({
-            createdAt: -1,
-            orderId: -1,
-          }) as unknown,
-        }),
+    'finds a customer by %s through its partial index',
+    async (_, condition, index) => {
+      // The index is partial: the query must imply its condition.
+      const column = condition.split(' ')[0];
+      const plan = await planOf(
+        store,
+        `select * from customers where ${condition} and ${column} > ''`,
       );
+      expect(plan).toContain(index);
+      expect(plan).not.toContain('Seq Scan');
     },
   );
+
+  it.each([
+    ['every order', '', 'orders_created_idx'],
+    [
+      "a customer's orders",
+      'where customer_id = 5',
+      'orders_customer_created_idx',
+    ],
+    [
+      'orders by status',
+      "where order_status = 'Pending'",
+      'orders_status_created_idx',
+    ],
+  ])(
+    'lists %s newest first from an index, without sorting',
+    async (_, where, index) => {
+      const plan = await planOf(
+        store,
+        `select * from orders ${where} order by created_at desc, order_id desc limit 10`,
+      );
+
+      expect(plan).toContain(index);
+      expect(plan).not.toMatch(/\bSort\b/);
+    },
+  );
+
+  it('lists guest and customer carts from the type and update index', async () => {
+    const plan = await planOf(
+      store,
+      `select * from shopping_cart_items where shopping_cart_type = 'ShoppingCart' order by updated_at desc`,
+    );
+    expect(plan).toContain('shopping_cart_items_type_updated_idx');
+  });
+
+  it('searches products through the full-text index', async () => {
+    const plan = await planOf(
+      store,
+      `select * from products where search_vector @@ to_tsquery('simple', 'eraser')`,
+      // A GIN index is read through a bitmap scan.
+      { bitmap: true },
+    );
+    expect(plan).toContain('products_search_idx');
+  });
 });

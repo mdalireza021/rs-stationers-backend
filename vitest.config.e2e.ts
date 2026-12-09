@@ -14,7 +14,7 @@ export default defineConfig({
       NODE_ENV: 'test',
       APP_NAME: 'Rs Stationers',
       API_PREFIX: 'api/v1',
-      MONGODB_URI: 'mongodb://localhost:27017/rs_stationers_test',
+      DATABASE_URL: 'postgresql://localhost:5432/rs_stationers_test',
       JWT_SECRET: 'e2e-test-secret-that-is-at-least-32-bytes-long',
       SWAGGER_ENABLED: 'true',
       SWAGGER_PATH: 'api/docs',

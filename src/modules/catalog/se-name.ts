@@ -12,7 +12,7 @@ export interface SeNameUse {
 
 /**
  * Matches `base` and `base-2`, `base-3` and so on: the seNames an item
- * named like `base` may get. Anchored, so MongoDB can use the seName index.
+ * named like `base` may get. Anchored, so PostgreSQL can use the seName index.
  */
 export const seNameFamily = (base: string): RegExp =>
   new RegExp(`^${escapeRegex(base)}(-\\d+)?$`);

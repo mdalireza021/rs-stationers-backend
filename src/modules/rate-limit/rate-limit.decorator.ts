@@ -59,7 +59,7 @@ export function describeRateLimit(policy: RateLimitPolicy): string {
 }
 
 /**
- * Limits the route to `policy`, counted in MongoDB so every serverless
+ * Limits the route to `policy`, counted in PostgreSQL so every serverless
  * instance shares the count. A request past the limit is a 429 with a
  * `Retry-After` header (seconds). Also documents the 429 in Swagger, with
  * `description` (e.g. other reasons for a 429) before the limit.

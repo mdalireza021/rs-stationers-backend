@@ -1,14 +1,27 @@
+import { pathToFileURL } from 'node:url';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { getModelToken } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
-import { AppModule } from '../app.module.js';
+import { and, count, eq, isNull, ne } from 'drizzle-orm';
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { AppConfig } from '../config/configuration.js';
+import { DATABASE } from '../database/database.constants.js';
+import type { Database } from '../database/database.module.js';
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../database/id-sequence.service.js';
+import {
+  categories,
+  manufacturers,
+  productCombinations,
+  products,
+} from '../database/schema/catalog.js';
+import { discounts } from '../database/schema/discount.js';
+import { orders } from '../database/schema/order.js';
+import { shippingMethods, shippingRates } from '../database/schema/shipping.js';
+import { attributeValueKey } from '../modules/catalog/attribute-key.js';
+import { productIntegrityErrors } from '../modules/catalog/product-integrity.js';
 import { Category } from '../modules/catalog/schemas/category.schema.js';
 import { Manufacturer } from '../modules/catalog/schemas/manufacturer.schema.js';
 import {
@@ -21,7 +34,6 @@ import {
   DiscountType,
 } from '../modules/discount/discount-type.js';
 import { Discount } from '../modules/discount/schemas/discount.schema.js';
-import { Order } from '../modules/order/schemas/order.schema.js';
 import { ShippingMethod } from '../modules/shipping/schemas/shipping-method.schema.js';
 import { ShippingRate } from '../modules/shipping/schemas/shipping-rate.schema.js';
 import { seedRefusal } from './seed-guard.js';
@@ -370,38 +382,69 @@ const DISCOUNTS: SeedDiscount[] = [
 ];
 
 /**
- * Upserts a model's documents by their numeric id. Each document is built
- * and validated through the schema first, so stored documents carry every
- * default (lean reads do not apply defaults).
+ * Upserts rows by their numeric id: a row that exists has the given fields
+ * replaced; fields left out keep their stored value (or the column default
+ * on insert).
  */
 async function upsertAll(
-  model: Model<unknown>,
+  db: Database,
+  table: PgTable,
+  idColumn: PgColumn,
   idField: string,
-  documents: readonly object[],
-  /** Set only when the document is new, e.g. a count the store keeps. */
+  rows: readonly Record<string, unknown>[],
+  /** Set only when the row is new, e.g. a count the store keeps. */
   insertOnly: readonly string[] = [],
 ): Promise<void> {
-  for (const data of documents) {
-    const document = new model(data);
-    await document.validate();
-    const fields = document.toObject<Record<string, unknown>>();
-    delete fields._id;
-    delete fields.createdAt;
-    delete fields.updatedAt;
-    const onInsert: Record<string, unknown> = {};
-    for (const field of insertOnly) {
-      onInsert[field] = fields[field];
-      delete fields[field];
+  for (const row of rows) {
+    const set = { ...row };
+    delete set[idField];
+    for (const field of insertOnly) delete set[field];
+    await db
+      .insert(table)
+      .values(row as never)
+      .onConflictDoUpdate({
+        target: idColumn,
+        set: Object.keys(set).length > 0 ? set : { [idField]: row[idField] },
+      });
+  }
+}
+
+/**
+ * Upserts the products with their combinations, which are keyed by their
+ * values and checked like any product an administrator saves.
+ */
+async function upsertProducts(db: Database): Promise<void> {
+  for (const { combinations = [], ...product } of PRODUCTS) {
+    const keyed = combinations.map((combination) => ({
+      ...combination,
+      attributesKey: attributeValueKey(combination.attributes),
+    }));
+    const errors = productIntegrityErrors({
+      price: product.price,
+      attributes: product.attributes ?? [],
+      pictures: product.pictures ?? [],
+      orderMinimumQuantity: product.orderMinimumQuantity ?? 1,
+      orderMaximumQuantity: product.orderMaximumQuantity ?? 10000,
+      combinations: keyed,
+    });
+    if (errors.length > 0) {
+      throw new Error(
+        `Seed product ${product.productId}: ${errors.join('; ')}`,
+      );
     }
-    await model
-      .updateOne(
-        { [idField]: fields[idField] },
-        insertOnly.length > 0
-          ? { $set: fields, $setOnInsert: onInsert }
-          : { $set: fields },
-        { upsert: true },
-      )
-      .exec();
+    await upsertAll(db, products, products.productId, 'productId', [product]);
+    await db
+      .delete(productCombinations)
+      .where(eq(productCombinations.productId, product.productId));
+    if (keyed.length > 0) {
+      await db.insert(productCombinations).values(
+        keyed.map((combination, position) => ({
+          productId: product.productId,
+          position,
+          ...combination,
+        })),
+      );
+    }
   }
 }
 
@@ -411,19 +454,24 @@ async function upsertAll(
  * overwriting that discount. Returns the discounts to upsert.
  */
 async function withFreeCouponCodes(
-  model: Model<unknown>,
+  db: Database,
   logger: Logger,
 ): Promise<SeedDiscount[]> {
   const free: SeedDiscount[] = [];
   for (const discount of DISCOUNTS) {
-    const taken =
-      discount.couponCode &&
-      (await model
-        .exists({
-          couponCode: discount.couponCode,
-          discountId: { $ne: discount.discountId },
-        })
-        .exec());
+    let taken = false;
+    if (discount.couponCode) {
+      const [other] = await db
+        .select({ value: count() })
+        .from(discounts)
+        .where(
+          and(
+            eq(discounts.couponCode, discount.couponCode),
+            ne(discounts.discountId, discount.discountId),
+          ),
+        );
+      taken = other.value > 0;
+    }
     if (taken) {
       logger.warn(
         `Skipped discount ${discount.discountId}: another discount has the coupon code ${discount.couponCode}`,
@@ -436,26 +484,111 @@ async function withFreeCouponCodes(
 }
 
 /**
- * A method has one rate per place (a unique index), so a rate an
+ * A method has one rate per place (a unique constraint), so a rate an
  * administrator added for a seeded place would block the seeded one: remove
  * it first.
  */
-async function clearSeededPlaces(model: Model<unknown>): Promise<void> {
+async function clearSeededPlaces(db: Database): Promise<void> {
   for (const {
     shippingRateId,
     shippingMethodId,
     districtId,
     cityId,
   } of SHIPPING_RATES) {
-    await model
-      .deleteMany({
-        shippingMethodId,
-        districtId,
-        cityId,
-        shippingRateId: { $ne: shippingRateId },
-      })
-      .exec();
+    await db
+      .delete(shippingRates)
+      .where(
+        and(
+          eq(shippingRates.shippingMethodId, shippingMethodId),
+          districtId === null
+            ? isNull(shippingRates.districtId)
+            : eq(shippingRates.districtId, districtId),
+          cityId === null
+            ? isNull(shippingRates.cityId)
+            : eq(shippingRates.cityId, cityId),
+          ne(shippingRates.shippingRateId, shippingRateId),
+        ),
+      );
   }
+}
+
+/** Writes the seed data. Exported for the tests; run it through `npm run db:seed`. */
+export async function applySeed(
+  db: Database,
+  ids: IdSequenceService,
+  logger: Logger,
+): Promise<void> {
+  await upsertAll(
+    db,
+    categories,
+    categories.categoryId,
+    'categoryId',
+    CATEGORIES,
+  );
+  await upsertAll(
+    db,
+    manufacturers,
+    manufacturers.manufacturerId,
+    'manufacturerId',
+    MANUFACTURERS,
+  );
+  await upsertProducts(db);
+  await upsertAll(
+    db,
+    shippingMethods,
+    shippingMethods.shippingMethodId,
+    'shippingMethodId',
+    SHIPPING_METHODS,
+  );
+  await clearSeededPlaces(db);
+  await upsertAll(
+    db,
+    shippingRates,
+    shippingRates.shippingRateId,
+    'shippingRateId',
+    SHIPPING_RATES,
+  );
+  const freeDiscounts = await withFreeCouponCodes(db, logger);
+  // Uses of a seeded discount stay counted across re-runs.
+  await upsertAll(
+    db,
+    discounts,
+    discounts.discountId,
+    'discountId',
+    freeDiscounts,
+    ['usageCount'],
+  );
+
+  // Ids the admin API hands out next must not collide with the seeded ones.
+  const highest = (values: number[]) => Math.max(...values);
+  await ids.ensureAtLeast(
+    ID_SEQUENCES.CATEGORY,
+    highest(CATEGORIES.map((category) => category.categoryId)),
+  );
+  await ids.ensureAtLeast(
+    ID_SEQUENCES.MANUFACTURER,
+    highest(MANUFACTURERS.map((manufacturer) => manufacturer.manufacturerId)),
+  );
+  await ids.ensureAtLeast(
+    ID_SEQUENCES.PRODUCT,
+    highest(PRODUCTS.map((product) => product.productId)),
+  );
+  await ids.ensureAtLeast(
+    ID_SEQUENCES.SHIPPING_METHOD,
+    highest(SHIPPING_METHODS.map((method) => method.shippingMethodId)),
+  );
+  await ids.ensureAtLeast(
+    ID_SEQUENCES.SHIPPING_RATE,
+    highest(SHIPPING_RATES.map((rate) => rate.shippingRateId)),
+  );
+  await ids.ensureAtLeast(
+    ID_SEQUENCES.DISCOUNT,
+    highest(DISCOUNTS.map((discount) => discount.discountId)),
+  );
+
+  logger.log(
+    `Seeded ${CATEGORIES.length} categories, ${MANUFACTURERS.length} manufacturers, ${PRODUCTS.length} products (${PRODUCTS.map((product) => product.productId).join(', ')}), ${SHIPPING_METHODS.length} shipping methods, ${SHIPPING_RATES.length} shipping rates and ${freeDiscounts.length} discounts (coupon codes ${freeDiscounts.flatMap((discount) => discount.couponCode ?? []).join(', ')})`,
+  );
 }
 
 /**
@@ -463,33 +596,35 @@ async function clearSeededPlaces(model: Model<unknown>): Promise<void> {
  * development: a sneaker with sizes, colors and per-combination stock, a
  * notebook without combinations, an eraser without attributes, standard and
  * express delivery with Dhaka rates, and the discounts in `DISCOUNTS`. Safe
- * to re-run: documents are matched by id and replaced field by field, and
- * the id sequences are moved past the seeded ids. It would overwrite
- * products 1001-1003, categories 1-4, brands 1-2, shipping methods 1-2 and
- * their rates, and discounts 1-3, so it refuses (see `seedRefusal`) a
- * database with orders, always; a production one (NODE_ENV or VERCEL_ENV)
- * unless run with `--force`; and a MongoDB on another machine unless run
- * with `--allow-remote`. Run with `npm run build && npm run db:seed`, adding
- * flags after `--`.
+ * to re-run: rows are matched by id and replaced field by field, and the id
+ * sequences are moved past the seeded ids. It would overwrite products
+ * 1001-1003, categories 1-4, brands 1-2, shipping methods 1-2 and their
+ * rates, and discounts 1-3, so it refuses (see `seedRefusal`) a database
+ * with orders, always; a production one (NODE_ENV or VERCEL_ENV) unless run
+ * with `--force`; and a PostgreSQL on another machine unless run with
+ * `--allow-remote`. Run migrations first (`npm run db:migrate`), then
+ * `npm run build && npm run db:seed`, adding flags after `--`.
  */
 async function seedProducts(): Promise<void> {
   const logger = new Logger('SeedProducts');
+  // Loaded here, not at the top: the module reads the environment when imported.
+  const { AppModule } = await import('../app.module.js');
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['error', 'warn', 'log'],
   });
 
   try {
     const config = app.get<ConfigService<AppConfig, true>>(ConfigService);
-    const model = (name: string) =>
-      app.get<Model<unknown>>(getModelToken(name), { strict: false });
+    const db = app.get<Database>(DATABASE, { strict: false });
 
     const { isProduction, vercelEnv } = config.get('app', { infer: true });
+    const [orderCount] = await db.select({ value: count() }).from(orders);
     const refusal = seedRefusal(
       {
         isProduction,
         vercelEnv,
-        mongoUri: config.get('database.uri', { infer: true }),
-        hasOrders: (await model(Order.name).exists({})) !== null,
+        databaseUrl: config.get('database.url', { infer: true }),
+        hasOrders: orderCount.value > 0,
       },
       {
         force: process.argv.includes('--force'),
@@ -502,61 +637,21 @@ async function seedProducts(): Promise<void> {
       return;
     }
 
-    await upsertAll(model(Category.name), 'categoryId', CATEGORIES);
-    await upsertAll(model(Manufacturer.name), 'manufacturerId', MANUFACTURERS);
-    await upsertAll(model(Product.name), 'productId', PRODUCTS);
-    await upsertAll(
-      model(ShippingMethod.name),
-      'shippingMethodId',
-      SHIPPING_METHODS,
-    );
-    await clearSeededPlaces(model(ShippingRate.name));
-    await upsertAll(model(ShippingRate.name), 'shippingRateId', SHIPPING_RATES);
-    const discounts = await withFreeCouponCodes(model(Discount.name), logger);
-    // Uses of a seeded discount stay counted across re-runs.
-    await upsertAll(model(Discount.name), 'discountId', discounts, [
-      'usageCount',
-    ]);
-
-    // Ids the admin API hands out next must not collide with the seeded ones.
-    const ids = app.get(IdSequenceService, { strict: false });
-    const highest = (values: number[]) => Math.max(...values);
-    await ids.ensureAtLeast(
-      ID_SEQUENCES.CATEGORY,
-      highest(CATEGORIES.map((category) => category.categoryId)),
-    );
-    await ids.ensureAtLeast(
-      ID_SEQUENCES.MANUFACTURER,
-      highest(MANUFACTURERS.map((manufacturer) => manufacturer.manufacturerId)),
-    );
-    await ids.ensureAtLeast(
-      ID_SEQUENCES.PRODUCT,
-      highest(PRODUCTS.map((product) => product.productId)),
-    );
-    await ids.ensureAtLeast(
-      ID_SEQUENCES.SHIPPING_METHOD,
-      highest(SHIPPING_METHODS.map((method) => method.shippingMethodId)),
-    );
-    await ids.ensureAtLeast(
-      ID_SEQUENCES.SHIPPING_RATE,
-      highest(SHIPPING_RATES.map((rate) => rate.shippingRateId)),
-    );
-    await ids.ensureAtLeast(
-      ID_SEQUENCES.DISCOUNT,
-      highest(DISCOUNTS.map((discount) => discount.discountId)),
-    );
-
-    logger.log(
-      `Seeded ${CATEGORIES.length} categories, ${MANUFACTURERS.length} manufacturers, ${PRODUCTS.length} products (${PRODUCTS.map((product) => product.productId).join(', ')}), ${SHIPPING_METHODS.length} shipping methods, ${SHIPPING_RATES.length} shipping rates and ${discounts.length} discounts (coupon codes ${discounts.flatMap((discount) => discount.couponCode ?? []).join(', ')})`,
-    );
+    await applySeed(db, new IdSequenceService(db), logger);
   } finally {
     await app.close();
   }
 }
 
-seedProducts().catch((error: unknown) => {
-  new Logger('SeedProducts').error(
-    error instanceof Error ? error.message : String(error),
-  );
-  process.exitCode = 1;
-});
+// Run only as a script, not when the tests import `applySeed`.
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  seedProducts().catch((error: unknown) => {
+    new Logger('SeedProducts').error(
+      error instanceof Error ? error.message : String(error),
+    );
+    process.exitCode = 1;
+  });
+}

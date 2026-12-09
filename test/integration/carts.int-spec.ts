@@ -1,6 +1,5 @@
-import type { Model } from 'mongoose';
-import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
-import { ShoppingCartItem } from '../../src/modules/shopping-cart/schemas/shopping-cart-item.schema.js';
+import { eq, sql } from 'drizzle-orm';
+import { shoppingCartItems } from '../../src/database/schema/cart.js';
 import { GUEST_CART_TTL_MS } from '../../src/modules/shopping-cart/shopping-cart.repository.js';
 import { eraser, sneaker } from '../fixtures/catalog.fixtures.js';
 import { ok, TestApp } from './support/test-app.js';
@@ -17,15 +16,13 @@ interface OwnerList {
   subTotal: number;
 }
 
-/** Current carts and guest cart clean-up against MongoDB. */
-describe('Admin carts against MongoDB', () => {
+/** Current carts and guest cart clean-up against PostgreSQL. */
+describe('Admin carts against PostgreSQL', () => {
   let store: TestApp;
   let admin: string;
-  let lines: Model<ShoppingCartItem>;
 
   beforeAll(async () => {
     store = await TestApp.start();
-    lines = store.model<ShoppingCartItem>(ShoppingCartItem.name);
   });
 
   afterAll(async () => {
@@ -35,7 +32,7 @@ describe('Admin carts against MongoDB', () => {
   beforeEach(async () => {
     await store.clear();
     await store.seedStore();
-    await store.model<Product>(Product.name).create(eraser());
+    await store.insertProducts(eraser());
     admin = await store.admin(9);
   });
 
@@ -85,16 +82,12 @@ describe('Admin carts against MongoDB', () => {
     await store.addToCart(undefined, ERASER, 1, 'old-guest-device').expect(ok);
     await store.addToCart(undefined, ERASER, 1, 'new-guest-device').expect(ok);
     // Changed 10 days ago: its expiry was set then.
-    await lines
-      .updateMany(
-        { deviceId: 'old-guest-device' },
-        {
-          $set: {
-            expiresAt: new Date(Date.now() - 10 * DAY_MS + GUEST_CART_TTL_MS),
-          },
-        },
-      )
-      .exec();
+    await store.db
+      .update(shoppingCartItems)
+      .set({
+        expiresAt: new Date(Date.now() - 10 * DAY_MS + GUEST_CART_TTL_MS),
+      })
+      .where(eq(shoppingCartItems.deviceId, 'old-guest-device'));
 
     const res = await store
       .call('post', '/admin/maintenance/delete-guest-carts', { token: admin })
@@ -106,34 +99,26 @@ describe('Admin carts against MongoDB', () => {
       deletedCartStates: 0,
     });
     expect(
-      (await lines.find().lean().exec()).map((l) => l.owner).sort(),
+      (await store.db.select().from(shoppingCartItems))
+        .map((l) => l.owner)
+        .sort(),
     ).toEqual(['customer:2', 'guest:new-guest-device']);
   });
 
-  it('lists carts from the type and update index', async () => {
-    await lines.createIndexes();
-    const explained = (await lines
-      .aggregate([
-        { $match: { shoppingCartType: 'ShoppingCart' } },
-        { $sort: { updatedAt: -1, _id: 1 } },
-      ])
-      .explain('queryPlanner')) as unknown;
-
-    expect(JSON.stringify(explained)).toContain(
-      '"indexName":"shoppingCartType_1_updatedAt_-1"',
+  it('has the type and update index that lists carts', async () => {
+    const result = await store.db.execute(
+      sql`select indexdef from pg_indexes where indexname = 'shopping_cart_items_type_updated_idx'`,
     );
+    expect((result as { rows: unknown[] }).rows).toHaveLength(1);
   });
 });
 
-/** The quantity control of product cards, against MongoDB. */
-describe('Product quantities against MongoDB', () => {
+/** The quantity control of product cards, against PostgreSQL. */
+describe('Product quantities against PostgreSQL', () => {
   let store: TestApp;
-  let lines: Model<ShoppingCartItem>;
 
   beforeAll(async () => {
     store = await TestApp.start();
-    lines = store.model<ShoppingCartItem>(ShoppingCartItem.name);
-    await lines.createIndexes();
   });
 
   afterAll(async () => {
@@ -143,7 +128,7 @@ describe('Product quantities against MongoDB', () => {
   beforeEach(async () => {
     await store.clear();
     await store.seedStore();
-    await store.model<Product>(Product.name).create([eraser(), sneaker()]);
+    await store.insertProducts(eraser(), sneaker());
   });
 
   const set = (productId: number, quantity: number) =>
@@ -183,7 +168,7 @@ describe('Product quantities against MongoDB', () => {
   it('keeps one line when requests race', async () => {
     await Promise.all([1, 2, 3, 4, 5].map(() => set(ERASER, 2).expect(200)));
 
-    expect(await lines.find().lean().exec()).toEqual([
+    expect(await store.db.select().from(shoppingCartItems)).toEqual([
       expect.objectContaining({ productId: ERASER, quantity: 2 }),
     ]);
   });
@@ -195,7 +180,7 @@ describe('Product quantities against MongoDB', () => {
       Quantity: 0,
       RedirectToProductDetails: true,
     });
-    expect(await lines.countDocuments().exec()).toBe(0);
+    expect(await store.db.select().from(shoppingCartItems)).toHaveLength(0);
   });
 
   it('refuses a negative quantity', async () => {

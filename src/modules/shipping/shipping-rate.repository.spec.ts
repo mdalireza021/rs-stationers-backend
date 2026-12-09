@@ -1,97 +1,89 @@
-import { getModelToken } from '@nestjs/mongoose';
-import { Test } from '@nestjs/testing';
-import { mongo } from 'mongoose';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { IdSequenceService } from '../../database/id-sequence.service.js';
-import { ShippingRate } from './schemas/shipping-rate.schema.js';
+import { shippingRates } from '../../database/schema/shipping.js';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '../../database/testing/test-database.js';
 import {
   DuplicateShippingRateError,
   ShippingRateRepository,
 } from './shipping-rate.repository.js';
 
-const exec = <T>(value: T) => ({ exec: () => Promise.resolve(value) });
-const lean = <T>(value: T) => ({ lean: () => exec(value) });
-
 describe('ShippingRateRepository', () => {
-  const model = { find: vi.fn(), create: vi.fn(), bulkWrite: vi.fn() };
-  const ids = { next: vi.fn(), reserve: vi.fn() };
-  let repository: ShippingRateRepository;
+  let testDb: TestDatabase;
+  let repo: ShippingRateRepository;
 
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+    repo = new ShippingRateRepository(
+      testDb.db,
+      new IdSequenceService(testDb.db),
+    );
+  });
+  afterAll(() => testDb.close());
   beforeEach(async () => {
-    vi.resetAllMocks();
-    const moduleRef = await Test.createTestingModule({
-      providers: [
-        ShippingRateRepository,
-        { provide: getModelToken(ShippingRate.name), useValue: model },
-        { provide: IdSequenceService, useValue: ids },
-      ],
-    }).compile();
-    repository = moduleRef.get(ShippingRateRepository);
+    await testDb.db.delete(shippingRates);
   });
 
-  it("finds the city's, the district's and the default rates of the methods", async () => {
-    model.find.mockReturnValue(lean([]));
-
-    await repository.findForAddress([1, 2], 14, 6);
-    expect(model.find).toHaveBeenCalledWith({
-      shippingMethodId: { $in: [1, 2] },
-      $or: [
-        { districtId: 14, cityId: 6 },
-        { districtId: 14, cityId: null },
-        { districtId: null, cityId: null },
-      ],
-    });
-
-    await repository.findForAddress([1], 10, null);
-    expect(model.find).toHaveBeenLastCalledWith({
-      shippingMethodId: { $in: [1] },
-      $or: [
-        { districtId: 10, cityId: null },
-        { districtId: null, cityId: null },
-      ],
-    });
+  const rate = (
+    districtId: number | null,
+    cityId: number | null,
+    amount = 50,
+  ) => ({
+    shippingMethodId: 1,
+    districtId,
+    cityId,
+    rate: amount,
   });
 
-  it('asks nothing when there are no methods', async () => {
-    await expect(repository.findForAddress([], 14, 6)).resolves.toEqual([]);
-    expect(model.find).not.toHaveBeenCalled();
-  });
-
-  it('turns a duplicate place into DuplicateShippingRateError', async () => {
-    ids.next.mockResolvedValue(5);
-    const duplicate = new mongo.MongoServerError({ message: 'E11000' });
-    duplicate.code = 11000;
-    duplicate.keyPattern = { shippingMethodId: 1, districtId: 1, cityId: 1 };
-    model.create.mockRejectedValue(duplicate);
-    const input = {
-      shippingMethodId: 1,
-      districtId: 14,
-      cityId: null,
-      rate: 60,
-    };
-
-    await expect(repository.create(input)).rejects.toEqual(
-      new DuplicateShippingRateError(input),
+  it('rejects a second rate for the same place, also when it is the default', async () => {
+    await repo.create(rate(1, null));
+    await expect(repo.create(rate(1, null))).rejects.toBeInstanceOf(
+      DuplicateShippingRateError,
     );
-    expect(model.create).toHaveBeenCalledWith({ ...input, shippingRateId: 5 });
+    await repo.create(rate(null, null));
+    await expect(repo.create(rate(null, null))).rejects.toBeInstanceOf(
+      DuplicateShippingRateError,
+    );
   });
 
-  it('upserts one district-wide rate per district', async () => {
-    ids.reserve.mockResolvedValue([7, 8]);
-    model.find.mockReturnValue({ sort: () => lean([]) });
+  it('finds the city, district and default rates for an address', async () => {
+    await repo.create(rate(1, 10));
+    await repo.create(rate(1, null));
+    await repo.create(rate(null, null));
+    await repo.create(rate(2, null));
+    expect(await repo.findForAddress([1], 1, 10)).toHaveLength(3);
+    expect(await repo.findForAddress([1], 1, null)).toHaveLength(2);
+    expect(await repo.findForAddress([], 1, null)).toEqual([]);
+  });
 
-    await repository.upsertDistrictRates(1, [14, 10], 80);
+  it('upserts district rates idempotently', async () => {
+    await repo.upsertDistrictRates(1, [1, 2], 60);
+    const again = await repo.upsertDistrictRates(1, [2, 3], 70);
+    expect(again.map((r) => [r.districtId, r.rate])).toEqual([
+      [2, 70],
+      [3, 70],
+    ]);
+    const all = await repo.findPage({}, { pageNumber: 1, pageSize: 10 });
+    expect(all.totalCount).toBe(3);
+  });
 
-    expect(model.bulkWrite).toHaveBeenCalledWith(
-      [14, 10].map((districtId, index) => ({
-        updateOne: {
-          filter: { shippingMethodId: 1, districtId, cityId: null },
-          update: {
-            $set: { rate: 80 },
-            $setOnInsert: { shippingRateId: 7 + index },
-          },
-          upsert: true,
-        },
-      })),
+  it('pages, counts and deletes', async () => {
+    await repo.create(rate(1, 10));
+    await repo.create(rate(1, 11));
+    const last = await repo.create(rate(2, null));
+    const page = await repo.findPage(
+      { districtId: 1 },
+      { pageNumber: 2, pageSize: 1 },
     );
+    expect(page.totalCount).toBe(2);
+    expect(page.items).toHaveLength(1);
+    expect(await repo.countForPlace({ districtId: 1 })).toBe(2);
+    expect(await repo.countForPlace({ cityId: 10 })).toBe(1);
+    expect(await repo.deleteCityRates(1, [1])).toBe(2);
+    expect(await repo.delete(last.shippingRateId)).toBe(true);
+    expect(await repo.delete(last.shippingRateId)).toBe(false);
+    expect(await repo.deleteByMethod(1)).toBe(0);
   });
 });

@@ -8,11 +8,11 @@ import { MAX_ADD_TO_CART_QUANTITY } from './add-to-cart.dto.js';
 /** One line of the cart: a product with its selected values. */
 export class CartItemDto {
   @ApiProperty({
-    example: '6750a1b2c3d4e5f601234567',
+    example: 42,
     description:
       'The line id, for changing its quantity or removing it. Changes when the line is removed and added again.',
   })
-  Id: string;
+  Id: number;
 
   @ApiProperty({ example: 1001 })
   ProductId: number;

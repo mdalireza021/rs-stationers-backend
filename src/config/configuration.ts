@@ -19,7 +19,7 @@ export interface AppConfig {
     vercelEnv: string | null;
   };
   database: {
-    uri: string;
+    url: string;
   };
   auth: {
     jwtSecret: string;
@@ -115,7 +115,7 @@ export default function configuration(): AppConfig {
       vercelEnv: env.VERCEL_ENV ?? null,
     },
     database: {
-      uri: env.MONGODB_URI,
+      url: env.DATABASE_URL,
     },
     auth: {
       jwtSecret: env.JWT_SECRET,

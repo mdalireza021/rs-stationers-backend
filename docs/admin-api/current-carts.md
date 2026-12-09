@@ -52,7 +52,7 @@ One entry per customer or guest, most recently changed first, with the 50 lines 
         "updatedAt": "2026-12-04T10:30:00.000Z",
         "lines": [
           {
-            "lineId": "6750a1f0c2a4b9e3d1f0a123",
+            "lineId": 42,
             "productId": 1003,
             "productName": "Eraser",
             "sku": "ERS-01",
@@ -90,7 +90,7 @@ One entry per customer or guest, most recently changed first, with the 50 lines 
 | `data.items[].subTotal`              | number                     |                            | The lines shown at today's prices, before discounts; lines that cannot be bought now count 0. |
 | `data.items[].updatedAt`             | string (date-time) or null |                            | When a line last changed; null for an empty list.                                             |
 | `data.items[].lines`                 | object[]                   |                            | The 50 lines changed last, newest first.                                                      |
-| `data.items[].lines[].lineId`        | string                     |                            |                                                                                               |
+| `data.items[].lines[].lineId`        | number                     |                            |                                                                                               |
 | `data.items[].lines[].productId`     | number                     |                            |                                                                                               |
 | `data.items[].lines[].productName`   | string or null             |                            | Null when the product is no longer sold.                                                      |
 | `data.items[].lines[].sku`           | string or null             |                            |                                                                                               |

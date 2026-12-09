@@ -1,5 +1,5 @@
-import type { Model } from 'mongoose';
-import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
+import { eq } from 'drizzle-orm';
+import { orders } from '../../src/database/schema/order.js';
 import {
   OrderStatus,
   ShippingStatus,
@@ -25,15 +25,13 @@ const order = (orderId: number, change: Partial<Order> = {}): Order =>
     ...change,
   });
 
-/** The report pipelines against MongoDB: Dhaka days, filters and stock. */
-describe('Admin reports against MongoDB', () => {
+/** The report pipelines against PostgreSQL: Dhaka days, filters and stock. */
+describe('Admin reports against PostgreSQL', () => {
   let store: TestApp;
   let admin: string;
-  let orders: Model<Order>;
 
   beforeAll(async () => {
     store = await TestApp.start();
-    orders = store.model<Order>(Order.name);
   });
 
   afterAll(async () => {
@@ -61,23 +59,28 @@ describe('Admin reports against MongoDB', () => {
 
   it('keeps the placing time it is given', async () => {
     const at = new Date('2026-12-04T23:30:00Z');
-    await orders.create(order(1, { createdAt: at }));
+    await store.insertOrders(order(1, { createdAt: at }));
 
-    const stored = await orders.findOne({ orderId: 1 }).lean().exec();
-    expect(stored?.createdAt).toEqual(at);
+    const [stored] = await store.db
+      .select()
+      .from(orders)
+      .where(eq(orders.orderId, 1));
+    expect(stored.createdAt).toEqual(at);
   });
 
   it('counts an order at 23:30 UTC on the next Dhaka day and week', async () => {
-    await orders.create([
-      // Friday 4 December, 23:30 in Dhaka.
-      order(1, { createdAt: new Date('2026-12-04T17:30:00Z') }),
-      // Saturday 5 December, 05:30 in Dhaka: a new day and a new week.
-      order(2, { createdAt: new Date('2026-12-04T23:30:00Z') }),
-      order(3, {
-        createdAt: new Date('2026-12-04T23:40:00Z'),
-        orderStatus: OrderStatus.Cancelled,
-      }),
-    ]);
+    await store.insertOrders(
+      ...[
+        // Friday 4 December, 23:30 in Dhaka.
+        order(1, { createdAt: new Date('2026-12-04T17:30:00Z') }),
+        // Saturday 5 December, 05:30 in Dhaka: a new day and a new week.
+        order(2, { createdAt: new Date('2026-12-04T23:30:00Z') }),
+        order(3, {
+          createdAt: new Date('2026-12-04T23:40:00Z'),
+          orderStatus: OrderStatus.Cancelled,
+        }),
+      ],
+    );
 
     const days = await report<{ items: Period[] }>(
       '/orders/over-time?createdFrom=2026-12-04&createdTo=2026-12-05',
@@ -115,39 +118,41 @@ describe('Admin reports against MongoDB', () => {
       cityId: null,
       cityName: null,
     });
-    await orders.create([
-      // Pending: unpaid, not yet shipped.
-      order(1),
-      order(2, {
-        orderStatus: OrderStatus.Complete,
-        paymentStatus: PaymentStatus.Paid,
-        shippingStatus: ShippingStatus.Delivered,
-        items: [notebookItem({ quantity: 10, subTotal: 1200 })],
-        orderSubtotal: 1200,
-        orderTotal: 1260,
-      }),
-      // A guest's order to Chattogram.
-      order(3, {
-        customerId: null,
-        ownerKey: 'guest:device-3',
-        orderStatus: OrderStatus.Processing,
-        paymentStatus: PaymentStatus.Paid,
-        shippingAddress: chattogram,
-        billingAddress: chattogram,
-        items: [sneakerItem({ quantity: 1, subTotal: 1450 })],
-        orderSubtotal: 1450,
-        orderTotal: 1510,
-      }),
-      // No sale.
-      order(4, {
-        customerId: 6,
-        ownerKey: 'customer:6',
-        orderStatus: OrderStatus.Cancelled,
-        paymentStatus: PaymentStatus.Voided,
-        items: [notebookItem({ quantity: 50, subTotal: 6000 })],
-        orderTotal: 6060,
-      }),
-    ]);
+    await store.insertOrders(
+      ...[
+        // Pending: unpaid, not yet shipped.
+        order(1),
+        order(2, {
+          orderStatus: OrderStatus.Complete,
+          paymentStatus: PaymentStatus.Paid,
+          shippingStatus: ShippingStatus.Delivered,
+          items: [notebookItem({ quantity: 10, subTotal: 1200 })],
+          orderSubtotal: 1200,
+          orderTotal: 1260,
+        }),
+        // A guest's order to Chattogram.
+        order(3, {
+          customerId: null,
+          ownerKey: 'guest:device-3',
+          orderStatus: OrderStatus.Processing,
+          paymentStatus: PaymentStatus.Paid,
+          shippingAddress: chattogram,
+          billingAddress: chattogram,
+          items: [sneakerItem({ quantity: 1, subTotal: 1450 })],
+          orderSubtotal: 1450,
+          orderTotal: 1510,
+        }),
+        // No sale.
+        order(4, {
+          customerId: 6,
+          ownerKey: 'customer:6',
+          orderStatus: OrderStatus.Cancelled,
+          paymentStatus: PaymentStatus.Voided,
+          items: [notebookItem({ quantity: 50, subTotal: 6000 })],
+          orderTotal: 6060,
+        }),
+      ],
+    );
 
     const byStatus = await report<{
       statuses: { orderStatus: string; allTime: object }[];
@@ -218,8 +223,7 @@ describe('Admin reports against MongoDB', () => {
   });
 
   it('lists stock running out per combination, and products never ordered', async () => {
-    const products = store.model<Product>(Product.name);
-    await products.create([
+    await store.insertProducts(
       sneaker(),
       notebook({ stockQuantity: 2 }),
       eraser(),
@@ -230,8 +234,8 @@ describe('Admin reports against MongoDB', () => {
         stockQuantity: 0,
         deleted: true,
       }),
-    ]);
-    await orders.create(order(1));
+    );
+    await store.insertOrders(order(1));
 
     const lowStock = await report<{ items: object[]; totalCount: number }>(
       '/products/low-stock?threshold=3',

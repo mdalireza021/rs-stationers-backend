@@ -27,7 +27,7 @@ export class HealthController {
   @ApiOperation({
     summary: 'Check API health',
     description:
-      'Reports whether the API is running and whether MongoDB is reachable. Suitable for uptime monitors and readiness probes.',
+      'Reports whether the API is running and whether the database is reachable. Suitable for uptime monitors and readiness probes.',
   })
   @ApiOkResponse({
     description: 'The API and its database are healthy.',

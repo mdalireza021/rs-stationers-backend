@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession, Model } from 'mongoose';
-import { isDuplicateKeyOn } from '../../database/duplicate-key.js';
+import { Inject, Injectable } from '@nestjs/common';
+import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
+import { cartStates } from '../../database/schema/cart.js';
+import type { Transaction } from '../../database/transaction-runner.js';
 import type { CartOwner } from '../shopping-cart/cart-owner.js';
 import { GUEST_CART_TTL_MS } from '../shopping-cart/shopping-cart.repository.js';
-import { CartState } from './schemas/cart-state.schema.js';
 
 /** What applying a coupon code did. */
 export enum CouponCodeAdded {
@@ -15,25 +16,24 @@ export enum CouponCodeAdded {
   Full = 'Full',
 }
 
-/** MongoDB access for cart states: the coupon codes a cart owner applied. */
+/** PostgreSQL access for cart states: the coupon codes a cart owner applied. */
 @Injectable()
 export class CartStateRepository {
-  constructor(
-    @InjectModel(CartState.name) private readonly states: Model<CartState>,
-  ) {}
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   /** The owner's coupon codes, in the order applied. */
   async couponCodes(owner: CartOwner): Promise<string[]> {
-    const state = await this.states
-      .findOne({ ownerKey: owner.key }, { couponCodes: 1 })
-      .lean<Pick<CartState, 'couponCodes'>>()
-      .exec();
+    const [state] = await this.db
+      .select({ couponCodes: cartStates.couponCodes })
+      .from(cartStates)
+      .where(eq(cartStates.ownerKey, owner.key));
     return state?.couponCodes ?? [];
   }
 
   /**
    * Adds a coupon code (upper case) unless the owner has `max` already. A
-   * guest's state expires with their cart.
+   * guest's state expires with their cart. One statement, so two concurrent
+   * requests cannot both take the last place.
    */
   async addCouponCode(
     owner: CartOwner,
@@ -41,36 +41,33 @@ export class CartStateRepository {
     max: number,
     now: Date,
   ): Promise<CouponCodeAdded> {
-    // A first coupon of two concurrent requests may lose the upsert race;
-    // the second attempt then finds the state the other one created.
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const codes = await this.couponCodes(owner);
-      if (codes.includes(couponCode)) return CouponCodeAdded.AlreadyApplied;
-      if (codes.length >= max) return CouponCodeAdded.Full;
-      try {
-        await this.states
-          .updateOne(
-            {
-              ownerKey: owner.key,
-              [`couponCodes.${max - 1}`]: { $exists: false },
-            },
-            {
-              $addToSet: { couponCodes: couponCode },
-              $set: {
-                customerId: owner.customerId,
-                deviceId: owner.deviceId,
-                expiresAt: this.expiryOf(owner, now),
-              },
-            },
-            { upsert: true },
-          )
-          .exec();
-        return CouponCodeAdded.Added;
-      } catch (error) {
-        if (!isDuplicateKeyOn(error, 'ownerKey')) throw error;
-      }
-    }
-    return CouponCodeAdded.Full;
+    const codes = await this.couponCodes(owner);
+    if (codes.includes(couponCode)) return CouponCodeAdded.AlreadyApplied;
+    if (codes.length >= max) return CouponCodeAdded.Full;
+    const expiresAt = this.expiryOf(owner, now);
+    const written = await this.db
+      .insert(cartStates)
+      .values({
+        ownerKey: owner.key,
+        customerId: owner.customerId,
+        deviceId: owner.deviceId,
+        couponCodes: [couponCode],
+        expiresAt,
+      })
+      .onConflictDoUpdate({
+        target: cartStates.ownerKey,
+        set: {
+          couponCodes: sql`case when ${couponCode} = any(${cartStates.couponCodes})
+            then ${cartStates.couponCodes}
+            else array_append(${cartStates.couponCodes}, ${couponCode}) end`,
+          customerId: owner.customerId,
+          deviceId: owner.deviceId,
+          expiresAt,
+        },
+        setWhere: sql`cardinality(${cartStates.couponCodes}) < ${max}`,
+      })
+      .returning({ id: cartStates.id });
+    return written.length > 0 ? CouponCodeAdded.Added : CouponCodeAdded.Full;
   }
 
   /** Removes a coupon code; false when the owner had not applied it. */
@@ -79,30 +76,31 @@ export class CartStateRepository {
     couponCode: string,
     now: Date,
   ): Promise<boolean> {
-    const result = await this.states
-      .updateOne(
-        { ownerKey: owner.key, couponCodes: couponCode },
-        {
-          $pull: { couponCodes: couponCode },
-          $set: { expiresAt: this.expiryOf(owner, now) },
-        },
+    const updated = await this.db
+      .update(cartStates)
+      .set({
+        couponCodes: sql`array_remove(${cartStates.couponCodes}, ${couponCode})`,
+        expiresAt: this.expiryOf(owner, now),
+      })
+      .where(
+        and(
+          eq(cartStates.ownerKey, owner.key),
+          sql`${couponCode} = any(${cartStates.couponCodes})`,
+        ),
       )
-      .exec();
-    return result.modifiedCount > 0;
+      .returning({ id: cartStates.id });
+    return updated.length > 0;
   }
 
   /** Forgets every coupon code, e.g. once an order used them. */
   async clearCouponCodes(
     owner: CartOwner,
-    session?: ClientSession,
+    executor: Database | Transaction = this.db,
   ): Promise<void> {
-    await this.states
-      .updateOne(
-        { ownerKey: owner.key },
-        { $set: { couponCodes: [] } },
-        { session },
-      )
-      .exec();
+    await executor
+      .update(cartStates)
+      .set({ couponCodes: [] })
+      .where(eq(cartStates.ownerKey, owner.key));
   }
 
   /**
@@ -110,18 +108,24 @@ export class CartStateRepository {
    * pushed back by `GUEST_CART_TTL_MS` on every change) and returns how many.
    */
   async deleteGuestStatesBefore(before: Date): Promise<number> {
-    const result = await this.states
-      .deleteMany({
-        customerId: null,
-        expiresAt: { $lt: new Date(before.getTime() + GUEST_CART_TTL_MS) },
-      })
-      .exec();
-    return result.deletedCount;
+    const deleted = await this.db
+      .delete(cartStates)
+      .where(
+        and(
+          isNull(cartStates.customerId),
+          lt(
+            cartStates.expiresAt,
+            new Date(before.getTime() + GUEST_CART_TTL_MS),
+          ),
+        ),
+      )
+      .returning({ id: cartStates.id });
+    return deleted.length;
   }
 
   /** Deletes the owner's state, e.g. a guest's once merged into an account. */
   async deleteByOwner(owner: CartOwner): Promise<void> {
-    await this.states.deleteOne({ ownerKey: owner.key }).exec();
+    await this.db.delete(cartStates).where(eq(cartStates.ownerKey, owner.key));
   }
 
   private expiryOf(owner: CartOwner, now: Date): Date | null {

@@ -1,9 +1,28 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession, Model, QueryFilter } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
-import { escapeRegex } from '../../common/utils/regex.util.js';
+import { containsPattern } from '../../common/utils/like.util.js';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
+import { queuedEmails } from '../../database/schema/email.js';
+import type { Transaction } from '../../database/transaction-runner.js';
 import type { EmailMessage } from './email-message.js';
 import { QueuedEmail } from './schemas/queued-email.schema.js';
 
@@ -44,54 +63,69 @@ export interface QueuedEmailQuery {
 export type QueuedEmailSummary = Omit<QueuedEmail, 'html' | 'text'>;
 
 /** A redacted email gets one attempt: once tried and not sent, it failed. */
-const TRIED_REDACTED: QueryFilter<QueuedEmail> = {
-  redacted: true,
-  sentTries: { $gte: 1 },
-};
+const triedRedacted = () =>
+  and(eq(queuedEmails.redacted, true), gte(queuedEmails.sentTries, 1));
 
 /** The emails with this status, as `statusOf` in EmailAdminService. */
 const statusFilter = (
   status: QueuedEmailStatus,
   maxTries: number,
-): QueryFilter<QueuedEmail> => {
+): SQL | undefined => {
   switch (status) {
     case QueuedEmailStatus.Sent:
-      return { sentAt: { $ne: null } };
+      return isNotNull(queuedEmails.sentAt);
     case QueuedEmailStatus.Queued:
-      return {
-        sentAt: null,
-        sentTries: { $lt: maxTries },
-        $nor: [TRIED_REDACTED],
-      };
+      return and(
+        isNull(queuedEmails.sentAt),
+        lt(queuedEmails.sentTries, maxTries),
+        sql`not (${triedRedacted()})`,
+      );
     case QueuedEmailStatus.Failed:
-      return {
-        sentAt: null,
-        $or: [{ sentTries: { $gte: maxTries } }, TRIED_REDACTED],
-      };
+      return and(
+        isNull(queuedEmails.sentAt),
+        or(gte(queuedEmails.sentTries, maxTries), triedRedacted()),
+      );
   }
 };
 
-/** MongoDB access for the email outbox. */
+/** Every column but the bodies, for the admin list. */
+const SUMMARY_COLUMNS = {
+  queuedEmailId: queuedEmails.queuedEmailId,
+  template: queuedEmails.template,
+  to: queuedEmails.to,
+  toName: queuedEmails.toName,
+  subject: queuedEmails.subject,
+  orderId: queuedEmails.orderId,
+  customerId: queuedEmails.customerId,
+  sentTries: queuedEmails.sentTries,
+  sentAt: queuedEmails.sentAt,
+  nextAttemptAt: queuedEmails.nextAttemptAt,
+  lockedUntil: queuedEmails.lockedUntil,
+  claimId: queuedEmails.claimId,
+  lastError: queuedEmails.lastError,
+  redacted: queuedEmails.redacted,
+  createdAt: queuedEmails.createdAt,
+  updatedAt: queuedEmails.updatedAt,
+};
+
+/** PostgreSQL access for the email outbox. */
 @Injectable()
 export class QueuedEmailRepository {
-  constructor(
-    @InjectModel(QueuedEmail.name) private readonly emails: Model<QueuedEmail>,
-  ) {}
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   /** Saves the emails, in the caller's transaction when given one. */
   async insertMany(
     emails: readonly QueuedEmailInput[],
-    session?: ClientSession,
+    executor: Database | Transaction = this.db,
   ): Promise<void> {
     if (emails.length === 0) return;
-    await this.emails.insertMany(
+    await executor.insert(queuedEmails).values(
       emails.map((email) => ({
         ...email,
         claimId: email.claimId ?? null,
         sentTries: email.claimId ? 1 : 0,
         sentAt: null,
       })),
-      { session },
     );
   }
 
@@ -99,30 +133,42 @@ export class QueuedEmailRepository {
    * Claims the email that has waited longest among those due and not yet
    * tried `maxTries` times, until `lockedUntil`, counting the attempt and
    * naming it with a new `claimId`. Null when none is due. Redacted emails
-   * have no body to send and are never claimed.
+   * have no body to send and are never claimed. Concurrent callers skip
+   * rows another one is claiming, so two never get the same email.
    */
-  claimNext(
+  async claimNext(
     now: Date,
     lockedUntil: Date,
     maxTries: number,
   ): Promise<ClaimedEmail | null> {
-    return this.emails
-      .findOneAndUpdate(
-        {
-          sentAt: null,
-          sentTries: { $lt: maxTries },
-          nextAttemptAt: { $lte: now },
-          redacted: { $ne: true },
-          $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
-        },
-        {
-          $set: { lockedUntil, claimId: randomUUID() },
-          $inc: { sentTries: 1 },
-        },
-        { sort: { nextAttemptAt: 1 }, returnDocument: 'after' },
+    const next = this.db
+      .select({ id: queuedEmails.queuedEmailId })
+      .from(queuedEmails)
+      .where(
+        and(
+          isNull(queuedEmails.sentAt),
+          lt(queuedEmails.sentTries, maxTries),
+          lte(queuedEmails.nextAttemptAt, now),
+          eq(queuedEmails.redacted, false),
+          or(
+            isNull(queuedEmails.lockedUntil),
+            lte(queuedEmails.lockedUntil, now),
+          ),
+        ),
       )
-      .lean<ClaimedEmail>()
-      .exec();
+      .orderBy(asc(queuedEmails.nextAttemptAt))
+      .limit(1)
+      .for('update', { skipLocked: true });
+    const [claimed] = await this.db
+      .update(queuedEmails)
+      .set({
+        lockedUntil,
+        claimId: randomUUID(),
+        sentTries: sql`${queuedEmails.sentTries} + 1`,
+      })
+      .where(inArray(queuedEmails.queuedEmailId, next))
+      .returning();
+    return (claimed as ClaimedEmail | undefined) ?? null;
   }
 
   /**
@@ -130,12 +176,15 @@ export class QueuedEmailRepository {
    * that happened is recorded even when its claim ran out meanwhile.
    */
   async markSent(queuedEmailId: number, sentAt: Date): Promise<void> {
-    await this.emails
-      .updateOne(
-        { queuedEmailId, sentAt: null },
-        { $set: { sentAt, lockedUntil: null, claimId: null, lastError: null } },
-      )
-      .exec();
+    await this.db
+      .update(queuedEmails)
+      .set({ sentAt, lockedUntil: null, claimId: null, lastError: null })
+      .where(
+        and(
+          eq(queuedEmails.queuedEmailId, queuedEmailId),
+          isNull(queuedEmails.sentAt),
+        ),
+      );
   }
 
   /**
@@ -150,20 +199,23 @@ export class QueuedEmailRepository {
     error: string,
     nextAttemptAt: Date,
   ): Promise<boolean> {
-    const result = await this.emails
-      .updateOne(
-        { queuedEmailId, claimId, sentAt: null },
-        {
-          $set: {
-            lockedUntil: null,
-            claimId: null,
-            lastError: error,
-            nextAttemptAt,
-          },
-        },
+    const updated = await this.db
+      .update(queuedEmails)
+      .set({
+        lockedUntil: null,
+        claimId: null,
+        lastError: error,
+        nextAttemptAt,
+      })
+      .where(
+        and(
+          eq(queuedEmails.queuedEmailId, queuedEmailId),
+          eq(queuedEmails.claimId, claimId),
+          isNull(queuedEmails.sentAt),
+        ),
       )
-      .exec();
-    return result.matchedCount > 0;
+      .returning({ id: queuedEmails.queuedEmailId });
+    return updated.length > 0;
   }
 
   /** A page of emails, newest first, without their bodies. */
@@ -172,29 +224,36 @@ export class QueuedEmailRepository {
     page: PageRequest,
     maxTries: number,
   ): Promise<Page<QueuedEmailSummary>> {
-    const parts: QueryFilter<QueuedEmail>[] = [];
-    if (query.status) parts.push(statusFilter(query.status, maxTries));
-    if (query.orderId !== undefined) parts.push({ orderId: query.orderId });
-    if (query.q) {
-      const text = new RegExp(escapeRegex(query.q), 'i');
-      parts.push({ $or: [{ to: text }, { subject: text }] });
+    const filters: (SQL | undefined)[] = [];
+    if (query.status) filters.push(statusFilter(query.status, maxTries));
+    if (query.orderId !== undefined) {
+      filters.push(eq(queuedEmails.orderId, query.orderId));
     }
-    const filter: QueryFilter<QueuedEmail> =
-      parts.length > 1 ? { $and: parts } : (parts[0] ?? {});
-    const [items, totalCount] = await Promise.all([
-      this.emails
-        .find(filter, { html: 0, text: 0 })
-        .sort({ queuedEmailId: -1 })
-        .skip(skipOf(page))
-        .limit(page.pageSize)
-        .lean<QueuedEmailSummary[]>()
-        .exec(),
-      this.emails.countDocuments(filter).exec(),
+    if (query.q) {
+      const text = containsPattern(query.q);
+      filters.push(
+        or(ilike(queuedEmails.to, text), ilike(queuedEmails.subject, text)),
+      );
+    }
+    const where = and(...filters);
+    const [items, [total]] = await Promise.all([
+      this.db
+        .select(SUMMARY_COLUMNS)
+        .from(queuedEmails)
+        .where(where)
+        .orderBy(desc(queuedEmails.queuedEmailId))
+        .offset(skipOf(page))
+        .limit(page.pageSize),
+      this.db.select({ value: count() }).from(queuedEmails).where(where),
     ]);
-    return { items, totalCount };
+    return { items, totalCount: total.value };
   }
 
-  findById(queuedEmailId: number): Promise<QueuedEmail | null> {
-    return this.emails.findOne({ queuedEmailId }).lean<QueuedEmail>().exec();
+  async findById(queuedEmailId: number): Promise<QueuedEmail | null> {
+    const [email] = await this.db
+      .select()
+      .from(queuedEmails)
+      .where(eq(queuedEmails.queuedEmailId, queuedEmailId));
+    return email ?? null;
   }
 }

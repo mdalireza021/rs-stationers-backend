@@ -1,13 +1,26 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type { Model, QueryFilter } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
 import { isDuplicateKeyOn } from '../../database/duplicate-key.js';
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../../database/id-sequence.service.js';
-import { ShippingRate } from './schemas/shipping-rate.schema.js';
+import { shippingRates } from '../../database/schema/shipping.js';
+import type { ShippingRate } from './schemas/shipping-rate.schema.js';
 
 /** What an administrator sets on a shipping rate. */
 export type ShippingRateInput = Pick<
@@ -28,14 +41,20 @@ export class DuplicateShippingRateError extends Error {
   }
 }
 
-const PLACE_ORDER = { shippingMethodId: 1, districtId: 1, cityId: 1 } as const;
+/** Names the unique index on (method, district, city). */
+export const SHIPPING_RATE_PLACE_UNIQUE = 'shipping_rates_scope_uq';
 
-/** MongoDB access for shipping rates. Returns plain objects. */
+const PLACE_ORDER = [
+  asc(shippingRates.shippingMethodId),
+  asc(shippingRates.districtId),
+  asc(shippingRates.cityId),
+];
+
+/** PostgreSQL access for shipping rates. */
 @Injectable()
 export class ShippingRateRepository {
   constructor(
-    @InjectModel(ShippingRate.name)
-    private readonly rates: Model<ShippingRate>,
+    @Inject(DATABASE) private readonly db: Database,
     private readonly ids: IdSequenceService,
   ) {}
 
@@ -43,23 +62,33 @@ export class ShippingRateRepository {
    * The rates of these methods that could apply to the address: the city's,
    * the district's and the defaults. `rateFor` picks the most specific.
    */
-  findForAddress(
+  async findForAddress(
     shippingMethodIds: readonly number[],
     districtId: number,
     cityId: number | null,
   ): Promise<ShippingRate[]> {
-    if (shippingMethodIds.length === 0) return Promise.resolve([]);
-    return this.rates
-      .find({
-        shippingMethodId: { $in: [...shippingMethodIds] },
-        $or: [
-          ...(cityId === null ? [] : [{ districtId, cityId }]),
-          { districtId, cityId: null },
-          { districtId: null, cityId: null },
-        ],
-      })
-      .lean<ShippingRate[]>()
-      .exec();
+    if (shippingMethodIds.length === 0) return [];
+    return this.db
+      .select()
+      .from(shippingRates)
+      .where(
+        and(
+          inArray(shippingRates.shippingMethodId, [...shippingMethodIds]),
+          or(
+            cityId === null
+              ? undefined
+              : and(
+                  eq(shippingRates.districtId, districtId),
+                  eq(shippingRates.cityId, cityId),
+                ),
+            and(
+              eq(shippingRates.districtId, districtId),
+              isNull(shippingRates.cityId),
+            ),
+            and(isNull(shippingRates.districtId), isNull(shippingRates.cityId)),
+          ),
+        ),
+      );
   }
 
   /** A page of rates for the admin list, by method and then place. */
@@ -67,35 +96,45 @@ export class ShippingRateRepository {
     query: ShippingRateQuery,
     page: PageRequest,
   ): Promise<Page<ShippingRate>> {
-    const filter: QueryFilter<ShippingRate> = {};
+    const filters: SQL[] = [];
     if (query.shippingMethodId !== undefined) {
-      filter.shippingMethodId = query.shippingMethodId;
+      filters.push(eq(shippingRates.shippingMethodId, query.shippingMethodId));
     }
-    if (query.districtId !== undefined) filter.districtId = query.districtId;
+    if (query.districtId !== undefined) {
+      filters.push(eq(shippingRates.districtId, query.districtId));
+    }
+    const where = and(...filters);
 
-    const [items, totalCount] = await Promise.all([
-      this.rates
-        .find(filter)
-        .sort(PLACE_ORDER)
-        .skip(skipOf(page))
-        .limit(page.pageSize)
-        .lean<ShippingRate[]>()
-        .exec(),
-      this.rates.countDocuments(filter).exec(),
+    const [items, [total]] = await Promise.all([
+      this.db
+        .select()
+        .from(shippingRates)
+        .where(where)
+        .orderBy(...PLACE_ORDER)
+        .offset(skipOf(page))
+        .limit(page.pageSize),
+      this.db.select({ value: count() }).from(shippingRates).where(where),
     ]);
-    return { items, totalCount };
+    return { items, totalCount: total.value };
   }
 
-  findById(shippingRateId: number): Promise<ShippingRate | null> {
-    return this.rates.findOne({ shippingRateId }).lean<ShippingRate>().exec();
+  async findById(shippingRateId: number): Promise<ShippingRate | null> {
+    const [rate] = await this.db
+      .select()
+      .from(shippingRates)
+      .where(eq(shippingRates.shippingRateId, shippingRateId));
+    return rate ?? null;
   }
 
   /** @throws DuplicateShippingRateError when the place already has a rate. */
   async create(input: ShippingRateInput): Promise<ShippingRate> {
     const shippingRateId = await this.ids.next(ID_SEQUENCES.SHIPPING_RATE);
     try {
-      const created = await this.rates.create({ ...input, shippingRateId });
-      return created.toObject<ShippingRate>();
+      const [created] = await this.db
+        .insert(shippingRates)
+        .values({ ...input, shippingRateId })
+        .returning();
+      return created;
     } catch (error) {
       throw this.duplicateOr(error, input);
     }
@@ -110,14 +149,12 @@ export class ShippingRateRepository {
     input: ShippingRateInput,
   ): Promise<ShippingRate | null> {
     try {
-      return await this.rates
-        .findOneAndUpdate(
-          { shippingRateId },
-          { $set: input },
-          { returnDocument: 'after', runValidators: true },
-        )
-        .lean<ShippingRate>()
-        .exec();
+      const [updated] = await this.db
+        .update(shippingRates)
+        .set(input)
+        .where(eq(shippingRates.shippingRateId, shippingRateId))
+        .returning();
+      return updated ?? null;
     } catch (error) {
       throw this.duplicateOr(error, input);
     }
@@ -133,32 +170,43 @@ export class ShippingRateRepository {
     districtIds: readonly number[],
     rate: number,
   ): Promise<ShippingRate[]> {
+    if (districtIds.length === 0) return [];
     // Used only by the rates that are new; the gaps this leaves are harmless.
     const ids = await this.ids.reserve(
       ID_SEQUENCES.SHIPPING_RATE,
       districtIds.length,
     );
-    await this.rates.bulkWrite(
-      districtIds.map((districtId, index) => ({
-        updateOne: {
-          filter: { shippingMethodId, districtId, cityId: null },
-          update: {
-            $set: { rate },
-            $setOnInsert: { shippingRateId: ids[index] },
-          },
-          upsert: true,
-        },
-      })),
-    );
-    return this.rates
-      .find({
-        shippingMethodId,
-        districtId: { $in: [...districtIds] },
-        cityId: null,
-      })
-      .sort(PLACE_ORDER)
-      .lean<ShippingRate[]>()
-      .exec();
+    await this.db
+      .insert(shippingRates)
+      .values(
+        districtIds.map((districtId, index) => ({
+          shippingRateId: ids[index],
+          shippingMethodId,
+          districtId,
+          cityId: null,
+          rate,
+        })),
+      )
+      .onConflictDoUpdate({
+        // The constraint treats a missing district / city as equal (NULLS NOT DISTINCT).
+        target: [
+          shippingRates.shippingMethodId,
+          shippingRates.districtId,
+          shippingRates.cityId,
+        ],
+        set: { rate: sql`excluded.rate` },
+      });
+    return this.db
+      .select()
+      .from(shippingRates)
+      .where(
+        and(
+          eq(shippingRates.shippingMethodId, shippingMethodId),
+          inArray(shippingRates.districtId, [...districtIds]),
+          isNull(shippingRates.cityId),
+        ),
+      )
+      .orderBy(...PLACE_ORDER);
   }
 
   /** Deletes the method's city rates in these districts; returns how many. */
@@ -166,37 +214,55 @@ export class ShippingRateRepository {
     shippingMethodId: number,
     districtIds: readonly number[],
   ): Promise<number> {
-    const result = await this.rates
-      .deleteMany({
-        shippingMethodId,
-        districtId: { $in: [...districtIds] },
-        cityId: { $ne: null },
-      })
-      .exec();
-    return result.deletedCount;
+    if (districtIds.length === 0) return 0;
+    const deleted = await this.db
+      .delete(shippingRates)
+      .where(
+        and(
+          eq(shippingRates.shippingMethodId, shippingMethodId),
+          inArray(shippingRates.districtId, [...districtIds]),
+          isNotNull(shippingRates.cityId),
+        ),
+      )
+      .returning({ id: shippingRates.shippingRateId });
+    return deleted.length;
   }
 
   /** Deletes the rate; false when there is no such rate. */
   async delete(shippingRateId: number): Promise<boolean> {
-    const result = await this.rates.deleteOne({ shippingRateId }).exec();
-    return result.deletedCount > 0;
+    const deleted = await this.db
+      .delete(shippingRates)
+      .where(eq(shippingRates.shippingRateId, shippingRateId))
+      .returning({ id: shippingRates.shippingRateId });
+    return deleted.length > 0;
   }
 
   /** How many rates, of any method, are for the district or the city. */
-  countForPlace(
+  async countForPlace(
     place: { districtId: number } | { cityId: number },
   ): Promise<number> {
-    return this.rates.countDocuments(place).exec();
+    const [total] = await this.db
+      .select({ value: count() })
+      .from(shippingRates)
+      .where(
+        'districtId' in place
+          ? eq(shippingRates.districtId, place.districtId)
+          : eq(shippingRates.cityId, place.cityId),
+      );
+    return total.value;
   }
 
   /** Deletes every rate of a method; returns how many. */
   async deleteByMethod(shippingMethodId: number): Promise<number> {
-    const result = await this.rates.deleteMany({ shippingMethodId }).exec();
-    return result.deletedCount;
+    const deleted = await this.db
+      .delete(shippingRates)
+      .where(eq(shippingRates.shippingMethodId, shippingMethodId))
+      .returning({ id: shippingRates.shippingRateId });
+    return deleted.length;
   }
 
   private duplicateOr(error: unknown, input: ShippingRateInput): unknown {
-    return isDuplicateKeyOn(error, 'shippingMethodId')
+    return isDuplicateKeyOn(error, SHIPPING_RATE_PLACE_UNIQUE)
       ? new DuplicateShippingRateError(input)
       : error;
   }

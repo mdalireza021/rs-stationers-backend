@@ -1,8 +1,10 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
+import { and, eq, inArray } from 'drizzle-orm';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
+import { messageTemplates } from '../../database/schema/email.js';
 import type { EmailTemplate } from './email-message.js';
-import { MessageTemplateRecord } from './schemas/message-template.schema.js';
+import type { MessageTemplateRecord } from './schemas/message-template.schema.js';
 
 /** What an administrator saves of a template. */
 export type MessageTemplateInput = Pick<
@@ -22,68 +24,70 @@ export type MessageTemplateSummary = Pick<
   'name' | 'subject' | 'isActive' | 'updatedAt'
 >;
 
-const NO_ID = { _id: 0, __v: 0 } as const;
-
-/** MongoDB access for message templates. Returns plain objects. */
+/** PostgreSQL access for message templates. */
 @Injectable()
 export class MessageTemplateRepository {
-  constructor(
-    @InjectModel(MessageTemplateRecord.name)
-    private readonly templates: Model<MessageTemplateRecord>,
-  ) {}
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   /** The active templates of these emails. */
-  findActive(
+  async findActive(
     names: readonly EmailTemplate[],
   ): Promise<ActiveMessageTemplate[]> {
-    return this.templates
-      .find(
-        { name: { $in: names }, isActive: true },
-        { name: 1, subject: 1, body: 1, _id: 0 },
-      )
-      .lean<ActiveMessageTemplate[]>()
-      .exec();
+    if (names.length === 0) return [];
+    return this.db
+      .select({
+        name: messageTemplates.name,
+        subject: messageTemplates.subject,
+        body: messageTemplates.body,
+      })
+      .from(messageTemplates)
+      .where(
+        and(
+          inArray(messageTemplates.name, [...names]),
+          eq(messageTemplates.isActive, true),
+        ),
+      );
   }
 
   /** Every saved template, without bodies. */
   findAll(): Promise<MessageTemplateSummary[]> {
-    return this.templates
-      .find({}, { name: 1, subject: 1, isActive: 1, updatedAt: 1, _id: 0 })
-      .lean<MessageTemplateSummary[]>()
-      .exec();
+    return this.db
+      .select({
+        name: messageTemplates.name,
+        subject: messageTemplates.subject,
+        isActive: messageTemplates.isActive,
+        updatedAt: messageTemplates.updatedAt,
+      })
+      .from(messageTemplates);
   }
 
-  findByName(name: EmailTemplate): Promise<MessageTemplateRecord | null> {
-    return this.templates
-      .findOne({ name }, NO_ID)
-      .lean<MessageTemplateRecord>()
-      .exec();
+  async findByName(name: EmailTemplate): Promise<MessageTemplateRecord | null> {
+    const [template] = await this.db
+      .select()
+      .from(messageTemplates)
+      .where(eq(messageTemplates.name, name));
+    return template ?? null;
   }
 
   /** Saves the template of `name`, creating it if there is none. */
-  save(
+  async save(
     name: EmailTemplate,
     input: MessageTemplateInput,
   ): Promise<MessageTemplateRecord> {
-    return this.templates
-      .findOneAndUpdate(
-        { name },
-        { $set: input },
-        {
-          upsert: true,
-          returnDocument: 'after',
-          runValidators: true,
-          projection: NO_ID,
-        },
-      )
-      .lean<MessageTemplateRecord>()
-      .orFail()
-      .exec();
+    const [saved] = await this.db
+      .insert(messageTemplates)
+      .values({ name, ...input })
+      .onConflictDoUpdate({ target: messageTemplates.name, set: input })
+      .returning();
+    return saved;
   }
 
   /** Returns whether there was a template to delete. */
   async delete(name: EmailTemplate): Promise<boolean> {
-    const result = await this.templates.deleteOne({ name }).exec();
-    return result.deletedCount > 0;
+    const deleted = await this.db
+      .delete(messageTemplates)
+      .where(eq(messageTemplates.name, name))
+      .returning({ name: messageTemplates.name });
+    return deleted.length > 0;
   }
 }

@@ -1,45 +1,50 @@
 import {
-  isLocalMongoUri,
-  mongoHosts,
+  isLocalPostgresUrl,
+  postgresHost,
   type SeedTarget,
   seedRefusal,
 } from './seed-guard.js';
 
-describe('mongoHosts', () => {
-  it('lists the hosts without credentials, ports or options', () => {
+describe('postgresHost', () => {
+  it('names the host without credentials, port or options', () => {
     expect(
-      mongoHosts(
-        'mongodb://admin:p%40ss@db1.example.com:27017,db2.example.com/rs?replicaSet=rs0',
+      postgresHost(
+        'postgresql://admin:p%40ss@db1.example.com:5432/rs?sslmode=require',
       ),
-    ).toEqual(['db1.example.com', 'db2.example.com']);
-    expect(mongoHosts('mongodb://[::1]:27017/rs')).toEqual(['::1']);
-    expect(mongoHosts('mongodb://localhost')).toEqual(['localhost']);
-    expect(
-      mongoHosts('mongodb+srv://user:pass@cluster0.example.mongodb.net/rs'),
-    ).toBeNull();
+    ).toBe('db1.example.com');
+    expect(postgresHost('postgres://[::1]:5432/rs')).toBe('[::1]');
+    expect(postgresHost('postgresql://localhost/rs')).toBe('localhost');
+    expect(postgresHost('postgresql:///rs?host=/var/run/postgresql')).toBe(
+      '/var/run/postgresql',
+    );
+  });
+
+  it('is null for what is not a PostgreSQL address', () => {
+    expect(postgresHost('mongodb://localhost/rs')).toBeNull();
+    expect(postgresHost('not a url')).toBeNull();
   });
 });
 
-describe('isLocalMongoUri', () => {
+describe('isLocalPostgresUrl', () => {
   it.each([
-    'mongodb://localhost:27017/rs_stationers',
-    'mongodb://127.0.0.1:27017,127.0.0.1:27018/rs?replicaSet=rs0',
-    'mongodb://user:secret@[::1]:27017/rs',
-    'mongodb://mongo.localhost/rs',
-    'mongodb://%2Ftmp%2Fmongodb-27017.sock/rs',
-  ])('takes %s as this machine', (uri) => {
-    expect(isLocalMongoUri(uri)).toBe(true);
+    'postgresql://localhost:5432/rs_stationers',
+    'postgresql://user:secret@127.0.0.1:5432/rs',
+    'postgres://user:secret@[::1]:5432/rs',
+    'postgresql://pg.localhost/rs',
+    'postgresql:///rs?host=/var/run/postgresql',
+  ])('takes %s as this machine', (url) => {
+    expect(isLocalPostgresUrl(url)).toBe(true);
   });
 
   it.each([
-    'mongodb+srv://user:pass@cluster0.example.mongodb.net/rs',
-    'mongodb://db.example.com:27017/rs',
-    'mongodb://localhost:27017,db.example.com:27017/rs',
+    'postgresql://user:pw@ep-cool-123-pooler.c-2.ap-southeast-1.aws.neon.tech/rs?sslmode=require',
+    'postgresql://db.example.com:5432/rs',
     // Credentials that name a local host do not make the server local.
-    'mongodb://localhost:pw@db.example.com/rs',
-    'mongodb://mongo:27017/rs',
-  ])('takes %s as another machine', (uri) => {
-    expect(isLocalMongoUri(uri)).toBe(false);
+    'postgresql://localhost:pw@db.example.com/rs',
+    'postgresql://postgres:5432/rs',
+    'mongodb://localhost/rs',
+  ])('takes %s as another machine', (url) => {
+    expect(isLocalPostgresUrl(url)).toBe(false);
   });
 });
 
@@ -47,7 +52,7 @@ describe('seedRefusal', () => {
   const local: SeedTarget = {
     isProduction: false,
     vercelEnv: null,
-    mongoUri: 'mongodb://localhost:27017/rs_stationers',
+    databaseUrl: 'postgresql://localhost:5432/rs_stationers',
     hasOrders: false,
   };
   const noFlags = { force: false, allowRemote: false };
@@ -79,25 +84,21 @@ describe('seedRefusal', () => {
     expect(seedRefusal({ ...local, vercelEnv: 'preview' }, noFlags)).toBeNull();
   });
 
-  it('refuses another machine without --allow-remote, naming only its hosts', () => {
-    const atlas = {
+  it('refuses another machine without --allow-remote, naming only its host', () => {
+    const neon = {
       ...local,
-      mongoUri: 'mongodb+srv://user:s3cret@cluster0.example.mongodb.net/rs',
+      databaseUrl: 'postgresql://user:s3cret@ep-x-pooler.neon.tech/rs',
     };
-    const refusal = seedRefusal(atlas, noFlags);
-    expect(refusal).toMatch(/a mongodb\+srv:\/\/ cluster.*--allow-remote/);
+    const refusal = seedRefusal(neon, noFlags);
+    expect(refusal).toMatch(
+      /not on this machine \(ep-x-pooler\.neon\.tech\).*--allow-remote/,
+    );
     expect(refusal).not.toMatch(/s3cret/);
+    expect(seedRefusal(neon, { force: false, allowRemote: true })).toBeNull();
+    // Production on a remote server needs both flags.
     expect(
       seedRefusal(
-        { ...local, mongoUri: 'mongodb://user:s3cret@db.example.com/rs' },
-        noFlags,
-      ),
-    ).toMatch(/not on this machine \(db\.example\.com\)/);
-    expect(seedRefusal(atlas, { force: false, allowRemote: true })).toBeNull();
-    // Production on a remote cluster needs both flags.
-    expect(
-      seedRefusal(
-        { ...atlas, isProduction: true },
+        { ...neon, isProduction: true },
         { force: true, allowRemote: false },
       ),
     ).toMatch(/--allow-remote/);

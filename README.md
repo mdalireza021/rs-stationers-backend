@@ -6,7 +6,7 @@ This NestJS service is the **single source of truth** for business logic and dat
 Next.js website and Flutter mobile app both consume the same REST API; neither should hold core
 business rules.
 
-> Status: feature-complete for a first release. Configuration, MongoDB connectivity, response/error
+> Status: feature-complete for a first release. Configuration, PostgreSQL connectivity, response/error
 > conventions, Swagger, a health check, customer sign-in, password change and recovery, the address
 > book, catalog browsing and search, the product details page, the shopping cart, shipping
 > charges by district and area, the wishlist, districts and cities, discounts and coupon codes, checkout with cash on
@@ -30,7 +30,7 @@ Live API: <https://rs-stationers-api.vercel.app> (Swagger at `/api/docs`).
 | Runtime        | Node.js 22 LTS (ESM)                                          |
 | Framework      | NestJS 12 (Express platform)                                  |
 | Language       | TypeScript 6 (strict)                                         |
-| Database / ODM | MongoDB (local or Atlas) via Mongoose 9 + `@nestjs/mongoose`  |
+| Database / ORM | PostgreSQL (local or Neon) via Drizzle ORM + `pg`             |
 | Configuration  | `@nestjs/config` + class-validator environment schema         |
 | Validation     | class-validator / class-transformer (global `ValidationPipe`) |
 | API docs       | `@nestjs/swagger` (OpenAPI 3)                                 |
@@ -40,18 +40,18 @@ Live API: <https://rs-stationers-api.vercel.app> (Swagger at `/api/docs`).
 
 ## Prerequisites
 
-- **Node.js 22.x** (`.nvmrc` is provided: `nvm use`). Node 20 has reached end of life, and Mongoose 9
-  needs at least 20.19.
+- **Node.js 22.x** (`.nvmrc` is provided: `nvm use`). Node 20 has reached end of life.
 - **npm 10.9+**. If `npm install` crashes with `Cannot read properties of null (reading 'edgesOut')`
   when adding packages, that is an npm 10 bug; run it with `npx npm@11 install <pkg>`.
-- **MongoDB**: a local MongoDB 6+ server, or a MongoDB Atlas cluster.
+- **PostgreSQL** 15+: a local server, or a Neon project (see _PostgreSQL setup_).
 
 ## Getting started
 
 ```bash
 nvm use                 # Node 22
 npm install
-cp .env.example .env    # then set MONGODB_URI
+cp .env.example .env    # then set DATABASE_URL
+npm run build && npm run db:migrate   # creates the tables
 npm run start:dev
 ```
 
@@ -61,8 +61,7 @@ You can then open:
 - Swagger UI: <http://localhost:3000/api/docs>
 - OpenAPI JSON: <http://localhost:3000/api/docs-json>
 
-The app refuses to start when the environment is invalid or MongoDB is unreachable. It retries the
-connection twice, then exits with a clear error.
+The app refuses to start when the environment is invalid or PostgreSQL is unreachable at startup (the health check reports it afterwards).
 
 ## Environment variables
 
@@ -71,13 +70,14 @@ An invalid value stops the app with a message listing every problem.
 
 | Variable          | Required | Default         | Description                                                     |
 | ----------------- | -------- | --------------- | --------------------------------------------------------------- |
-| `MONGODB_URI`     | **yes**  | –               | `mongodb://` or `mongodb+srv://` connection string              |
+| `DATABASE_URL`    | **yes**  | –               | `postgres://` or `postgresql://` connection string (on Vercel: Neon's pooled one) |
+| `DATABASE_URL_UNPOOLED` | no | _(DATABASE_URL)_ | Neon's direct connection string, used by `npm run db:migrate` and drizzle-kit |
 | `JWT_SECRET`      | **yes**  | –               | HS256 secret customer `Token` headers are signed with (as-is). At least 32 bytes: a shorter one logs a warning at startup, and production refuses the `.env.example` placeholder |
 | `NODE_ENV`        | no       | `development`   | `development`, `production` or `test`. Must be `production` when `VERCEL_ENV=production` |
 | `PORT`            | no       | `3000`          | HTTP port (Vercel sets this itself)                             |
 | `API_PREFIX`      | no       | `api/v1`        | Global route prefix                                             |
 | `API_VERSION`     | no       | `1`             | Current API version number                                      |
-| `APP_NAME`        | no       | `Rs Stationers` | Used in health output, logs and the MongoDB `appName`           |
+| `APP_NAME`        | no       | `Rs Stationers` | Used in health output, logs and the connection's `application_name` |
 | `SWAGGER_ENABLED` | no       | `true`, or `false` in production | `true`/`false`. When `false` the docs routes are not registered. Unset, it is on except with `NODE_ENV=production` |
 | `SWAGGER_PATH`    | no       | `api/docs`      | Swagger UI path (JSON at `<path>-json`)                         |
 | `CORS_ORIGINS`    | no       | _(none)_        | Comma-separated allowed browser origins. Empty in production logs a warning at startup: browsers then cannot call the API |
@@ -99,97 +99,56 @@ An invalid value stops the app with a message listing every problem.
 
 `.env` is git-ignored. Never commit real credentials.
 
-## MongoDB setup
+## PostgreSQL setup
 
-**Local (macOS, Homebrew):**
-
-1. Install MongoDB Community from MongoDB's official tap. Homebrew 7+ requires you to trust
-   third-party tap formulas first:
-
-   ```bash
-   brew tap mongodb/brew
-   brew trust --formula mongodb/brew/mongodb-community
-   brew trust --formula mongodb/brew/mongodb-database-tools
-   brew install mongodb-community        # mongod, mongosh, database tools
-   ```
-
-2. Run it as a background service, which also starts at login:
-
-   | Action  | Command                                                |
-   | ------- | ------------------------------------------------------ |
-   | Start   | `brew services start mongodb/brew/mongodb-community`   |
-   | Stop    | `brew services stop mongodb/brew/mongodb-community`    |
-   | Restart | `brew services restart mongodb/brew/mongodb-community` |
-   | Status  | `brew services list`                                   |
-   | Ping    | `mongosh --quiet --eval 'db.runCommand({ ping: 1 })'`  |
-   | Logs    | `tail -f /opt/homebrew/var/log/mongodb/mongo.log`      |
-
-   To run it only when needed instead, use `mongod --config /opt/homebrew/etc/mongod.conf` in a
-   terminal and stop it with `Ctrl+C`.
-
-   Data is in `/opt/homebrew/var/mongodb`. The default config binds to `127.0.0.1` with no
-   authentication, so use it for local development only.
-
-   **Placing orders needs a replica set**, because an order, its stock and the cart change in one
-   transaction. Without one, `POST /checkout/confirm` and cancelling an order answer 503 "The store
-   cannot take orders right now"; everything else works. To make the local server a one-member
-   replica set, add this to `/opt/homebrew/etc/mongod.conf`, restart the service, and initiate it
-   once:
-
-   ```yaml
-   replication:
-     replSetName: rs0
-   ```
-
-   ```bash
-   mongosh --quiet --eval "rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] })"
-   ```
-
-   Keep the same `MONGODB_URI`. Atlas clusters are replica sets already.
-
-3. Use the default URI from `.env.example`:
-
-   ```
-   MONGODB_URI=mongodb://localhost:27017/rs_stationers
-   ```
-
-**GUI: MongoDB Compass**
+**Local:**
 
 ```bash
-brew install --cask mongodb-compass
+brew install postgresql@17 && brew services start postgresql@17
+createdb rs_stationers
 ```
 
-Open Compass and connect to `mongodb://localhost:27017`. The `rs_stationers` database appears after
-the first document is written. A connection's **Performance** tab shows live operations,
-connections and slow queries; the API's connections are labelled with `APP_NAME` ("Rs Stationers").
-
-Docker works too: `docker run -d -p 27017:27017 --name mongo mongo:8`.
-
-**Atlas:**
-
-1. Create a cluster and a database user with read/write access to the `rs_stationers` database.
-2. Under _Network Access_, allow your IP address. For Vercel, allow `0.0.0.0/0` or use Vercel's
-   static IPs or Secure Compute, because Vercel functions have no fixed egress IP by default.
-3. Use the SRV string and include the database name:
+then in `.env`:
 
 ```
-MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/rs_stationers?retryWrites=true&w=majority
+DATABASE_URL=postgresql://localhost:5432/rs_stationers
+```
+
+and create the tables with `npm run build && npm run db:migrate`. Docker works too:
+`docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17`.
+
+**Neon (hosted, used on Vercel):**
+
+1. Create a project at neon.com (Postgres 17, the region closest to your Vercel function).
+2. Under **Connect**, copy two connection strings: the **pooled** one (the host contains
+   `-pooler`) and the **direct** one.
+3. Put the pooled string in Vercel as `DATABASE_URL`, or add the Neon integration to the Vercel
+   project, which sets it for you. Keep the direct string only in a git-ignored file such as
+   `.env.production.local` (`DATABASE_URL_UNPOOLED`), and use it for `npm run db:migrate`.
+4. Create a Neon branch (for example `dev`) to test against, so production data is never touched.
+
+```
+DATABASE_URL=postgresql://<user>:<password>@<endpoint>-pooler.<region>.aws.neon.tech/<db>?sslmode=require
 ```
 
 Connection behaviour ([`src/database/database.module.ts`](src/database/database.module.ts)):
 
-- One application-wide connection, created when the app boots and injected through `@nestjs/mongoose`.
-- `serverSelectionTimeoutMS=5000`, `maxPoolSize=10` (small pools suit serverless instances), and the
-  `appName` is set for Atlas monitoring.
-- `autoIndex` is on outside production only. In production, create indexes deliberately.
-- Connection events are logged. Credentials are masked in every logged or thrown error.
-- Collections: `customers`, `counters`, `revoked_tokens`, `products`, `manufacturers`, `categories`,
-  `shopping_cart_items` (cart and wishlist lines, told apart by `shoppingCartType`), `districts`,
-  `cities`, `settings`, `shipping_methods`, `shipping_rates`, `orders`, `discounts`,
-  `discount_usage_history`, `cart_states` (the coupon codes applied to each cart), `queued_emails`
-  (the email outbox), `rate_limits` (request counts), `activity_log` (admin changes), `topics`
-  (content pages), `home_sliders` (the home page slides) and `message_templates` (how the store's
-  emails are worded).
+- One application-wide `pg` pool, created when the app boots and injected as `DATABASE`
+  (a Drizzle database). `max=5` connections (small pools suit serverless instances behind Neon's
+  PgBouncer), a 5-second connection timeout and a 10-second idle timeout.
+- The schema is SQL migrations in `drizzle/`, generated from `src/database/schema/`:
+  `npm run db:generate` after a schema change, `npm run build && npm run db:migrate` to apply them
+  (see [docs/data-model.md](docs/data-model.md#migrations)).
+- Credentials are masked in every logged or thrown error.
+- Tables: `customers`, `counters`, `revoked_tokens`, `products`, `product_combinations`,
+  `manufacturers`, `categories`, `shopping_cart_items` (cart and wishlist lines, told apart by
+  `shopping_cart_type`), `districts`, `cities`, `settings`, `shipping_methods`, `shipping_rates`,
+  `orders`, `discounts`, `discount_usage_history`, `cart_states` (the coupon codes applied to each
+  cart), `queued_emails` (the email outbox), `rate_limits` (request counts), `activity_log` (admin
+  changes), `topics` (content pages), `home_sliders` (the home page slides), `message_templates`
+  (how the store's emails are worded), `mobile_devices` and `firebase_service_account`.
+- PostgreSQL has no time-to-live indexes: a daily Vercel cron (`/api/v1/internal/jobs/purge-expired`,
+  03:00 UTC) deletes what has expired ([docs/data-model.md](docs/data-model.md#expiry-the-purge-job)).
 - Public numeric ids (`customerId`, `districtId`, ...) come from named sequences in `counters`
   through `IdSequenceService` ([`src/database/id-sequence.service.ts`](src/database/id-sequence.service.ts)).
 - Load sample data for development with `npm run build && npm run db:seed`: two brands, categories
@@ -201,9 +160,9 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
   - a database that has orders, always (it is a live store);
   - a production database (`NODE_ENV` or `VERCEL_ENV` is `production`) unless run with
     `npm run db:seed -- --force`;
-  - a MongoDB on another machine (anything but `localhost`, `127.x.x.x`, `::1`, `*.localhost` or a
-    Unix socket; every `mongodb+srv://` cluster) unless run with `-- --allow-remote`. A production
-    cluster needs both flags.
+  - a PostgreSQL on another machine (anything but `localhost`, `127.x.x.x`, `::1`, `*.localhost` or a
+    Unix socket; every Neon database) unless run with `-- --allow-remote`. A production
+    database needs both flags.
 - Load the 64 districts of Bangladesh and the main areas of Dhaka with
   `npm run build && npm run db:seed:directory`. It only inserts what is missing, never changes
   existing districts or cities, and is safe to run against production.
@@ -274,7 +233,7 @@ Dates in responses are UTC (`...Z`).
 
 ### Health check
 
-`GET /api/v1/health` checks the connection state and pings MongoDB.
+`GET /api/v1/health` runs `select 1` against PostgreSQL.
 
 ```bash
 curl -i http://localhost:3000/api/v1/health
@@ -343,7 +302,7 @@ Clients send these headers on every request:
 - Each role grants permissions (`ManageSettings`, `ManageCatalog`, `ManageOrders`, ...), defined in
   code in [`src/modules/security/permissions.ts`](src/modules/security/permissions.ts).
   Administrators have them all.
-- `@RequirePermission()` loads the customer's current roles from MongoDB on every call, so role
+- `@RequirePermission()` loads the customer's current roles from PostgreSQL on every call, so role
   changes apply at once. No Token is a 401, a Token without the permission is a 403.
 - Admin routes live under `/api/v1/admin/<feature>` in an `admin-<feature>.controller.ts` of the
   feature module. They use the standard `{ success, message, data }` envelope (camelCase) and need
@@ -410,7 +369,7 @@ Clients send these headers on every request:
 | `GET /api/v1/admin/customers/:customerId/cart` | `ManageCustomers` | A customer's shopping cart, priced now |
 | `GET /api/v1/admin/customers/:customerId/wishlist` | `ManageCustomers` | A customer's wishlist, priced now |
 | `POST /api/v1/admin/maintenance/delete-guest-carts` | `ManageMaintenance` | Delete guests' cart or wishlist lines not changed for `olderThanDays` (1 to 30), with their coupon codes |
-| `GET /api/v1/admin/maintenance/system-info` | `ManageMaintenance` | Versions, uptime, server time in UTC and Dhaka, MongoDB version and collection sizes, which features are set up |
+| `GET /api/v1/admin/maintenance/system-info` | `ManageMaintenance` | Versions, uptime, server time in UTC and Dhaka, PostgreSQL version and table sizes, which features are set up |
 | `GET /api/v1/admin/reports/dashboard` | `ViewReports` | Today's orders, pending, unpaid and unshipped orders, accounts created today, low-stock count, the 5 latest orders |
 | `GET /api/v1/admin/reports/orders/by-status` | `ViewReports` | Count and total of each order status today, this week, this month, this year and ever, and of sales (every status but Cancelled) |
 | `GET /api/v1/admin/reports/orders/over-time` | `ViewReports` | Orders and their total per `period` (`day`, `week`, `month`, `year`), empty periods too; `createdFrom`, `createdTo`, `orderStatus`, `paymentStatus`, `shippingStatus` |
@@ -454,9 +413,9 @@ Customer admin rules:
 - Administrators cannot take away their own `ManageCustomers` permission or deactivate themselves.
   Nor can two of them take it from each other at once: a change that may take `ManageCustomers`
   away (new roles without it, or deactivating) runs in a transaction that first writes the shared
-  `admin-roster` document in `counters`, then needs another active customer with
-  `ManageCustomers`. Two such changes at once conflict on that document, so the second runs again
-  after the first and is refused with 409. These changes need a replica set, as orders do.
+  `admin-roster` row in `counters`, then needs another active customer with
+  `ManageCustomers`. Two such changes at once queue on that row, so the second sees the first and
+  is refused with 409.
 - Creating and editing follow the rules of the app's profile form (`validateCustomerProfile`), with
   camelCase field names in the errors (`email is required`): the email is required and unique, the
   phone unique and 7 to 15 digits, and a field the store requires must be filled in. Two creates
@@ -535,7 +494,7 @@ countries and states:
 
 `GET /api/v1/admin/shopping-carts` is nopCommerce's "current shopping carts and wishlists": one
 entry per customer or guest, most recently changed first, with the 50 lines changed last. It runs
-one aggregation from the `{ shoppingCartType, updatedAt }` index, so `db:indexes` builds that index.
+one grouped query that uses the `(shopping_cart_type, updated_at)` index.
 
 - Lines are priced at today's prices before discounts (coupons and customer discounts depend on
   the shopper and are worked out at checkout); a line that cannot be bought now has a null price
@@ -551,7 +510,7 @@ one aggregation from the `{ shoppingCartType, updatedAt }` index, so `db:indexes
   index on `expiresAt`, pushed back on every change); this frees the space sooner. Customers' lists
   are never touched.
 - `system-info` shows versions, the instance's uptime and memory, the server time in UTC and in
-  Dhaka, MongoDB's version, whether it is a replica set and its collection sizes, and which optional
+  Dhaka, PostgreSQL's version and its table sizes (row estimates), and which optional
   features are set up (`true`/`false`). It never shows an address, a secret or a credential; a unit
   test checks the answer for them.
 
@@ -750,8 +709,8 @@ and products appear.
 - Each product shows its lowest price: the cheapest combination, or the cheapest value of each
   required attribute. `PriceFrom` is true, and `FormattedPrice` reads `From tk ...`, when other
   choices cost more.
-- An unpublished category hides its subcategories. Search uses the MongoDB text index on name
-  (weighted highest), SKU, tags and short description: create it with `npm run db:indexes`.
+- An unpublished category hides its subcategories. Search uses the PostgreSQL full-text index (a `tsvector` column) on name
+  (weighted highest), SKU, tags and short description; migrations create it.
 
 ### Product details and cart
 
@@ -860,7 +819,7 @@ Discounts (`discounts`) follow nopCommerce's. Each has a type, which says what i
 - Orders keep each discount's name, coupon code and amount (`Discounts`), so they read the same after
   the discount changes or is deleted. `discount_usage_history` lists the orders that used each
   discount.
-- Discounts are read from MongoDB on every request (no in-memory cache), so an administrator's change
+- Discounts are read from PostgreSQL on every request (no in-memory cache), so an administrator's change
   applies at once. Admin rules: a percentage needs `discountPercentage` above 0 and a fixed discount
   `discountAmount` above 0; `maximumDiscountAmount` only with a percentage; `startDate` not after
   `endDate`; `couponCode` exactly when `requiresCouponCode`; a product discount needs its own target
@@ -944,7 +903,7 @@ The body of both checkout routes:
 - Totals: `SubTotal` (the lines after product discounts) − `SubTotalDiscount` + `Shipping` (after
   shipping discounts) + `PaymentMethodAdditionalFee` − `Discount` (order total discounts) =
   `OrderTotal`. `Discounts` lists each discount and what it took off.
-- Placing an order is one MongoDB transaction: each line's stock is taken (a 409 names a product that
+- Placing an order is one PostgreSQL transaction: each line's stock is taken (a 409 names a product that
   sold out meanwhile), the checked-out cart lines are removed (a 409 if the cart changed during
   checkout), the discount uses are counted (a 409 names a discount used up meanwhile), the coupon
   codes are forgotten, and the order is saved with every price, name, SKU, value, discount and
@@ -1000,7 +959,7 @@ Pending, Confirmed or Processing, not shipped and not paid (`editable` on the ad
   come off; the payment fee is kept. Shipping stays as it is unless `recalculateShipping` (the
   order's shipping method priced for the address and items now) or `orderShipping` (an amount) says
   otherwise.
-- One MongoDB transaction takes the extra stock (409 naming a product without enough), puts back
+- One PostgreSQL transaction takes the extra stock (409 naming a product without enough), puts back
   what lines lost, and saves the order. A cancel afterwards puts back the edited quantities.
 - `PUT .../addresses` takes `shippingAddress`, `billingAddress` or both, with the address book's
   rules, and the same `updatedAt`, shipping and note fields.
@@ -1145,7 +1104,7 @@ src/
 │   ├── validation.schema.ts    # Environment schema + validateEnvironment()
 │   └── swagger.setup.ts        # OpenAPI document and UI
 ├── database/
-│   ├── database.module.ts      # MongooseModule.forRootAsync
+│   ├── database.module.ts      # the pg pool and the Drizzle database (DATABASE)
 │   ├── database.constants.ts   # Pool/timeout/retry settings, ready-state map
 │   ├── id-sequence.*.ts        # IdSequenceModule/Service: public numeric ids from the counters collection
 │   └── transaction-runner.ts   # TransactionRunner: multi-document writes in one transaction
@@ -1168,7 +1127,7 @@ src/
 │   ├── mobile-api/             # /api/v1/appstart, admin devices and Firebase service account
 │   ├── shipping/               # /api/v1/admin/shipping/{methods,rates}; shipping_methods + shipping_rates collections; ShippingService (options by place)
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
-│   ├── rate-limit/             # @RateLimit() policies, RateLimitGuard and its MongoDB storage (rate_limits)
+│   ├── rate-limit/             # @RateLimit() policies, RateLimitGuard and its PostgreSQL storage (rate_limits)
 │   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{applycoupon,coupon/:couponCode}, /api/v1/admin/shopping-carts, /api/v1/admin/customers/:id/{cart,wishlist}; shopping_cart_items collection (carts and wishlists)
 │   ├── maintenance/            # /api/v1/admin/maintenance/{delete-guest-carts,system-info}
 │   ├── report/                 # /api/v1/admin/reports/*: the dashboard and reports (aggregations over orders, customers and products)
@@ -1177,16 +1136,17 @@ src/
 └── shared/
     └── constants/              # App-wide constants (messages, Swagger tags, the store currency)
 test/
-├── app.e2e-spec.ts             # HTTP-level tests with a stubbed MongoDB connection
+├── app.e2e-spec.ts             # HTTP-level tests with a in-process PostgreSQL (PGlite)
 ├── fixtures/                   # Products, discounts and orders as stored, shared by the tests; fakes/ holds e2e fakes
-└── integration/                # *.int-spec.ts: the real app against a throwaway MongoDB replica set
+└── integration/                # *.int-spec.ts: the real app against a real PostgreSQL server
 ```
 
 ### Adding a feature module
 
 1. Create `src/modules/<feature>/` with `<feature>.module.ts`, `<feature>.controller.ts`,
-   `<feature>.service.ts`, `dto/`, and `schemas/` (Mongoose `@Schema` classes).
-2. Register schemas with `MongooseModule.forFeature([...])` inside the feature module.
+   `<feature>.service.ts`, `dto/`, and `schemas/` (the types of the tables in `src/database/schema/`).
+2. Add the table to `src/database/schema/`, run `npm run db:generate` and commit the new migration;
+   repositories inject the database with `@Inject(DATABASE)`.
 3. Keep controllers thin (HTTP in, DTO validation, call a service). Business rules and queries live
    in the service, or in a repository class when queries grow.
 4. Import the module in `AppModule`, and add a Swagger tag in `shared/constants/app.constants.ts` and
@@ -1206,9 +1166,10 @@ test/
 | `npm run format`      | Prettier write (`format:check` to verify only)            |
 | `npm run test`        | Unit tests (Vitest, `src/**/*.spec.ts`)                   |
 | `npm run test:e2e`    | HTTP e2e tests (`test/*.e2e-spec.ts`); no database needed |
-| `npm run test:integration` | Integration tests (`test/integration/*.int-spec.ts`) against a throwaway MongoDB replica set |
+| `npm run test:integration` | Integration tests (`test/integration/*.int-spec.ts`) against a real PostgreSQL server (`TEST_DATABASE_URL`) |
 | `npm run test:cov`    | Unit tests with coverage                                  |
-| `npm run db:indexes`  | Create missing MongoDB indexes and apply index upgrades (after `build`) |
+| `npm run db:generate` | Write a SQL migration from changes to `src/database/schema/` |
+| `npm run db:migrate`  | Apply the migrations that have not run yet (after `build`) |
 | `npm run db:seed`     | Load sample brands, categories, products and shipping methods (after `build`) |
 | `npm run db:seed:directory` | Insert missing districts and cities (after `build`) |
 | `npm run db:seed:topics` | Add the missing system topics (after `build`) |
@@ -1231,7 +1192,7 @@ in [docs/deployment.md](docs/deployment.md).
 1. Push the repository to GitHub, GitLab or Bitbucket, and import it in Vercel. You can also run
    `vercel deploy` with Vercel CLI 48.4+.
 2. In _Project Settings → Environment Variables_, set at least:
-   - `MONGODB_URI` (Atlas SRV string)
+   - `DATABASE_URL` (Neon's pooled connection string)
    - `JWT_SECRET` (random, at least 32 bytes: `openssl rand -base64 32`; production refuses the
      `.env.example` placeholder)
    - `NODE_ENV=production` (with `VERCEL_ENV=production`, which Vercel sets, the app refuses to start
@@ -1242,42 +1203,13 @@ in [docs/deployment.md](docs/deployment.md).
    - For email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`, and
      optionally `STORE_OWNER_EMAIL`; and `CRON_SECRET` (random, e.g. `openssl rand -hex 32`)
    - For picture uploads: `CLOUDINARY_URL`
-3. Make sure Atlas network access allows Vercel (see _MongoDB setup_).
+3. Create the Neon database first (see _PostgreSQL setup_); it needs no network allow-list.
 4. The Node.js version comes from `"engines": { "node": "22.x" }` in `package.json`.
-5. Create the MongoDB indexes. Mongoose builds them automatically only outside production, and the
-   unique customer email/phone and seNames, the expiry of signed-out tokens and product search
-   (a text index) depend on them. Run this once per
-   deploy that changes a schema, with the production `MONGODB_URI` in `.env` or the environment:
-   `npm run build && npm run db:indexes`. It creates missing indexes, drops only indexes a newer one
-   replaced, and is safe to re-run.
-   - **Upgrading to the wishlist release:** run it right after deploying. It marks the cart lines
-     saved before wishlists as cart lines (until then the cart does not show them), builds the new
-     cart line index and drops the old one, which would stop a product being in the cart and the
-     wishlist at once.
-   - **Upgrading to the shipping release:** run it before adding shipping rates. It builds the unique
-     index that keeps one rate per method and place.
-   - **Upgrading to the orders release:** run it before taking orders. It builds the order indexes
-     (the unique order numbers and `Idempotency-Key`s among them) and gives every product combination
-     saved without one the stock key that ordering uses to take its stock.
-   - **Upgrading to the discounts release:** run it before creating discounts. It builds the unique
-     coupon code index, the usage history indexes and the expiry of guests' coupon codes. Orders
-     placed before it read as orders without discounts.
-   - **Upgrading to the production hardening release:** run it right after deploying. It builds the
-     expiry of rate-limit counts (until then they are never removed), the email outbox and activity
-     log indexes (and their expiry), and the unique index of password recovery tokens.
-   - **Upgrading to the operations release:** run it after deploying. The order list indexes gain
-     `orderId`, so lists sort from the index; it builds the new ones (orders and cart states also
-     build theirs at startup) and drops the three they replaced.
-   - **Upgrading to the admin release:** run it after deploying. It builds the unique district and
-     city name indexes; if two districts (or two cities of a district) already share a name, that
-     collection fails and is named in the summary: rename one in the directory admin and run it
-     again. It also builds the `{ shoppingCartType, updatedAt }` index of the current carts list.
-     Customers saved before it count as not deleted; nothing needs migrating. It also builds the
-     topic indexes (unique `topicId`, `seName` and, ignoring case, `systemName`); then run
-     `npm run db:seed:topics` to add the system topics. The `home_sliders` index (published slides
-     in display order) and the unique `message_templates` name index are built too.
-   - A collection that fails does not stop the others: the run ends with a summary
-     (`Indexes failed on 1 of 21 collections: …`) and exits 1, so a release step notices.
+5. Create the tables. Run the migrations once per release that changes the schema, **before**
+   deploying the code that needs them, with the direct connection string (git-ignored file):
+   `npm run build && node --env-file=.env.production.local dist/scripts/migrate.js`. It applies the
+   migrations that have not run yet and is safe to re-run. On a new database also run the seeds you
+   need (`db:seed:directory`, `db:seed:topics`) and grant the first administrator (`admin:grant`).
 6. After deploying, check `https://<your-app>.vercel.app/api/v1/health`.
 7. Schedule the send-emails job (next section).
 
@@ -1306,20 +1238,19 @@ none is sent twice.
 
 How it behaves on serverless:
 
-- **Connection reuse:** the Nest app and its Mongoose pool are created once per function instance at
+- **Connection reuse:** the Nest app and its `pg` pool are created once per function instance at
   cold start, then reused by every warm invocation. There is no per-request connection.
 - **No in-memory state:** instances are short-lived and can run in parallel. Anything that must
-  persist (carts, sessions, rate-limit counts, queued emails) is in MongoDB, never in process memory.
+  persist (carts, sessions, rate-limit counts, queued emails) is in PostgreSQL, never in process memory.
 - **Work after the response:** the activity log entry is saved before the response goes out. Only
   sending emails runs after it, through `waitUntil` (`BackgroundWork` in `src/modules/email`), and
   every email it sends is in the outbox first, so the job picks up what a stopped function left.
-- **Cold starts** include the MongoDB handshake. If Atlas is unreachable at cold start, that invocation
-  fails after the retries and the next invocation tries again.
+- **Cold starts** include the database handshake (and, on Neon's free plan, waking the compute from
+  idle). If the database is unreachable, that request fails and the next one tries again.
 - Function limits apply, such as bundle size, maximum duration and the 4.5 MB request and response
   body (hence the 4 MB picture limit and the 4 MB limit on CSV exports).
-- **Transactions:** orders are placed in MongoDB transactions, so the database must be a replica set
-  (every Atlas cluster is). A transaction that conflicts with another (two checkouts of the last
-  items) runs again after a short random wait, at most 20 runs and none starting after 10 seconds,
+- **Transactions:** orders are placed in PostgreSQL transactions. A transaction that conflicts with
+  another (two checkouts of the last items: a serialization failure or a deadlock) runs again after a short random wait, at most 20 runs and none starting after 10 seconds,
   so a request ends within the function's time. Past that it answers 503 "The store is busy right
   now" with `Retry-After: 1`. (Ten checkouts of one product at once take up to about seven runs,
   within a second.)
@@ -1336,26 +1267,26 @@ npm run test:integration
 npm run build
 ```
 
-The e2e suite boots the real `AppModule` with the same HTTP setup as production. Only the MongoDB
-connection is replaced by a stub, so it runs anywhere. It covers the health check (200 and 503),
+The e2e suite boots the real `AppModule` with the same HTTP setup as production. Only the database is
+replaced by an in-process PostgreSQL (PGlite), so it runs anywhere. It covers the health check (200 and 503),
 404, validation and malformed-JSON errors (in the storefront envelope on storefront paths), 500
 handling, Helmet headers, CORS, and Swagger.
 Repositories are in-memory fakes with the same behaviour. Email is on in the suite, with an
 in-memory outbox and a sender that records instead of using SMTP; Cloudinary and the rate-limit
 storage are replaced by in-memory fakes too.
 
-The integration suite (`test/integration/`) runs the real `AppModule` against a real MongoDB, for
-what fakes cannot show: transactions, unique and TTL indexes, and requests that race (checkouts
+The integration suite (`test/integration/`) runs the real `AppModule` against a real PostgreSQL, for
+what fakes cannot show: transactions, unique indexes, and requests that race (checkouts
 for the last items, a repeated `Idempotency-Key` with the same or another body, a limited coupon, a guest cart merged by two sign-ins, a wishlist line moved twice, overlapping email runs, wrong
 passwords sent at once, two administrators demoting each other, an email run whose claim ran out).
-It also checks with MongoDB's profiler and `explain()` that customer email and phone lookups use
+It also checks with `EXPLAIN` that customer email and phone lookups use
 their partial indexes and that order lists sort from an index. Only the SMTP sender is replaced,
 and work after the response runs at once and is awaited by the test.
 
-- It starts a single-node replica set in a temporary folder on a free port, once per run, and
-  gives each test file a database of its own (`rs_int_…`), dropped afterwards. It never uses the
-  `MONGODB_URI` in your `.env`, and refuses to run against anything but that throwaway database.
-- It uses the `mongod` on your `PATH` (or `MONGOMS_SYSTEM_BINARY`). Without one, the first run
-  downloads mongod, about 100 MB, into `~/.cache/mongodb-binaries`.
+- It needs a PostgreSQL server it may create databases on: `TEST_DATABASE_URL` (default
+  `postgresql://localhost:5432/postgres`). Each test file gets a database of its own (`rs_int_…`)
+  with the migrations applied; global setup drops every `rs_int_*` database before and after the
+  run. It never uses the `DATABASE_URL` in your `.env`, and refuses to run against anything but
+  those throwaway databases. CI runs a `postgres:17` service container.
 - A test marked `it.fails` shows a known bug from the Phase 1–9 review: it passes while the bug is
   there. The fix turns it into `it`.

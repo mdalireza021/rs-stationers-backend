@@ -3,7 +3,6 @@ import { Body, Controller, Get, Global, Module, Post } from '@nestjs/common';
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { JwtService } from '@nestjs/jwt';
-import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -18,8 +17,16 @@ import {
 import type { ClientInfo } from '../src/common/interfaces/client-info.interface.js';
 import type { AuthenticatedCustomer } from '../src/modules/auth/interfaces/authenticated-customer.interface.js';
 import { configureApp } from '../src/app.setup.js';
-import { DatabaseModule } from '../src/database/database.module.js';
-import { RevokedToken } from '../src/modules/auth/schemas/revoked-token.schema.js';
+import { DATABASE, PG_POOL } from '../src/database/database.constants.js';
+import {
+  DatabaseModule,
+  type Database,
+} from '../src/database/database.module.js';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '../src/database/testing/test-database.js';
+import { revokedTokens } from '../src/database/schema/system.js';
 import {
   CustomerRepository,
   DuplicateCustomerContactError,
@@ -42,7 +49,6 @@ import type {
   CustomerAddress,
   CustomerAddressInput,
 } from '../src/modules/customer/schemas/customer-address.schema.js';
-import { Counter } from '../src/database/schemas/counter.schema.js';
 import { Customer } from '../src/modules/customer/schemas/customer.schema.js';
 import {
   DirectoryRepository,
@@ -90,7 +96,6 @@ import { Manufacturer } from '../src/modules/catalog/schemas/manufacturer.schema
 import { Product } from '../src/modules/catalog/schemas/product.schema.js';
 import { seNameFamily } from '../src/modules/catalog/se-name.js';
 import type { CartOwner } from '../src/modules/shopping-cart/cart-owner.js';
-import { ShoppingCartItem } from '../src/modules/shopping-cart/schemas/shopping-cart-item.schema.js';
 import {
   type CartLineInput,
   CartLineLimitError,
@@ -103,8 +108,10 @@ import {
 } from '../src/modules/shopping-cart/shopping-cart.repository.js';
 import { DatabaseInfoReader } from '../src/modules/maintenance/database-info.reader.js';
 import { ShoppingCartType } from '../src/modules/shopping-cart/shopping-cart-type.js';
-import type { ClientSession } from 'mongoose';
-import { TransactionRunner } from '../src/database/transaction-runner.js';
+import {
+  TransactionRunner,
+  type Transaction,
+} from '../src/database/transaction-runner.js';
 import {
   type AdminOrderQuery,
   DuplicateOrderError,
@@ -138,7 +145,6 @@ import {
   DiscountRepository,
   DuplicateCouponCodeError,
 } from '../src/modules/discount/discount.repository.js';
-import { CartState } from '../src/modules/discount/schemas/cart-state.schema.js';
 import { DiscountUsage } from '../src/modules/discount/schemas/discount-usage.schema.js';
 import { Discount } from '../src/modules/discount/schemas/discount.schema.js';
 import { ShippingMethod } from '../src/modules/shipping/schemas/shipping-method.schema.js';
@@ -166,27 +172,21 @@ import { TestBackgroundWork } from './fixtures/background-work.fixtures.js';
 import { FakeReportRepository } from './fixtures/fakes/report.repository.fake.js';
 import { InMemoryTopicRepository } from './fixtures/fakes/topic.repository.fake.js';
 import { InMemoryHomeSliderRepository } from './fixtures/fakes/home-slider.repository.fake.js';
-import { HomeSlider } from '../src/modules/home/schemas/home-slider.schema.js';
 import { HomeSliderRepository } from '../src/modules/home/home-slider.repository.js';
 import { InMemoryMessageTemplateRepository } from './fixtures/fakes/message-template.repository.fake.js';
-import { MessageTemplateRecord } from '../src/modules/email/schemas/message-template.schema.js';
 import { MobileDeviceRepository } from '../src/modules/mobile-api/mobile-device.repository.js';
-import { FirebaseServiceAccountRecord } from '../src/modules/mobile-api/schemas/firebase-service-account.schema.js';
-import { MobileDevice } from '../src/modules/mobile-api/schemas/mobile-device.schema.js';
 import { MessageTemplateRepository } from '../src/modules/email/message-template.repository.js';
-import { Topic } from '../src/modules/topic/schemas/topic.schema.js';
 import { TopicRepository } from '../src/modules/topic/topic.repository.js';
 import { TopicAdminService } from '../src/modules/topic/topic-admin.service.js';
 import { placedOrder } from './fixtures/order.fixtures.js';
 import { ReportRepository } from '../src/modules/report/report.repository.js';
-import { MongoThrottlerStorage } from '../src/modules/rate-limit/mongo-throttler.storage.js';
+import { RateLimitStorage } from '../src/modules/rate-limit/rate-limit.storage.js';
 import {
   nextRateLimitWindow,
   type RateLimitWindow,
   type ThrottlerRecord,
   toThrottlerRecord,
 } from '../src/modules/rate-limit/rate-limit-window.js';
-import { RateLimit } from '../src/modules/rate-limit/schemas/rate-limit.schema.js';
 import {
   type IdSequenceName,
   IdSequenceService,
@@ -215,18 +215,21 @@ import { PictureStorage } from '../src/modules/pictures/picture-storage.js';
 import type { PictureType } from '../src/modules/pictures/picture-type.js';
 
 /**
- * The HTTP layer is tested against AppModule with the MongoDB connection
- * replaced by a stub, so no database is needed to run this suite.
+ * The HTTP layer is tested against AppModule with every repository replaced
+ * by an in-memory fake. What still touches the database (revoked tokens,
+ * the health check) runs on an in-process PostgreSQL (PGlite), so no database
+ * server is needed to run this suite.
  */
-const connection = {
-  readyState: 1,
-  db: { command: vi.fn() },
-};
+let testDatabase: TestDatabase;
+const database = (): Database => testDatabase.db;
 
 @Global()
 @Module({
-  providers: [{ provide: getConnectionToken(), useValue: connection }],
-  exports: [getConnectionToken()],
+  providers: [
+    { provide: DATABASE, useFactory: database },
+    { provide: PG_POOL, useValue: {} },
+  ],
+  exports: [DATABASE, PG_POOL],
 })
 class FakeDatabaseModule {}
 
@@ -692,25 +695,6 @@ class InMemoryCustomerRepository implements Pick<
     return this.findByCustomerId(customerId);
   }
 }
-
-/** Stands in for the `revoked_tokens` collection. */
-const revokedTokenHashes = new Set<string>();
-const revokedTokenModel = {
-  updateOne: (filter: { tokenHash: string }) => ({
-    exec: () => {
-      revokedTokenHashes.add(filter.tokenHash);
-      return Promise.resolve({});
-    },
-  }),
-  exists: (filter: { tokenHash: string }) => ({
-    exec: () =>
-      Promise.resolve(
-        revokedTokenHashes.has(filter.tokenHash)
-          ? { _id: filter.tokenHash }
-          : null,
-      ),
-  }),
-};
 
 const customerRepository = new InMemoryCustomerRepository();
 
@@ -1355,7 +1339,39 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
     );
   }
 
-  /** Sets the line's quantity, creating it with a new ObjectId-like id. */
+  setProductQuantity(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    productId: number,
+    quantity: number,
+  ): Promise<void> {
+    this.save(
+      owner,
+      type,
+      { productId, attributes: [], attributesKey: '' },
+      quantity,
+    );
+    return Promise.resolve();
+  }
+
+  deleteProductLine(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    productId: number,
+  ): Promise<void> {
+    const list = this.listOf(owner, type);
+    this.lines = this.lines.filter(
+      (line) =>
+        !(
+          line.list === list &&
+          line.productId === productId &&
+          line.attributesKey === ''
+        ),
+    );
+    return Promise.resolve();
+  }
+
+  /** Sets the line's quantity, creating it with a new id. */
   private save(
     owner: CartOwner,
     type: ShoppingCartType,
@@ -1369,7 +1385,7 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
       existing.updatedAt = now;
     } else {
       this.lines.push({
-        id: (this.nextId++).toString(16).padStart(24, '0'),
+        id: this.nextId++,
         list: this.listOf(owner, type),
         productId: line.productId,
         attributes: structuredClone(line.attributes),
@@ -1435,7 +1451,7 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
   takeLine(
     owner: CartOwner,
     type: ShoppingCartType,
-    lineId: string,
+    lineId: number,
   ): Promise<StoredCartLine | null> {
     const list = this.listOf(owner, type);
     const taken = this.lines.find(
@@ -1489,7 +1505,7 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
   findLine(
     owner: CartOwner,
     type: ShoppingCartType,
-    lineId: string,
+    lineId: number,
   ): Promise<StoredCartLine | null> {
     const line = this.inList(owner, type).find(
       (candidate) => candidate.id === lineId,
@@ -1500,7 +1516,7 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
   setQuantity(
     owner: CartOwner,
     type: ShoppingCartType,
-    lineId: string,
+    lineId: number,
     quantity: number,
   ): Promise<boolean> {
     const line = this.inList(owner, type).find(
@@ -1516,7 +1532,7 @@ class InMemoryShoppingCartRepository implements PublicApi<ShoppingCartRepository
   deleteLine(
     owner: CartOwner,
     type: ShoppingCartType,
-    lineId: string,
+    lineId: number,
   ): Promise<boolean> {
     const list = this.listOf(owner, type);
     const before = this.lines.length;
@@ -1800,7 +1816,7 @@ class InMemorySettingsRepository implements PublicApi<SettingsRepository> {
   }
 
   saveSettings(values: Partial<SettingValues>): Promise<void> {
-    this.stored = { ...this.stored, ...values, _id: 'store' };
+    this.stored = { ...this.stored, ...values };
     return Promise.resolve();
   }
 }
@@ -2477,12 +2493,16 @@ class InMemoryCartStateRepository implements PublicApi<CartStateRepository> {
   }
 }
 
-/** The throttler's counts in memory, counted as MongoThrottlerStorage counts. */
-class InMemoryThrottlerStorage implements PublicApi<MongoThrottlerStorage> {
+/** The throttler's counts in memory, counted as RateLimitStorage counts. */
+class InMemoryThrottlerStorage implements PublicApi<RateLimitStorage> {
   private readonly windows = new Map<string, RateLimitWindow>();
 
   clear(): void {
     this.windows.clear();
+  }
+
+  deleteExpired(): Promise<number> {
+    return Promise.resolve(0);
   }
 
   increment(
@@ -2667,8 +2687,8 @@ class InMemoryActivityLogRepository implements PublicApi<ActivityLogRepository> 
           (query.customerId === undefined ||
             entry.customerId === query.customerId) &&
           (!query.permission || entry.permission === query.permission) &&
-          (!query.createdFrom || entry.createdAt! >= query.createdFrom) &&
-          (!query.createdTo || entry.createdAt! <= query.createdTo) &&
+          (!query.createdFrom || entry.createdAt >= query.createdFrom) &&
+          (!query.createdTo || entry.createdAt <= query.createdTo) &&
           (!q ||
             entry.route.toLowerCase().includes(q) ||
             !!entry.summary?.toLowerCase().includes(q)),
@@ -2736,7 +2756,7 @@ class InMemoryIdSequences implements PublicApi<IdSequenceService> {
 
 /** Runs the work without a transaction: the fakes have none to roll back. */
 const passThroughTransactions: PublicApi<TransactionRunner> = {
-  run: (work) => work({} as ClientSession),
+  run: (work) => work({} as Transaction),
 };
 
 const productRepository = new InMemoryProductRepository();
@@ -2857,75 +2877,40 @@ describe('Rs Stationers API (e2e)', () => {
     );
 
   beforeAll(async () => {
+    testDatabase = await createTestDatabase();
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule, SampleModule],
     })
       .overrideModule(DatabaseModule)
       .useModule(FakeDatabaseModule)
-      .overrideProvider(getModelToken(Customer.name))
-      .useValue({})
-      .overrideProvider(getModelToken(Counter.name))
-      .useValue({})
-      .overrideProvider(getModelToken(RevokedToken.name))
-      .useValue(revokedTokenModel)
       .overrideProvider(CustomerRepository)
       .useValue(customerRepository)
-      .overrideProvider(getModelToken(Product.name))
-      .useValue({})
-      .overrideProvider(getModelToken(Manufacturer.name))
-      .useValue({})
-      .overrideProvider(getModelToken(ShoppingCartItem.name))
-      .useValue({})
       .overrideProvider(ProductRepository)
       .useValue(productRepository)
       .overrideProvider(ManufacturerRepository)
       .useValue(manufacturerRepository)
-      .overrideProvider(getModelToken(Category.name))
-      .useValue({})
       .overrideProvider(CategoryRepository)
       .useValue(categoryRepository)
       .overrideProvider(ShoppingCartRepository)
       .useValue(shoppingCartRepository)
-      .overrideProvider(getModelToken(District.name))
-      .useValue({})
-      .overrideProvider(getModelToken(City.name))
-      .useValue({})
       .overrideProvider(DirectoryRepository)
       .useValue(directoryRepository)
-      .overrideProvider(getModelToken(StoreSettingsRecord.name))
-      .useValue({})
       .overrideProvider(SettingsRepository)
       .useValue(settingsRepository)
-      .overrideProvider(getModelToken(ShippingMethod.name))
-      .useValue({})
-      .overrideProvider(getModelToken(ShippingRate.name))
-      .useValue({})
       .overrideProvider(ShippingMethodRepository)
       .useValue(shippingMethodRepository)
       .overrideProvider(ShippingRateRepository)
       .useValue(shippingRateRepository)
-      .overrideProvider(getModelToken(Order.name))
-      .useValue({})
       .overrideProvider(OrderRepository)
       .useValue(orderRepository)
-      .overrideProvider(getModelToken(Discount.name))
-      .useValue({})
-      .overrideProvider(getModelToken(DiscountUsage.name))
-      .useValue({})
-      .overrideProvider(getModelToken(CartState.name))
-      .useValue({})
       .overrideProvider(DiscountRepository)
       .useValue(discountRepository)
       .overrideProvider(DiscountUsageRepository)
       .useValue(discountUsageRepository)
       .overrideProvider(CartStateRepository)
       .useValue(cartStateRepository)
-      .overrideProvider(getModelToken(RateLimit.name))
-      .useValue({})
-      .overrideProvider(MongoThrottlerStorage)
+      .overrideProvider(RateLimitStorage)
       .useValue(throttlerStorage)
-      .overrideProvider(getModelToken(QueuedEmail.name))
-      .useValue({})
       .overrideProvider(QueuedEmailRepository)
       .useValue(queuedEmailRepository)
       .overrideProvider(EmailSender)
@@ -2934,30 +2919,18 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue(backgroundWork)
       .overrideProvider(IdSequenceService)
       .useValue(idSequences)
-      .overrideProvider(getModelToken(ActivityLog.name))
-      .useValue({})
       .overrideProvider(ActivityLogRepository)
       .useValue(activityLogRepository)
       .overrideProvider(PictureStorage)
       .useValue(pictureStorage)
       .overrideProvider(ReportRepository)
       .useValue(reportRepository)
-      .overrideProvider(getModelToken(Topic.name))
-      .useValue({})
       .overrideProvider(TopicRepository)
       .useValue(topicRepository)
-      .overrideProvider(getModelToken(HomeSlider.name))
-      .useValue({})
       .overrideProvider(HomeSliderRepository)
       .useValue(homeSliderRepository)
-      .overrideProvider(getModelToken(MessageTemplateRecord.name))
-      .useValue({})
       .overrideProvider(MessageTemplateRepository)
       .useValue(messageTemplateRepository)
-      .overrideProvider(getModelToken(MobileDevice.name))
-      .useValue({})
-      .overrideProvider(getModelToken(FirebaseServiceAccountRecord.name))
-      .useValue({})
       .overrideProvider(MobileDeviceRepository)
       // Signing in and out update the device; there are none here.
       .useValue({
@@ -2969,9 +2942,8 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue({
         read: () =>
           Promise.resolve({
-            mongoVersion: '8.0.4',
-            replicaSet: true,
-            collections: [{ name: 'customers', documents: 2 }],
+            postgresVersion: '17.5',
+            tables: [{ name: 'customers', rows: 2 }],
           }),
       })
       .overrideProvider(TransactionRunner)
@@ -2990,13 +2962,12 @@ describe('Rs Stationers API (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
+    await testDatabase.close();
   });
 
-  beforeEach(() => {
-    connection.readyState = 1;
-    connection.db.command.mockReset().mockResolvedValue({ ok: 1 });
+  beforeEach(async () => {
+    await database().delete(revokedTokens);
     customerRepository.clear();
-    revokedTokenHashes.clear();
     productRepository.reset();
     manufacturerRepository.reset();
     categoryRepository.reset();
@@ -3040,7 +3011,9 @@ describe('Rs Stationers API (e2e)', () => {
     });
 
     it('returns 503 when the database is disconnected', async () => {
-      connection.readyState = 0;
+      vi.spyOn(database(), 'execute').mockRejectedValueOnce(
+        new Error('connection terminated'),
+      );
 
       const res = await request(http).get('/api/v1/health').expect(503);
 
@@ -3850,7 +3823,7 @@ describe('Rs Stationers API (e2e)', () => {
         const res = await logout(token).expect(200);
         expect(res.body).toStrictEqual({ Message: '', ErrorList: [''] });
       }
-      expect(revokedTokenHashes.size).toBe(0);
+      expect(await database().select().from(revokedTokens)).toHaveLength(0);
     });
 
     it('returns 400 in the app format without a deviceId header', async () => {
@@ -4980,7 +4953,7 @@ describe('Rs Stationers API (e2e)', () => {
     const getCart = (options?: { deviceId?: string; token?: string }) =>
       cartRequest('get', '', options);
     const updateItem = (
-      itemId: string,
+      itemId: string | number,
       quantity: number,
       options?: { deviceId?: string; token?: string },
     ) =>
@@ -4988,7 +4961,7 @@ describe('Rs Stationers API (e2e)', () => {
         Data: { Quantity: quantity },
       });
     const removeItem = (
-      itemId: string,
+      itemId: string | number,
       options?: { deviceId?: string; token?: string },
     ) => cartRequest('delete', `/items/${itemId}`, options);
     /** Registers a second customer from another device. */
@@ -5063,7 +5036,7 @@ describe('Rs Stationers API (e2e)', () => {
         Data: {
           Items: [
             {
-              Id: expect.stringMatching(/^[0-9a-f]{24}$/) as unknown,
+              Id: expect.any(Number) as unknown,
               ProductId: 1001,
               ProductName: 'Classic Canvas Sneaker',
               ProductSeName: 'classic-canvas-sneaker',
@@ -5090,7 +5063,7 @@ describe('Rs Stationers API (e2e)', () => {
               Warnings: [],
             },
             {
-              Id: expect.stringMatching(/^[0-9a-f]{24}$/) as unknown,
+              Id: expect.any(Number) as unknown,
               ProductId: 1002,
               ProductName: 'A5 Spiral Notebook',
               ProductSeName: 'a5-spiral-notebook',
@@ -5272,8 +5245,7 @@ describe('Rs Stationers API (e2e)', () => {
       await addToCart(notebooks).expect(200);
       const [sneakers, books] = await lineIds();
 
-      // Ids are not case-sensitive.
-      const removed = await removeItem(sneakers.toUpperCase()).expect(200);
+      const removed = await removeItem(sneakers).expect(200);
       expect(removed.body).toMatchObject({
         Data: { Items: [{ Id: books }], TotalShoppingCartProducts: 3 },
         Message: 'The product has been removed from your shopping cart',
@@ -5318,7 +5290,7 @@ describe('Rs Stationers API (e2e)', () => {
     it('rejects a malformed line id', async () => {
       const res = await removeItem('not-an-id').expect(400);
       expectAppError(res.body, 'Validation failed', [
-        'itemId must be 24 hexadecimal characters',
+        'itemId must be a whole number from 1 to 2147483647',
       ]);
     });
 
@@ -5415,9 +5387,9 @@ describe('Rs Stationers API (e2e)', () => {
       wishlistRequest('get', '', options);
     const addToWishlist = (data: object, options?: Options) =>
       wishlistRequest('post', '/items', options).send({ Data: data });
-    const removeFromWishlist = (itemId: string, options?: Options) =>
+    const removeFromWishlist = (itemId: string | number, options?: Options) =>
       wishlistRequest('delete', `/items/${itemId}`, options);
-    const moveToCart = (itemId: string, options?: Options) =>
+    const moveToCart = (itemId: string | number, options?: Options) =>
       wishlistRequest('post', `/items/${itemId}/movetocart`, options);
     const getCart = (options: Options = {}) => {
       const req = request(http)
@@ -5497,7 +5469,7 @@ describe('Rs Stationers API (e2e)', () => {
         Message: '',
         ErrorList: [''],
       });
-      expect(body.Data.Items[0].Id).toMatch(/^[0-9a-f]{24}$/);
+      expect(typeof body.Data.Items[0].Id).toBe('number');
     });
 
     it('keeps the wishlist apart from the cart, even for the same product and values', async () => {
@@ -5647,7 +5619,7 @@ describe('Rs Stationers API (e2e)', () => {
       ]);
       const invalid = await removeFromWishlist('not-an-id').expect(400);
       expectAppError(invalid.body, 'Validation failed', [
-        'itemId must be 24 hexadecimal characters',
+        'itemId must be a whole number from 1 to 2147483647',
       ]);
     });
 
@@ -6950,7 +6922,7 @@ describe('Rs Stationers API (e2e)', () => {
       );
       expect(items[0].lines).toEqual([
         {
-          lineId: expect.any(String) as unknown,
+          lineId: expect.any(Number) as unknown,
           productId: 1003,
           productName: 'Dust-Free Eraser',
           sku: 'ER-DF',
@@ -7103,7 +7075,7 @@ describe('Rs Stationers API (e2e)', () => {
           application: 'Rs Stationers',
           environment: 'test',
           nodeVersion: process.version,
-          database: { mongoVersion: '8.0.4', replicaSet: true },
+          database: { postgresVersion: '17.5' },
           features: {
             email: true,
             websiteUrl: true,

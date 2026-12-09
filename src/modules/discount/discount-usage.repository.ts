@@ -1,61 +1,71 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession, Model } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
+import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
-import { DiscountUsage } from './schemas/discount-usage.schema.js';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
+import { discountUsageHistory } from '../../database/schema/discount.js';
+import type { Transaction } from '../../database/transaction-runner.js';
+import type { DiscountUsage } from './schemas/discount-usage.schema.js';
 
-/** MongoDB access for the discount usage history. Returns plain objects. */
+const USAGE_COLUMNS = {
+  discountId: discountUsageHistory.discountId,
+  orderId: discountUsageHistory.orderId,
+  customOrderNumber: discountUsageHistory.customOrderNumber,
+  customerId: discountUsageHistory.customerId,
+  amount: discountUsageHistory.amount,
+  counted: discountUsageHistory.counted,
+  createdAt: discountUsageHistory.createdAt,
+};
+
+/** PostgreSQL access for the discount usage history. */
 @Injectable()
 export class DiscountUsageRepository {
-  constructor(
-    @InjectModel(DiscountUsage.name)
-    private readonly usages: Model<DiscountUsage>,
-  ) {}
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   /** How often the customer used each of these discounts. */
   async countByCustomer(
     discountIds: readonly number[],
     customerId: number,
-    session?: ClientSession,
+    executor: Database | Transaction = this.db,
   ): Promise<Map<number, number>> {
     if (discountIds.length === 0) return new Map();
     return this.countBy(
-      { discountId: { $in: [...discountIds] }, customerId },
-      session,
+      and(
+        inArray(discountUsageHistory.discountId, [...discountIds]),
+        eq(discountUsageHistory.customerId, customerId),
+      ),
+      executor,
     );
   }
 
   /** How often each of these discounts was used, by all customers. */
-  countByDiscount(
+  async countByDiscount(
     discountIds: readonly number[],
   ): Promise<Map<number, number>> {
-    if (discountIds.length === 0) {
-      return Promise.resolve(new Map<number, number>());
-    }
-    return this.countBy({ discountId: { $in: [...discountIds] } });
+    if (discountIds.length === 0) return new Map();
+    return this.countBy(
+      inArray(discountUsageHistory.discountId, [...discountIds]),
+      this.db,
+    );
   }
 
   async create(
     usages: readonly DiscountUsage[],
-    session: ClientSession,
+    tx: Transaction,
   ): Promise<void> {
     if (usages.length === 0) return;
-    await this.usages.insertMany([...usages], { session });
+    await tx.insert(discountUsageHistory).values([...usages]);
   }
 
   /** Deletes the order's uses and returns them. */
   async deleteByOrder(
     orderId: number,
-    session: ClientSession,
+    tx: Transaction,
   ): Promise<DiscountUsage[]> {
-    const usages = await this.usages
-      .find({ orderId }, null, { session })
-      .lean<DiscountUsage[]>()
-      .exec();
-    if (usages.length > 0) {
-      await this.usages.deleteMany({ orderId }, { session }).exec();
-    }
-    return usages;
+    return tx
+      .delete(discountUsageHistory)
+      .where(eq(discountUsageHistory.orderId, orderId))
+      .returning(USAGE_COLUMNS);
   }
 
   /** A page of a discount's uses, newest first. */
@@ -63,30 +73,38 @@ export class DiscountUsageRepository {
     discountId: number,
     page: PageRequest,
   ): Promise<Page<DiscountUsage>> {
-    const [items, totalCount] = await Promise.all([
-      this.usages
-        .find({ discountId })
-        .sort({ createdAt: -1, orderId: -1 })
-        .skip(skipOf(page))
-        .limit(page.pageSize)
-        .lean<DiscountUsage[]>()
-        .exec(),
-      this.usages.countDocuments({ discountId }).exec(),
+    const where = eq(discountUsageHistory.discountId, discountId);
+    const [items, [total]] = await Promise.all([
+      this.db
+        .select(USAGE_COLUMNS)
+        .from(discountUsageHistory)
+        .where(where)
+        .orderBy(
+          desc(discountUsageHistory.createdAt),
+          desc(discountUsageHistory.orderId),
+        )
+        .offset(skipOf(page))
+        .limit(page.pageSize),
+      this.db
+        .select({ value: count() })
+        .from(discountUsageHistory)
+        .where(where),
     ]);
-    return { items, totalCount };
+    return { items, totalCount: total.value };
   }
 
   private async countBy(
-    match: Record<string, unknown>,
-    session?: ClientSession,
+    where: ReturnType<typeof and>,
+    executor: Database | Transaction,
   ): Promise<Map<number, number>> {
-    const rows = await this.usages
-      .aggregate<{ _id: number; count: number }>([
-        { $match: match },
-        { $group: { _id: '$discountId', count: { $sum: 1 } } },
-      ])
-      .session(session ?? null)
-      .exec();
-    return new Map(rows.map((row) => [row._id, row.count]));
+    const rows = await executor
+      .select({
+        discountId: discountUsageHistory.discountId,
+        value: count(),
+      })
+      .from(discountUsageHistory)
+      .where(where)
+      .groupBy(discountUsageHistory.discountId);
+    return new Map(rows.map((row) => [row.discountId, row.value]));
   }
 }

@@ -7,7 +7,7 @@ commit `828d2a4`._
 
 One NestJS application, split into feature modules under `src/modules/<feature>/`. Each module has
 a thin controller, a service holding the business rules, `dto/` (validation and Swagger) and
-`schemas/` (Mongoose). There is no separate service layer per client: the website, the Flutter app
+`schemas/` (types of the Drizzle tables in `src/database/schema/`). There is no separate service layer per client: the website, the Flutter app
 and the admin app all call the same routes.
 
 `src/main.ts` creates the app, `src/app.setup.ts` applies the HTTP setup (Helmet, CORS, global
@@ -27,7 +27,7 @@ flowchart LR
   R --> V[ValidationPipe<br/>whitelist, transform]
   V --> K[Controller]
   K --> S[Service]
-  S --> M[(MongoDB)]
+  S --> M[(PostgreSQL)]
   K --> I[ResponseTransformInterceptor]
   K -.error.-> F[AllExceptionsFilter]
   I --> C
@@ -43,14 +43,14 @@ flowchart LR
    a JWT; invalid is 401. Revoked tokens live in `revoked_tokens`.
 4. **Authorization** (`@nestjs/authorization`). **A route with no access check is denied.** Customer
    and guest routes carry `@Can.Anyone()`; admin routes carry `@RequirePermission(Permission.X)`
-   (`modules/security`). `PermissionPolicy` reads the customer's roles from MongoDB on every call
+   (`modules/security`). `PermissionPolicy` reads the customer's roles from PostgreSQL on every call
    (never from the token), so role changes apply at once.
 5. **`RateLimitGuard`** (`modules/rate-limit`) counts only routes marked `@RateLimit(...)` (sign-in,
-   register, password recovery, change password, apply coupon, place order). Counts are in MongoDB.
+   register, password recovery, change password, apply coupon, place order). Counts are in PostgreSQL.
 6. **`ValidationPipe`** (global): `whitelist`, `forbidNonWhitelisted`, `transform`. Unknown
    properties are a 400.
-7. **Controller to service to MongoDB.** Controllers stay thin. Multi-document writes use
-   `TransactionRunner` (`database/transaction-runner.ts`), which needs a replica set (Atlas is one).
+7. **Controller to service to PostgreSQL.** Controllers stay thin. Multi-document writes use
+   `TransactionRunner` (`database/transaction-runner.ts`), which retries a transaction PostgreSQL aborted (serialization failure or deadlock).
 8. **Response.** `ResponseTransformInterceptor` wraps success in the envelope; `AllExceptionsFilter`
    formats errors. Storefront routes get the legacy envelope, admin routes the standard one (see
    [api-guide.md](api-guide.md#3-envelopes)).
@@ -99,7 +99,7 @@ Shared code: `src/common` (envelopes, guards, pipes, paging, CSV, utils), `src/c
 | Permissions   | `Permission` enum, `ROLE_PERMISSIONS` map, `@RequirePermission`                                                                                                                      | `src/modules/security`                                        |
 | Activity log  | An interceptor records every successful admin write (not request bodies); `@AuditRead()` records CSV exports; `@SkipActivityLog()` skips no-op POSTs                                 | `src/modules/activity-log`                                    |
 | Email         | Every email is saved to the outbox first. It is sent right after the response through `waitUntil`; the `send-emails` job retries what failed, claiming each email so none goes twice | `src/modules/email`, `src/common/guards/cron-secret.guard.ts` |
-| Rate limiting | `RateLimitGuard` plus `MongoThrottlerStorage` (fixed windows, one atomic upsert)                                                                                                     | `src/modules/rate-limit`                                      |
+| Rate limiting | `RateLimitGuard` plus `RateLimitStorage` (fixed windows, one atomic upsert)                                                                                                     | `src/modules/rate-limit`                                      |
 | Orders        | Placed in a transaction that takes stock and coupon usage; `Idempotency-Key` makes retries safe                                                                                      | `src/modules/order`                                           |
 | Totals        | One place computes line and order subtotals for cart and checkout                                                                                                                    | `src/modules/pricing`                                         |
 | Pictures      | `POST /admin/pictures` sends to Cloudinary (4 MB limit from Vercel's body cap)                                                                                                       | `src/modules/pictures`                                        |
@@ -110,7 +110,7 @@ Shared code: `src/common` (envelopes, guards, pipes, paging, CSV, utils), `src/c
 ## Serverless rules
 
 The app runs as one Vercel function whose instances are short-lived and parallel. So: no state in
-process memory that must outlive a request, one shared Mongoose connection created at cold start,
+process memory that must outlive a request, one shared `pg` pool created at cold start,
 and work after the response only through `waitUntil` with an outbox as backup. The Vercel runtime
 also has module-loading limits that shape which libraries may be used; they are in
 [gotchas.md](gotchas.md).

@@ -405,8 +405,8 @@ export class CustomerAdminService {
   /**
    * Makes a change that may leave the customer unable to manage customers,
    * only while another active customer can. The roster write comes first,
-   * so of two such changes at once, MongoDB runs the second again after the
-   * first commits, and it counts what the first left.
+   * so of two such changes at once, PostgreSQL makes the second wait for the
+   * first to commit, and it counts what the first left.
    */
   private keepingAnAdmin(
     customerId: number,

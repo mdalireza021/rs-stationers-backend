@@ -40,8 +40,8 @@ API guide (admin mobile app), live deployment and runbook, gotchas, testing and 
 ## Conventions
 
 - Feature code lives in `src/modules/<feature>/`: module, thin controller, service with the business
-  rules, `dto/`, and `schemas/`. Register Mongoose schemas with `MongooseModule.forFeature` in that
-  module.
+  rules, `dto/`, and `schemas/`. Tables are Drizzle schemas in `src/database/schema/`; repositories
+  inject the database with `@Inject(DATABASE)`.
 - Routes are under the global prefix `/api/v1`. Don't hard-code the prefix in controllers.
 - Responses: return plain data from handlers. `ResponseTransformInterceptor` adds the success
   envelope, and `@ResponseMessage()` sets its message. Use `@SkipResponseWrap()` for streams, files and
@@ -52,7 +52,7 @@ API guide (admin mobile app), live deployment and runbook, gotchas, testing and 
 - Admin API: `/admin/<feature>` routes in an `admin-<feature>.controller.ts` inside the feature module,
   with the standard camelCase envelope. Storefront routes keep the mobile `Data` / `Message` /
   `ErrorList` envelope.
-- Public ids are numbers from `IdSequenceService` (`src/database`), never MongoDB `_id`.
+- Public ids are numbers from `IdSequenceService` (`src/database`), never a database row id.
 - Errors: throw Nest `HttpException` subclasses. `AllExceptionsFilter` formats them. Pass
   `{ message, errors: string[] }` for field-level details.
 - Configuration: add a variable to `EnvironmentVariables` in `src/config/validation.schema.ts`, expose it
@@ -60,8 +60,7 @@ API guide (admin mobile app), live deployment and runbook, gotchas, testing and 
   `ConfigService<AppConfig, true>#get(..., { infer: true })`, and document it in `.env.example` and the
   README.
 - Swagger: every endpoint gets `@ApiTags`, `@ApiOperation`, and typed response decorators.
-- Serverless (Vercel): keep no persistent state in process memory, and keep one shared Mongoose
-  connection (never connect per request).
+- Serverless (Vercel): keep no persistent state in process memory, and keep one shared `pg` pool (never connect per request).
 
 ## Before finishing a change
 
@@ -71,4 +70,4 @@ npm run format && npm run lint && npm test && npm run test:e2e && npm run test:i
 
 Cover new behaviour with focused unit tests next to the code (`*.spec.ts`). Extend `test/app.e2e-spec.ts`
 only for cross-cutting HTTP behaviour. Add a `test/integration/*.int-spec.ts` test for what needs a real
-MongoDB: transactions, indexes, and requests that race for the same stock, coupon, cart or account.
+PostgreSQL (`TEST_DATABASE_URL`): transactions, indexes, and requests that race for the same stock, coupon, cart or account.

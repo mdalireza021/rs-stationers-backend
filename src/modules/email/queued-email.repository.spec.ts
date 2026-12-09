@@ -1,191 +1,141 @@
-import { getModelToken } from '@nestjs/mongoose';
-import { Test } from '@nestjs/testing';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { queuedEmails } from '../../database/schema/email.js';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '../../database/testing/test-database.js';
 import { EmailTemplate } from './email-message.js';
 import {
   QueuedEmailRepository,
   QueuedEmailStatus,
+  type QueuedEmailInput,
 } from './queued-email.repository.js';
-import { QueuedEmail } from './schemas/queued-email.schema.js';
 
-const exec = <T>(value: T) => ({ exec: () => Promise.resolve(value) });
-const lean = <T>(value: T) => ({ lean: () => exec(value) });
-const now = new Date('2026-12-05T12:00:00Z');
-const session = { id: 'session' };
+const now = new Date('2026-06-01T12:00:00Z');
+const later = new Date('2026-06-01T12:05:00Z');
+
+let nextId = 1;
+const email = (extra: Partial<QueuedEmailInput> = {}): QueuedEmailInput => ({
+  queuedEmailId: nextId++,
+  template: EmailTemplate.OrderPlacedCustomer,
+  to: 'a@example.com',
+  toName: null,
+  subject: 'Hello',
+  html: '<p>hi</p>',
+  text: 'hi',
+  orderId: null,
+  customerId: null,
+  nextAttemptAt: new Date('2026-06-01T11:00:00Z'),
+  ...extra,
+});
 
 describe('QueuedEmailRepository', () => {
-  const find = { sort: vi.fn(), skip: vi.fn(), limit: vi.fn(), lean: vi.fn() };
-  const model = {
-    insertMany: vi.fn(),
-    findOneAndUpdate: vi.fn(),
-    updateOne: vi.fn(),
-    find: vi.fn(),
-    countDocuments: vi.fn(),
-    findOne: vi.fn(),
-  };
-  let repository: QueuedEmailRepository;
+  let testDb: TestDatabase;
+  let repo: QueuedEmailRepository;
 
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+    repo = new QueuedEmailRepository(testDb.db);
+  });
+  afterAll(() => testDb.close());
   beforeEach(async () => {
-    vi.resetAllMocks();
-    model.updateOne.mockReturnValue(
-      exec({ matchedCount: 1, modifiedCount: 1 }),
-    );
-    model.find.mockReturnValue(find);
-    find.sort.mockReturnValue(find);
-    find.skip.mockReturnValue(find);
-    find.limit.mockReturnValue(find);
-    find.lean.mockReturnValue(exec([]));
-    model.countDocuments.mockReturnValue(exec(0));
-    const moduleRef = await Test.createTestingModule({
-      providers: [
-        QueuedEmailRepository,
-        { provide: getModelToken(QueuedEmail.name), useValue: model },
-      ],
-    }).compile();
-    repository = moduleRef.get(QueuedEmailRepository);
+    await testDb.db.delete(queuedEmails);
   });
 
-  it('saves the emails unsent, in the transaction', async () => {
-    const email = {
-      template: EmailTemplate.OrderShipped,
-      to: 'jane@example.com',
-      toName: null,
-      subject: 'Shipped',
-      html: '<p>Shipped</p>',
-      text: 'Shipped',
-      orderId: 7,
-      customerId: 5,
-      queuedEmailId: 12,
-      nextAttemptAt: now,
-    };
-
-    await repository.insertMany([email], session as never);
-    expect(model.insertMany).toHaveBeenCalledWith(
-      [{ ...email, claimId: null, sentTries: 0, sentAt: null }],
-      { session },
-    );
-
-    // One sent straight away is saved held by that send, its attempt counted.
-    const held = { ...email, redacted: true, claimId: 'claim-1' };
-    await repository.insertMany([held]);
-    expect(model.insertMany).toHaveBeenLastCalledWith(
-      [{ ...held, sentTries: 1, sentAt: null }],
-      { session: undefined },
-    );
-
-    await repository.insertMany([]);
-    expect(model.insertMany).toHaveBeenCalledTimes(2);
+  it('claims the longest-waiting due email, counting the attempt', async () => {
+    await repo.insertMany([
+      email({
+        nextAttemptAt: new Date('2026-06-01T11:30:00Z'),
+        subject: 'newer',
+      }),
+      email({
+        nextAttemptAt: new Date('2026-06-01T10:00:00Z'),
+        subject: 'older',
+      }),
+      email({
+        nextAttemptAt: new Date('2026-06-02T00:00:00Z'),
+        subject: 'not due',
+      }),
+      email({ redacted: true, subject: 'redacted' }),
+    ]);
+    const claimed = await repo.claimNext(now, later, 3);
+    expect(claimed).toMatchObject({ subject: 'older', sentTries: 1 });
+    expect(claimed?.claimId).toBeTruthy();
+    expect((await repo.claimNext(now, later, 3))?.subject).toBe('newer');
+    expect(await repo.claimNext(now, later, 3)).toBeNull();
   });
 
-  it('claims the longest-waiting due email that no run holds, counting the attempt', async () => {
-    model.findOneAndUpdate.mockReturnValue(lean(null));
-    const lockedUntil = new Date(now.getTime() + 120_000);
-
-    await expect(repository.claimNext(now, lockedUntil, 3)).resolves.toBe(null);
-    expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-      {
-        sentAt: null,
-        sentTries: { $lt: 3 },
-        nextAttemptAt: { $lte: now },
-        redacted: { $ne: true },
-        $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
-      },
-      {
-        $set: { lockedUntil, claimId: expect.any(String) as string },
-        $inc: { sentTries: 1 },
-      },
-      { sort: { nextAttemptAt: 1 }, returnDocument: 'after' },
+  it('hands one email to only one of many concurrent claimers', async () => {
+    await repo.insertMany([email()]);
+    const claims = await Promise.all(
+      Array.from({ length: 6 }, () => repo.claimNext(now, later, 3)),
     );
-    const [, first] = model.findOneAndUpdate.mock.calls[0] as [
-      unknown,
-      { $set: { claimId: string } },
-    ];
-    await repository.claimNext(now, lockedUntil, 3);
-    const [, second] = model.findOneAndUpdate.mock.calls[1] as [
-      unknown,
-      { $set: { claimId: string } },
-    ];
-    expect(second.$set.claimId).not.toBe(first.$set.claimId);
+    expect(claims.filter(Boolean)).toHaveLength(1);
   });
 
-  it('records a send once, even after its claim ran out', async () => {
-    await repository.markSent(12, now);
-    expect(model.updateOne).toHaveBeenCalledWith(
-      { queuedEmailId: 12, sentAt: null },
-      {
-        $set: {
-          sentAt: now,
-          lockedUntil: null,
-          claimId: null,
-          lastError: null,
-        },
-      },
+  it('reclaims an email once its lock expired, until max tries', async () => {
+    await repo.insertMany([email()]);
+    await repo.claimNext(now, later, 2);
+    expect(await repo.claimNext(now, later, 2)).toBeNull();
+    expect((await repo.claimNext(later, later, 2))?.sentTries).toBe(2);
+    expect(
+      await repo.claimNext(new Date('2026-06-02T00:00:00Z'), later, 2),
+    ).toBeNull();
+  });
+
+  it('marks sent once, and failed only for the claim that holds it', async () => {
+    await repo.insertMany([email({ queuedEmailId: 100 })]);
+    const claimed = await repo.claimNext(now, later, 3);
+    expect(await repo.markFailed(100, 'other-claim', 'boom', later)).toBe(
+      false,
+    );
+    expect(await repo.markFailed(100, claimed!.claimId, 'boom', later)).toBe(
+      true,
+    );
+    expect((await repo.findById(100))?.lastError).toBe('boom');
+    await repo.markSent(100, now);
+    await repo.markSent(100, later);
+    expect((await repo.findById(100))?.sentAt).toEqual(now);
+    expect(await repo.markFailed(100, claimed!.claimId, 'x', later)).toBe(
+      false,
     );
   });
 
-  it('records a failure only while the attempt still holds the email', async () => {
-    const later = new Date(now.getTime() + 300_000);
-    await expect(
-      repository.markFailed(12, 'claim-12', 'refused', later),
-    ).resolves.toBe(true);
-    expect(model.updateOne).toHaveBeenCalledWith(
-      { queuedEmailId: 12, claimId: 'claim-12', sentAt: null },
-      {
-        $set: {
-          lockedUntil: null,
-          claimId: null,
-          lastError: 'refused',
-          nextAttemptAt: later,
-        },
-      },
-    );
-
-    model.updateOne.mockReturnValue(
-      exec({ matchedCount: 0, modifiedCount: 0 }),
-    );
-    await expect(
-      repository.markFailed(12, 'claim-12', 'refused', later),
-    ).resolves.toBe(false);
+  it('saves an immediately-claimed email as already tried once', async () => {
+    await repo.insertMany([email({ queuedEmailId: 200, claimId: 'c1' })]);
+    expect(await repo.findById(200)).toMatchObject({
+      sentTries: 1,
+      claimId: 'c1',
+    });
   });
 
-  const triedRedacted = { redacted: true, sentTries: { $gte: 1 } };
-
-  it.each([
-    [
-      QueuedEmailStatus.Queued,
-      { sentAt: null, sentTries: { $lt: 3 }, $nor: [triedRedacted] },
-    ],
-    [QueuedEmailStatus.Sent, { sentAt: { $ne: null } }],
-    [
-      QueuedEmailStatus.Failed,
-      { sentAt: null, $or: [{ sentTries: { $gte: 3 } }, triedRedacted] },
-    ],
-  ])('lists %s emails without their bodies', async (status, filter) => {
-    await repository.findPage({ status }, { pageNumber: 2, pageSize: 10 }, 3);
-
-    expect(model.find).toHaveBeenCalledWith(filter, { html: 0, text: 0 });
-    expect(find.sort).toHaveBeenCalledWith({ queuedEmailId: -1 });
-    expect(find.skip).toHaveBeenCalledWith(10);
-    expect(find.limit).toHaveBeenCalledWith(10);
-    expect(model.countDocuments).toHaveBeenCalledWith(filter);
-  });
-
-  it('filters by order and finds text in the recipient or subject', async () => {
-    await repository.findPage(
-      { orderId: 7, q: 'jane+1' },
-      { pageNumber: 1, pageSize: 20 },
-      3,
-    );
-    expect(model.find).toHaveBeenCalledWith(
-      {
-        $and: [
-          { orderId: 7 },
-          { $or: [{ to: /jane\+1/i }, { subject: /jane\+1/i }] },
-        ],
-      },
-      { html: 0, text: 0 },
-    );
-
-    await repository.findPage({}, { pageNumber: 1, pageSize: 20 }, 3);
-    expect(model.find).toHaveBeenLastCalledWith({}, { html: 0, text: 0 });
+  it('lists by status, order and text without bodies', async () => {
+    await repo.insertMany([
+      email({ queuedEmailId: 1, subject: 'Order 7', orderId: 7 }),
+      email({ queuedEmailId: 2, subject: 'sent one' }),
+      email({ queuedEmailId: 3, subject: 'exhausted' }),
+      email({ queuedEmailId: 4, subject: 'redacted', redacted: true }),
+    ]);
+    await repo.markSent(2, now);
+    await testDb.db
+      .update(queuedEmails)
+      .set({ sentTries: 3 })
+      .where(eq(queuedEmails.queuedEmailId, 3));
+    await testDb.db
+      .update(queuedEmails)
+      .set({ sentTries: 1 })
+      .where(eq(queuedEmails.queuedEmailId, 4));
+    const page = { pageNumber: 1, pageSize: 10 };
+    const ids = async (status: QueuedEmailStatus) =>
+      (await repo.findPage({ status }, page, 3)).items.map(
+        (e) => e.queuedEmailId,
+      );
+    expect(await ids(QueuedEmailStatus.Sent)).toEqual([2]);
+    expect(await ids(QueuedEmailStatus.Queued)).toEqual([1]);
+    expect((await ids(QueuedEmailStatus.Failed)).sort()).toEqual([3, 4]);
+    const byOrder = await repo.findPage({ orderId: 7 }, page, 3);
+    expect(byOrder.items[0]).not.toHaveProperty('html');
+    expect((await repo.findPage({ q: 'EXHAUST' }, page, 3)).totalCount).toBe(1);
   });
 });

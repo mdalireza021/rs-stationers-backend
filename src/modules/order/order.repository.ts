@@ -1,13 +1,30 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession, Model, QueryFilter } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  ilike,
+  inArray,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
-import { escapeRegex } from '../../common/utils/regex.util.js';
+import { containsPattern } from '../../common/utils/like.util.js';
+import { omit } from '../../common/utils/omit.util.js';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
 import { isDuplicateKeyOn } from '../../database/duplicate-key.js';
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../../database/id-sequence.service.js';
+import { orders } from '../../database/schema/order.js';
+import type { Transaction } from '../../database/transaction-runner.js';
 import type { PaymentStatus } from '../payment/payment-status.js';
 import {
   EDITABLE_STATE,
@@ -15,7 +32,13 @@ import {
   type OrderState,
 } from './order-state.js';
 import type { OrderStatus, ShippingStatus } from './order-status.js';
-import { Order, type OrderNote } from './schemas/order.schema.js';
+import type { Order, OrderNote } from './schemas/order.schema.js';
+
+/** The database, or the transaction a caller is running. */
+type Executor = Database | Transaction;
+
+/** Names the unique index on the owner and idempotency key. */
+export const ORDER_IDEMPOTENCY_UNIQUE = 'orders_owner_idempotency_uq';
 
 /** A new order; `createdAt` is set when it is saved. */
 export type OrderInput = Omit<Order, 'createdAt' | 'updatedAt'>;
@@ -56,16 +79,33 @@ export class DuplicateOrderError extends Error {
   }
 }
 
-const NEWEST_FIRST = { createdAt: -1, orderId: -1 } as const;
-
 /** Notes an order keeps at most; status changes add theirs past it. */
 export const MAX_ORDER_NOTES = 100;
 
-/** MongoDB access for orders. Returns plain objects. */
+const NEWEST_FIRST = [desc(orders.createdAt), desc(orders.orderId)];
+
+/** The columns of an order list export: no notes, no request hash. */
+const EXPORT_COLUMNS = omit(getTableColumns(orders), 'notes', 'requestHash');
+
+type OrderRow = typeof orders.$inferSelect;
+
+/** Notes keep their dates as JSON text; give them back as dates. */
+export const toOrder = (row: OrderRow): Order => ({
+  ...row,
+  notes: row.notes.map((note) => ({
+    ...note,
+    createdAt: new Date(note.createdAt),
+  })),
+});
+
+const notesJson = (notes: OrderNote[]): SQL =>
+  sql`${JSON.stringify(notes)}::jsonb`;
+
+/** PostgreSQL access for orders. Returns plain objects. */
 @Injectable()
 export class OrderRepository {
   constructor(
-    @InjectModel(Order.name) private readonly orders: Model<Order>,
+    @Inject(DATABASE) private readonly db: Database,
     private readonly ids: IdSequenceService,
   ) {}
 
@@ -83,39 +123,52 @@ export class OrderRepository {
    * @throws DuplicateOrderError when the owner already has an order with
    *   its idempotency key.
    */
-  async create(order: OrderInput, session?: ClientSession): Promise<Order> {
+  async create(
+    order: OrderInput,
+    executor: Executor = this.db,
+  ): Promise<Order> {
     try {
-      const [created] = await this.orders.create([order], { session });
-      return created.toObject<Order>();
+      const [created] = await executor.insert(orders).values(order).returning();
+      return toOrder(created);
     } catch (error) {
-      if (isDuplicateKeyOn(error, 'idempotencyKey')) {
+      if (isDuplicateKeyOn(error, ORDER_IDEMPOTENCY_UNIQUE)) {
         throw new DuplicateOrderError();
       }
       throw error;
     }
   }
 
-  findById(orderId: number): Promise<Order | null> {
-    return this.orders.findOne({ orderId }).lean<Order>().exec();
+  async findById(orderId: number): Promise<Order | null> {
+    const [order] = await this.db
+      .select()
+      .from(orders)
+      .where(eq(orders.orderId, orderId));
+    return order ? toOrder(order) : null;
   }
 
   /** The order the owner placed with this idempotency key, if any. */
-  findByIdempotencyKey(
+  async findByIdempotencyKey(
     ownerKey: string,
     idempotencyKey: string,
   ): Promise<Order | null> {
-    return this.orders
-      .findOne({ ownerKey, idempotencyKey })
-      .lean<Order>()
-      .exec();
+    const [order] = await this.db
+      .select()
+      .from(orders)
+      .where(
+        and(
+          eq(orders.ownerKey, ownerKey),
+          eq(orders.idempotencyKey, idempotencyKey),
+        ),
+      );
+    return order ? toOrder(order) : null;
   }
 
   /** One page of a customer's orders, newest first. */
-  async findCustomerPage(
+  findCustomerPage(
     customerId: number,
     page: PageRequest,
   ): Promise<Page<Order>> {
-    return this.findPage({ customerId }, page);
+    return this.findPage(eq(orders.customerId, customerId), page);
   }
 
   /** One page of every order that passes the filters, newest first. */
@@ -130,41 +183,46 @@ export class OrderRepository {
    * Up to `limit` orders that pass the filters, newest first, for an export:
    * without their notes.
    */
-  findAdminExport(
+  async findAdminExport(
     query: AdminOrderQuery,
     limit: number,
   ): Promise<Omit<Order, 'notes'>[]> {
-    return this.orders
-      .find(adminFilter(query))
-      .select({ notes: 0, requestHash: 0 })
-      .sort(NEWEST_FIRST)
-      .limit(limit)
-      .lean<Omit<Order, 'notes'>[]>()
-      .exec();
+    return this.db
+      .select(EXPORT_COLUMNS)
+      .from(orders)
+      .where(adminFilter(query))
+      .orderBy(...NEWEST_FIRST)
+      .limit(limit);
   }
 
   /**
    * Applies an allowed change, only if the order is still in state `from`:
    * null, changing nothing, when another request changed it first.
    */
-  transition(
+  async transition(
     orderId: number,
     from: OrderState,
     change: Pick<OrderChange, 'state' | 'timestamps'>,
     note: OrderNote,
-    session?: ClientSession,
+    executor: Executor = this.db,
   ): Promise<Order | null> {
-    return this.orders
-      .findOneAndUpdate(
-        { orderId, ...from },
-        {
-          $set: { ...change.state, ...change.timestamps },
-          $push: { notes: note },
-        },
-        { returnDocument: 'after', session },
+    const [updated] = await executor
+      .update(orders)
+      .set({
+        ...change.state,
+        ...change.timestamps,
+        notes: sql`${orders.notes} || ${notesJson([note])}`,
+      })
+      .where(
+        and(
+          eq(orders.orderId, orderId),
+          eq(orders.orderStatus, from.orderStatus),
+          eq(orders.paymentStatus, from.paymentStatus),
+          eq(orders.shippingStatus, from.shippingStatus),
+        ),
       )
-      .lean<Order>()
-      .exec();
+      .returning();
+    return updated ? toOrder(updated) : null;
   }
 
   /**
@@ -172,80 +230,96 @@ export class OrderRepository {
    * (`updatedAt`) and still editable: null, changing nothing, otherwise.
    * Every change to an order moves its `updatedAt`.
    */
-  applyEdit(
+  async applyEdit(
     orderId: number,
     updatedAt: Date,
     fields: OrderEditFields,
     notes: OrderNote[],
-    session?: ClientSession,
+    executor: Executor = this.db,
   ): Promise<Order | null> {
-    return this.orders
-      .findOneAndUpdate(
-        { orderId, updatedAt, ...EDITABLE_STATE },
-        { $set: fields, $push: { notes: { $each: notes } } },
-        { returnDocument: 'after', session },
+    const [updated] = await executor
+      .update(orders)
+      .set({
+        ...fields,
+        notes: sql`${orders.notes} || ${notesJson(notes)}`,
+      })
+      .where(
+        and(
+          eq(orders.orderId, orderId),
+          // The database keeps microseconds; the read date has milliseconds.
+          sql`date_trunc('milliseconds', ${orders.updatedAt}) = ${updatedAt.toISOString()}::timestamptz`,
+          inArray(orders.orderStatus, [...EDITABLE_STATE.orderStatuses]),
+          eq(orders.shippingStatus, EDITABLE_STATE.shippingStatus),
+          eq(orders.paymentStatus, EDITABLE_STATE.paymentStatus),
+        ),
       )
-      .lean<Order>()
-      .exec();
+      .returning();
+    return updated ? toOrder(updated) : null;
   }
 
   /**
    * Adds a note to the order's history, while it has fewer than
    * `MAX_ORDER_NOTES`; null when there is no such order or it is full.
    */
-  addNote(orderId: number, note: OrderNote): Promise<Order | null> {
-    return this.orders
-      .findOneAndUpdate(
-        { orderId, [`notes.${MAX_ORDER_NOTES - 1}`]: { $exists: false } },
-        { $push: { notes: note } },
-        { returnDocument: 'after' },
+  async addNote(orderId: number, note: OrderNote): Promise<Order | null> {
+    const [updated] = await this.db
+      .update(orders)
+      .set({ notes: sql`${orders.notes} || ${notesJson([note])}` })
+      .where(
+        and(
+          eq(orders.orderId, orderId),
+          sql`jsonb_array_length(${orders.notes}) < ${MAX_ORDER_NOTES}`,
+        ),
       )
-      .lean<Order>()
-      .exec();
+      .returning();
+    return updated ? toOrder(updated) : null;
   }
 
   private async findPage(
-    filter: QueryFilter<Order>,
+    where: SQL | undefined,
     page: PageRequest,
   ): Promise<Page<Order>> {
-    const [items, totalCount] = await Promise.all([
-      this.orders
-        .find(filter)
-        .sort(NEWEST_FIRST)
-        .skip(skipOf(page))
-        .limit(page.pageSize)
-        .lean<Order[]>()
-        .exec(),
-      // Counting every order would read them all; the collection's own
-      // count is enough for the unfiltered admin list.
-      Object.keys(filter).length === 0
-        ? this.orders.estimatedDocumentCount().exec()
-        : this.orders.countDocuments(filter).exec(),
+    const [rows, [total]] = await Promise.all([
+      this.db
+        .select()
+        .from(orders)
+        .where(where)
+        .orderBy(...NEWEST_FIRST)
+        .offset(skipOf(page))
+        .limit(page.pageSize),
+      this.db.select({ value: count() }).from(orders).where(where),
     ]);
-    return { items, totalCount };
+    return { items: rows.map(toOrder), totalCount: total.value };
   }
 }
 
 /** The filters of the admin order list and export. */
-function adminFilter(query: AdminOrderQuery): QueryFilter<Order> {
-  const filter: QueryFilter<Order> = {};
-  if (query.orderStatus) filter.orderStatus = query.orderStatus;
-  if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
-  if (query.shippingStatus) filter.shippingStatus = query.shippingStatus;
-  if (query.customerId !== undefined) filter.customerId = query.customerId;
-  if (query.createdFrom || query.createdTo) {
-    filter.createdAt = {
-      ...(query.createdFrom ? { $gte: query.createdFrom } : {}),
-      ...(query.createdTo ? { $lte: query.createdTo } : {}),
-    };
+function adminFilter(query: AdminOrderQuery): SQL | undefined {
+  const conditions: (SQL | undefined)[] = [];
+  if (query.orderStatus) {
+    conditions.push(eq(orders.orderStatus, query.orderStatus));
   }
+  if (query.paymentStatus) {
+    conditions.push(eq(orders.paymentStatus, query.paymentStatus));
+  }
+  if (query.shippingStatus) {
+    conditions.push(eq(orders.shippingStatus, query.shippingStatus));
+  }
+  if (query.customerId !== undefined) {
+    conditions.push(eq(orders.customerId, query.customerId));
+  }
+  if (query.createdFrom)
+    conditions.push(gte(orders.createdAt, query.createdFrom));
+  if (query.createdTo) conditions.push(lte(orders.createdAt, query.createdTo));
   if (query.q) {
-    const text = new RegExp(escapeRegex(query.q), 'i');
-    filter.$or = [
-      { customOrderNumber: text },
-      { customerEmail: text },
-      { 'shippingAddress.phone': text },
-    ];
+    const text = containsPattern(query.q);
+    conditions.push(
+      or(
+        ilike(orders.customOrderNumber, text),
+        ilike(orders.customerEmail, text),
+        sql`${orders.shippingAddress}->>'phone' ilike ${text}`,
+      ),
+    );
   }
-  return filter;
+  return and(...conditions);
 }

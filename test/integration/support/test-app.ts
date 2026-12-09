@@ -1,18 +1,28 @@
-import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
+import { sql } from 'drizzle-orm';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import type { Connection, Model } from 'mongoose';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../../src/app.module.js';
 import { configureApp } from '../../../src/app.setup.js';
+import { DATABASE } from '../../../src/database/database.constants.js';
+import type { Database } from '../../../src/database/database.module.js';
+import {
+  productCombinations,
+  products,
+} from '../../../src/database/schema/catalog.js';
+import { orders } from '../../../src/database/schema/order.js';
+import type { Order } from '../../../src/modules/order/schemas/order.schema.js';
+import { discounts } from '../../../src/database/schema/discount.js';
+import type { Discount } from '../../../src/modules/discount/schemas/discount.schema.js';
+import { cities, districts } from '../../../src/database/schema/directory.js';
+import { attributeValueKey } from '../../../src/modules/catalog/attribute-key.js';
+import type { Product } from '../../../src/modules/catalog/schemas/product.schema.js';
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../../../src/database/id-sequence.service.js';
 import { CustomerRepository } from '../../../src/modules/customer/customer.repository.js';
-import { City } from '../../../src/modules/directory/schemas/city.schema.js';
-import { District } from '../../../src/modules/directory/schemas/district.schema.js';
 import { BackgroundWork } from '../../../src/modules/email/background-work.js';
 import {
   EmailSender,
@@ -61,7 +71,7 @@ export class TestApp {
   private constructor(
     readonly app: NestExpressApplication,
     readonly http: App,
-    readonly connection: Connection,
+    readonly db: Database,
     readonly emails: RecordingEmailSender,
     readonly background: TestBackgroundWork,
   ) {}
@@ -80,24 +90,10 @@ export class TestApp {
     });
     configureApp(app);
     app.useLogger(false);
-    const connection = app.get<Connection>(getConnectionToken());
-    assertThrowawayDatabase(connection);
+    assertThrowawayDatabase();
     await app.init();
-    // Unique indexes must exist before the tests race for them.
-    await Promise.all(
-      connection.modelNames().map((name) => connection.model(name).init()),
-    );
-    return new TestApp(
-      app,
-      app.getHttpServer(),
-      connection,
-      emails,
-      background,
-    );
-  }
-
-  model<T>(name: string): Model<T> {
-    return this.app.get<Model<T>>(getModelToken(name), { strict: false });
+    const db = app.get<Database>(DATABASE, { strict: false });
+    return new TestApp(app, app.getHttpServer(), db, emails, background);
   }
 
   /**
@@ -112,33 +108,85 @@ export class TestApp {
     }
   }
 
-  /** Empties every collection, keeping the indexes. */
+  /** Empties every table, keeping the schema, and restarts the id sequences. */
   async clear(): Promise<void> {
     await this.background.settle();
-    const collections = await this.connection.db!.collections();
-    await Promise.all(collections.map((c) => c.deleteMany({})));
+    assertThrowawayDatabase();
+    await this.db.execute(sql`
+      do $$
+      declare t text;
+      begin
+        for t in select tablename from pg_tables
+          where schemaname = 'public'
+        loop
+          execute format('truncate table %I restart identity cascade', t);
+        end loop;
+      end $$;
+    `);
     this.emails.sent.length = 0;
     this.background.clear();
   }
 
   async close(): Promise<void> {
     await this.background.settle();
-    assertThrowawayDatabase(this.connection);
-    await this.connection.dropDatabase();
+    // The file's database is dropped when the whole run ends (global setup).
     await this.app.close();
+  }
+
+  /** Stores products as they are, with their ids, and moves the id sequence past them. */
+  async insertProducts(...items: Product[]): Promise<void> {
+    for (const { combinations, ...product } of items) {
+      await this.db.insert(products).values(product);
+      if (combinations.length > 0) {
+        await this.db.insert(productCombinations).values(
+          combinations.map((combination, position) => ({
+            ...combination,
+            productId: product.productId,
+            position,
+            attributesKey:
+              combination.attributesKey ||
+              attributeValueKey(combination.attributes),
+          })),
+        );
+      }
+    }
+    await this.app
+      .get(IdSequenceService)
+      .ensureAtLeast(
+        ID_SEQUENCES.PRODUCT,
+        Math.max(...items.map((item) => item.productId)),
+      );
+  }
+
+  /** Stores orders as they are, with their ids and times. */
+  async insertOrders(...items: Order[]): Promise<void> {
+    await this.db.insert(orders).values(items);
+    await this.app
+      .get(IdSequenceService)
+      .ensureAtLeast(
+        ID_SEQUENCES.ORDER,
+        Math.max(...items.map((item) => item.orderId)),
+      );
+  }
+
+  /** Stores a discount as it is, with its id, and moves the id sequence past it. */
+  async insertDiscount(discount: Discount): Promise<void> {
+    await this.db.insert(discounts).values(discount);
+    await this.app
+      .get(IdSequenceService)
+      .ensureAtLeast(ID_SEQUENCES.DISCOUNT, discount.discountId);
   }
 
   /** Dhaka and Mirpur, and standard delivery at tk 60. */
   async seedStore(): Promise<void> {
-    const directory = (name: string) => this.model<object>(name);
-    await directory(District.name).insertMany(
+    await this.db.insert(districts).values(
       SEED_DISTRICTS.filter((d) => d.districtId === DHAKA).map((d) => ({
         ...d,
         published: true,
         displayOrder: 0,
       })),
     );
-    await directory(City.name).insertMany(
+    await this.db.insert(cities).values(
       SEED_CITIES.filter((c) => c.cityId === MIRPUR).map((c) => ({
         ...c,
         published: true,

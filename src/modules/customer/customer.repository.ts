@@ -1,18 +1,38 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
+import { Inject, Injectable } from '@nestjs/common';
 import {
-  type ClientSession,
-  type Model,
-  mongo,
-  type QueryFilter,
-} from 'mongoose';
+  and,
+  arrayOverlaps,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  ilike,
+  inArray,
+  isNull,
+  like,
+  lte,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
-import { escapeRegex } from '../../common/utils/regex.util.js';
+import {
+  containsPattern,
+  prefixPattern,
+} from '../../common/utils/like.util.js';
+import { omit } from '../../common/utils/omit.util.js';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
+import { isDuplicateKeyOn } from '../../database/duplicate-key.js';
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../../database/id-sequence.service.js';
-import { Counter } from '../../database/schemas/counter.schema.js';
+import { counters } from '../../database/schema/counters.js';
+import { customers } from '../../database/schema/customer.js';
+import type { Transaction } from '../../database/transaction-runner.js';
 import { Permission, rolesWithPermission } from '../security/permissions.js';
 import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
 import {
@@ -20,20 +40,18 @@ import {
   type CustomerAddressInput,
   LEGACY_ADDRESS_FIELDS,
 } from './schemas/customer-address.schema.js';
-import {
-  Customer,
-  indexedContact,
-  indexedEmailPrefix,
-} from './schemas/customer.schema.js';
-
-const DUPLICATE_KEY_ERROR = 11000;
+import type { Customer } from './schemas/customer.schema.js';
 
 /**
- * The `counters` document that every change able to remove an administrator
- * writes first, in its transaction: two such changes at once conflict, and
- * MongoDB runs the second again after the first commits.
+ * The `counters` row that every change able to remove an administrator
+ * writes first, in its transaction: two such changes at once take turns (the
+ * second waits for the first to commit, then reads the new roster).
  */
 export const ADMIN_ROSTER_COUNTER = 'admin-roster';
+
+/** Names of the partial unique indexes on the contact details. */
+export const CUSTOMER_EMAIL_UNIQUE = 'customers_email_uq';
+export const CUSTOMER_PHONE_UNIQUE = 'customers_phone_uq';
 
 /** The contact details that must be unique across customers. */
 export type CustomerContactField = 'email' | 'phone';
@@ -56,29 +74,44 @@ export type CustomerWithPassword = Customer & { passwordHash: string | null };
 /** How a sign-in attempt finds a customer. */
 export type CustomerKey = { email: string } | { customerId: number };
 
-/** The filter for a customer key; an email goes through its index. */
-const keyFilter = (key: CustomerKey): QueryFilter<Customer> =>
+/** The columns every read returns: all but the two secrets. */
+const COLUMNS = omit(
+  getTableColumns(customers),
+  'passwordHash',
+  'passwordRecoveryTokenHash',
+);
+
+/** A row as the domain code sees it: address dates are real dates. */
+type CustomerRow = Omit<typeof customers.$inferSelect, 'addresses'> & {
+  addresses: (Omit<CustomerAddress, 'createdAt'> & {
+    createdAt: string | Date;
+  })[];
+};
+
+/** JSONB keeps dates as text; hands the domain code `Date`s again. */
+function toCustomer<T extends Partial<CustomerRow>>(row: T): T {
+  if (!row.addresses) return row;
+  return {
+    ...row,
+    addresses: row.addresses.map((address) => ({
+      ...address,
+      createdAt: new Date(address.createdAt),
+    })),
+  };
+}
+
+/** The filter for a customer key; an email goes through its partial index. */
+const keyFilter = (key: CustomerKey): SQL | undefined =>
   'email' in key
-    ? { email: indexedContact(key.email) }
-    : { customerId: key.customerId };
+    ? and(eq(customers.email, key.email), gt(customers.email, ''))
+    : eq(customers.customerId, key.customerId);
 
-/** What reserving a sign-in attempt found. */
-export type LoginAttempt =
-  | { status: 'reserved'; customer: CustomerWithPassword }
-  /** Sign-in is locked after too many wrong passwords. */
-  | { status: 'locked'; lockedUntil: Date }
-  | { status: 'unknown' };
-
-/**
- * Not deleted by an administrator: only such customers can change. Customers
- * saved before `deleted` existed are not deleted.
- */
-const LIVE = { deleted: { $ne: true } } as const;
+/** Not deleted by an administrator: only such customers can change. */
+const LIVE = eq(customers.deleted, false);
 
 /** Sign-in is not locked now: never locked, or the lockout has ended. */
-const notLockedAt = (now: Date): QueryFilter<Customer> => ({
-  $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
-});
+const notLockedAt = (now: Date) =>
+  or(isNull(customers.lockedUntil), lte(customers.lockedUntil, now));
 
 /** What a password recovery email needs to know about the customer. */
 export type PasswordRecoveryCustomer = Pick<
@@ -86,12 +119,12 @@ export type PasswordRecoveryCustomer = Pick<
   'customerId' | 'email' | 'firstName' | 'lastName'
 >;
 
-const PASSWORD_RECOVERY_PROJECTION = {
-  customerId: 1,
-  email: 1,
-  firstName: 1,
-  lastName: 1,
-} as const;
+const PASSWORD_RECOVERY_COLUMNS = {
+  customerId: customers.customerId,
+  email: customers.email,
+  firstName: customers.firstName,
+  lastName: customers.lastName,
+};
 
 /** Clears a pending password recovery token. */
 const NO_PASSWORD_RECOVERY = {
@@ -100,14 +133,12 @@ const NO_PASSWORD_RECOVERY = {
 } as const;
 
 /** An active customer's recovery token with this hash, not yet expired. */
-const validRecoveryToken = (
-  tokenHash: string,
-  now: Date,
-): QueryFilter<Customer> => ({
-  passwordRecoveryTokenHash: tokenHash,
-  passwordRecoveryExpiresAt: { $gt: now },
-  active: { $ne: false },
-});
+const validRecoveryToken = (tokenHash: string, now: Date) =>
+  and(
+    eq(customers.passwordRecoveryTokenHash, tokenHash),
+    gt(customers.passwordRecoveryExpiresAt, now),
+    eq(customers.active, true),
+  );
 
 /**
  * A search for the start of an email, like `jane@` or `jane.doe@ex`: one
@@ -148,23 +179,22 @@ export type CustomerExportRow = Pick<
   | 'createdAt'
 >;
 
-const CUSTOMER_EXPORT_FIELDS = {
-  _id: 0,
-  customerId: 1,
-  email: 1,
-  firstName: 1,
-  lastName: 1,
-  phone: 1,
-  gender: 1,
-  dateOfBirth: 1,
-  districtId: 1,
-  cityId: 1,
-  newsletter: 1,
-  roles: 1,
-  active: 1,
-  deleted: 1,
-  deletedAt: 1,
-  createdAt: 1,
+const CUSTOMER_EXPORT_COLUMNS = {
+  customerId: customers.customerId,
+  email: customers.email,
+  firstName: customers.firstName,
+  lastName: customers.lastName,
+  phone: customers.phone,
+  gender: customers.gender,
+  dateOfBirth: customers.dateOfBirth,
+  districtId: customers.districtId,
+  cityId: customers.cityId,
+  newsletter: customers.newsletter,
+  roles: customers.roles,
+  active: customers.active,
+  deleted: customers.deleted,
+  deletedAt: customers.deletedAt,
+  createdAt: customers.createdAt,
 };
 
 /** Account fields an administrator can change. */
@@ -181,15 +211,27 @@ export type CustomerContact = Pick<
 /** Account fields an administrator may set on a new customer. */
 export type NewCustomerAccount = Partial<Pick<Customer, 'roles' | 'active'>>;
 
+/** Emails are stored lower case and phone numbers trimmed, as they were. */
+const normalized = (profile: CustomerProfile): CustomerProfile => ({
+  ...profile,
+  email: profile.email === null ? null : profile.email.trim().toLowerCase(),
+  phone: profile.phone === null ? null : profile.phone.trim(),
+});
+
+/** An address as JSON: no undefined fields, dates as ISO text. */
+const addressJson = (value: object): string =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    v instanceof Date ? v.toISOString() : v,
+  );
+
 /**
- * MongoDB access for customers. Returns plain objects, not documents, and
- * never the password hash except from `reserveLoginAttempt`.
+ * PostgreSQL access for customers. Returns plain objects, and never the
+ * password hash except from `reserveLoginAttempt`.
  */
 @Injectable()
 export class CustomerRepository {
   constructor(
-    @InjectModel(Customer.name) private readonly customers: Model<Customer>,
-    @InjectModel(Counter.name) private readonly counters: Model<Counter>,
+    @Inject(DATABASE) private readonly db: Database,
     private readonly ids: IdSequenceService,
   ) {}
 
@@ -206,16 +248,16 @@ export class CustomerRepository {
   ): Promise<Customer> {
     const customerId = await this.ids.next(ID_SEQUENCES.CUSTOMER);
     try {
-      const created = await this.customers.create({
-        ...profile,
-        ...account,
-        customerId,
-        passwordHash,
-      });
-      // `select: false` only applies to queries; drop the hash here too.
-      const customer: Customer = created.toObject();
-      delete customer.passwordHash;
-      return customer;
+      const [created] = await this.db
+        .insert(customers)
+        .values({
+          ...normalized(profile),
+          ...account,
+          customerId,
+          passwordHash,
+        })
+        .returning(COLUMNS);
+      return toCustomer(created);
     } catch (error) {
       throw this.toDuplicateError(error) ?? error;
     }
@@ -235,36 +277,23 @@ export class CustomerRepository {
     key: CustomerKey,
     now: Date,
   ): Promise<LoginAttempt> {
-    const failed = { $ifNull: ['$failedLoginAttempts', 0] };
-    const locks = { $gte: [failed, MAX_FAILED_LOGIN_ATTEMPTS - 1] };
-    const customer = await this.customers
-      .findOneAndUpdate(
-        { ...keyFilter(key), ...notLockedAt(now) },
-        [
-          {
-            $set: {
-              failedLoginAttempts: { $cond: [locks, 0, { $add: [failed, 1] }] },
-              lockedUntil: {
-                $cond: [
-                  locks,
-                  new Date(now.getTime() + LOGIN_LOCKOUT_MS),
-                  null,
-                ],
-              },
-            },
-          },
-        ],
-        { returnDocument: 'after', updatePipeline: true },
-      )
-      .select('+passwordHash')
-      .lean<CustomerWithPassword>()
-      .exec();
-    if (customer) return { status: 'reserved', customer };
+    const locks = sql`${customers.failedLoginAttempts} >= ${MAX_FAILED_LOGIN_ATTEMPTS - 1}`;
+    const [customer] = await this.db
+      .update(customers)
+      .set({
+        failedLoginAttempts: sql`case when ${locks} then 0 else ${customers.failedLoginAttempts} + 1 end`,
+        lockedUntil: sql`case when ${locks} then ${new Date(now.getTime() + LOGIN_LOCKOUT_MS)}::timestamptz else null end`,
+      })
+      .where(and(keyFilter(key), notLockedAt(now)))
+      .returning({ ...COLUMNS, passwordHash: customers.passwordHash });
+    if (customer) {
+      return { status: 'reserved', customer: toCustomer(customer) };
+    }
 
-    const locked = await this.customers
-      .findOne(keyFilter(key), { lockedUntil: 1 })
-      .lean<Pick<Customer, 'lockedUntil'>>()
-      .exec();
+    const [locked] = await this.db
+      .select({ lockedUntil: customers.lockedUntil })
+      .from(customers)
+      .where(keyFilter(key));
     if (!locked) return { status: 'unknown' };
     // The lockout may have ended in between: try again in a second.
     const lockedUntil =
@@ -276,16 +305,18 @@ export class CustomerRepository {
 
   /** Clears the wrong-password count and any lockout after a sign-in. */
   async resetFailedLogins(customerId: number): Promise<void> {
-    await this.customers
-      .updateOne(
-        { customerId },
-        { $set: { failedLoginAttempts: 0, lockedUntil: null } },
-      )
-      .exec();
+    await this.db
+      .update(customers)
+      .set({ failedLoginAttempts: 0, lockedUntil: null })
+      .where(eq(customers.customerId, customerId));
   }
 
-  findByCustomerId(customerId: number): Promise<Customer | null> {
-    return this.customers.findOne({ customerId }).lean<Customer>().exec();
+  async findByCustomerId(customerId: number): Promise<Customer | null> {
+    const [customer] = await this.db
+      .select(COLUMNS)
+      .from(customers)
+      .where(eq(customers.customerId, customerId));
+    return customer ? toCustomer(customer) : null;
   }
 
   /**
@@ -301,23 +332,22 @@ export class CustomerRepository {
     profile: CustomerProfile,
     { emailChanged }: { emailChanged: boolean },
   ): Promise<Customer | null> {
+    const values = normalized(profile);
     const set = emailChanged
       ? {
-          ...profile,
+          ...values,
           ...NO_PASSWORD_RECOVERY,
           failedLoginAttempts: 0,
           lockedUntil: null,
         }
-      : profile;
+      : values;
     try {
-      return await this.customers
-        .findOneAndUpdate(
-          { customerId, ...LIVE },
-          { $set: set },
-          { returnDocument: 'after', runValidators: true },
-        )
-        .lean<Customer>()
-        .exec();
+      const [updated] = await this.db
+        .update(customers)
+        .set(set)
+        .where(and(eq(customers.customerId, customerId), LIVE))
+        .returning(COLUMNS);
+      return updated ? toCustomer(updated) : null;
     } catch (error) {
       throw this.toDuplicateError(error) ?? error;
     }
@@ -335,13 +365,22 @@ export class CustomerRepository {
     for (const field of ['email', 'phone'] as const) {
       const value = profile[field];
       if (!value) continue;
-
-      const taken = await this.customers.exists({
-        [field]: indexedContact(value),
-        ...(exceptCustomerId === undefined
-          ? {}
-          : { customerId: { $ne: exceptCustomerId } }),
-      });
+      const column = customers[field];
+      const stored =
+        field === 'email' ? value.trim().toLowerCase() : value.trim();
+      const [taken] = await this.db
+        .select({ id: customers.customerId })
+        .from(customers)
+        .where(
+          and(
+            eq(column, stored),
+            gt(column, ''),
+            exceptCustomerId === undefined
+              ? undefined
+              : ne(customers.customerId, exceptCustomerId),
+          ),
+        )
+        .limit(1);
       if (taken) return field;
     }
     return null;
@@ -358,24 +397,19 @@ export class CustomerRepository {
     passwordHash: string,
     changedAt: Date,
   ): Promise<number | null> {
-    const customer = await this.customers
-      .findOneAndUpdate(
-        { customerId, ...LIVE },
-        {
-          $set: {
-            passwordHash,
-            passwordChangedAt: changedAt,
-            failedLoginAttempts: 0,
-            lockedUntil: null,
-            ...NO_PASSWORD_RECOVERY,
-          },
-          $inc: { tokenVersion: 1 },
-        },
-        { returnDocument: 'after', projection: { tokenVersion: 1 } },
-      )
-      .lean<Pick<Customer, 'tokenVersion'>>()
-      .exec();
-    return customer ? (customer.tokenVersion ?? 0) : null;
+    const [customer] = await this.db
+      .update(customers)
+      .set({
+        passwordHash,
+        passwordChangedAt: changedAt,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        ...NO_PASSWORD_RECOVERY,
+        tokenVersion: sql`${customers.tokenVersion} + 1`,
+      })
+      .where(and(eq(customers.customerId, customerId), LIVE))
+      .returning({ tokenVersion: customers.tokenVersion });
+    return customer ? customer.tokenVersion : null;
   }
 
   /**
@@ -384,49 +418,47 @@ export class CustomerRepository {
    * earlier one. Null when there is no such customer, or when recovery was
    * asked for less than `cooldownMs` ago (so the inbox is not flooded).
    */
-  startPasswordRecovery(
+  async startPasswordRecovery(
     key: CustomerKey,
     tokenHash: string,
     expiresAt: Date,
     now: Date,
     cooldownMs: number,
   ): Promise<PasswordRecoveryCustomer | null> {
-    return this.customers
-      .findOneAndUpdate(
-        {
-          ...keyFilter(key),
-          active: { $ne: false },
-          $or: [
-            { passwordRecoveryRequestedAt: null },
-            {
-              passwordRecoveryRequestedAt: {
-                $lte: new Date(now.getTime() - cooldownMs),
-              },
-            },
-          ],
-        },
-        {
-          $set: {
-            passwordRecoveryTokenHash: tokenHash,
-            passwordRecoveryExpiresAt: expiresAt,
-            passwordRecoveryRequestedAt: now,
-          },
-        },
-        { returnDocument: 'after', projection: PASSWORD_RECOVERY_PROJECTION },
+    const [customer] = await this.db
+      .update(customers)
+      .set({
+        passwordRecoveryTokenHash: tokenHash,
+        passwordRecoveryExpiresAt: expiresAt,
+        passwordRecoveryRequestedAt: now,
+      })
+      .where(
+        and(
+          keyFilter(key),
+          eq(customers.active, true),
+          or(
+            isNull(customers.passwordRecoveryRequestedAt),
+            lte(
+              customers.passwordRecoveryRequestedAt,
+              new Date(now.getTime() - cooldownMs),
+            ),
+          ),
+        ),
       )
-      .lean<PasswordRecoveryCustomer>()
-      .exec();
+      .returning(PASSWORD_RECOVERY_COLUMNS);
+    return customer ?? null;
   }
 
   /** The active customer whose unexpired recovery token has this hash. */
-  findByPasswordRecoveryToken(
+  async findByPasswordRecoveryToken(
     tokenHash: string,
     now: Date,
   ): Promise<PasswordRecoveryCustomer | null> {
-    return this.customers
-      .findOne(validRecoveryToken(tokenHash, now), PASSWORD_RECOVERY_PROJECTION)
-      .lean<PasswordRecoveryCustomer>()
-      .exec();
+    const [customer] = await this.db
+      .select(PASSWORD_RECOVERY_COLUMNS)
+      .from(customers)
+      .where(validRecoveryToken(tokenHash, now));
+    return customer ?? null;
   }
 
   /**
@@ -441,31 +473,25 @@ export class CustomerRepository {
     passwordHash: string,
     now: Date,
   ): Promise<number | null> {
-    const customer = await this.customers
-      .findOneAndUpdate(
-        validRecoveryToken(tokenHash, now),
-        {
-          $set: {
-            passwordHash,
-            passwordChangedAt: now,
-            failedLoginAttempts: 0,
-            lockedUntil: null,
-            ...NO_PASSWORD_RECOVERY,
-          },
-          $inc: { tokenVersion: 1 },
-        },
-        { projection: { customerId: 1 } },
-      )
-      .lean<Pick<Customer, 'customerId'>>()
-      .exec();
+    const [customer] = await this.db
+      .update(customers)
+      .set({
+        passwordHash,
+        passwordChangedAt: now,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        ...NO_PASSWORD_RECOVERY,
+        tokenVersion: sql`${customers.tokenVersion} + 1`,
+      })
+      .where(validRecoveryToken(tokenHash, now))
+      .returning({ customerId: customers.customerId });
     return customer?.customerId ?? null;
   }
 
   /**
    * Adds an address under the customer's next address id. Returns null when
    * the address book already holds `maxAddresses` (or the customer is gone).
-   * Two steps, each guarded by the limit, so concurrent adds never exceed it;
-   * an id taken by an add that then lost the race is simply skipped.
+   * One guarded statement, so concurrent adds never exceed the limit.
    */
   async addAddress(
     customerId: number,
@@ -474,35 +500,30 @@ export class CustomerRepository {
     now: Date,
     makeDefault = false,
   ): Promise<CustomerAddress | null> {
-    const notFull = {
-      customerId,
-      ...LIVE,
-      [`addresses.${maxAddresses - 1}`]: { $exists: false },
-    };
-    const counted = await this.customers
-      .findOneAndUpdate(
-        notFull,
-        { $inc: { lastAddressId: 1 } },
-        { returnDocument: 'after', projection: { lastAddressId: 1 } },
-      )
-      .lean<Pick<Customer, 'lastAddressId'>>()
-      .exec();
-    if (!counted?.lastAddressId) return null;
-
-    const address: CustomerAddress = {
-      ...input,
-      addressId: counted.lastAddressId,
-      createdAt: now,
-    };
-    const pushed = await this.customers
-      .updateOne(notFull, {
-        $push: { addresses: address },
+    const address = addressJson({ ...input, createdAt: now });
+    const [updated] = await this.db
+      .update(customers)
+      .set({
+        lastAddressId: sql`${customers.lastAddressId} + 1`,
+        addresses: sql`${customers.addresses} || jsonb_build_array(${address}::jsonb || jsonb_build_object('addressId', ${customers.lastAddressId} + 1))`,
         ...(makeDefault
-          ? { $set: { defaultAddressId: address.addressId } }
+          ? { defaultAddressId: sql`${customers.lastAddressId} + 1` }
           : {}),
       })
-      .exec();
-    return pushed.modifiedCount > 0 ? address : null;
+      .where(
+        and(
+          eq(customers.customerId, customerId),
+          LIVE,
+          sql`jsonb_array_length(${customers.addresses}) < ${maxAddresses}`,
+        ),
+      )
+      .returning({ lastAddressId: customers.lastAddressId });
+    if (!updated) return null;
+    return {
+      ...input,
+      addressId: updated.lastAddressId,
+      createdAt: now,
+    };
   }
 
   /**
@@ -515,83 +536,106 @@ export class CustomerRepository {
     input: CustomerAddressInput,
     makeDefault = false,
   ): Promise<CustomerAddress | null> {
-    const set: Record<string, unknown> = Object.fromEntries(
-      Object.entries(input).map(([key, value]) => [
-        `addresses.$.${key}`,
-        value,
-      ]),
+    const legacy = sql.raw(
+      `array[${LEGACY_ADDRESS_FIELDS.map((f) => `'${f}'`).join(',')}]`,
     );
-    if (makeDefault) set.defaultAddressId = addressId;
-    const unset = Object.fromEntries(
-      LEGACY_ADDRESS_FIELDS.map((key) => [`addresses.$.${key}`, 1 as const]),
-    );
-    const updated = await this.customers
-      .findOneAndUpdate(
-        { customerId, ...LIVE, 'addresses.addressId': addressId },
-        { $set: set, $unset: unset },
-        {
-          returnDocument: 'after',
-          runValidators: true,
-          projection: { addresses: { $elemMatch: { addressId } } },
-        },
+    const [updated] = await this.db
+      .update(customers)
+      .set({
+        addresses: sql`(
+          select jsonb_agg(
+            case when (e->>'addressId')::int = ${addressId}
+              then ((e - ${legacy}) || ${addressJson(input)}::jsonb)
+              else e end
+            order by ord)
+          from jsonb_array_elements(${customers.addresses}) with ordinality as t(e, ord)
+        )`,
+        ...(makeDefault ? { defaultAddressId: addressId } : {}),
+      })
+      .where(
+        and(
+          eq(customers.customerId, customerId),
+          LIVE,
+          sql`${customers.addresses} @> ${JSON.stringify([{ addressId }])}::jsonb`,
+        ),
       )
-      .lean<Pick<Customer, 'addresses'>>()
-      .exec();
-    return updated?.addresses?.[0] ?? null;
+      .returning({ addresses: customers.addresses });
+    const saved = updated?.addresses.find((a) => a.addressId === addressId);
+    return saved ? { ...saved, createdAt: new Date(saved.createdAt) } : null;
   }
 
   /** Removes an address. Returns false when there is no such address. */
   async deleteAddress(customerId: number, addressId: number): Promise<boolean> {
-    const result = await this.customers
-      .updateOne(
-        { customerId, ...LIVE, 'addresses.addressId': addressId },
-        { $pull: { addresses: { addressId } } },
+    const deleted = await this.db
+      .update(customers)
+      .set({
+        addresses: sql`coalesce((
+          select jsonb_agg(e order by ord)
+          from jsonb_array_elements(${customers.addresses}) with ordinality as t(e, ord)
+          where (e->>'addressId')::int <> ${addressId}
+        ), '[]'::jsonb)`,
+      })
+      .where(
+        and(
+          eq(customers.customerId, customerId),
+          LIVE,
+          sql`${customers.addresses} @> ${JSON.stringify([{ addressId }])}::jsonb`,
+        ),
       )
-      .exec();
-    return result.modifiedCount > 0;
+      .returning({ id: customers.customerId });
+    return deleted.length > 0;
   }
 
   /**
    * How many customers have the district or the city in their profile or
-   * their address book. Scans the collection: for rare admin deletes only.
+   * their address book. Scans the table: for rare admin deletes only.
    */
-  countUsingPlace(
+  async countUsingPlace(
     place: { districtId: number } | { cityId: number },
   ): Promise<number> {
     const field = 'districtId' in place ? 'districtId' : 'cityId';
     const id = 'districtId' in place ? place.districtId : place.cityId;
-    return this.customers
-      .countDocuments({
-        $or: [{ [field]: id }, { [`addresses.${field}`]: id }],
-      })
-      .exec();
+    const [total] = await this.db
+      .select({ value: count() })
+      .from(customers)
+      .where(
+        or(
+          eq(customers[field], id),
+          sql`${customers.addresses} @> ${JSON.stringify([{ [field]: id }])}::jsonb`,
+        ),
+      );
+    return total.value;
   }
 
   /** Who these customers are, for lists that name them. */
-  findContacts(customerIds: readonly number[]): Promise<CustomerContact[]> {
-    if (customerIds.length === 0) return Promise.resolve([]);
-    return this.customers
-      .find(
-        { customerId: { $in: [...new Set(customerIds)] } },
-        {
-          customerId: 1,
-          email: 1,
-          firstName: 1,
-          lastName: 1,
-          deleted: 1,
-          deletedEmail: 1,
-        },
-      )
-      .lean<CustomerContact[]>()
-      .exec();
+  async findContacts(
+    customerIds: readonly number[],
+  ): Promise<CustomerContact[]> {
+    if (customerIds.length === 0) return [];
+    return this.db
+      .select({
+        customerId: customers.customerId,
+        email: customers.email,
+        firstName: customers.firstName,
+        lastName: customers.lastName,
+        deleted: customers.deleted,
+        deletedEmail: customers.deletedEmail,
+      })
+      .from(customers)
+      .where(inArray(customers.customerId, [...new Set(customerIds)]));
   }
 
   /** The ids of the customers whose email starts with `prefix`, any case. */
   async findIdsByEmailPrefix(prefix: string): Promise<number[]> {
-    const found = await this.customers
-      .find({ email: indexedEmailPrefix(prefix) }, { _id: 0, customerId: 1 })
-      .lean<Pick<Customer, 'customerId'>[]>()
-      .exec();
+    const found = await this.db
+      .select({ customerId: customers.customerId })
+      .from(customers)
+      .where(
+        and(
+          like(customers.email, prefixPattern(prefix.toLowerCase())),
+          gt(customers.email, ''),
+        ),
+      );
     return found.map((customer) => customer.customerId);
   }
 
@@ -600,18 +644,18 @@ export class CustomerRepository {
     query: AdminCustomerQuery,
     page: PageRequest,
   ): Promise<Page<Customer>> {
-    const filter = adminFilter(query);
-    const [items, totalCount] = await Promise.all([
-      this.customers
-        .find(filter)
-        .sort({ customerId: -1 })
-        .skip(skipOf(page))
-        .limit(page.pageSize)
-        .lean<Customer[]>()
-        .exec(),
-      this.customers.countDocuments(filter).exec(),
+    const where = adminFilter(query);
+    const [items, [total]] = await Promise.all([
+      this.db
+        .select(COLUMNS)
+        .from(customers)
+        .where(where)
+        .orderBy(desc(customers.customerId))
+        .offset(skipOf(page))
+        .limit(page.pageSize),
+      this.db.select({ value: count() }).from(customers).where(where),
     ]);
-    return { items, totalCount };
+    return { items: items.map(toCustomer), totalCount: total.value };
   }
 
   /**
@@ -622,13 +666,12 @@ export class CustomerRepository {
     query: AdminCustomerQuery,
     limit: number,
   ): Promise<CustomerExportRow[]> {
-    return this.customers
-      .find(adminFilter(query))
-      .select(CUSTOMER_EXPORT_FIELDS)
-      .sort({ customerId: -1 })
-      .limit(limit)
-      .lean<CustomerExportRow[]>()
-      .exec();
+    return this.db
+      .select(CUSTOMER_EXPORT_COLUMNS)
+      .from(customers)
+      .where(adminFilter(query))
+      .orderBy(desc(customers.customerId))
+      .limit(limit);
   }
 
   /**
@@ -637,22 +680,22 @@ export class CustomerRepository {
    * Deactivating also raises the token version, so every token stays
    * rejected after the account is activated again.
    */
-  updateAccount(
+  async updateAccount(
     customerId: number,
     change: CustomerAccountChange,
-    session?: ClientSession,
+    executor: Database | Transaction = this.db,
   ): Promise<Customer | null> {
-    return this.customers
-      .findOneAndUpdate(
-        { customerId, ...LIVE },
-        {
-          $set: change,
-          ...(change.active === false ? { $inc: { tokenVersion: 1 } } : {}),
-        },
-        { returnDocument: 'after', runValidators: true, session },
-      )
-      .lean<Customer>()
-      .exec();
+    const [updated] = await executor
+      .update(customers)
+      .set({
+        ...change,
+        ...(change.active === false
+          ? { tokenVersion: sql`${customers.tokenVersion} + 1` }
+          : {}),
+      })
+      .where(and(eq(customers.customerId, customerId), LIVE))
+      .returning(COLUMNS);
+    return updated ? toCustomer(updated) : null;
   }
 
   /**
@@ -664,69 +707,69 @@ export class CustomerRepository {
    * customer, or null when there is no such customer or it was deleted
    * already.
    */
-  softDelete(
+  async softDelete(
     customerId: number,
     now: Date,
-    session?: ClientSession,
+    executor: Database | Transaction = this.db,
   ): Promise<Customer | null> {
-    return this.customers
-      .findOneAndUpdate(
-        { customerId, ...LIVE },
-        [
-          {
-            $set: {
-              deleted: true,
-              deletedAt: now,
-              deletedEmail: '$email',
-              deletedPhone: '$phone',
-              email: null,
-              phone: null,
-              passwordHash: null,
-              ...NO_PASSWORD_RECOVERY,
-              passwordRecoveryRequestedAt: null,
-              addresses: { $literal: [] },
-              active: false,
-              tokenVersion: { $add: [{ $ifNull: ['$tokenVersion', 0] }, 1] },
-            },
-          },
-        ],
-        { returnDocument: 'after', session, updatePipeline: true },
-      )
-      .lean<Customer>()
-      .exec();
+    const [deleted] = await executor
+      .update(customers)
+      .set({
+        deleted: true,
+        deletedAt: now,
+        // The right-hand sides see the row as it was before this update.
+        deletedEmail: sql`${customers.email}`,
+        deletedPhone: sql`${customers.phone}`,
+        email: null,
+        phone: null,
+        passwordHash: null,
+        ...NO_PASSWORD_RECOVERY,
+        passwordRecoveryRequestedAt: null,
+        addresses: [],
+        active: false,
+        tokenVersion: sql`${customers.tokenVersion} + 1`,
+      })
+      .where(and(eq(customers.customerId, customerId), LIVE))
+      .returning(COLUMNS);
+    return deleted ? toCustomer(deleted) : null;
   }
 
   /**
-   * Writes the admin roster counter in the transaction of `session`, before
-   * it reads the administrators (see `ADMIN_ROSTER_COUNTER`).
+   * Writes the admin roster counter in the transaction `tx`, before it reads
+   * the administrators (see `ADMIN_ROSTER_COUNTER`).
    */
-  async lockAdminRoster(session: ClientSession): Promise<void> {
-    await this.counters
-      .updateOne(
-        { _id: ADMIN_ROSTER_COUNTER },
-        { $inc: { seq: 1 } },
-        { upsert: true, session },
-      )
-      .exec();
+  async lockAdminRoster(tx: Transaction): Promise<void> {
+    await tx
+      .insert(counters)
+      .values({ name: ADMIN_ROSTER_COUNTER, seq: 1 })
+      .onConflictDoUpdate({
+        target: counters.name,
+        set: { seq: sql`${counters.seq} + 1` },
+      });
   }
 
   /**
    * Active customers other than `customerId` whose roles let them manage
    * customers, so they could give the role back.
    */
-  countOtherActiveAdmins(
+  async countOtherActiveAdmins(
     customerId: number,
-    session?: ClientSession,
+    executor: Database | Transaction = this.db,
   ): Promise<number> {
-    return this.customers
-      .countDocuments({
-        customerId: { $ne: customerId },
-        roles: { $in: rolesWithPermission(Permission.ManageCustomers) },
-        // Customers saved before `active` existed are active.
-        active: { $ne: false },
-      })
-      .session(session ?? null)
-      .exec();
+    const [total] = await executor
+      .select({ value: count() })
+      .from(customers)
+      .where(
+        and(
+          ne(customers.customerId, customerId),
+          arrayOverlaps(
+            customers.roles,
+            rolesWithPermission(Permission.ManageCustomers),
+          ),
+          eq(customers.active, true),
+        ),
+      );
+    return total.value;
   }
 
   /**
@@ -735,57 +778,64 @@ export class CustomerRepository {
    * had without storing it. Returns false when there is no such customer.
    */
   async addRole(email: string, role: string): Promise<boolean> {
-    const result = await this.customers
-      .updateOne(
-        { email: indexedContact(email) },
-        { $addToSet: { roles: { $each: ['Registered', role] } } },
-      )
-      .exec();
-    return result.matchedCount > 0;
+    const withRegistered = sql`(case when 'Registered' = any(${customers.roles}) then ${customers.roles} else array_append(${customers.roles}, 'Registered') end)`;
+    const updated = await this.db
+      .update(customers)
+      .set({
+        roles: sql`(case when ${role} = any(${withRegistered}) then ${withRegistered} else array_append(${withRegistered}, ${role}) end)`,
+      })
+      .where(and(eq(customers.email, email), gt(customers.email, '')))
+      .returning({ id: customers.customerId });
+    return updated.length > 0;
   }
 
   private toDuplicateError(
     error: unknown,
   ): DuplicateCustomerContactError | null {
-    if (
-      !(error instanceof mongo.MongoServerError) ||
-      error.code !== DUPLICATE_KEY_ERROR
-    ) {
-      return null;
-    }
-    const keys = Object.keys(
-      (error.keyPattern as Record<string, unknown> | undefined) ?? {},
-    );
-    if (keys.includes('email'))
+    if (isDuplicateKeyOn(error, CUSTOMER_EMAIL_UNIQUE)) {
       return new DuplicateCustomerContactError('email');
-    if (keys.includes('phone'))
+    }
+    if (isDuplicateKeyOn(error, CUSTOMER_PHONE_UNIQUE)) {
       return new DuplicateCustomerContactError('phone');
+    }
     return null;
   }
 }
 
+/** What reserving a sign-in attempt found. */
+export type LoginAttempt =
+  | { status: 'reserved'; customer: CustomerWithPassword }
+  /** Sign-in is locked after too many wrong passwords. */
+  | { status: 'locked'; lockedUntil: Date }
+  | { status: 'unknown' };
+
 /** The filters of the admin customer list and export. */
-function adminFilter(query: AdminCustomerQuery): QueryFilter<Customer> {
-  const filter: QueryFilter<Customer> = {};
+function adminFilter(query: AdminCustomerQuery): SQL | undefined {
+  const filters: (SQL | undefined)[] = [];
   if (query.text && looksLikeEmail(query.text)) {
-    filter.email = indexedEmailPrefix(query.text);
+    filters.push(
+      like(customers.email, prefixPattern(query.text.toLowerCase())),
+      gt(customers.email, ''),
+    );
   } else if (query.text) {
-    const contains = { $regex: escapeRegex(query.text), $options: 'i' };
-    filter.$or = [
-      { email: contains },
-      { firstName: contains },
-      { lastName: contains },
-      { phone: contains },
-      ...(/^\d{1,10}$/.test(query.text)
-        ? [{ customerId: Number(query.text) }]
-        : []),
-    ];
+    const contains = containsPattern(query.text);
+    filters.push(
+      or(
+        ilike(customers.email, contains),
+        ilike(customers.firstName, contains),
+        ilike(customers.lastName, contains),
+        ilike(customers.phone, contains),
+        /^\d{1,10}$/.test(query.text)
+          ? eq(customers.customerId, Number(query.text))
+          : undefined,
+      ),
+    );
   }
-  if (query.role !== undefined) filter.roles = query.role;
-  // Customers saved before `active` existed are active.
-  if (query.active !== undefined) {
-    filter.active = query.active ? { $ne: false } : false;
+  if (query.role !== undefined) {
+    filters.push(sql`${query.role} = any(${customers.roles})`);
   }
-  filter.deleted = query.deleted ? true : { $ne: true };
-  return filter;
+  if (query.active !== undefined)
+    filters.push(eq(customers.active, query.active));
+  filters.push(eq(customers.deleted, query.deleted === true));
+  return and(...filters);
 }

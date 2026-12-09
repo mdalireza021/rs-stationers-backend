@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { ClientSession } from 'mongoose';
+import type { Transaction } from '../../database/transaction-runner.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { PRODUCT_NOT_FOUND_MESSAGE } from '../catalog/catalog.constants.js';
 import { toAttributeSelections } from '../catalog/dto/selected-attribute.dto.js';
@@ -59,7 +59,7 @@ const CANNOT_ADD_MESSAGE = 'The product could not be added to the wishlist';
 const cannotAdd = (...errors: string[]): BadRequestException =>
   new BadRequestException({ message: CANNOT_ADD_MESSAGE, errors });
 
-const wishlistItemNotFound = (itemId: string): NotFoundException =>
+const wishlistItemNotFound = (itemId: number): NotFoundException =>
   new NotFoundException({
     message: WISHLIST_ITEM_NOT_FOUND_MESSAGE,
     errors: [`There is no item ${itemId} in your wishlist`],
@@ -140,7 +140,7 @@ export class WishlistService {
    */
   async removeItem(
     shopper: Shopper,
-    itemId: string,
+    itemId: number,
     now: Date = new Date(),
   ): Promise<WishlistResponseDto> {
     if (!(await this.lists.deleteLine(shopper.owner, WISHLIST, itemId, now))) {
@@ -165,16 +165,23 @@ export class WishlistService {
    */
   async moveToCart(
     shopper: Shopper,
-    itemId: string,
+    itemId: number,
     now: Date = new Date(),
   ): Promise<WishlistResponseDto> {
     const { owner } = shopper;
+    // Everything read outside the transaction is read before it: a read made
+    // inside it on another connection could starve the pool when many requests
+    // race, each holding a connection and waiting for a second.
+    const preview = await this.lists.findLine(owner, WISHLIST, itemId);
+    if (!preview) throw wishlistItemNotFound(itemId);
+    const product = await this.products.findPublished(preview.productId);
+    if (!product) throw cannotAddToCart(PRODUCT_UNAVAILABLE_WARNING);
+    await this.shoppingCart.assertCartEnabled();
     await this.transactions.run(async (session) => {
       const line = await this.lists.findLine(owner, WISHLIST, itemId, session);
-      if (!line) throw wishlistItemNotFound(itemId);
-
-      const product = await this.products.findPublished(line.productId);
-      if (!product) throw cannotAddToCart(PRODUCT_UNAVAILABLE_WARNING);
+      if (!line || line.productId !== product.productId) {
+        throw wishlistItemNotFound(itemId);
+      }
       await this.shoppingCart.addProduct(
         owner,
         product,
@@ -208,17 +215,21 @@ export class WishlistService {
    */
   async moveFromCart(
     shopper: Shopper,
-    itemId: string,
+    itemId: number,
     now: Date = new Date(),
   ): Promise<CartResponseDto> {
     const { owner } = shopper;
     await this.assertWishlistEnabled();
+    // Read before the transaction, as in `moveToCart`.
+    const preview = await this.lists.findLine(owner, CART, itemId);
+    if (!preview) throw cartItemNotFound(itemId);
+    const product = await this.products.findPublished(preview.productId);
+    if (!product) throw cannotAdd(PRODUCT_UNAVAILABLE_WARNING);
     await this.transactions.run(async (session) => {
       const line = await this.lists.findLine(owner, CART, itemId, session);
-      if (!line) throw cartItemNotFound(itemId);
-
-      const product = await this.products.findPublished(line.productId);
-      if (!product) throw cannotAdd(PRODUCT_UNAVAILABLE_WARNING);
+      if (!line || line.productId !== product.productId) {
+        throw cartItemNotFound(itemId);
+      }
       await this.addProduct(
         owner,
         product,
@@ -252,7 +263,7 @@ export class WishlistService {
     quantity: number,
     selections: readonly AttributeSelection[],
     now: Date,
-    session?: ClientSession,
+    session?: Transaction,
   ): Promise<number> {
     const resolution = this.variants.resolve(product, selections);
     if (!resolution.ok) throw cannotAdd(...resolution.errors);

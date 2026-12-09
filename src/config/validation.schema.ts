@@ -42,7 +42,7 @@ export const VERCEL_PRODUCTION = 'production';
 
 /**
  * Schema for the process environment. Defaults apply when a variable is unset;
- * MONGODB_URI and JWT_SECRET are required.
+ * DATABASE_URL and JWT_SECRET are required.
  */
 export class EnvironmentVariables {
   @IsEnum(Environment)
@@ -70,11 +70,11 @@ export class EnvironmentVariables {
   APP_NAME: string = 'Rs Stationers';
 
   @IsString()
-  @Matches(/^mongodb(\+srv)?:\/\/\S+$/, {
+  @Matches(/^postgres(ql)?:\/\/\S+$/, {
     message:
-      'MONGODB_URI must be a mongodb:// or mongodb+srv:// connection string',
+      'DATABASE_URL must be a postgres:// or postgresql:// connection string',
   })
-  MONGODB_URI: string;
+  DATABASE_URL: string;
 
   /**
    * HS256 secret that customer `Token` headers are signed with. Kept exactly as

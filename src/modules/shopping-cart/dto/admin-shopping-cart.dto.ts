@@ -78,8 +78,8 @@ export class AdminCartListQueryDto extends AdminPageQueryDto {
 
 /** A line of a cart or wishlist, priced as it would be now. */
 export class AdminCartLineDto {
-  @ApiProperty({ example: '6750a1f0c2a4b9e3d1f0a123' })
-  lineId: string;
+  @ApiProperty({ example: 42 })
+  lineId: number;
 
   @ApiProperty({ example: 1003 })
   productId: number;

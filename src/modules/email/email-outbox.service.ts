@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { ClientSession } from 'mongoose';
+
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../../database/id-sequence.service.js';
 import type { AppConfig } from '../../config/configuration.js';
+import type { Transaction } from '../../database/transaction-runner.js';
 import { BackgroundWork } from './background-work.js';
 import { EmailDispatcher } from './email-dispatcher.service.js';
 import type { EmailMessage, StoreIdentity } from './email-message.js';
@@ -78,11 +79,8 @@ export class EmailOutbox {
   }
 
   /** Saves prepared emails, in the caller's transaction when given one. */
-  save(
-    prepared: readonly QueuedEmailInput[],
-    session?: ClientSession,
-  ): Promise<void> {
-    return this.emails.insertMany(prepared, session);
+  save(prepared: readonly QueuedEmailInput[], tx?: Transaction): Promise<void> {
+    return this.emails.insertMany(prepared, tx);
   }
 
   /** Prepares and saves, outside any transaction, and sends them soon. */

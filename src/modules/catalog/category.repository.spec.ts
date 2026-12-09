@@ -1,120 +1,91 @@
-import { getModelToken } from '@nestjs/mongoose';
-import { Test } from '@nestjs/testing';
-import { Mongoose, mongo } from 'mongoose';
-import {
-  categories,
-  without,
-} from '../../../test/fixtures/catalog.fixtures.js';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { IdSequenceService } from '../../database/id-sequence.service.js';
+import { categories } from '../../database/schema/catalog.js';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '../../database/testing/test-database.js';
 import { DuplicateSeNameError } from './catalog.errors.js';
-import { CategoryRepository } from './category.repository.js';
-import { Category, CategorySchema } from './schemas/category.schema.js';
+import {
+  CategoryRepository,
+  type CategoryInput,
+} from './category.repository.js';
 
-const exec = <T>(value: T) => ({ exec: () => Promise.resolve(value) });
-const NOT_DELETED = { deleted: { $ne: true } };
+const input = (
+  name: string,
+  extra: Partial<CategoryInput> = {},
+): CategoryInput => ({
+  name,
+  seName: name.toLowerCase(),
+  description: null,
+  parentCategoryId: null,
+  pictureUrl: null,
+  published: true,
+  displayOrder: 0,
+  showOnHomepage: false,
+  includeInTopMenu: true,
+  ...extra,
+});
 
 describe('CategoryRepository', () => {
-  const Model = new Mongoose().model(Category.name, CategorySchema);
-  const model = {
-    find: vi.fn(),
-    findOne: vi.fn(),
-    create: vi.fn(),
-    findOneAndUpdate: vi.fn(),
-    updateMany: vi.fn(),
-  };
-  const ids = { next: vi.fn() };
-  let repository: CategoryRepository;
-  const notebooks = without(categories()[2], 'categoryId', 'deleted');
+  let testDb: TestDatabase;
+  let repo: CategoryRepository;
 
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+    repo = new CategoryRepository(testDb.db, new IdSequenceService(testDb.db));
+  });
+  afterAll(() => testDb.close());
   beforeEach(async () => {
-    vi.resetAllMocks();
-    const moduleRef = await Test.createTestingModule({
-      providers: [
-        CategoryRepository,
-        { provide: getModelToken(Category.name), useValue: model },
-        { provide: IdSequenceService, useValue: ids },
-      ],
-    }).compile();
-    repository = moduleRef.get(CategoryRepository);
+    await testDb.db.delete(categories);
   });
 
-  it('loads every category not deleted, in display order, with defaults', async () => {
-    const sort = vi
-      .fn()
-      .mockReturnValue(
-        exec([Model.hydrate({ categoryId: 9, name: 'Raw', seName: 'raw' })]),
-      );
-    model.find.mockReturnValue({ sort });
-
-    await expect(repository.findAll()).resolves.toEqual([
-      expect.objectContaining({
-        categoryId: 9,
-        parentCategoryId: null,
-        published: true,
-        includeInTopMenu: true,
-      }),
-    ]);
-    expect(model.find).toHaveBeenCalledWith(NOT_DELETED);
-    expect(sort).toHaveBeenCalledWith({
-      displayOrder: 1,
-      name: 1,
-      categoryId: 1,
+  it('creates with a public id and lowercases the seName', async () => {
+    const created = await repo.create(input('Pens', { seName: ' PENS ' }));
+    expect(created.seName).toBe('pens');
+    expect(created.categoryId).toBeGreaterThan(0);
+    expect(await repo.findById(created.categoryId)).toMatchObject({
+      name: 'Pens',
     });
   });
 
-  it('creates a category under the next category id', async () => {
-    ids.next.mockResolvedValue(8);
-    model.create.mockResolvedValue(
-      Model.hydrate({ ...notebooks, categoryId: 8 }),
+  it('rejects a duplicate seName', async () => {
+    await repo.create(input('Pens'));
+    await expect(
+      repo.create(input('Other', { seName: 'pens' })),
+    ).rejects.toBeInstanceOf(DuplicateSeNameError);
+  });
+
+  it('finds the seName family, deleted ones included', async () => {
+    const a = await repo.create(input('Pens'));
+    await repo.create(input('Pens 2', { seName: 'pens-2' }));
+    await repo.create(input('Pencils', { seName: 'pencils' }));
+    await repo.softDelete(a.categoryId);
+    const family = await repo.findSeNameFamily('pens');
+    expect(family.map((f) => f.seName).sort()).toEqual(['pens', 'pens-2']);
+  });
+
+  it('soft-delete hides the category and moves children up', async () => {
+    const root = await repo.create(input('Root'));
+    const mid = await repo.create(
+      input('Mid', { parentCategoryId: root.categoryId }),
     );
-
-    await expect(repository.create(notebooks)).resolves.toMatchObject({
-      categoryId: 8,
-      name: 'Notebooks',
-    });
-    expect(ids.next).toHaveBeenCalledWith('categoryId');
-  });
-
-  it('reports a seName another category uses', async () => {
-    model.findOneAndUpdate.mockReturnValue({
-      exec: () =>
-        Promise.reject(
-          new mongo.MongoServerError({
-            message: 'E11000',
-            code: 11000,
-            keyPattern: { seName: 1 },
-          }),
-        ),
-    });
-
-    await expect(repository.update(4, notebooks)).rejects.toEqual(
-      new DuplicateSeNameError('notebooks'),
+    const leaf = await repo.create(
+      input('Leaf', { parentCategoryId: mid.categoryId }),
+    );
+    expect(await repo.softDelete(mid.categoryId)).toBe(true);
+    expect(await repo.softDelete(mid.categoryId)).toBe(false);
+    expect(await repo.findById(mid.categoryId)).toBeNull();
+    expect((await repo.findById(leaf.categoryId))?.parentCategoryId).toBe(
+      root.categoryId,
     );
   });
 
-  describe('softDelete', () => {
-    it('moves the subcategories up to the parent of the deleted category', async () => {
-      model.findOneAndUpdate.mockReturnValue({
-        lean: () => exec({ categoryId: 6, parentCategoryId: 1 }),
-      });
-      model.updateMany.mockReturnValue(exec({}));
-
-      await expect(repository.softDelete(6)).resolves.toBe(true);
-      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-        { categoryId: 6, ...NOT_DELETED },
-        { $set: { deleted: true } },
-      );
-      expect(model.updateMany).toHaveBeenCalledWith(
-        { parentCategoryId: 6, ...NOT_DELETED },
-        { $set: { parentCategoryId: 1 } },
-      );
-    });
-
-    it('reports a category that does not exist', async () => {
-      model.findOneAndUpdate.mockReturnValue({ lean: () => exec(null) });
-
-      await expect(repository.softDelete(6)).resolves.toBe(false);
-      expect(model.updateMany).not.toHaveBeenCalled();
-    });
+  it('updates and lists in display order', async () => {
+    const b = await repo.create(input('B', { displayOrder: 2 }));
+    await repo.create(input('A', { displayOrder: 1 }));
+    expect(await repo.update(999, input('X'))).toBeNull();
+    await repo.update(b.categoryId, input('B', { displayOrder: 0 }));
+    expect((await repo.findAll()).map((c) => c.name)).toEqual(['B', 'A']);
   });
 });

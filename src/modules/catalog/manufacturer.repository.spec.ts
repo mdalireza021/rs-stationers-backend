@@ -1,69 +1,84 @@
-import { getModelToken } from '@nestjs/mongoose';
-import { Test } from '@nestjs/testing';
-import { Mongoose } from 'mongoose';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { IdSequenceService } from '../../database/id-sequence.service.js';
-import { ManufacturerRepository } from './manufacturer.repository.js';
+import { manufacturers } from '../../database/schema/catalog.js';
 import {
-  Manufacturer,
-  ManufacturerSchema,
-} from './schemas/manufacturer.schema.js';
+  createTestDatabase,
+  type TestDatabase,
+} from '../../database/testing/test-database.js';
+import { DuplicateSeNameError } from './catalog.errors.js';
+import {
+  ManufacturerRepository,
+  type ManufacturerInput,
+} from './manufacturer.repository.js';
 
-const exec = <T>(value: T) => ({ exec: () => Promise.resolve(value) });
-const VISIBLE = { published: true, deleted: { $ne: true } };
+const input = (
+  name: string,
+  extra: Partial<ManufacturerInput> = {},
+): ManufacturerInput => ({
+  name,
+  seName: name.toLowerCase(),
+  description: null,
+  pictureUrl: null,
+  published: true,
+  displayOrder: 0,
+  ...extra,
+});
 
 describe('ManufacturerRepository', () => {
-  const Model = new Mongoose().model(Manufacturer.name, ManufacturerSchema);
-  const model = { find: vi.fn(), findOne: vi.fn(), updateOne: vi.fn() };
-  let repository: ManufacturerRepository;
+  let testDb: TestDatabase;
+  let repo: ManufacturerRepository;
 
-  beforeEach(async () => {
-    vi.resetAllMocks();
-    const moduleRef = await Test.createTestingModule({
-      providers: [
-        ManufacturerRepository,
-        { provide: getModelToken(Manufacturer.name), useValue: model },
-        { provide: IdSequenceService, useValue: { next: vi.fn() } },
-      ],
-    }).compile();
-    repository = moduleRef.get(ManufacturerRepository);
-  });
-
-  it('lists the published brands, not deleted, in display order', async () => {
-    const sort = vi
-      .fn()
-      .mockReturnValue(
-        exec([Model.hydrate({ manufacturerId: 6, name: 'M', seName: 'm' })]),
-      );
-    model.find.mockReturnValue({ sort });
-
-    await expect(repository.findPublished()).resolves.toEqual([
-      expect.objectContaining({ manufacturerId: 6, description: null }),
-    ]);
-    expect(model.find).toHaveBeenCalledWith(VISIBLE);
-    expect(sort).toHaveBeenCalledWith({
-      displayOrder: 1,
-      name: 1,
-      manufacturerId: 1,
-    });
-  });
-
-  it('finds a published brand by id', async () => {
-    model.findOne.mockReturnValue(exec(null));
-
-    await expect(repository.findPublishedById(6)).resolves.toBeNull();
-    expect(model.findOne).toHaveBeenCalledWith({
-      manufacturerId: 6,
-      ...VISIBLE,
-    });
-  });
-
-  it('soft-deletes a brand, reporting one that does not exist', async () => {
-    model.updateOne.mockReturnValue(exec({ matchedCount: 0 }));
-
-    await expect(repository.softDelete(6)).resolves.toBe(false);
-    expect(model.updateOne).toHaveBeenCalledWith(
-      { manufacturerId: 6, deleted: { $ne: true } },
-      { $set: { deleted: true } },
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+    repo = new ManufacturerRepository(
+      testDb.db,
+      new IdSequenceService(testDb.db),
     );
+  });
+  afterAll(() => testDb.close());
+  beforeEach(async () => {
+    await testDb.db.delete(manufacturers);
+  });
+
+  it('hides unpublished and deleted brands from the storefront reads', async () => {
+    const shown = await repo.create(input('Pilot'));
+    const hidden = await repo.create(input('Hidden', { published: false }));
+    const gone = await repo.create(input('Gone'));
+    await repo.softDelete(gone.manufacturerId);
+
+    expect((await repo.findPublished()).map((m) => m.name)).toEqual(['Pilot']);
+    expect(await repo.findPublishedById(hidden.manufacturerId)).toBeNull();
+    expect(
+      (
+        await repo.findPublishedByIds([
+          shown.manufacturerId,
+          gone.manufacturerId,
+        ])
+      ).length,
+    ).toBe(1);
+    expect(await repo.findPublishedByIds([])).toEqual([]);
+    expect((await repo.findAll()).map((m) => m.name).sort()).toEqual([
+      'Hidden',
+      'Pilot',
+    ]);
+  });
+
+  it('rejects a duplicate seName and finds the family', async () => {
+    await repo.create(input('Pilot'));
+    await expect(
+      repo.create(input('P2', { seName: 'pilot' })),
+    ).rejects.toBeInstanceOf(DuplicateSeNameError);
+    await repo.create(input('P3', { seName: 'pilot-2' }));
+    expect((await repo.findSeNameFamily('pilot')).length).toBe(2);
+  });
+
+  it('updates and reports missing rows', async () => {
+    const m = await repo.create(input('Pilot'));
+    expect(
+      (await repo.update(m.manufacturerId, input('Pilot', { displayOrder: 5 })))
+        ?.displayOrder,
+    ).toBe(5);
+    expect(await repo.update(999, input('X'))).toBeNull();
+    expect(await repo.softDelete(999)).toBe(false);
   });
 });

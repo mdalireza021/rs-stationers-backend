@@ -11,7 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import type { AppConfig } from '../../config/configuration.js';
 import type { AuthenticatedCustomer } from '../auth/interfaces/authenticated-customer.interface.js';
-import { MongoThrottlerStorage } from './mongo-throttler.storage.js';
+import { RateLimitStorage } from './rate-limit.storage.js';
 
 export const TOO_MANY_REQUESTS_MESSAGE = 'Too many requests; try again later';
 
@@ -49,7 +49,7 @@ function rateLimitKey(context: ExecutionContext, tracker: string): string {
 type CountedRequest = IncomingMessage & Record<string, unknown>;
 
 /**
- * Counts the requests of routes marked `@RateLimit()` in MongoDB and answers
+ * Counts the requests of routes marked `@RateLimit()` in PostgreSQL and answers
  * 429 with `Retry-After` (seconds) once a caller is past the limit. Other
  * routes pass without a database round trip. `RATE_LIMIT_ENABLED=false`
  * turns it off, e.g. for load tests.
@@ -62,7 +62,7 @@ type CountedRequest = IncomingMessage & Record<string, unknown>;
 export class RateLimitGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly storage: MongoThrottlerStorage,
+    private readonly storage: RateLimitStorage,
     private readonly config: ConfigService<AppConfig, true>,
   ) {}
 

@@ -26,7 +26,7 @@ export function toAdminCustomerSummaryDto(
     active: customer.active !== false,
     lockedOut: !!customer.lockedUntil && customer.lockedUntil > now,
     deleted: customer.deleted === true,
-    createdAt: customer.createdAt,
+    createdAt: customer.createdAt as Date, // stamped by the database
   };
 }
 
@@ -48,7 +48,7 @@ export function toAdminCustomerDto(
     failedLoginAttempts: customer.failedLoginAttempts,
     lockedUntil: customer.lockedUntil,
     passwordChangedAt: customer.passwordChangedAt ?? null,
-    updatedAt: customer.updatedAt,
+    updatedAt: customer.updatedAt as Date, // stamped by the database
     deletedAt: customer.deletedAt ?? null,
     deletedEmail: customer.deletedEmail ?? null,
     deletedPhone: customer.deletedPhone ?? null,

@@ -1,22 +1,26 @@
-import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
-import { Order } from '../../src/modules/order/schemas/order.schema.js';
+import { eq } from 'drizzle-orm';
+import { products } from '../../src/database/schema/catalog.js';
+import { orders } from '../../src/database/schema/order.js';
 import { eraser } from '../fixtures/catalog.fixtures.js';
 import { ok, statuses, TestApp } from './support/test-app.js';
 
 const ERASER = 1003;
 
-/** Order edits against MongoDB: stock and versions under racing requests. */
-describe('Order edits against MongoDB', () => {
+/** Order edits against PostgreSQL: stock and versions under racing requests. */
+describe('Order edits against PostgreSQL', () => {
   let store: TestApp;
   let admin: string;
   const stockOf = async () =>
-    (await store
-      .model<Product>(Product.name)
-      .findOne({ productId: ERASER })
-      .lean()
-      .exec())!.stockQuantity;
+    (
+      await store.db
+        .select({ stock: products.stockQuantity })
+        .from(products)
+        .where(eq(products.productId, ERASER))
+    )[0].stock;
   const orderOf = async (orderId: number) =>
-    (await store.model<Order>(Order.name).findOne({ orderId }).lean().exec())!;
+    (
+      await store.db.select().from(orders).where(eq(orders.orderId, orderId))
+    )[0];
 
   /** Customer `n` orders `quantity` erasers; returns the order's id. */
   const placeOrder = async (n: number, quantity: number): Promise<number> => {
@@ -47,16 +51,14 @@ describe('Order edits against MongoDB', () => {
   });
 
   it('gives the last unit to one of an edit and a checkout racing for it', async () => {
-    await store
-      .model<Product>(Product.name)
-      .create(eraser({ stockQuantity: 2 }));
+    await store.insertProducts(eraser({ stockQuantity: 2 }));
     const orderId = await placeOrder(1, 1);
     const shopper = await store.customer(2);
     await store.addToCart(shopper, ERASER, 1).expect(ok);
     const { updatedAt } = await orderOf(orderId);
 
     const responses = await Promise.all([
-      editItems(orderId, updatedAt!, 2),
+      editItems(orderId, updatedAt, 2),
       store.confirm(shopper, 'order-key-2'),
     ]);
 
@@ -68,13 +70,11 @@ describe('Order edits against MongoDB', () => {
   });
 
   it('puts back the edited quantities when the order is then cancelled', async () => {
-    await store
-      .model<Product>(Product.name)
-      .create(eraser({ stockQuantity: 10 }));
+    await store.insertProducts(eraser({ stockQuantity: 10 }));
     const orderId = await placeOrder(1, 2);
     expect(await stockOf()).toBe(8);
 
-    await editItems(orderId, (await orderOf(orderId)).updatedAt!, 5).expect(ok);
+    await editItems(orderId, (await orderOf(orderId)).updatedAt, 5).expect(ok);
     expect(await stockOf()).toBe(5);
 
     await store
@@ -84,15 +84,13 @@ describe('Order edits against MongoDB', () => {
   });
 
   it('saves one of two edits of the same version', async () => {
-    await store
-      .model<Product>(Product.name)
-      .create(eraser({ stockQuantity: 10 }));
+    await store.insertProducts(eraser({ stockQuantity: 10 }));
     const orderId = await placeOrder(1, 2);
     const { updatedAt } = await orderOf(orderId);
 
     const codes = await statuses([
-      editItems(orderId, updatedAt!, 3),
-      editItems(orderId, updatedAt!, 6),
+      editItems(orderId, updatedAt, 3),
+      editItems(orderId, updatedAt, 6),
     ]);
 
     expect(codes).toEqual([200, 409]);

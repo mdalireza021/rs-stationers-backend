@@ -1,11 +1,12 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
-import { Counter } from './schemas/counter.schema.js';
+import { Inject, Injectable } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import { DATABASE } from './database.constants.js';
+import type { Database } from './database.module.js';
+import { counters } from './schema/counters.js';
 
 /**
- * Named sequences in the `counters` collection. Each name is one document;
- * existing ones must keep their name (customers use `customerId`).
+ * Named sequences in the `counters` table. Each name is one row; existing
+ * ones must keep their name (customers use `customerId`).
  */
 export const ID_SEQUENCES = {
   CUSTOMER: 'customerId',
@@ -29,26 +30,18 @@ export type IdSequenceName = (typeof ID_SEQUENCES)[keyof typeof ID_SEQUENCES];
 
 /**
  * Hands out the public numeric ids (`customerId`, `districtId`, ...) that
- * clients see instead of MongoDB `_id`s. Atomic, so concurrent requests on
- * different serverless instances never get the same id.
+ * clients see. Atomic (one upsert statement), so concurrent requests on
+ * different serverless instances never get the same id. Runs outside any
+ * transaction on purpose: a rolled-back request leaves a gap, never a clash.
  */
 @Injectable()
 export class IdSequenceService {
-  constructor(
-    @InjectModel(Counter.name) private readonly counters: Model<Counter>,
-  ) {}
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   /** The next id of the sequence: 1, 2, 3, ... */
   async next(name: IdSequenceName): Promise<number> {
-    const counter = await this.counters
-      .findOneAndUpdate(
-        { _id: name },
-        { $inc: { seq: 1 } },
-        { upsert: true, returnDocument: 'after' },
-      )
-      .lean<Counter>()
-      .exec();
-    return counter.seq;
+    const [id] = await this.reserve(name, 1);
+    return id;
   }
 
   /**
@@ -57,15 +50,15 @@ export class IdSequenceService {
    */
   async reserve(name: IdSequenceName, count: number): Promise<number[]> {
     if (count <= 0) return [];
-    const counter = await this.counters
-      .findOneAndUpdate(
-        { _id: name },
-        { $inc: { seq: count } },
-        { upsert: true, returnDocument: 'after' },
-      )
-      .lean<Counter>()
-      .exec();
-    const first = counter.seq - count + 1;
+    const [row] = await this.db
+      .insert(counters)
+      .values({ name, seq: count })
+      .onConflictDoUpdate({
+        target: counters.name,
+        set: { seq: sql`${counters.seq} + ${count}` },
+      })
+      .returning({ seq: counters.seq });
+    const first = row.seq - count + 1;
     return Array.from({ length: count }, (_, i) => first + i);
   }
 
@@ -75,8 +68,12 @@ export class IdSequenceService {
    * again.
    */
   async ensureAtLeast(name: IdSequenceName, value: number): Promise<void> {
-    await this.counters
-      .updateOne({ _id: name }, { $max: { seq: value } }, { upsert: true })
-      .exec();
+    await this.db
+      .insert(counters)
+      .values({ name, seq: value })
+      .onConflictDoUpdate({
+        target: counters.name,
+        set: { seq: sql`greatest(${counters.seq}, ${value})` },
+      });
   }
 }

@@ -11,7 +11,7 @@ import type {
 /** A cart line as it will be ordered. */
 export interface PlannedLine {
   /** The cart line it comes from, removed when the order is placed. */
-  cartLineId: string;
+  cartLineId: number;
   item: OrderItem;
 }
 

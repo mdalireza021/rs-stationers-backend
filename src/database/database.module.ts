@@ -1,59 +1,70 @@
-import { Logger, Module } from '@nestjs/common';
+import {
+  Global,
+  Inject,
+  Logger,
+  Module,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { MongooseModule } from '@nestjs/mongoose';
-import { MongooseError, type Connection } from 'mongoose';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import pg from 'pg';
 import type { AppConfig } from '../config/configuration.js';
 import { redactCredentials } from '../common/utils/redact.util.js';
 import {
-  CONNECTION_RETRY_ATTEMPTS,
-  CONNECTION_RETRY_DELAY_MS,
+  CONNECTION_TIMEOUT_MS,
+  DATABASE,
+  IDLE_TIMEOUT_MS,
   MAX_POOL_SIZE,
-  SERVER_SELECTION_TIMEOUT_MS,
+  PG_POOL,
 } from './database.constants.js';
 
-const logger = new Logger('MongoDB');
+/** Any Drizzle PostgreSQL database: `pg` in production, PGlite in tests. */
+export type Database = PgDatabase<PgQueryResultHKT>;
 
-function attachConnectionLogging(connection: Connection): void {
-  connection.on('connected', () =>
-    logger.log(`Connected to database "${connection.name}"`),
-  );
-  connection.on('disconnected', () => logger.warn('Disconnected'));
-  connection.on('reconnected', () => logger.log('Reconnected'));
-  connection.on('error', (error: Error) =>
-    logger.error(`Connection error: ${redactCredentials(error.message)}`),
-  );
-}
+const logger = new Logger('Postgres');
 
 /**
- * Owns the single application-wide MongoDB connection. The connection is
- * created once when the Nest application boots; in a serverless runtime the
- * booted application (and therefore this connection pool) is reused across
- * warm invocations instead of reconnecting per request.
+ * Owns the single application-wide PostgreSQL pool. It is created once when
+ * the Nest application boots; in a serverless runtime the booted application
+ * (and this pool) is reused across warm invocations. Point `DATABASE_URL` at
+ * Neon's pooled (`-pooler`) host in production.
  */
+@Global()
 @Module({
-  imports: [
-    MongooseModule.forRootAsync({
+  providers: [
+    {
+      provide: PG_POOL,
       inject: [ConfigService],
-      useFactory: (config: ConfigService<AppConfig, true>) => {
+      useFactory: (config: ConfigService<AppConfig, true>): pg.Pool => {
         const app = config.get('app', { infer: true });
-        return {
-          uri: config.get('database.uri', { infer: true }),
-          appName: app.name,
-          serverSelectionTimeoutMS: SERVER_SELECTION_TIMEOUT_MS,
-          maxPoolSize: MAX_POOL_SIZE,
-          // Build indexes automatically only outside production; create them
-          // deliberately (migration / release step) in production.
-          autoIndex: !app.isProduction,
-          retryAttempts: CONNECTION_RETRY_ATTEMPTS,
-          retryDelay: CONNECTION_RETRY_DELAY_MS,
-          onConnectionCreate: attachConnectionLogging,
-          connectionErrorFactory: (error: MongooseError) =>
-            new MongooseError(
-              `Unable to connect to MongoDB: ${redactCredentials(error.message)}`,
-            ),
-        };
+        const pool = new pg.Pool({
+          connectionString: config.get('database.url', { infer: true }),
+          application_name: app.name,
+          max: MAX_POOL_SIZE,
+          connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+          idleTimeoutMillis: IDLE_TIMEOUT_MS,
+        });
+        // An idle client erroring (e.g. Neon suspending the compute) must not
+        // crash the process.
+        pool.on('error', (error: Error) =>
+          logger.error(`Pool error: ${redactCredentials(error.message)}`),
+        );
+        return pool;
       },
-    }),
+    },
+    {
+      provide: DATABASE,
+      inject: [PG_POOL],
+      useFactory: (pool: pg.Pool): Database => drizzle(pool),
+    },
   ],
+  exports: [DATABASE, PG_POOL],
 })
-export class DatabaseModule {}
+export class DatabaseModule implements OnApplicationShutdown {
+  constructor(@Inject(PG_POOL) private readonly pool: pg.Pool) {}
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.pool.end();
+  }
+}

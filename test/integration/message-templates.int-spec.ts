@@ -1,6 +1,7 @@
 import { EmailTemplate } from '../../src/modules/email/email-message.js';
 import { MessageTemplateService } from '../../src/modules/email/message-template.service.js';
-import { MessageTemplateRecord } from '../../src/modules/email/schemas/message-template.schema.js';
+import { eq } from 'drizzle-orm';
+import { messageTemplates } from '../../src/database/schema/email.js';
 import { ok, statuses, TestApp } from './support/test-app.js';
 
 const SHIPPED = EmailTemplate.OrderShipped;
@@ -37,10 +38,10 @@ describe('Message templates against MongoDB', () => {
     ]);
     expect(codes).toEqual([200, 200, 200]);
 
-    const saved = await store
-      .model<MessageTemplateRecord>(MessageTemplateRecord.name)
-      .find({ name: SHIPPED })
-      .lean();
+    const saved = await store.db
+      .select()
+      .from(messageTemplates)
+      .where(eq(messageTemplates.name, SHIPPED));
     expect(saved).toHaveLength(1);
 
     const res = await store.call('get', '/admin/message-templates', {

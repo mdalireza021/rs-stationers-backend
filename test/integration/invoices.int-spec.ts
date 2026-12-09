@@ -1,4 +1,3 @@
-import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
 import { eraser } from '../fixtures/catalog.fixtures.js';
 import { pdfText } from '../fixtures/pdf.js';
 import { ok, TestApp } from './support/test-app.js';
@@ -31,9 +30,7 @@ describe('Order invoices', () => {
   });
 
   it('sends the customer and an administrator the PDF', async () => {
-    await store
-      .model<Product>(Product.name)
-      .create(eraser({ stockQuantity: 10 }));
+    await store.insertProducts(eraser({ stockQuantity: 10 }));
     const admin = await store.admin(9);
     const token = await store.customer(1);
     await store.addToCart(token, 1003, 2).expect(ok);

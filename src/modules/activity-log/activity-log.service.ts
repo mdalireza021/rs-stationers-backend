@@ -64,6 +64,6 @@ function toEntryDto(entry: ActivityLog): AdminActivityLogEntryDto {
     params: entry.params ?? {},
     query: entry.query ?? {},
     ipAddress: entry.ipAddress,
-    createdAt: entry.createdAt!,
+    createdAt: entry.createdAt,
   };
 }

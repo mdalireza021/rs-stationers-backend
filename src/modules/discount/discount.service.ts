@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { ClientSession } from 'mongoose';
+import type { Transaction } from '../../database/transaction-runner.js';
 import type { CartOwner, Shopper } from '../shopping-cart/cart-owner.js';
 import {
   CartStateRepository,
@@ -82,7 +82,7 @@ const cannotUse = (...errors: string[]): BadRequestException =>
 /**
  * Which discounts a shopper gets, their coupon codes, and the usage that
  * enforces discount limits, as nopCommerce's discount service. Discounts are
- * read from MongoDB on every request (no in-memory cache), so an
+ * read from PostgreSQL on every request (no in-memory cache), so an
  * administrator's change applies at once.
  */
 @Injectable()
@@ -237,7 +237,7 @@ export class DiscountService {
   }
 
   /** Forgets the owner's coupon codes, in the order's transaction. */
-  clearCoupons(owner: CartOwner, session: ClientSession): Promise<void> {
+  clearCoupons(owner: CartOwner, session: Transaction): Promise<void> {
     return this.cartStates.clearCouponCodes(owner, session);
   }
 
@@ -252,7 +252,7 @@ export class DiscountService {
     order: DiscountedOrder,
     uses: readonly DiscountUse[],
     now: Date,
-    session: ClientSession,
+    session: Transaction,
   ): Promise<void> {
     if (uses.length === 0) return;
     const discounts = new Map(
@@ -318,7 +318,7 @@ export class DiscountService {
    * order took from it, if it took one. Deleting makes a second call give
    * back nothing.
    */
-  async giveBackUses(orderId: number, session: ClientSession): Promise<void> {
+  async giveBackUses(orderId: number, session: Transaction): Promise<void> {
     const usages = await this.usages.deleteByOrder(orderId, session);
     const idsWhere = (counted: boolean | undefined) =>
       usages

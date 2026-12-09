@@ -11,8 +11,8 @@ account identifiers are written here; env vars are named, never valued. Read
 | API        | Vercel project `rs-stationers-api`, production alias **https://rs-stationers-api.vercel.app**                                           | One Fluid-compute function, Node 22, region near Mumbai                                                               |
 | Swagger UI | `/api/docs` (JSON `/api/docs-json`)                                                                                                     | Public, because `SWAGGER_ENABLED=true`                                                                                |
 | Health     | `/api/v1/health`                                                                                                                        | 200 with `database: "connected"`                                                                                      |
-| Database   | MongoDB Atlas, free **M0** cluster (AWS Mumbai), database `rs_stationers`                                                               | A dedicated database user with read/write on any database. Network access `0.0.0.0/0` because Vercel has no fixed IPs |
-| Email job  | Vercel Cron daily at 02:00 UTC (`vercel.json`) and an optional GitHub Actions run every 5 minutes (`.github/workflows/send-emails.yml`) | No-op until SMTP is configured                                                                                        |
+| Database   | PostgreSQL 17 on **Neon**, one project with a `production` branch (and a `dev` branch for testing)                                      | Vercel connects through Neon's pooled (`-pooler`) host; migrations use the direct host. Neon accepts connections from anywhere (TLS) |
+| Jobs       | Vercel Cron: email job daily at 02:00 UTC and the expiry purge daily at 03:00 UTC (`vercel.json`) and an optional GitHub Actions run every 5 minutes (`.github/workflows/send-emails.yml`) | No-op until SMTP is configured                                                                                        |
 | Source     | GitHub repository, branch `feat/admin-nop-parity` (not merged to `main` yet)                                                            | The deployed code was uploaded with the Vercel CLI, not built from GitHub                                             |
 
 The production alias is public. The per-deployment URLs (`rs-stationers-<hash>-....vercel.app`) sit
@@ -25,7 +25,7 @@ Set in Vercel → Project Settings → Environment Variables (Production). Meani
 
 | Set | Variable                                                                                  | Note                                                                                                                  |
 | --- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| yes | `MONGODB_URI`                                                                             | Atlas `mongodb+srv://` string with the database name `rs_stationers`. Sensitive                                       |
+| yes | `DATABASE_URL`                                                                            | Neon's **pooled** connection string (host contains `-pooler`, `sslmode=require`). Sensitive                           |
 | yes | `JWT_SECRET`                                                                              | Random, 32+ bytes. Rotating it signs every customer out. Sensitive                                                    |
 | yes | `CRON_SECRET`                                                                             | Random, 16+ characters. Sensitive                                                                                     |
 | yes | `NODE_ENV`                                                                                | `production` (required, Vercel sets `VERCEL_ENV=production`)                                                          |
@@ -89,20 +89,22 @@ curl -s -o /dev/null -w '%{http_code}\n' https://rs-stationers-api.vercel.app/ap
 # open it in a browser and check that the page is not blank (see gotchas: Swagger UI assets)
 ```
 
-First request after a quiet period takes a few seconds (cold start plus the MongoDB handshake).
+First request after a quiet period takes a few seconds (cold start plus the database handshake; Neon may also be waking from idle).
 
-### Indexes (after any schema change)
+### Migrations (after any schema change)
 
 ```bash
-npm run build && NODE_ENV=production npm run db:indexes
+npm run build && node --env-file=.env.production.local dist/scripts/migrate.js
 ```
 
-Prints a summary and exits 1 if a collection failed. Required in production; see
-[data-model.md](data-model.md#indexes-in-production).
+`.env.production.local` (git-ignored) holds `DATABASE_URL_UNPOOLED`, Neon's **direct** connection
+string; a pooled connection is not suited to schema changes. Safe to re-run. Run it **before** the
+deploy that needs the new schema. See [data-model.md](data-model.md#migrations).
 
 ### Seed data
 
 ```bash
+# each with the production DATABASE_URL in the environment, e.g. node --env-file=.env.production.local ...
 npm run build && NODE_ENV=production npm run db:seed:directory   # districts and cities, safe to re-run
 NODE_ENV=production npm run db:seed:topics                        # system content pages, safe to re-run
 NODE_ENV=production npm run db:seed -- --force --allow-remote     # DEMO catalog: only on an empty store
@@ -141,18 +143,25 @@ npx vercel@68.6.0 inspect <deployment-url> --logs                          # bui
 3. Redeploy. For `CRON_SECRET` also update the GitHub secret of the same name.
 4. Rotating `JWT_SECRET` signs out every customer and admin.
 
-To change the Atlas database user's password: Atlas → Database Access → Edit, update `MONGODB_URI`
-in Vercel and in your local ignored file, redeploy.
+To change the database password: Neon console → the project's Roles → reset the password, update
+`DATABASE_URL` in Vercel and `DATABASE_URL_UNPOOLED` in your local ignored file, redeploy.
 
-## MongoDB Atlas notes
+## Neon notes
 
-- Free M0: 512 MB, shared, about 500 connections. A free cluster that sees no activity is **paused**
-  by Atlas, and an old paused M0 may be impossible to resume ("backup snapshot is too old"; this
-  happened to an earlier cluster). Resume it promptly if it pauses, or upgrade for a real store.
-- Orders need a replica set (transactions). Every Atlas cluster is one.
-- Back up before destructive work; M0 has no scheduled backups. Use `mongodump` against the URI.
-- Tighten Network Access from `0.0.0.0/0` when you move to a plan with private networking or
-  a Vercel static-IP add-on.
+- **Set-up (once):** create a Neon project (Postgres 17, the region closest to the Vercel function),
+  copy the pooled and the direct connection strings from **Connect**, put the pooled one in Vercel
+  as `DATABASE_URL`, and keep the direct one only in `.env.production.local`. The Neon integration
+  in the Vercel dashboard can inject `DATABASE_URL` for you. Create a `dev` branch for testing so
+  production is never touched while developing.
+- **Pooled vs direct:** the app uses the pooled host (PgBouncer, transaction mode): no session
+  state, so the code uses `SET LOCAL` inside transactions and no advisory locks or session-level
+  settings. The `pg` pool is small (5 per function instance) on purpose.
+- **Idle:** on the free plan the compute scales to zero after a few minutes without traffic; the
+  first request afterwards waits for it to wake. A paid plan can keep it running.
+- **Backups:** Neon keeps a short point-in-time restore window (longer on paid plans); take a
+  branch or `pg_dump` (direct host) before destructive work.
+- **Starting over:** the migration from MongoDB loaded no data. A new database needs
+  `db:migrate`, the three seeds above as needed, and `admin:grant` for the first administrator.
 
 ## Scheduled email job
 

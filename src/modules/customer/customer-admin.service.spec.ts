@@ -7,7 +7,7 @@ import {
 import { Test } from '@nestjs/testing';
 import { csvLines } from '../../../test/fixtures/csv.js';
 import { EXPORT_READ_LIMIT } from '../../common/csv/csv-export.js';
-import type { ClientSession } from 'mongoose';
+import type { Transaction } from '../../database/transaction-runner.js';
 import { RetryLaterException } from '../../common/exceptions/retry-later.exception.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { DirectoryService } from '../directory/directory.service.js';
@@ -29,7 +29,7 @@ import type { Customer } from './schemas/customer.schema.js';
 
 const now = new Date('2026-12-04T12:00:00Z');
 const createdAt = new Date('2026-12-01T00:00:00Z');
-const session = { id: 'session' } as unknown as ClientSession;
+const session = { id: 'session' } as unknown as Transaction;
 
 const jane: Customer = {
   customerId: 7,
@@ -89,7 +89,7 @@ describe('CustomerAdminService', () => {
     passwords.hash.mockResolvedValue('new-hash');
     recovery.available = true;
     transactions.run.mockImplementation(
-      (work: (session: ClientSession) => Promise<unknown>) => work(session),
+      (work: (session: Transaction) => Promise<unknown>) => work(session),
     );
     const moduleRef = await Test.createTestingModule({
       providers: [

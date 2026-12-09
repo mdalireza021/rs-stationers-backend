@@ -1,586 +1,425 @@
-import { getModelToken } from '@nestjs/mongoose';
-import { Test } from '@nestjs/testing';
-import type { ClientSession } from 'mongoose';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { IdSequenceService } from '../../database/id-sequence.service.js';
-import { Counter } from '../../database/schemas/counter.schema.js';
+import { customers } from '../../database/schema/customer.js';
 import {
-  ADMIN_ROSTER_COUNTER,
+  createTestDatabase,
+  type TestDatabase,
+} from '../../database/testing/test-database.js';
+import { AddressType } from '../directory/address.constants.js';
+import { CustomerRole } from '../security/permissions.js';
+import {
   CustomerRepository,
+  DuplicateCustomerContactError,
   LOGIN_LOCKOUT_MS,
   MAX_FAILED_LOGIN_ATTEMPTS,
 } from './customer.repository.js';
-import type { CustomerAddressInput } from './schemas/customer-address.schema.js';
-import { Customer } from './schemas/customer.schema.js';
+import type { CustomerProfile } from './interfaces/customer-profile.interface.js';
 
-const exec = <T>(value: T) => ({ exec: () => Promise.resolve(value) });
-const lean = <T>(value: T) => ({ lean: () => exec(value) });
-
-const input: CustomerAddressInput = {
-  addressType: 1,
-  fullName: 'Jane Doe',
-  email: null,
-  phone: '+8801700000000',
-  districtId: 14,
-  cityId: 6,
-  streetAddress: 'House 12',
+const profile = (extra: Partial<CustomerProfile> = {}): CustomerProfile => ({
+  email: 'jane@example.com',
+  gender: null,
+  firstName: 'Jane',
+  lastName: 'Doe',
+  dateOfBirth: null,
+  streetAddress: null,
   zipPostalCode: null,
-};
-const now = new Date('2026-12-04T12:00:00Z');
-/** Customer 7, unless deleted: only such customers change. */
-const LIVE_7 = { customerId: 7, deleted: { $ne: true } };
-const NOT_FULL = { ...LIVE_7, 'addresses.9': { $exists: false } };
-
-/** An email or phone match as the repository writes it, for the partial index. */
-const indexed = (value: string) => ({
-  $eq: value,
-  $type: 'string',
-  $gt: '',
+  area: null,
+  districtId: 1,
+  cityId: null,
+  phone: '01711000000',
+  newsletter: null,
+  ...extra,
 });
 
-describe('CustomerRepository', () => {
-  const model = {
-    find: vi.fn(),
-    findOne: vi.fn(),
-    findOneAndUpdate: vi.fn(),
-    updateOne: vi.fn(),
-    countDocuments: vi.fn(),
-  };
-  const counters = { updateOne: vi.fn() };
-  let repository: CustomerRepository;
+const address = (extra = {}) => ({
+  addressType: AddressType.Home,
+  fullName: 'Jane Doe',
+  email: null,
+  phone: '01711000000',
+  districtId: 1,
+  cityId: null,
+  streetAddress: 'Road 1',
+  zipPostalCode: null,
+  ...extra,
+});
 
+const now = new Date('2026-06-01T12:00:00Z');
+
+describe('CustomerRepository', () => {
+  let testDb: TestDatabase;
+  let repo: CustomerRepository;
+
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+    repo = new CustomerRepository(testDb.db, new IdSequenceService(testDb.db));
+  });
+  afterAll(() => testDb.close());
   beforeEach(async () => {
-    vi.resetAllMocks();
-    const moduleRef = await Test.createTestingModule({
-      providers: [
-        CustomerRepository,
-        { provide: getModelToken(Customer.name), useValue: model },
-        { provide: getModelToken(Counter.name), useValue: counters },
-        { provide: IdSequenceService, useValue: { next: vi.fn() } },
-      ],
-    }).compile();
-    repository = moduleRef.get(CustomerRepository);
+    await testDb.db.delete(customers);
   });
 
-  describe('addAddress', () => {
-    it('takes the next address id, then adds the address, both while not full', async () => {
-      model.findOneAndUpdate.mockReturnValue(lean({ lastAddressId: 3 }));
-      model.updateOne.mockReturnValue(exec({ modifiedCount: 1 }));
+  describe('create', () => {
+    it('stores a Registered, active customer without leaking the hash', async () => {
+      const created = await repo.create(
+        profile({ email: ' Jane@Example.COM ' }),
+        'hash',
+      );
+      expect(created).toMatchObject({
+        email: 'jane@example.com',
+        roles: [CustomerRole.Registered],
+        active: true,
+        tokenVersion: 0,
+      });
+      expect(created).not.toHaveProperty('passwordHash');
+      expect(
+        await repo.findByCustomerId(created.customerId),
+      ).not.toHaveProperty('passwordHash');
+    });
 
-      await expect(repository.addAddress(7, input, 10, now)).resolves.toEqual({
-        ...input,
-        addressId: 3,
+    it('rejects a taken email or phone, but allows several without one', async () => {
+      await repo.create(profile(), 'h');
+      await expect(
+        repo.create(profile({ phone: '01800000000' }), 'h'),
+      ).rejects.toMatchObject({
+        field: 'email',
+      });
+      await expect(
+        repo.create(profile({ email: 'x@y.com' }), 'h'),
+      ).rejects.toBeInstanceOf(DuplicateCustomerContactError);
+      await repo.create(profile({ email: null, phone: null }), null);
+      await expect(
+        repo.create(profile({ email: null, phone: null }), null),
+      ).resolves.toBeTruthy();
+    });
+
+    it('finds the contact field another customer uses', async () => {
+      const a = await repo.create(profile(), 'h');
+      expect(
+        await repo.findTakenContactField({
+          email: 'JANE@example.com',
+          phone: null,
+        }),
+      ).toBe('email');
+      expect(
+        await repo.findTakenContactField({ email: null, phone: '01711000000' }),
+      ).toBe('phone');
+      expect(
+        await repo.findTakenContactField(
+          { email: 'jane@example.com', phone: null },
+          a.customerId,
+        ),
+      ).toBeNull();
+    });
+  });
+
+  describe('sign-in attempts', () => {
+    it('reserves attempts, locks on the last allowed one, and reports the lockout', async () => {
+      const c = await repo.create(profile(), 'secret-hash');
+      const key = { email: 'jane@example.com' };
+      const first = await repo.reserveLoginAttempt(key, now);
+      expect(first).toMatchObject({
+        status: 'reserved',
+        customer: { passwordHash: 'secret-hash', failedLoginAttempts: 1 },
+      });
+      for (let i = 2; i < MAX_FAILED_LOGIN_ATTEMPTS; i++)
+        await repo.reserveLoginAttempt(key, now);
+      const locking = await repo.reserveLoginAttempt(key, now);
+      expect(locking).toMatchObject({
+        status: 'reserved',
+        customer: { failedLoginAttempts: 0 },
+      });
+      const locked = await repo.reserveLoginAttempt(key, now);
+      expect(locked).toEqual({
+        status: 'locked',
+        lockedUntil: new Date(now.getTime() + LOGIN_LOCKOUT_MS),
+      });
+      const later = new Date(now.getTime() + LOGIN_LOCKOUT_MS + 1);
+      expect(
+        (await repo.reserveLoginAttempt({ customerId: c.customerId }, later))
+          .status,
+      ).toBe('reserved');
+      expect(
+        await repo.reserveLoginAttempt({ email: 'nobody@example.com' }, now),
+      ).toEqual({ status: 'unknown' });
+    });
+
+    it('never lets concurrent attempts check more passwords than allowed', async () => {
+      await repo.create(profile(), 'h');
+      const results = await Promise.all(
+        Array.from({ length: 12 }, () =>
+          repo.reserveLoginAttempt({ email: 'jane@example.com' }, now),
+        ),
+      );
+      expect(results.filter((r) => r.status === 'reserved')).toHaveLength(
+        MAX_FAILED_LOGIN_ATTEMPTS,
+      );
+    });
+
+    it('lifts the count with resetFailedLogins', async () => {
+      const c = await repo.create(profile(), 'h');
+      await repo.reserveLoginAttempt({ customerId: c.customerId }, now);
+      await repo.resetFailedLogins(c.customerId);
+      expect(
+        (await repo.findByCustomerId(c.customerId))?.failedLoginAttempts,
+      ).toBe(0);
+    });
+  });
+
+  describe('profile and password', () => {
+    it('updates the profile and reports duplicates and missing customers', async () => {
+      const a = await repo.create(profile(), 'h');
+      await repo.create(
+        profile({ email: 'b@example.com', phone: '01900000000' }),
+        'h',
+      );
+      expect(
+        (
+          await repo.updateProfile(a.customerId, profile({ firstName: 'J' }), {
+            emailChanged: false,
+          })
+        )?.firstName,
+      ).toBe('J');
+      await expect(
+        repo.updateProfile(a.customerId, profile({ email: 'b@example.com' }), {
+          emailChanged: false,
+        }),
+      ).rejects.toBeInstanceOf(DuplicateCustomerContactError);
+      expect(
+        await repo.updateProfile(999, profile(), { emailChanged: false }),
+      ).toBeNull();
+    });
+
+    it('sets a password, raising the token version each time', async () => {
+      const c = await repo.create(profile(), 'h');
+      expect(await repo.setPassword(c.customerId, 'h2', now)).toBe(1);
+      expect(await repo.setPassword(c.customerId, 'h3', now)).toBe(2);
+      expect(await repo.setPassword(999, 'x', now)).toBeNull();
+    });
+
+    it('recovers a password once with a valid, unexpired token, with a cooldown', async () => {
+      const c = await repo.create(profile(), 'h');
+      const expires = new Date(now.getTime() + 3_600_000);
+      const key = { email: 'jane@example.com' };
+      expect(
+        await repo.startPasswordRecovery(key, 'tok', expires, now, 60_000),
+      ).toMatchObject({ customerId: c.customerId });
+      expect(
+        await repo.startPasswordRecovery(key, 'tok2', expires, now, 60_000),
+      ).toBeNull();
+      expect(await repo.findByPasswordRecoveryToken('tok', now)).toMatchObject({
+        email: 'jane@example.com',
+      });
+      expect(
+        await repo.findByPasswordRecoveryToken(
+          'tok',
+          new Date(expires.getTime() + 1),
+        ),
+      ).toBeNull();
+      expect(await repo.completePasswordRecovery('tok', 'newhash', now)).toBe(
+        c.customerId,
+      );
+      expect(
+        await repo.completePasswordRecovery('tok', 'again', now),
+      ).toBeNull();
+    });
+  });
+
+  describe('address book', () => {
+    it('adds addresses under increasing ids up to the limit, ignoring the default flag unless asked', async () => {
+      const c = await repo.create(profile(), 'h');
+      const a1 = await repo.addAddress(c.customerId, address(), 2, now, true);
+      const a2 = await repo.addAddress(
+        c.customerId,
+        address({ streetAddress: 'Road 2' }),
+        2,
+        now,
+      );
+      expect(a1).toMatchObject({ addressId: 1, createdAt: now });
+      expect(a2?.addressId).toBe(2);
+      expect(await repo.addAddress(c.customerId, address(), 2, now)).toBeNull();
+      const stored = await repo.findByCustomerId(c.customerId);
+      expect(stored?.defaultAddressId).toBe(1);
+      expect(stored?.addresses).toHaveLength(2);
+      expect(stored?.addresses?.[0].createdAt).toEqual(now);
+    });
+
+    it('never exceeds the limit under concurrency', async () => {
+      const c = await repo.create(profile(), 'h');
+      const results = await Promise.all(
+        Array.from({ length: 8 }, () =>
+          repo.addAddress(c.customerId, address(), 3, now),
+        ),
+      );
+      expect(results.filter(Boolean)).toHaveLength(3);
+      expect(
+        new Set(results.filter(Boolean).map((r) => r!.addressId)).size,
+      ).toBe(3);
+    });
+
+    it('updates an address keeping its id and date, dropping legacy fields', async () => {
+      const c = await repo.create(profile(), 'h');
+      await repo.addAddress(c.customerId, address(), 5, now);
+      await testDb.db.execute(
+        (await import('drizzle-orm'))
+          .sql`update customers set addresses = jsonb_set(addresses, '{0,firstName}', '"Old"')`,
+      );
+      const saved = await repo.updateAddress(
+        c.customerId,
+        1,
+        address({ streetAddress: 'New road' }),
+        true,
+      );
+      expect(saved).toMatchObject({
+        addressId: 1,
+        streetAddress: 'New road',
         createdAt: now,
       });
-      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-        NOT_FULL,
-        { $inc: { lastAddressId: 1 } },
-        { returnDocument: 'after', projection: { lastAddressId: 1 } },
-      );
-      expect(model.updateOne).toHaveBeenCalledWith(NOT_FULL, {
-        $push: { addresses: { ...input, addressId: 3, createdAt: now } },
-      });
+      expect(saved).not.toHaveProperty('firstName');
+      expect(
+        (await repo.findByCustomerId(c.customerId))?.defaultAddressId,
+      ).toBe(1);
+      expect(await repo.updateAddress(c.customerId, 99, address())).toBeNull();
     });
 
-    it('returns null when the address book is full', async () => {
-      model.findOneAndUpdate.mockReturnValue(lean(null));
-      await expect(
-        repository.addAddress(7, input, 10, now),
-      ).resolves.toBeNull();
-      expect(model.updateOne).not.toHaveBeenCalled();
-
-      // Filled up between the two steps.
-      model.findOneAndUpdate.mockReturnValue(lean({ lastAddressId: 4 }));
-      model.updateOne.mockReturnValue(exec({ modifiedCount: 0 }));
-      await expect(
-        repository.addAddress(7, input, 10, now),
-      ).resolves.toBeNull();
-    });
-  });
-
-  it('updates the matching address in place and returns it', async () => {
-    const saved = { ...input, addressId: 2, createdAt: now };
-    model.findOneAndUpdate.mockReturnValue(lean({ addresses: [saved] }));
-
-    await expect(repository.updateAddress(7, 2, input)).resolves.toEqual(saved);
-    expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-      { ...LIVE_7, 'addresses.addressId': 2 },
-      {
-        $set: {
-          'addresses.$.addressType': 1,
-          'addresses.$.fullName': 'Jane Doe',
-          'addresses.$.email': null,
-          'addresses.$.phone': '+8801700000000',
-          'addresses.$.districtId': 14,
-          'addresses.$.cityId': 6,
-          'addresses.$.streetAddress': 'House 12',
-          'addresses.$.zipPostalCode': null,
-        },
-        $unset: {
-          'addresses.$.firstName': 1,
-          'addresses.$.lastName': 1,
-          'addresses.$.area': 1,
-        },
-      },
-      {
-        returnDocument: 'after',
-        runValidators: true,
-        projection: { addresses: { $elemMatch: { addressId: 2 } } },
-      },
-    );
-
-    model.findOneAndUpdate.mockReturnValue(lean(null));
-    await expect(repository.updateAddress(7, 5, input)).resolves.toBeNull();
-  });
-
-  it('deletes an address, reporting whether there was one', async () => {
-    model.updateOne.mockReturnValue(exec({ modifiedCount: 1 }));
-    await expect(repository.deleteAddress(7, 2)).resolves.toBe(true);
-    expect(model.updateOne).toHaveBeenCalledWith(
-      { ...LIVE_7, 'addresses.addressId': 2 },
-      { $pull: { addresses: { addressId: 2 } } },
-    );
-
-    model.updateOne.mockReturnValue(exec({ modifiedCount: 0 }));
-    await expect(repository.deleteAddress(7, 2)).resolves.toBe(false);
-  });
-
-  describe('reserveLoginAttempt', () => {
-    const returning = (customer: object | null) => {
-      const select = vi.fn().mockReturnValue(lean(customer));
-      model.findOneAndUpdate.mockReturnValue({ select });
-      return select;
-    };
-
-    it('counts the attempt in one write, locking at the last one allowed', async () => {
-      const customer = { customerId: 7, passwordHash: 'stored-hash' };
-      const select = returning(customer);
-
-      await expect(
-        repository.reserveLoginAttempt({ email: 'jane@example.com' }, now),
-      ).resolves.toEqual({ status: 'reserved', customer });
-
-      const failed = { $ifNull: ['$failedLoginAttempts', 0] };
-      const locks = { $gte: [failed, MAX_FAILED_LOGIN_ATTEMPTS - 1] };
-      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-        {
-          email: indexed('jane@example.com'),
-          $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
-        },
-        [
-          {
-            $set: {
-              failedLoginAttempts: { $cond: [locks, 0, { $add: [failed, 1] }] },
-              lockedUntil: {
-                $cond: [
-                  locks,
-                  new Date(now.getTime() + LOGIN_LOCKOUT_MS),
-                  null,
-                ],
-              },
-            },
-          },
-        ],
-        { returnDocument: 'after', updatePipeline: true },
-      );
-      expect(select).toHaveBeenCalledWith('+passwordHash');
-      expect(model.findOne).not.toHaveBeenCalled();
-    });
-
-    it('says until when sign-in stays locked', async () => {
-      returning(null);
-      const until = new Date(now.getTime() + 60_000);
-      model.findOne.mockReturnValue(lean({ lockedUntil: until }));
-
-      await expect(
-        repository.reserveLoginAttempt({ customerId: 7 }, now),
-      ).resolves.toEqual({ status: 'locked', lockedUntil: until });
-      expect(model.findOne).toHaveBeenCalledWith(
-        { customerId: 7 },
-        { lockedUntil: 1 },
-      );
-
-      // The lockout ended in between: try again in a second.
-      model.findOne.mockReturnValue(lean({ lockedUntil: now }));
-      await expect(
-        repository.reserveLoginAttempt({ customerId: 7 }, now),
-      ).resolves.toEqual({
-        status: 'locked',
-        lockedUntil: new Date(now.getTime() + 1000),
-      });
-    });
-
-    it('says when there is no such customer', async () => {
-      returning(null);
-      model.findOne.mockReturnValue(lean(null));
-
-      await expect(
-        repository.reserveLoginAttempt({ email: 'nobody@example.com' }, now),
-      ).resolves.toEqual({ status: 'unknown' });
-      expect(model.findOne).toHaveBeenCalledWith(
-        { email: indexed('nobody@example.com') },
-        { lockedUntil: 1 },
-      );
-    });
-  });
-
-  it('records a password change, raises the token version and clears the lockout', async () => {
-    model.findOneAndUpdate.mockReturnValue(lean({ tokenVersion: 3 }));
-
-    await expect(repository.setPassword(7, 'hash', now)).resolves.toBe(3);
-    expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-      LIVE_7,
-      {
-        $set: {
-          passwordHash: 'hash',
-          passwordChangedAt: now,
-          failedLoginAttempts: 0,
-          lockedUntil: null,
-          // A pending recovery link stops working too.
-          passwordRecoveryTokenHash: null,
-          passwordRecoveryExpiresAt: null,
-        },
-        $inc: { tokenVersion: 1 },
-      },
-      { returnDocument: 'after', projection: { tokenVersion: 1 } },
-    );
-
-    model.findOneAndUpdate.mockReturnValue(lean(null));
-    await expect(repository.setPassword(7, 'hash', now)).resolves.toBeNull();
-  });
-
-  describe('updateProfile', () => {
-    const profile = { email: 'new@example.com' } as never;
-
-    it('saves the profile in one write', async () => {
-      model.findOneAndUpdate.mockReturnValue(lean(null));
-
-      await repository.updateProfile(7, profile, { emailChanged: false });
-      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-        LIVE_7,
-        { $set: profile },
-        { returnDocument: 'after', runValidators: true },
-      );
-      expect(model.updateOne).not.toHaveBeenCalled();
-    });
-
-    it('drops a pending link and the sign-in count in the same write when the email changes', async () => {
-      model.findOneAndUpdate.mockReturnValue(lean(null));
-
-      await repository.updateProfile(7, profile, { emailChanged: true });
-      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-        LIVE_7,
-        {
-          $set: {
-            email: 'new@example.com',
-            passwordRecoveryTokenHash: null,
-            passwordRecoveryExpiresAt: null,
-            failedLoginAttempts: 0,
-            lockedUntil: null,
-          },
-        },
-        { returnDocument: 'after', runValidators: true },
-      );
-      expect(model.updateOne).not.toHaveBeenCalled();
-    });
-  });
-
-  it('signs out every token when an administrator deactivates the account', async () => {
-    model.findOneAndUpdate.mockReturnValue(lean(null));
-    const options = { returnDocument: 'after', runValidators: true };
-
-    await repository.updateAccount(7, { active: false });
-    expect(model.findOneAndUpdate).toHaveBeenLastCalledWith(
-      LIVE_7,
-      { $set: { active: false }, $inc: { tokenVersion: 1 } },
-      options,
-    );
-
-    await repository.updateAccount(7, { active: true });
-    expect(model.findOneAndUpdate).toHaveBeenLastCalledWith(
-      LIVE_7,
-      { $set: { active: true } },
-      options,
-    );
-  });
-
-  describe('the last administrator', () => {
-    const session = { id: 'session' } as unknown as ClientSession;
-
-    it('writes the roster counter in the transaction', async () => {
-      counters.updateOne.mockReturnValue(exec({ modifiedCount: 1 }));
-
-      await repository.lockAdminRoster(session);
-      expect(counters.updateOne).toHaveBeenCalledWith(
-        { _id: ADMIN_ROSTER_COUNTER },
-        { $inc: { seq: 1 } },
-        { upsert: true, session },
-      );
-    });
-
-    it('counts the other active customers who may manage customers', async () => {
-      const query = { session: vi.fn() };
-      query.session.mockReturnValue(exec(2));
-      model.countDocuments.mockReturnValue(query);
-
-      await expect(repository.countOtherActiveAdmins(7, session)).resolves.toBe(
-        2,
-      );
-      expect(model.countDocuments).toHaveBeenCalledWith({
-        customerId: { $ne: 7 },
-        roles: { $in: ['Administrators'] },
-        active: { $ne: false },
-      });
-      expect(query.session).toHaveBeenCalledWith(session);
-    });
-
-    it('changes the account in the transaction', async () => {
-      model.findOneAndUpdate.mockReturnValue(lean(null));
-
-      await repository.updateAccount(7, { roles: ['Registered'] }, session);
-      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-        LIVE_7,
-        { $set: { roles: ['Registered'] } },
-        { returnDocument: 'after', runValidators: true, session },
-      );
-    });
-  });
-
-  it('adds a role, and Registered with it, keeping the others', async () => {
-    model.updateOne.mockReturnValue(exec({ matchedCount: 1 }));
-
-    await expect(
-      repository.addRole('jane@example.com', 'Administrators'),
-    ).resolves.toBe(true);
-    expect(model.updateOne).toHaveBeenCalledWith(
-      { email: indexed('jane@example.com') },
-      { $addToSet: { roles: { $each: ['Registered', 'Administrators'] } } },
-    );
-
-    model.updateOne.mockReturnValue(exec({ matchedCount: 0 }));
-    await expect(
-      repository.addRole('nobody@example.com', 'Administrators'),
-    ).resolves.toBe(false);
-  });
-
-  describe('password recovery', () => {
-    const later = new Date(now.getTime() + 3_600_000);
-    const projection = { customerId: 1, email: 1, firstName: 1, lastName: 1 };
-    const VALID = {
-      passwordRecoveryTokenHash: 'hash',
-      passwordRecoveryExpiresAt: { $gt: now },
-      active: { $ne: false },
-    };
-
-    it('stores the token hash for an active customer not asked for lately', async () => {
-      const customer = { customerId: 7, email: 'jane@example.com' };
-      model.findOneAndUpdate.mockReturnValue(lean(customer));
-
-      await expect(
-        repository.startPasswordRecovery(
-          { email: 'jane@example.com' },
-          'hash',
-          later,
+    it('deletes an address, keeping the others in order', async () => {
+      const c = await repo.create(profile(), 'h');
+      for (const street of ['A', 'B', 'C'])
+        await repo.addAddress(
+          c.customerId,
+          address({ streetAddress: street }),
+          5,
           now,
-          120_000,
+        );
+      expect(await repo.deleteAddress(c.customerId, 2)).toBe(true);
+      expect(await repo.deleteAddress(c.customerId, 2)).toBe(false);
+      expect(
+        (await repo.findByCustomerId(c.customerId))?.addresses?.map(
+          (a) => a.streetAddress,
         ),
-      ).resolves.toBe(customer);
-      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-        {
-          email: indexed('jane@example.com'),
-          active: { $ne: false },
-          $or: [
-            { passwordRecoveryRequestedAt: null },
-            {
-              passwordRecoveryRequestedAt: {
-                $lte: new Date(now.getTime() - 120_000),
-              },
-            },
-          ],
-        },
-        {
-          $set: {
-            passwordRecoveryTokenHash: 'hash',
-            passwordRecoveryExpiresAt: later,
-            passwordRecoveryRequestedAt: now,
-          },
-        },
-        { returnDocument: 'after', projection },
-      );
+      ).toEqual(['A', 'C']);
     });
 
-    it('finds the customer of an unexpired token', async () => {
-      model.findOne.mockReturnValue(lean(null));
-
-      await expect(
-        repository.findByPasswordRecoveryToken('hash', now),
-      ).resolves.toBeNull();
-      expect(model.findOne).toHaveBeenCalledWith(VALID, projection);
-    });
-
-    it('sets the password and uses up the token in one write', async () => {
-      model.findOneAndUpdate.mockReturnValueOnce(lean({ customerId: 7 }));
-      await expect(
-        repository.completePasswordRecovery('hash', 'new-hash', now),
-      ).resolves.toBe(7);
-      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-        VALID,
-        {
-          $set: {
-            passwordHash: 'new-hash',
-            passwordChangedAt: now,
-            failedLoginAttempts: 0,
-            lockedUntil: null,
-            passwordRecoveryTokenHash: null,
-            passwordRecoveryExpiresAt: null,
-          },
-          $inc: { tokenVersion: 1 },
-        },
-        { projection: { customerId: 1 } },
+    it('counts customers using a district or city, in profile or address book', async () => {
+      const a = await repo.create(profile({ districtId: 7 }), 'h');
+      const b = await repo.create(
+        profile({ email: 'b@x.com', phone: '1', districtId: 1 }),
+        'h',
       );
-
-      model.findOneAndUpdate.mockReturnValueOnce(lean(null));
-      await expect(
-        repository.completePasswordRecovery('hash', 'new-hash', now),
-      ).resolves.toBeNull();
+      await repo.addAddress(
+        b.customerId,
+        address({ districtId: 7, cityId: 70 }),
+        5,
+        now,
+      );
+      expect(a.customerId).toBeTruthy();
+      expect(await repo.countUsingPlace({ districtId: 7 })).toBe(2);
+      expect(await repo.countUsingPlace({ cityId: 70 })).toBe(1);
+      expect(await repo.countUsingPlace({ districtId: 99 })).toBe(0);
     });
   });
 
-  describe('findAdminPage', () => {
-    const page = { pageNumber: 2, pageSize: 10 };
-
-    const arrange = () => {
-      const limit = vi.fn().mockReturnValue(lean([]));
-      const skip = vi.fn().mockReturnValue({ limit });
-      const sort = vi.fn().mockReturnValue({ skip });
-      model.find.mockReturnValue({ sort });
-      model.countDocuments.mockReturnValue(exec(0));
-      return { sort, skip, limit };
-    };
-
-    it('searches contact details and names, or a customer id, newest first', async () => {
-      const { sort, skip, limit } = arrange();
-
-      await repository.findAdminPage(
-        { text: '12', role: 'Administrators', active: true },
-        page,
+  describe('admin', () => {
+    it('lists newest first with text, role, active and deleted filters', async () => {
+      await repo.create(profile(), 'h');
+      const bob = await repo.create(
+        profile({ email: 'bob@shop.com', firstName: 'Bob', phone: '019' }),
+        'h',
+        { roles: [CustomerRole.Registered, CustomerRole.Administrators] },
       );
-
-      const contains = { $regex: '12', $options: 'i' };
-      const filter = {
-        $or: [
-          { email: contains },
-          { firstName: contains },
-          { lastName: contains },
-          { phone: contains },
-          { customerId: 12 },
-        ],
-        roles: 'Administrators',
-        // Customers saved before `active` existed count as active.
-        active: { $ne: false },
-        // Deleted customers are left out unless asked for.
-        deleted: { $ne: true },
-      };
-      expect(model.find).toHaveBeenCalledWith(filter);
-      expect(model.countDocuments).toHaveBeenCalledWith(filter);
-      expect(sort).toHaveBeenCalledWith({ customerId: -1 });
-      expect(skip).toHaveBeenCalledWith(10);
-      expect(limit).toHaveBeenCalledWith(10);
+      await repo.create(
+        profile({ email: 'carl@shop.com', phone: '018' }),
+        'h',
+        { active: false },
+      );
+      const page = { pageNumber: 1, pageSize: 10 };
+      const emails = async (q: object) =>
+        (await repo.findAdminPage(q, page)).items.map((c) => c.email);
+      expect((await emails({}))[0]).toBe('carl@shop.com');
+      expect(await emails({ text: 'BOB' })).toEqual(['bob@shop.com']);
+      expect(await emails({ text: 'bob@' })).toEqual(['bob@shop.com']);
+      expect(await emails({ text: String(bob.customerId) })).toEqual([
+        'bob@shop.com',
+      ]);
+      expect(await emails({ role: CustomerRole.Administrators })).toEqual([
+        'bob@shop.com',
+      ]);
+      expect(await emails({ active: false })).toEqual(['carl@shop.com']);
+      expect(await emails({ deleted: true })).toEqual([]);
+      expect(await repo.findAdminExport({}, 2)).toHaveLength(2);
+      expect(await repo.findIdsByEmailPrefix('BOB')).toEqual([bob.customerId]);
+      expect(
+        await repo.findContacts([bob.customerId, bob.customerId]),
+      ).toHaveLength(1);
     });
 
-    it('matches the start of the email, from its index, for a search with an @', async () => {
-      arrange();
-
-      await repository.findAdminPage({ text: 'Jane.Doe+1@Ex' }, page);
-      const filter = {
-        email: { $regex: '^jane\\.doe\\+1@ex', $type: 'string', $gt: '' },
-        deleted: { $ne: true },
-      };
-      expect(model.find).toHaveBeenCalledWith(filter);
-      expect(model.countDocuments).toHaveBeenCalledWith(filter);
-
-      // A leading @ is part of an email, not its start.
-      await repository.findAdminPage({ text: '@example.com' }, page);
-      expect(model.find).toHaveBeenLastCalledWith({
-        $or: expect.arrayContaining([
-          { email: { $regex: '@example\\.com', $options: 'i' } },
-        ]) as unknown[],
-        deleted: { $ne: true },
-      });
-    });
-
-    it('escapes the search text, and finds deactivated customers', async () => {
-      arrange();
-
-      await repository.findAdminPage({ text: 'a+b', active: false }, page);
-
-      const contains = { $regex: 'a\\+b', $options: 'i' };
-      expect(model.find).toHaveBeenCalledWith({
-        $or: [
-          { email: contains },
-          { firstName: contains },
-          { lastName: contains },
-          { phone: contains },
-        ],
+    it('soft-deletes keeping the contact for orders and freeing the email', async () => {
+      const c = await repo.create(profile(), 'h');
+      await repo.addAddress(c.customerId, address(), 5, now);
+      const deleted = await repo.softDelete(c.customerId, now);
+      expect(deleted).toMatchObject({
+        deleted: true,
+        deletedAt: now,
+        deletedEmail: 'jane@example.com',
+        deletedPhone: '01711000000',
+        email: null,
+        phone: null,
         active: false,
-        deleted: { $ne: true },
+        tokenVersion: 1,
+        addresses: [],
+      });
+      expect(await repo.softDelete(c.customerId, now)).toBeNull();
+      await expect(repo.create(profile(), 'h')).resolves.toBeTruthy();
+    });
+
+    it('changes the account, raising the token version on deactivation', async () => {
+      const c = await repo.create(profile(), 'h');
+      expect(
+        (
+          await repo.updateAccount(c.customerId, {
+            roles: [CustomerRole.Registered, CustomerRole.Administrators],
+          })
+        )?.tokenVersion,
+      ).toBe(0);
+      expect(
+        (await repo.updateAccount(c.customerId, { active: false }))
+          ?.tokenVersion,
+      ).toBe(1);
+      expect(await repo.updateAccount(999, { active: false })).toBeNull();
+    });
+
+    it('adds a role keeping Registered, once', async () => {
+      const c = await repo.create(profile(), 'h');
+      expect(
+        await repo.addRole('jane@example.com', CustomerRole.Administrators),
+      ).toBe(true);
+      expect(
+        await repo.addRole('jane@example.com', CustomerRole.Administrators),
+      ).toBe(true);
+      expect((await repo.findByCustomerId(c.customerId))?.roles).toEqual([
+        CustomerRole.Registered,
+        CustomerRole.Administrators,
+      ]);
+      expect(
+        await repo.addRole('nobody@example.com', CustomerRole.Administrators),
+      ).toBe(false);
+    });
+
+    it('counts the other active administrators and serialises roster changes', async () => {
+      const a = await repo.create(profile(), 'h', {
+        roles: [CustomerRole.Registered, CustomerRole.Administrators],
+      });
+      await repo.create(profile({ email: 'b@x.com', phone: '1' }), 'h', {
+        roles: [CustomerRole.Registered, CustomerRole.Administrators],
+      });
+      await repo.create(profile({ email: 'c@x.com', phone: '2' }), 'h', {
+        roles: [CustomerRole.Registered, CustomerRole.Administrators],
+        active: false,
+      });
+      expect(await repo.countOtherActiveAdmins(a.customerId)).toBe(1);
+      await testDb.db.transaction(async (tx) => {
+        await repo.lockAdminRoster(tx);
+        await repo.lockAdminRoster(tx);
       });
     });
-
-    it('lists only deleted customers when asked', async () => {
-      arrange();
-
-      await repository.findAdminPage({ deleted: true }, page);
-
-      expect(model.find).toHaveBeenCalledWith({ deleted: true });
-    });
-  });
-
-  it('soft-deletes in one write, freeing the email and phone and signing out every token', async () => {
-    const session = {} as ClientSession;
-    model.findOneAndUpdate.mockReturnValue(lean(null));
-
-    await expect(repository.softDelete(7, now, session)).resolves.toBeNull();
-
-    expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-      LIVE_7,
-      [
-        {
-          $set: {
-            deleted: true,
-            deletedAt: now,
-            deletedEmail: '$email',
-            deletedPhone: '$phone',
-            email: null,
-            phone: null,
-            passwordHash: null,
-            passwordRecoveryTokenHash: null,
-            passwordRecoveryExpiresAt: null,
-            passwordRecoveryRequestedAt: null,
-            addresses: { $literal: [] },
-            active: false,
-            tokenVersion: { $add: [{ $ifNull: ['$tokenVersion', 0] }, 1] },
-          },
-        },
-      ],
-      { returnDocument: 'after', session, updatePipeline: true },
-    );
-  });
-
-  it('starts password recovery for a customer id', async () => {
-    model.findOneAndUpdate.mockReturnValue(lean(null));
-
-    await repository.startPasswordRecovery(
-      { customerId: 7 },
-      'hash',
-      now,
-      now,
-      120_000,
-    );
-
-    expect(model.findOneAndUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ customerId: 7, active: { $ne: false } }),
-      expect.anything(),
-      expect.anything(),
-    );
   });
 });

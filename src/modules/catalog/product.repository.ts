@@ -1,17 +1,31 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type {
-  ClientSession,
-  Model,
-  PipelineStage,
-  QueryFilter,
-} from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  and,
+  arrayContains,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
-import { escapeRegex } from '../../common/utils/regex.util.js';
+import { containsPattern } from '../../common/utils/like.util.js';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../../database/id-sequence.service.js';
+import {
+  productCombinations,
+  products,
+} from '../../database/schema/catalog.js';
+import type { Transaction } from '../../database/transaction-runner.js';
 import { attributeValueKey } from './attribute-key.js';
 import {
   type CatalogFilterOptions,
@@ -25,17 +39,24 @@ import {
 import {
   DuplicateSeNameError,
   isDuplicateKeyOn,
-  ProductChangedError,
+  ProductIntegrityError,
 } from './catalog.errors.js';
+import { productIntegrityErrors } from './product-integrity.js';
 import {
   type ProductReplacement,
   withStoredValues,
 } from './product-replacement.js';
-import {
+import type {
   Product,
-  type ProductAttributeCombination,
+  ProductAttributeCombination,
 } from './schemas/product.schema.js';
 import { seNameFamily } from './se-name.js';
+
+/** The database, or the transaction a caller is running. */
+type Executor = Database | Transaction;
+
+/** Names the unique index on `se_name`, for duplicate detection. */
+export const PRODUCT_SE_NAME_UNIQUE = 'products_se_name_uq';
 
 /** What an administrator sets on a product. */
 export type ProductInput = Omit<
@@ -52,7 +73,7 @@ export interface AdminProductQuery {
   published?: boolean;
 }
 
-const NOT_DELETED = { deleted: { $ne: true } };
+const NOT_DELETED = eq(products.deleted, false);
 
 /** A product as an export reads it. */
 export type ProductExportRow = Pick<
@@ -74,66 +95,100 @@ export type ProductExportRow = Pick<
   | 'updatedAt'
 > & { combinations?: Pick<ProductAttributeCombination, 'stockQuantity'>[] };
 
-const PRODUCT_EXPORT_FIELDS = {
-  _id: 0,
-  productId: 1,
-  name: 1,
-  sku: 1,
-  seName: 1,
-  published: 1,
-  price: 1,
-  oldPrice: 1,
-  stockQuantity: 1,
-  categoryIds: 1,
-  manufacturerIds: 1,
-  showOnHomepage: 1,
-  markAsNew: 1,
-  isFreeShipping: 1,
-  createdAt: 1,
-  updatedAt: 1,
-  'combinations.stockQuantity': 1,
-};
+type ProductRow = typeof products.$inferSelect;
+type CombinationRow = typeof productCombinations.$inferSelect;
 
-/** How often an edit reads the product again when it changed meanwhile. */
-export const MAX_REPLACE_ATTEMPTS = 3;
+const toCombination = (row: CombinationRow): ProductAttributeCombination => ({
+  attributes: row.attributes,
+  attributesKey: row.attributesKey,
+  sku: row.sku,
+  stockQuantity: row.stockQuantity,
+  overriddenPrice: row.overriddenPrice,
+  overriddenOldPrice: row.overriddenOldPrice,
+  pictureId: row.pictureId,
+});
 
-interface FilterOptionsFacets {
-  price: { min: number; max: number }[];
-  manufacturers: { _id: number }[];
-  specifications: { _id: string; values: string[] }[];
+/** The product as the rest of the app reads it, without the search vector. */
+/** A copy of `item` without `key`. */
+function without<T extends object, K extends keyof T>(
+  item: T,
+  key: K,
+): Omit<T, K> {
+  const copy: Partial<T> = { ...item };
+  delete copy[key];
+  return copy as Omit<T, K>;
 }
 
+const toProduct = (
+  row: ProductRow,
+  combinations: ProductAttributeCombination[],
+): Product => {
+  return { ...without(row, 'searchVector'), combinations };
+};
+
+/** The product as it is stored: keyed combinations, trimmed text, checked. */
+function prepare(input: ProductInput): ProductInput {
+  const combinations = input.combinations.map((combination) => ({
+    ...combination,
+    attributesKey: attributeValueKey(combination.attributes),
+    sku: combination.sku?.trim() || null,
+  }));
+  const prepared = {
+    ...input,
+    name: input.name.trim(),
+    seName: input.seName.trim().toLowerCase(),
+    sku: input.sku?.trim() || null,
+    combinations,
+  };
+  const errors = productIntegrityErrors(prepared);
+  if (errors.length > 0) throw new ProductIntegrityError(errors);
+  return prepared;
+}
+
+const combinationValues = (
+  productId: number,
+  combinations: readonly ProductAttributeCombination[],
+) =>
+  combinations.map((combination, position) => ({
+    productId,
+    position,
+    attributes: combination.attributes,
+    attributesKey: combination.attributesKey,
+    sku: combination.sku,
+    stockQuantity: combination.stockQuantity,
+    overriddenPrice: combination.overriddenPrice,
+    overriddenOldPrice: combination.overriddenOldPrice,
+    pictureId: combination.pictureId,
+  }));
+
 /**
- * MongoDB access for products. Returns plain objects, not documents. Reads
- * load full documents rather than lean ones, so schema defaults fill in
- * fields a stored product lacks (e.g. one added by hand without
- * `combinations`). Deleted products are never returned.
+ * PostgreSQL access for products and their combinations. Returns plain
+ * objects. Deleted products are never returned.
  */
 @Injectable()
 export class ProductRepository {
   constructor(
-    @InjectModel(Product.name) private readonly products: Model<Product>,
+    @Inject(DATABASE) private readonly db: Database,
     private readonly ids: IdSequenceService,
   ) {}
 
   /** The product with this id, or null when there is none or it is hidden. */
   async findPublished(productId: number): Promise<Product | null> {
-    const product = await this.products
-      .findOne({ productId, ...VISIBLE_PRODUCT })
-      .exec();
-    return product ? product.toObject<Product>() : null;
+    const [product] = await this.load(
+      and(eq(products.productId, productId), VISIBLE_PRODUCT) as SQL,
+    );
+    return product ?? null;
   }
 
   /** The published products among these ids, in no particular order. */
   async findPublishedByIds(productIds: readonly number[]): Promise<Product[]> {
     if (productIds.length === 0) return [];
-    const products = await this.products
-      .find({
-        productId: { $in: [...new Set(productIds)] },
-        ...VISIBLE_PRODUCT,
-      })
-      .exec();
-    return products.map((product) => product.toObject<Product>());
+    return this.load(
+      and(
+        inArray(products.productId, [...new Set(productIds)]),
+        VISIBLE_PRODUCT,
+      ) as SQL,
+    );
   }
 
   /** One page of the visible products in `scope` that pass `filters`. */
@@ -143,20 +198,17 @@ export class ProductRepository {
     sorting: ProductSorting,
     page: PageRequest,
   ): Promise<Page<Product>> {
-    const filter = catalogFilter(scope, filters);
-    const [products, totalCount] = await Promise.all([
-      this.products
-        .find(filter)
-        .sort(catalogSort(sorting, scope.text !== undefined))
-        .skip(skipOf(page))
-        .limit(page.pageSize)
-        .exec(),
-      this.products.countDocuments(filter).exec(),
+    const where = catalogFilter(scope, filters);
+    const [items, [total]] = await Promise.all([
+      this.load(
+        where,
+        catalogSort(sorting, scope.text),
+        skipOf(page),
+        page.pageSize,
+      ),
+      this.db.select({ value: count() }).from(products).where(where),
     ]);
-    return {
-      items: products.map((product) => product.toObject<Product>()),
-      totalCount,
-    };
+    return { items, totalCount: total.value };
   }
 
   /**
@@ -164,46 +216,41 @@ export class ProductRepository {
    * range, brands and specification values, whatever filters are applied.
    */
   async findFilterOptions(scope: CatalogScope): Promise<CatalogFilterOptions> {
-    const pipeline: PipelineStage[] = [
-      { $match: catalogFilter(scope) },
-      {
-        $facet: {
-          price: [
-            {
-              $group: {
-                _id: null,
-                min: { $min: '$price' },
-                max: { $max: '$price' },
-              },
-            },
-          ],
-          manufacturers: [
-            { $unwind: '$manufacturerIds' },
-            { $group: { _id: '$manufacturerIds' } },
-            { $sort: { _id: 1 } },
-          ],
-          specifications: [
-            { $unwind: '$specifications' },
-            {
-              $group: {
-                _id: '$specifications.name',
-                values: { $addToSet: '$specifications.value' },
-              },
-            },
-            { $sort: { _id: 1 } },
-          ],
-        },
-      },
-    ];
-    const [facets] = await this.products
-      .aggregate<FilterOptionsFacets>(pipeline)
-      .exec();
-    const [price] = facets?.price ?? [];
+    const where = catalogFilter(scope);
+    const [[price], manufacturers, specifications] = await Promise.all([
+      this.db
+        .select({
+          min: sql<number | null>`min(${products.price})::float8`,
+          max: sql<number | null>`max(${products.price})::float8`,
+        })
+        .from(products)
+        .where(where),
+      this.db
+        .selectDistinct({
+          id: sql<number>`unnest(${products.manufacturerIds})`,
+        })
+        .from(products)
+        .where(where),
+      this.db
+        .select({
+          name: sql<string>`spec->>'name'`,
+          values: sql<string[]>`array_agg(distinct spec->>'value')`,
+        })
+        .from(
+          sql`${products} cross join jsonb_array_elements(${products.specifications}) as spec` as unknown as typeof products,
+        )
+        .where(where)
+        .groupBy(sql`spec->>'name'`)
+        .orderBy(sql`spec->>'name'`),
+    ]);
     return {
-      priceRange: price ? { min: price.min, max: price.max } : null,
-      manufacturerIds: (facets?.manufacturers ?? []).map((entry) => entry._id),
-      specifications: (facets?.specifications ?? []).map((entry) => ({
-        name: entry._id,
+      priceRange:
+        price.min === null || price.max === null
+          ? null
+          : { min: price.min, max: price.max },
+      manufacturerIds: manufacturers.map((m) => m.id).sort((a, b) => a - b),
+      specifications: specifications.map((entry) => ({
+        name: entry.name,
         values: [...entry.values].sort((a, b) => a.localeCompare(b)),
       })),
     };
@@ -212,17 +259,13 @@ export class ProductRepository {
   /** Which of these products exist, published or not (deleted ones do not). */
   async existingIds(productIds: readonly number[]): Promise<Set<number>> {
     if (productIds.length === 0) return new Set();
-    const found = await this.products
-      .find(
-        { productId: { $in: [...productIds] }, ...NOT_DELETED },
-        { productId: 1, _id: 0 },
-      )
-      .lean<{ productId: number }[]>()
-      .exec();
+    const found = await this.db
+      .select({ productId: products.productId })
+      .from(products)
+      .where(and(inArray(products.productId, [...productIds]), NOT_DELETED));
     return new Set(found.map((product) => product.productId));
   }
 
-  /** The product with this id, published or not; null when there is none. */
   /**
    * The ids and seNames of the products, deleted ones included (they keep
    * their seName), whose seName is `base` or `base-<n>`.
@@ -230,19 +273,18 @@ export class ProductRepository {
   async findSeNameFamily(
     base: string,
   ): Promise<{ id: number; seName: string }[]> {
-    const found = await this.products
-      .find({ seName: seNameFamily(base) })
-      .select({ productId: 1, seName: 1 })
-      .lean<Pick<Product, 'productId' | 'seName'>[]>()
-      .exec();
-    return found.map((item) => ({ id: item.productId, seName: item.seName }));
+    return this.db
+      .select({ id: products.productId, seName: products.seName })
+      .from(products)
+      .where(sql`${products.seName} ~ ${seNameFamily(base).source}`);
   }
 
+  /** The product with this id, published or not; null when there is none. */
   async findById(productId: number): Promise<Product | null> {
-    const product = await this.products
-      .findOne({ productId, ...NOT_DELETED })
-      .exec();
-    return product ? product.toObject<Product>() : null;
+    const [product] = await this.load(
+      and(eq(products.productId, productId), NOT_DELETED) as SQL,
+    );
+    return product ?? null;
   }
 
   /** One page of every product, newest first, for the admin list. */
@@ -250,20 +292,12 @@ export class ProductRepository {
     query: AdminProductQuery,
     page: PageRequest,
   ): Promise<Page<Product>> {
-    const filter = adminFilter(query);
-    const [products, totalCount] = await Promise.all([
-      this.products
-        .find(filter)
-        .sort({ productId: -1 })
-        .skip(skipOf(page))
-        .limit(page.pageSize)
-        .exec(),
-      this.products.countDocuments(filter).exec(),
+    const where = adminFilter(query);
+    const [items, [total]] = await Promise.all([
+      this.load(where, [desc(products.productId)], skipOf(page), page.pageSize),
+      this.db.select({ value: count() }).from(products).where(where),
     ]);
-    return {
-      items: products.map((product) => product.toObject<Product>()),
-      totalCount,
-    };
+    return { items, totalCount: total.value };
   }
 
   /**
@@ -271,78 +305,155 @@ export class ProductRepository {
    * export: without descriptions, pictures, specifications and attributes,
    * and with only the stock of each combination.
    */
-  findAdminExport(
+  async findAdminExport(
     query: AdminProductQuery,
     limit: number,
   ): Promise<ProductExportRow[]> {
-    return this.products
-      .find(adminFilter(query))
-      .select(PRODUCT_EXPORT_FIELDS)
-      .sort({ productId: -1 })
-      .limit(limit)
-      .lean<ProductExportRow[]>()
-      .exec();
+    const rows = await this.db
+      .select({
+        productId: products.productId,
+        name: products.name,
+        sku: products.sku,
+        seName: products.seName,
+        published: products.published,
+        price: products.price,
+        oldPrice: products.oldPrice,
+        stockQuantity: products.stockQuantity,
+        categoryIds: products.categoryIds,
+        manufacturerIds: products.manufacturerIds,
+        showOnHomepage: products.showOnHomepage,
+        markAsNew: products.markAsNew,
+        isFreeShipping: products.isFreeShipping,
+        createdAt: products.createdAt,
+        updatedAt: products.updatedAt,
+      })
+      .from(products)
+      .where(adminFilter(query))
+      .orderBy(desc(products.productId))
+      .limit(limit);
+    if (rows.length === 0) return [];
+    const stocks = await this.db
+      .select({
+        productId: productCombinations.productId,
+        stockQuantity: productCombinations.stockQuantity,
+      })
+      .from(productCombinations)
+      .where(
+        inArray(
+          productCombinations.productId,
+          rows.map((row) => row.productId),
+        ),
+      )
+      .orderBy(asc(productCombinations.position), asc(productCombinations.id));
+    return rows.map((row) => ({
+      ...row,
+      combinations: stocks
+        .filter((stock) => stock.productId === row.productId)
+        .map(({ stockQuantity }) => ({ stockQuantity })),
+    }));
   }
 
   /**
-   * Saves a new product under the next product id. The schema checks its
-   * integrity and keys its combinations.
+   * Saves a new product under the next product id, keying its combinations
+   * and checking its integrity.
    * @throws DuplicateSeNameError when another product uses the seName.
+   * @throws ProductIntegrityError when the product breaks its integrity rules.
    */
   async create(input: ProductInput): Promise<Product> {
+    const values = prepare(input);
     const productId = await this.ids.next(ID_SEQUENCES.PRODUCT);
+    const { combinations, ...fields } = values;
     try {
-      const created = await this.products.create({ ...input, productId });
-      return created.toObject<Product>();
+      await this.db.transaction(async (tx) => {
+        await tx.insert(products).values({ ...fields, productId });
+        if (combinations.length > 0) {
+          await tx
+            .insert(productCombinations)
+            .values(combinationValues(productId, combinations));
+        }
+      });
     } catch (error) {
-      throw this.duplicateOr(error, input.seName);
+      throw this.duplicateOr(error, values.seName);
     }
+    return (await this.findById(productId)) as Product;
   }
 
   /**
    * Replaces everything an administrator sets; null when there is no such
-   * product. A null `published` or stock keeps the stored value. Checked
-   * through the document, so the schema keys and checks it as on create.
-   *
-   * Saved only if the product is still as it was read: stock taken by an
-   * order meanwhile changes `updatedAt`, and then the edit reads the product
-   * again and retries, so it never writes back stock it read earlier.
+   * product. A null `published` or stock keeps the stored value, and a
+   * combination with a null stock keeps its stored stock. The product is
+   * locked while it is rewritten, and stock is never written back from an
+   * earlier read, so orders taking stock meanwhile are never lost.
    * @throws DuplicateSeNameError when another product uses the seName.
-   * @throws ProductChangedError when it changed on every attempt.
+   * @throws ProductIntegrityError when the product breaks its integrity rules.
    */
   async replace(
     productId: number,
     replacement: ProductReplacement,
   ): Promise<Product | null> {
-    for (let attempt = 1; attempt <= MAX_REPLACE_ATTEMPTS; attempt++) {
-      const product = await this.products
-        .findOne({ productId, ...NOT_DELETED })
-        .exec();
-      if (!product) return null;
-      const readAt = product.updatedAt ?? null;
-      const input = withStoredValues(replacement, product);
-      product.set(input);
-      await product.validate();
+    try {
+      const saved = await this.db.transaction(async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(products)
+          .where(and(eq(products.productId, productId), NOT_DELETED))
+          .for('update');
+        if (!row) return false;
+        const [stored] = await this.hydrate(tx, [row]);
+        const input = prepare(withStoredValues(replacement, stored));
+        const { combinations, ...fields } = input;
+        await tx
+          .update(products)
+          .set({
+            ...fields,
+            published: replacement.published ?? undefined,
+            stockQuantity: replacement.stockQuantity ?? undefined,
+          })
+          .where(eq(products.productId, productId));
 
-      const checked = product.toObject<Product>();
-      const fields = Object.fromEntries(
-        Object.keys(input).map((key) => [key, checked[key as keyof Product]]),
-      );
-      let saved;
-      try {
-        saved = await this.products
-          .findOneAndUpdate(
-            { productId, ...NOT_DELETED, updatedAt: readAt },
-            { $set: fields },
-            { returnDocument: 'after' },
-          )
-          .exec();
-      } catch (error) {
-        throw this.duplicateOr(error, input.seName);
-      }
-      if (saved) return saved.toObject<Product>();
+        const keepStock = new Set(
+          replacement.combinations
+            .filter((combination) => combination.stockQuantity === null)
+            .map((combination) => attributeValueKey(combination.attributes)),
+        );
+        const keys = combinations.map(
+          (combination) => combination.attributesKey,
+        );
+        await tx.delete(productCombinations).where(
+          and(
+            eq(productCombinations.productId, productId),
+            keys.length > 0
+              ? sql`${productCombinations.attributesKey} not in (${sql.join(
+                  keys.map((key) => sql`${key}`),
+                  sql`, `,
+                )})`
+              : undefined,
+          ),
+        );
+        for (const [index, values] of combinationValues(
+          productId,
+          combinations,
+        ).entries()) {
+          const { stockQuantity, ...rest } = values;
+          await tx
+            .insert(productCombinations)
+            .values(values)
+            .onConflictDoUpdate({
+              target: [
+                productCombinations.productId,
+                productCombinations.attributesKey,
+              ],
+              set: keepStock.has(keys[index])
+                ? rest
+                : { ...rest, stockQuantity },
+            });
+        }
+        return true;
+      });
+      return saved ? await this.findById(productId) : null;
+    } catch (error) {
+      throw this.duplicateOr(error, replacement.seName);
     }
-    throw new ProductChangedError(productId);
   }
 
   /** Publishes or hides the product; null when there is no such product. */
@@ -350,43 +461,44 @@ export class ProductRepository {
     productId: number,
     published: boolean,
   ): Promise<Product | null> {
-    const product = await this.products
-      .findOneAndUpdate(
-        { productId, ...NOT_DELETED },
-        { $set: { published } },
-        { returnDocument: 'after' },
-      )
-      .exec();
-    return product ? product.toObject<Product>() : null;
+    const updated = await this.db
+      .update(products)
+      .set({ published })
+      .where(and(eq(products.productId, productId), NOT_DELETED))
+      .returning({ productId: products.productId });
+    return updated.length > 0 ? this.findById(productId) : null;
   }
 
   /**
    * Sets the stock of the product, or of its combination with these values
    * (`attributesKey`, as `attributeValueKey` builds it). Null when there is
-   * no such product or combination. Saved through the document, which also
-   * keys combinations stored before keys existed.
+   * no such product or combination.
    */
   async setStock(
     productId: number,
     attributesKey: string | null,
     stockQuantity: number,
   ): Promise<Product | null> {
-    const product = await this.products
-      .findOne({ productId, ...NOT_DELETED })
-      .exec();
-    if (!product) return null;
     if (attributesKey === null) {
-      product.stockQuantity = stockQuantity;
-    } else {
-      const combination = product.combinations.find(
-        (candidate) =>
-          attributeValueKey(candidate.attributes) === attributesKey,
-      );
-      if (!combination) return null;
-      combination.stockQuantity = stockQuantity;
+      const updated = await this.db
+        .update(products)
+        .set({ stockQuantity })
+        .where(and(eq(products.productId, productId), NOT_DELETED))
+        .returning({ productId: products.productId });
+      return updated.length > 0 ? this.findById(productId) : null;
     }
-    await product.save();
-    return product.toObject<Product>();
+    const updated = await this.db
+      .update(productCombinations)
+      .set({ stockQuantity })
+      .where(
+        and(
+          eq(productCombinations.productId, productId),
+          eq(productCombinations.attributesKey, attributesKey),
+          sql`exists (select 1 from ${products} where ${products.productId} = ${productId} and ${NOT_DELETED})`,
+        ),
+      )
+      .returning({ id: productCombinations.id });
+    return updated.length > 0 ? this.findById(productId) : null;
   }
 
   /**
@@ -400,38 +512,37 @@ export class ProductRepository {
     productId: number,
     stockKey: string | null,
     quantity: number,
-    session?: ClientSession,
+    executor: Executor = this.db,
   ): Promise<boolean> {
-    const result =
-      stockKey === null
-        ? await this.products
-            .updateOne(
-              {
-                productId,
-                ...VISIBLE_PRODUCT,
-                stockQuantity: { $gte: quantity },
-              },
-              { $inc: { stockQuantity: -quantity } },
-              { session },
-            )
-            .exec()
-        : await this.products
-            .updateOne(
-              {
-                productId,
-                ...VISIBLE_PRODUCT,
-                combinations: {
-                  $elemMatch: {
-                    attributesKey: stockKey,
-                    stockQuantity: { $gte: quantity },
-                  },
-                },
-              },
-              { $inc: { 'combinations.$.stockQuantity': -quantity } },
-              { session },
-            )
-            .exec();
-    return result.modifiedCount > 0;
+    if (stockKey === null) {
+      const taken = await executor
+        .update(products)
+        .set({ stockQuantity: sql`${products.stockQuantity} - ${quantity}` })
+        .where(
+          and(
+            eq(products.productId, productId),
+            VISIBLE_PRODUCT,
+            gte(products.stockQuantity, quantity),
+          ),
+        )
+        .returning({ productId: products.productId });
+      return taken.length > 0;
+    }
+    const taken = await executor
+      .update(productCombinations)
+      .set({
+        stockQuantity: sql`${productCombinations.stockQuantity} - ${quantity}`,
+      })
+      .where(
+        and(
+          eq(productCombinations.productId, productId),
+          eq(productCombinations.attributesKey, stockKey),
+          gte(productCombinations.stockQuantity, quantity),
+          sql`exists (select 1 from ${products} where ${products.productId} = ${productId} and ${VISIBLE_PRODUCT})`,
+        ),
+      )
+      .returning({ id: productCombinations.id });
+    return taken.length > 0;
   }
 
   /**
@@ -443,73 +554,131 @@ export class ProductRepository {
     productId: number,
     stockKey: string | null,
     quantity: number,
-    session?: ClientSession,
+    executor: Executor = this.db,
   ): Promise<void> {
     if (stockKey === null) {
-      await this.products
-        .updateOne(
-          { productId },
-          { $inc: { stockQuantity: quantity } },
-          { session },
-        )
-        .exec();
+      await executor
+        .update(products)
+        .set({ stockQuantity: sql`${products.stockQuantity} + ${quantity}` })
+        .where(eq(products.productId, productId));
       return;
     }
-    await this.products
-      .updateOne(
-        { productId, 'combinations.attributesKey': stockKey },
-        { $inc: { 'combinations.$.stockQuantity': quantity } },
-        { session },
-      )
-      .exec();
+    await executor
+      .update(productCombinations)
+      .set({
+        stockQuantity: sql`${productCombinations.stockQuantity} + ${quantity}`,
+      })
+      .where(
+        and(
+          eq(productCombinations.productId, productId),
+          eq(productCombinations.attributesKey, stockKey),
+        ),
+      );
   }
 
   /** Soft-deletes the product; false when there is no such product. */
   async softDelete(productId: number): Promise<boolean> {
-    const result = await this.products
-      .updateOne({ productId, ...NOT_DELETED }, { $set: { deleted: true } })
-      .exec();
-    return result.matchedCount > 0;
+    const deleted = await this.db
+      .update(products)
+      .set({ deleted: true })
+      .where(and(eq(products.productId, productId), NOT_DELETED))
+      .returning({ productId: products.productId });
+    return deleted.length > 0;
   }
 
   /** Takes a deleted category off every product. */
   async removeCategory(categoryId: number): Promise<void> {
-    await this.products
-      .updateMany(
-        { categoryIds: categoryId },
-        { $pull: { categoryIds: categoryId } },
-      )
-      .exec();
+    await this.db
+      .update(products)
+      .set({
+        categoryIds: sql`array_remove(${products.categoryIds}, ${categoryId})`,
+      })
+      .where(arrayContains(products.categoryIds, [categoryId]));
   }
 
   /** Takes a deleted brand off every product. */
   async removeManufacturer(manufacturerId: number): Promise<void> {
-    await this.products
-      .updateMany(
-        { manufacturerIds: manufacturerId },
-        { $pull: { manufacturerIds: manufacturerId } },
+    await this.db
+      .update(products)
+      .set({
+        manufacturerIds: sql`array_remove(${products.manufacturerIds}, ${manufacturerId})`,
+      })
+      .where(arrayContains(products.manufacturerIds, [manufacturerId]));
+  }
+
+  /** The products passing `where`, with their combinations. */
+  private async load(
+    where: SQL,
+    order: SQL[] = [asc(products.productId)],
+    offset = 0,
+    limit?: number,
+  ): Promise<Product[]> {
+    const query = this.db
+      .select()
+      .from(products)
+      .where(where)
+      .orderBy(...order)
+      .offset(offset);
+    const rows = await (limit === undefined ? query : query.limit(limit));
+    return this.hydrate(this.db, rows);
+  }
+
+  /** Adds each product's combinations, in their stored order. */
+  private async hydrate(
+    executor: Executor,
+    rows: ProductRow[],
+  ): Promise<Product[]> {
+    if (rows.length === 0) return [];
+    const combinations = await executor
+      .select()
+      .from(productCombinations)
+      .where(
+        inArray(
+          productCombinations.productId,
+          rows.map((row) => row.productId),
+        ),
       )
-      .exec();
+      .orderBy(asc(productCombinations.position), asc(productCombinations.id));
+    return rows.map((row) =>
+      toProduct(
+        row,
+        combinations
+          .filter((combination) => combination.productId === row.productId)
+          .map(toCombination),
+      ),
+    );
   }
 
   private duplicateOr(error: unknown, seName: string): unknown {
-    return isDuplicateKeyOn(error, 'seName')
+    return isDuplicateKeyOn(error, PRODUCT_SE_NAME_UNIQUE)
       ? new DuplicateSeNameError(seName)
       : error;
   }
 }
 
 /** The filters of the admin product list and export. */
-function adminFilter(query: AdminProductQuery): QueryFilter<Product> {
-  const filter: QueryFilter<Product> = { ...NOT_DELETED };
+function adminFilter(query: AdminProductQuery): SQL {
+  const conditions: (SQL | undefined)[] = [NOT_DELETED];
   if (query.text) {
-    const contains = { $regex: escapeRegex(query.text), $options: 'i' };
-    filter.$or = [{ name: contains }, { sku: contains }, { seName: contains }];
+    const contains = containsPattern(query.text);
+    conditions.push(
+      or(
+        ilike(products.name, contains),
+        ilike(products.sku, contains),
+        ilike(products.seName, contains),
+      ),
+    );
   }
-  if (query.categoryId !== undefined) filter.categoryIds = query.categoryId;
+  if (query.categoryId !== undefined) {
+    conditions.push(arrayContains(products.categoryIds, [query.categoryId]));
+  }
   if (query.manufacturerId !== undefined) {
-    filter.manufacturerIds = query.manufacturerId;
+    conditions.push(
+      arrayContains(products.manufacturerIds, [query.manufacturerId]),
+    );
   }
-  if (query.published !== undefined) filter.published = query.published;
-  return filter;
+  if (query.published !== undefined) {
+    conditions.push(eq(products.published, query.published));
+  }
+  return and(...conditions) as SQL;
 }

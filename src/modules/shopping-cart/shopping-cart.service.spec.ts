@@ -1,6 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import type { ClientSession } from 'mongoose';
+import type { Transaction } from '../../database/transaction-runner.js';
 import {
   eraser,
   notebook,
@@ -53,7 +53,7 @@ const mediumRed = [
 ];
 /** Two medium red sneakers (tk 1,450, 5 in stock) and three notebooks. */
 const sneakerLine: StoredCartLine = {
-  id: '6750a1b2c3d4e5f601234567',
+  id: 101,
   productId: 1001,
   attributes: [
     { attributeId: 1, valueIds: [11] },
@@ -63,7 +63,7 @@ const sneakerLine: StoredCartLine = {
   quantity: 2,
 };
 const notebookLine: StoredCartLine = {
-  id: '6750a1b2c3d4e5f601234568',
+  id: 102,
   productId: 1002,
   attributes: [{ attributeId: 1, valueIds: [11] }],
   attributesKey: '1:11',
@@ -76,7 +76,7 @@ const otherLine = (
   pairs: [number, number[]][],
   quantity: number,
 ): StoredCartLine => ({
-  id: '6750a1b2c3d4e5f6012345ff',
+  id: 103,
   productId,
   attributes: pairs.map(([attributeId, valueIds]) => ({
     attributeId,
@@ -346,7 +346,7 @@ describe('ShoppingCartService', () => {
   });
 
   it("reads and writes in the caller's transaction, when given one", async () => {
-    const session = { id: 'session-1' } as unknown as ClientSession;
+    const session = { id: 'session-1' } as unknown as Transaction;
 
     await service.addProduct(
       guest,
@@ -534,12 +534,12 @@ describe('ShoppingCartService', () => {
     it("returns 404 for a line that is not in the owner's cart", async () => {
       cart.findLine.mockResolvedValue(null);
 
-      const result = update(4, '6750a1b2c3d4e5f6000000ff');
+      const result = update(4, 999);
       await expect(result).rejects.toBeInstanceOf(NotFoundException);
       await expect(result).rejects.toMatchObject({
         response: {
           message: 'Cart item not found',
-          errors: ['There is no item 6750a1b2c3d4e5f6000000ff in your cart'],
+          errors: ['There is no item 999 in your cart'],
         },
       });
       expect(cart.setQuantity).not.toHaveBeenCalled();

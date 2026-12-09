@@ -70,7 +70,7 @@ Example:
 
 Permission: `ManageMaintenance`.
 
-Versions, the instance's uptime and memory, server time in UTC and Dhaka, MongoDB's version and collection sizes, and which optional features are set up. Never an address, a secret or a credential.
+Versions, the instance's uptime and memory, server time in UTC and Dhaka, PostgreSQL's version and table sizes, and which optional features are set up. Never an address, a secret or a credential.
 
 **Responses**
 
@@ -88,19 +88,17 @@ Versions, the instance's uptime and memory, server time in UTC and Dhaka, MongoD
     "region": "sin1",
     "commit": "a1b2c3d",
     "nodeVersion": "v22.19.0",
-    "mongooseVersion": "9.13.2",
     "platform": "linux x64",
     "uptimeSeconds": 3600,
     "memoryMb": 120,
     "serverTimeUtc": "2026-12-05T12:30:00.000Z",
     "serverTimeDhaka": "2026-12-05 18:30:00",
     "database": {
-      "mongoVersion": "8.0.4",
-      "replicaSet": true,
-      "collections": [
+      "postgresVersion": "17.5",
+      "tables": [
         {
           "name": "orders",
-          "documents": 1250
+          "rows": 1250
         }
       ]
     },
@@ -119,34 +117,32 @@ Versions, the instance's uptime and memory, server time in UTC and Dhaka, MongoD
 
 <details><summary>Fields of <code>data</code></summary>
 
-| Field                                   | Type               | Rules | Description                                                      |
-| --------------------------------------- | ------------------ | ----- | ---------------------------------------------------------------- |
-| `data.application`                      | string             |       |                                                                  |
-| `data.environment`                      | string             |       |                                                                  |
-| `data.vercelEnv`                        | string or null     |       | Vercel's environment; null off Vercel.                           |
-| `data.region`                           | string or null     |       |                                                                  |
-| `data.commit`                           | string or null     |       | The deployed commit, on Vercel.                                  |
-| `data.nodeVersion`                      | string             |       |                                                                  |
-| `data.mongooseVersion`                  | string             |       |                                                                  |
-| `data.platform`                         | string             |       |                                                                  |
-| `data.uptimeSeconds`                    | number             |       | Seconds this instance has run; serverless instances come and go. |
-| `data.memoryMb`                         | number             |       | Memory this instance uses.                                       |
-| `data.serverTimeUtc`                    | string (date-time) |       |                                                                  |
-| `data.serverTimeDhaka`                  | string             |       | The same time in Dhaka, where dates in filters and reports fall. |
-| `data.database`                         | object             |       |                                                                  |
-| `data.database.mongoVersion`            | string             |       |                                                                  |
-| `data.database.replicaSet`              | boolean            |       | Whether MongoDB runs as a replica set, which orders need.        |
-| `data.database.collections`             | object[]           |       |                                                                  |
-| `data.database.collections[].name`      | string             |       |                                                                  |
-| `data.database.collections[].documents` | number             |       | Estimated.                                                       |
-| `data.features`                         | object             |       |                                                                  |
-| `data.features.email`                   | boolean            |       | SMTP is set: emails are sent.                                    |
-| `data.features.websiteUrl`              | boolean            |       | WEBSITE_URL is set: password recovery links work.                |
-| `data.features.storeOwnerEmail`         | boolean            |       |                                                                  |
-| `data.features.cronJobs`                | boolean            |       | CRON_SECRET is set: scheduled jobs run.                          |
-| `data.features.pictureUploads`          | boolean            |       | CLOUDINARY_URL is set.                                           |
-| `data.features.swagger`                 | boolean            |       |                                                                  |
-| `data.features.rateLimit`               | boolean            |       |                                                                  |
+| Field                           | Type               | Rules | Description                                                      |
+| ------------------------------- | ------------------ | ----- | ---------------------------------------------------------------- |
+| `data.application`              | string             |       |                                                                  |
+| `data.environment`              | string             |       |                                                                  |
+| `data.vercelEnv`                | string or null     |       | Vercel's environment; null off Vercel.                           |
+| `data.region`                   | string or null     |       |                                                                  |
+| `data.commit`                   | string or null     |       | The deployed commit, on Vercel.                                  |
+| `data.nodeVersion`              | string             |       |                                                                  |
+| `data.platform`                 | string             |       |                                                                  |
+| `data.uptimeSeconds`            | number             |       | Seconds this instance has run; serverless instances come and go. |
+| `data.memoryMb`                 | number             |       | Memory this instance uses.                                       |
+| `data.serverTimeUtc`            | string (date-time) |       |                                                                  |
+| `data.serverTimeDhaka`          | string             |       | The same time in Dhaka, where dates in filters and reports fall. |
+| `data.database`                 | object             |       |                                                                  |
+| `data.database.postgresVersion` | string             |       |                                                                  |
+| `data.database.tables`          | object[]           |       |                                                                  |
+| `data.database.tables[].name`   | string             |       |                                                                  |
+| `data.database.tables[].rows`   | number             |       | Estimated.                                                       |
+| `data.features`                 | object             |       |                                                                  |
+| `data.features.email`           | boolean            |       | SMTP is set: emails are sent.                                    |
+| `data.features.websiteUrl`      | boolean            |       | WEBSITE_URL is set: password recovery links work.                |
+| `data.features.storeOwnerEmail` | boolean            |       |                                                                  |
+| `data.features.cronJobs`        | boolean            |       | CRON_SECRET is set: scheduled jobs run.                          |
+| `data.features.pictureUploads`  | boolean            |       | CLOUDINARY_URL is set.                                           |
+| `data.features.swagger`         | boolean            |       |                                                                  |
+| `data.features.rateLimit`       | boolean            |       |                                                                  |
 
 </details>
 

@@ -1,101 +1,80 @@
-import { getModelToken } from '@nestjs/mongoose';
-import { Test } from '@nestjs/testing';
-import { mongo } from 'mongoose';
-import { GUEST_CART_TTL_MS } from '../shopping-cart/shopping-cart.repository.js';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { cartStates } from '../../database/schema/cart.js';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '../../database/testing/test-database.js';
+import type { CartOwner } from '../shopping-cart/cart-owner.js';
 import {
   CartStateRepository,
   CouponCodeAdded,
 } from './cart-state.repository.js';
-import { CartState } from './schemas/cart-state.schema.js';
 
-const exec = <T>(value: T) => ({ exec: () => Promise.resolve(value) });
-const lean = <T>(value: T) => ({ lean: () => exec(value) });
-const now = new Date('2026-12-05T12:00:00Z');
-const jane = { key: 'customer:5', customerId: 5, deviceId: 'device-1' };
-const guest = { key: 'guest:device-1', customerId: null, deviceId: 'device-1' };
-
-const duplicateOwner = () => {
-  const error = new mongo.MongoServerError({ message: 'E11000' });
-  error.code = 11000;
-  error.keyPattern = { ownerKey: 1 };
-  return error;
-};
+const customer: CartOwner = { key: 'c:1', customerId: 1, deviceId: null };
+const guest: CartOwner = { key: 'g:d1', customerId: null, deviceId: 'd1' };
+const now = new Date('2026-06-01T00:00:00Z');
 
 describe('CartStateRepository', () => {
-  const model = { findOne: vi.fn(), updateOne: vi.fn(), deleteOne: vi.fn() };
-  let repository: CartStateRepository;
-  const codes = (couponCodes: string[] | null) =>
-    model.findOne.mockReturnValueOnce(
-      lean(couponCodes === null ? null : { couponCodes }),
-    );
+  let testDb: TestDatabase;
+  let repo: CartStateRepository;
 
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+    repo = new CartStateRepository(testDb.db);
+  });
+  afterAll(() => testDb.close());
   beforeEach(async () => {
-    vi.resetAllMocks();
-    model.updateOne.mockReturnValue(exec({ modifiedCount: 1 }));
-    const moduleRef = await Test.createTestingModule({
-      providers: [
-        CartStateRepository,
-        { provide: getModelToken(CartState.name), useValue: model },
-      ],
-    }).compile();
-    repository = moduleRef.get(CartStateRepository);
+    await testDb.db.delete(cartStates);
   });
 
-  it("adds a code to a guest's state, which expires with the cart", async () => {
-    codes(null);
-    await expect(
-      repository.addCouponCode(guest, 'SAVE10', 5, now),
-    ).resolves.toBe(CouponCodeAdded.Added);
-    expect(model.updateOne).toHaveBeenCalledWith(
-      { ownerKey: 'guest:device-1', 'couponCodes.4': { $exists: false } },
-      {
-        $addToSet: { couponCodes: 'SAVE10' },
-        $set: {
-          customerId: null,
-          deviceId: 'device-1',
-          expiresAt: new Date(now.getTime() + GUEST_CART_TTL_MS),
-        },
-      },
-      { upsert: true },
+  it('adds codes in order, ignores repeats and stops at the maximum', async () => {
+    expect(await repo.addCouponCode(customer, 'A', 2, now)).toBe(
+      CouponCodeAdded.Added,
     );
-  });
-
-  it('changes nothing for a code applied already or a full cart', async () => {
-    codes(['SAVE10']);
-    await expect(
-      repository.addCouponCode(jane, 'SAVE10', 5, now),
-    ).resolves.toBe(CouponCodeAdded.AlreadyApplied);
-    codes(['A', 'B']);
-    await expect(repository.addCouponCode(jane, 'C', 2, now)).resolves.toBe(
+    expect(await repo.addCouponCode(customer, 'A', 2, now)).toBe(
+      CouponCodeAdded.AlreadyApplied,
+    );
+    expect(await repo.addCouponCode(customer, 'B', 2, now)).toBe(
+      CouponCodeAdded.Added,
+    );
+    expect(await repo.addCouponCode(customer, 'C', 2, now)).toBe(
       CouponCodeAdded.Full,
     );
-    expect(model.updateOne).not.toHaveBeenCalled();
+    expect(await repo.couponCodes(customer)).toEqual(['A', 'B']);
   });
 
-  it('retries once when a concurrent request created the state first', async () => {
-    codes(null);
-    codes(['OTHER']);
-    model.updateOne
-      .mockReturnValueOnce({ exec: () => Promise.reject(duplicateOwner()) })
-      .mockReturnValueOnce(exec({ modifiedCount: 1 }));
-
-    await expect(
-      repository.addCouponCode(jane, 'SAVE10', 5, now),
-    ).resolves.toBe(CouponCodeAdded.Added);
-    expect(model.updateOne).toHaveBeenCalledTimes(2);
+  it('never exceeds the maximum under concurrency', async () => {
+    const results = await Promise.all(
+      ['A', 'B', 'C', 'D', 'E'].map((code) =>
+        repo.addCouponCode(customer, code, 2, now),
+      ),
+    );
+    expect(results.filter((r) => r === CouponCodeAdded.Added)).toHaveLength(2);
+    expect(await repo.couponCodes(customer)).toHaveLength(2);
   });
 
-  it('removes a code only if applied', async () => {
-    await expect(
-      repository.removeCouponCode(jane, 'SAVE10', now),
-    ).resolves.toBe(true);
-    expect(model.updateOne).toHaveBeenCalledWith(
-      { ownerKey: 'customer:5', couponCodes: 'SAVE10' },
-      { $pull: { couponCodes: 'SAVE10' }, $set: { expiresAt: null } },
+  it('removes and clears codes', async () => {
+    await repo.addCouponCode(customer, 'A', 3, now);
+    await repo.addCouponCode(customer, 'B', 3, now);
+    expect(await repo.removeCouponCode(customer, 'A', now)).toBe(true);
+    expect(await repo.removeCouponCode(customer, 'A', now)).toBe(false);
+    await repo.clearCouponCodes(customer);
+    expect(await repo.couponCodes(customer)).toEqual([]);
+  });
+
+  it('deletes stale guest states only, and a state by owner', async () => {
+    await repo.addCouponCode(guest, 'A', 2, new Date('2026-01-01T00:00:00Z'));
+    await repo.addCouponCode(
+      customer,
+      'A',
+      2,
+      new Date('2026-01-01T00:00:00Z'),
     );
-    model.updateOne.mockReturnValue(exec({ modifiedCount: 0 }));
-    await expect(repository.removeCouponCode(jane, 'NOPE', now)).resolves.toBe(
-      false,
-    );
+    expect(
+      await repo.deleteGuestStatesBefore(new Date('2026-03-01T00:00:00Z')),
+    ).toBe(1);
+    expect(await repo.couponCodes(customer)).toEqual(['A']);
+    await repo.deleteByOwner(customer);
+    expect(await repo.couponCodes(customer)).toEqual([]);
   });
 });

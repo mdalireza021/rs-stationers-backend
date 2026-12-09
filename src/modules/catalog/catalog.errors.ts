@@ -16,3 +16,10 @@ export class ProductChangedError extends Error {
     super(`Product ${productId} kept changing while the edit was saved`);
   }
 }
+
+/** The product breaks its integrity rules (see `productIntegrityErrors`). */
+export class ProductIntegrityError extends Error {
+  constructor(readonly errors: string[]) {
+    super(errors.join('; '));
+  }
+}

@@ -1,7 +1,7 @@
 /** Paging limits shared by every paged list. */
 export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 100;
-/** Deep pages are slow (MongoDB skips every earlier item); nobody pages this far. */
+/** Deep pages are slow (the database skips every earlier row); nobody pages this far. */
 export const MAX_PAGE_NUMBER = 10_000;
 
 /** Which page of a list to read; both start at 1. */

@@ -1,5 +1,5 @@
-import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
-import { HomeSlider } from '../../src/modules/home/schemas/home-slider.schema.js';
+import { SliderLinkType } from '../../src/modules/home/home-slider-link.js';
+import { homeSliders } from '../../src/database/schema/content.js';
 import { eraser } from '../fixtures/catalog.fixtures.js';
 import { ok, TestApp } from './support/test-app.js';
 
@@ -24,7 +24,7 @@ describe('Home page slider against MongoDB', () => {
 
   it('shows the published slides of now whose item customers can see', async () => {
     const admin = await store.admin(9);
-    await store.model<Product>(Product.name).create(eraser());
+    await store.insertProducts(eraser());
     const now = Date.now();
     const create = (body: object) =>
       store
@@ -47,10 +47,10 @@ describe('Home page slider against MongoDB', () => {
       endDate: new Date(now - DAY).toISOString(),
     });
     // Saved before the dates existed: no startDate or endDate at all.
-    await store.model<HomeSlider>(HomeSlider.name).collection.insertOne({
+    await store.db.insert(homeSliders).values({
       sliderId: 99,
       pictureUrl: 'https://cdn.test/old.jpg',
-      linkType: 'None',
+      linkType: SliderLinkType.None,
       published: true,
       displayOrder: 5,
     });

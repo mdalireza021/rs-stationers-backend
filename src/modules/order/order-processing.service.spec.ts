@@ -3,7 +3,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import type { ClientSession } from 'mongoose';
+import type { Transaction } from '../../database/transaction-runner.js';
 import {
   janeAddress,
   notebookItem,
@@ -40,15 +40,15 @@ const request = {
   idempotencyKey: 'checkout-0001',
   requestHash: 'request-hash-0001',
 };
-const session = { id: 'session' } as unknown as ClientSession;
+const session = { id: 'session' } as unknown as Transaction;
 const owner = { key: 'customer:5', customerId: 5, deviceId: 'device-1' };
 
 const plan = (): CheckoutPlan => ({
   owner,
   customer: { customerId: 5, email: 'jane@example.com' } as Customer,
   lines: [
-    { cartLineId: 'line-sneaker', item: sneakerItem() },
-    { cartLineId: 'line-notebook', item: notebookItem() },
+    { cartLineId: 301, item: sneakerItem() },
+    { cartLineId: 302, item: notebookItem() },
   ],
   shippingAddress: janeAddress(),
   billingAddress: janeAddress(),
@@ -104,7 +104,7 @@ describe('OrderProcessingService', () => {
     giveBackUses: vi.fn(),
   };
   const transactions = {
-    run: vi.fn((work: (s: ClientSession) => Promise<unknown>) => work(session)),
+    run: vi.fn((work: (s: Transaction) => Promise<unknown>) => work(session)),
   };
   /** Email on: each message gets id 40, 41, ... */
   const prepareAll = (messages: object[]) =>
@@ -159,8 +159,8 @@ describe('OrderProcessingService', () => {
       expect(cart.removeCheckedOutLines).toHaveBeenCalledWith(
         owner,
         [
-          { id: 'line-sneaker', quantity: 2 },
-          { id: 'line-notebook', quantity: 3 },
+          { id: 301, quantity: 2 },
+          { id: 302, quantity: 3 },
         ],
         session,
       );

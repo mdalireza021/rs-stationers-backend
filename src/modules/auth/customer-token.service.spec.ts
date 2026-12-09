@@ -1,32 +1,36 @@
 import { AuthenticationRegistry } from '@nestjs/authentication';
 import type { ExecutionContext } from '@nestjs/common';
 import { JwtModule, JwtService } from '@nestjs/jwt';
-import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { CustomerTokenProvider } from './customer-token.provider.js';
 import {
   CUSTOMER_TOKEN_TTL_SECONDS,
   CustomerTokenService,
 } from './customer-token.service.js';
-import { RevokedToken } from './schemas/revoked-token.schema.js';
+import { revokedTokens } from '../../database/schema/system.js';
+import { DATABASE } from '../../database/database.constants.js';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '../../database/testing/test-database.js';
 
 const SECRET = 'unit-test-secret-that-is-at-least-32-bytes';
+
+import { afterAll, beforeAll, beforeEach } from 'vitest';
 
 describe('CustomerTokenService', () => {
   let tokens: CustomerTokenService;
   let provider: CustomerTokenProvider;
   let jwt: JwtService;
-  const exec = <T>(value: T) => ({ exec: () => Promise.resolve(value) });
-  type Filter = { tokenHash: string };
-  const revokedTokens = {
-    updateOne:
-      vi.fn<(filter: Filter, update: object, options: object) => unknown>(),
-    exists: vi.fn<(filter: Filter) => unknown>(),
-  };
+  let testDb: TestDatabase;
+
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+  });
+  afterAll(() => testDb.close());
 
   beforeEach(async () => {
-    revokedTokens.updateOne.mockReset().mockReturnValue(exec({}));
-    revokedTokens.exists.mockReset().mockReturnValue(exec(null));
+    await testDb.db.delete(revokedTokens);
 
     const moduleRef = await Test.createTestingModule({
       imports: [
@@ -38,7 +42,7 @@ describe('CustomerTokenService', () => {
       providers: [
         CustomerTokenService,
         CustomerTokenProvider,
-        { provide: getModelToken(RevokedToken.name), useValue: revokedTokens },
+        { provide: DATABASE, useFactory: () => testDb.db },
         {
           provide: AuthenticationRegistry,
           useValue: { registerProvider: vi.fn() },
@@ -92,15 +96,14 @@ describe('CustomerTokenService', () => {
     const { exp } = jwt.decode<{ exp: number }>(token);
 
     await expect(tokens.revoke(token)).resolves.toBe(true);
+    await expect(tokens.revoke(token)).resolves.toBe(true);
 
-    const [filter, update, options] = revokedTokens.updateOne.mock.calls[0];
-    expect(Object.keys(filter)).toEqual(['tokenHash']);
-    expect(filter.tokenHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(JSON.stringify(filter)).not.toContain(token);
-    expect(update).toEqual({
-      $setOnInsert: { ...filter, expiresAt: new Date(exp * 1000) },
-    });
-    expect(options).toEqual({ upsert: true });
+    const rows = await testDb.db.select().from(revokedTokens);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].tokenHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(rows[0].tokenHash).not.toContain(token);
+    expect(rows[0].expiresAt).toEqual(new Date(exp * 1000));
+    await expect(tokens.isRevoked(token)).resolves.toBe(true);
   });
 
   it.each([
@@ -115,22 +118,29 @@ describe('CustomerTokenService', () => {
     ],
   ])('does nothing for a %s token', async (_case, makeToken) => {
     await expect(tokens.revoke(await makeToken())).resolves.toBe(false);
-    expect(revokedTokens.updateOne).not.toHaveBeenCalled();
+    expect(await testDb.db.select().from(revokedTokens)).toEqual([]);
   });
 
   it('reports whether a token was revoked', async () => {
-    await expect(tokens.isRevoked('a')).resolves.toBe(false);
+    const token = await tokens.sign(42, 0);
+    await expect(tokens.isRevoked(token)).resolves.toBe(false);
+    await tokens.revoke(token);
+    await expect(tokens.isRevoked(token)).resolves.toBe(true);
+    await expect(tokens.isRevoked('another')).resolves.toBe(false);
+  });
 
-    revokedTokens.exists.mockReturnValue(exec({ _id: 'x' }));
-    await expect(tokens.isRevoked('a')).resolves.toBe(true);
-    expect(revokedTokens.exists.mock.calls[0][0].tokenHash).toMatch(
-      /^[0-9a-f]{64}$/,
-    );
+  it('forgets revocations of tokens that expired anyway', async () => {
+    const token = await tokens.sign(42, 0);
+    await tokens.revoke(token);
+    expect(await tokens.deleteExpired(new Date())).toBe(0);
+    expect(
+      await tokens.deleteExpired(new Date(Date.now() + 31 * 86_400_000)),
+    ).toBe(1);
   });
 
   it('makes the provider reject a revoked token', async () => {
     const token = await tokens.sign(42, 0);
-    revokedTokens.exists.mockReturnValue(exec({ _id: 'x' }));
+    await tokens.revoke(token);
     const context = {
       getType: () => 'http',
       switchToHttp: () => ({ getRequest: () => ({ headers: { token } }) }),

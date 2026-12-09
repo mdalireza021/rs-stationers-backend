@@ -61,7 +61,7 @@ export class AdminMaintenanceController {
   @ResponseMessage('System information')
   @ApiOperation({
     summary: 'Get system information',
-    description: `${ADMIN_NOTE} Versions, the instance's uptime and memory, server time in UTC and Dhaka, MongoDB's version and collection sizes, and which optional features are set up. Never an address, a secret or a credential.`,
+    description: `${ADMIN_NOTE} Versions, the instance's uptime and memory, server time in UTC and Dhaka, PostgreSQL's version and table sizes, and which optional features are set up. Never an address, a secret or a credential.`,
   })
   @ApiOkResponse({ type: SystemInfoResponseDto })
   @ApiServiceUnavailableResponse({

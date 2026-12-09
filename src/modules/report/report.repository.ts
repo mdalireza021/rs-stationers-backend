@@ -1,21 +1,34 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
 import {
-  type AggregateOptions,
-  type Model,
-  mongo,
-  type PipelineStage,
-  type QueryFilter,
-} from 'mongoose';
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  isNotNull,
+  lte,
+  ne,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
-import {
-  type CombinationAttribute,
-  Product,
-  type ProductAttribute,
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
+import { pgErrorCode } from '../../database/duplicate-key.js';
+import { customers } from '../../database/schema/customer.js';
+import { products } from '../../database/schema/catalog.js';
+import { orders } from '../../database/schema/order.js';
+import type {
+  CombinationAttribute,
+  ProductAttribute,
 } from '../catalog/schemas/product.schema.js';
-import { Customer } from '../customer/schemas/customer.schema.js';
+import { toOrder } from '../order/order.repository.js';
 import { OrderStatus, ShippingStatus } from '../order/order-status.js';
-import { Order } from '../order/schemas/order.schema.js';
+import type { Order } from '../order/schemas/order.schema.js';
 import { PaymentStatus } from '../payment/payment-status.js';
 import {
   ReportPeriod,
@@ -26,13 +39,11 @@ import {
   STORE_WEEK_START,
 } from './report-periods.js';
 
-/** How long one report query may run before MongoDB stops it. */
+/** How long one report query may run before PostgreSQL stops it. */
 export const REPORT_TIME_LIMIT_MS = 10_000;
 
-const OPTIONS: AggregateOptions = {
-  maxTimeMS: REPORT_TIME_LIMIT_MS,
-  allowDiskUse: true,
-};
+/** PostgreSQL's `query_canceled`, as raised by `statement_timeout`. */
+const QUERY_CANCELED = '57014';
 
 /** Which orders a report counts. */
 export interface OrderReportFilter {
@@ -125,83 +136,61 @@ export interface TopCustomerRow extends CountAndTotal {
  * The orders a report counts. Without an order status, cancelled orders are
  * left out: they are no sales.
  */
-export function orderReportFilter(
-  filter: OrderReportFilter,
-): QueryFilter<Order> {
-  const query: QueryFilter<Order> = {
-    orderStatus: filter.orderStatus ?? { $ne: OrderStatus.Cancelled },
-  };
-  if (filter.paymentStatus) query.paymentStatus = filter.paymentStatus;
-  if (filter.shippingStatus) query.shippingStatus = filter.shippingStatus;
-  if (filter.createdFrom || filter.createdTo) {
-    query.createdAt = {
-      ...(filter.createdFrom && { $gte: filter.createdFrom }),
-      ...(filter.createdTo && { $lte: filter.createdTo }),
-    };
-  }
-  return query;
+export function orderReportFilter(filter: OrderReportFilter): SQL {
+  return and(
+    filter.orderStatus
+      ? eq(orders.orderStatus, filter.orderStatus)
+      : ne(orders.orderStatus, OrderStatus.Cancelled),
+    filter.paymentStatus
+      ? eq(orders.paymentStatus, filter.paymentStatus)
+      : undefined,
+    filter.shippingStatus
+      ? eq(orders.shippingStatus, filter.shippingStatus)
+      : undefined,
+    filter.createdFrom ? gte(orders.createdAt, filter.createdFrom) : undefined,
+    filter.createdTo ? lte(orders.createdAt, filter.createdTo) : undefined,
+  ) as SQL;
 }
 
-/** Whether MongoDB stopped a query for running past its `maxTimeMS`. */
+/** Whether PostgreSQL stopped a query for running past its time limit. */
 export function isTimeLimitError(error: unknown): boolean {
-  return error instanceof mongo.MongoServerError && error.code === 50;
+  return pgErrorCode(error) === QUERY_CANCELED;
 }
 
 export const REPORT_TOO_SLOW_MESSAGE = 'The report took too long';
 
-/** Runs a report query, turning MongoDB's time limit into a 503. */
-async function timed<T>(query: Promise<T>): Promise<T> {
-  try {
-    return await query;
-  } catch (error) {
-    if (isTimeLimitError(error)) {
-      throw new ServiceUnavailableException({
-        message: REPORT_TOO_SLOW_MESSAGE,
-        errors: ['Narrow the date range or the filters and try again'],
-      });
-    }
-    throw error;
-  }
+/**
+ * `column` cut down to the period, in Dhaka: the instant the period starts.
+ * Weeks start on Saturday: PostgreSQL's weeks start on Monday, so the week is
+ * found two days later and moved back.
+ */
+function truncated(column: SQL | object, period: ReportPeriod): SQL {
+  const local = sql`(${column} at time zone ${sql.raw(`'${STORE_TIME_ZONE}'`)})`;
+  const start =
+    period === ReportPeriod.Week && STORE_WEEK_START === 'saturday'
+      ? sql`date_trunc('week', ${local} + interval '2 days') - interval '2 days'`
+      : sql`date_trunc(${sql.raw(`'${period}'`)}, ${local})`;
+  return sql`(${start}) at time zone ${sql.raw(`'${STORE_TIME_ZONE}'`)}`;
 }
 
-/** `$dateTrunc` of `field` to the period, in Dhaka. */
-function truncated(field: string, period: ReportPeriod) {
-  return {
-    $dateTrunc: {
-      date: field,
-      unit: period,
-      timezone: STORE_TIME_ZONE,
-      ...(period === ReportPeriod.Week && { startOfWeek: STORE_WEEK_START }),
-    },
-  };
+/** The rows of a raw query's result, whichever driver ran it. */
+function rowsOf<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  return (result as { rows?: T[] }).rows ?? [];
 }
-
-/** The latest value of `field` among the grouped orders. */
-const latest = (field: string) => ({
-  $top: { sortBy: { createdAt: -1, orderId: -1 }, output: field },
-});
-
-const pageStage = (page: PageRequest): PipelineStage.Facet => ({
-  $facet: {
-    items: [{ $skip: skipOf(page) }, { $limit: page.pageSize }],
-    total: [{ $count: 'count' }],
-  },
-});
-
-interface Faceted<T> {
-  items: T[];
-  total: { count: number }[];
-}
-
-const toPage = <T>([result]: Faceted<T>[]): Page<T> => ({
-  items: result?.items ?? [],
-  totalCount: result?.total[0]?.count ?? 0,
-});
 
 const NO_ORDERS: CountAndTotal = { count: 0, total: 0 };
 
-/** Products not deleted. */
-const LIVE_PRODUCT = { deleted: { $ne: true } };
+/** Each money sum as a number; PostgreSQL returns numerics as text. */
+const money = (column: object): SQL<number> =>
+  sql<number>`coalesce(sum(${column}), 0)::float8`;
+
+/** Orders joined to their lines, one row per line, the line as `item`. */
+const ORDER_LINES = sql`${orders}, jsonb_array_elements(${orders.items}) as item`;
+
+/** The latest value of `expression` among the grouped orders. */
+const latest = (expression: SQL): SQL =>
+  sql`(array_agg(${expression} order by ${orders.createdAt} desc, ${orders.orderId} desc))[1]`;
 
 /**
  * The aggregations behind the admin reports. Every query has a time limit
@@ -209,60 +198,49 @@ const LIVE_PRODUCT = { deleted: { $ne: true } };
  */
 @Injectable()
 export class ReportRepository {
-  constructor(
-    @InjectModel(Order.name) private readonly orders: Model<Order>,
-    @InjectModel(Customer.name) private readonly customers: Model<Customer>,
-    @InjectModel(Product.name) private readonly products: Model<Product>,
-  ) {}
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   /** How many orders match and what they total. */
   async orderTotals(filter: OrderReportFilter): Promise<CountAndTotal> {
-    const [row] = await timed(
-      this.orders
-        .aggregate<CountAndTotal>(
-          [
-            { $match: orderReportFilter(filter) },
-            {
-              $group: {
-                _id: null,
-                count: { $sum: 1 },
-                total: { $sum: '$orderTotal' },
-              },
-            },
-            { $project: { _id: 0, count: 1, total: 1 } },
-          ],
-          OPTIONS,
-        )
-        .exec(),
+    const [row] = await this.timed((db) =>
+      db
+        .select({
+          count: sql<number>`count(*)::int`,
+          total: money(orders.orderTotal),
+        })
+        .from(orders)
+        .where(orderReportFilter(filter)),
     );
-    return row ?? NO_ORDERS;
+    return row.count === 0 ? NO_ORDERS : row;
   }
 
   /** Orders of each status in each sales window; statuses with none are left out. */
   async totalsByStatus(starts: SalesWindowStarts): Promise<StatusTotals[]> {
-    const group: Record<string, unknown> = { _id: '$orderStatus' };
+    const columns: Record<string, SQL<number>> = {};
     for (const window of SALES_WINDOWS) {
       const start = starts[window];
-      const inWindow = start ? { $gte: ['$createdAt', start] } : true;
-      group[`${window}Count`] = { $sum: { $cond: [inWindow, 1, 0] } };
-      group[`${window}Total`] = {
-        $sum: { $cond: [inWindow, '$orderTotal', 0] },
-      };
+      const inWindow = start
+        ? sql`filter (where ${gte(orders.createdAt, start)})`
+        : sql``;
+      columns[`${window}Count`] = sql<number>`(count(*) ${inWindow})::int`;
+      columns[`${window}Total`] =
+        sql<number>`coalesce(sum(${orders.orderTotal}) ${inWindow}, 0)::float8`;
     }
-    const rows = await timed(
-      this.orders
-        .aggregate<Record<string, number> & { _id: OrderStatus }>(
-          [{ $group: group } as PipelineStage.Group],
-          OPTIONS,
-        )
-        .exec(),
+    const rows = await this.timed((db) =>
+      db
+        .select({ orderStatus: orders.orderStatus, ...columns })
+        .from(orders)
+        .groupBy(orders.orderStatus),
     );
-    return rows.map((row) => ({
-      orderStatus: row._id,
+    return rows.map((row: Record<string, number | OrderStatus>) => ({
+      orderStatus: row.orderStatus as OrderStatus,
       windows: Object.fromEntries(
         SALES_WINDOWS.map((window) => [
           window,
-          { count: row[`${window}Count`], total: row[`${window}Total`] },
+          {
+            count: row[`${window}Count`] as number,
+            total: row[`${window}Total`] as number,
+          },
         ]),
       ) as Record<SalesWindow, CountAndTotal>,
     }));
@@ -273,95 +251,72 @@ export class ReportRepository {
     filter: OrderReportFilter,
     period: ReportPeriod,
   ): Promise<PeriodTotals[]> {
-    return timed(
-      this.orders
-        .aggregate<PeriodTotals>(
-          [
-            { $match: orderReportFilter(filter) },
-            {
-              $group: {
-                _id: truncated('$createdAt', period),
-                count: { $sum: 1 },
-                total: { $sum: '$orderTotal' },
-              },
-            },
-            { $sort: { _id: 1 } },
-            { $project: { _id: 0, start: '$_id', count: 1, total: 1 } },
-          ],
-          OPTIONS,
-        )
-        .exec(),
-    );
+    return this.timed(async (db) => {
+      const start = truncated(orders.createdAt, period);
+      const rows = await db
+        .select({
+          start: sql<string>`${start}`.as('start'),
+          count: sql<number>`count(*)::int`,
+          total: money(orders.orderTotal),
+        })
+        .from(orders)
+        .where(orderReportFilter(filter))
+        .groupBy(sql`"start"`)
+        .orderBy(sql`"start"`);
+      return rows.map((row) => ({ ...row, start: new Date(row.start) }));
+    });
   }
 
   /** Unpaid, unshipped and pending orders, cancelled ones left out. */
   async incompleteOrders(): Promise<IncompleteOrders> {
-    const counted = (condition: object) => ({
-      count: { $sum: { $cond: [condition, 1, 0] } },
-      total: { $sum: { $cond: [condition, '$orderTotal', 0] } },
-    });
-    const unpaid = { $eq: ['$paymentStatus', PaymentStatus.Pending] };
-    const notYetShipped = {
-      $eq: ['$shippingStatus', ShippingStatus.NotYetShipped],
+    const unpaid = eq(orders.paymentStatus, PaymentStatus.Pending);
+    const notYetShipped = eq(
+      orders.shippingStatus,
+      ShippingStatus.NotYetShipped,
+    );
+    const pending = eq(orders.orderStatus, OrderStatus.Pending);
+    const counted = (condition: SQL): [SQL<number>, SQL<number>] => [
+      sql<number>`(count(*) filter (where ${condition}))::int`,
+      sql<number>`coalesce(sum(${orders.orderTotal}) filter (where ${condition}), 0)::float8`,
+    ];
+    const [unpaidCount, unpaidTotal] = counted(unpaid);
+    const [shipCount, shipTotal] = counted(notYetShipped);
+    const [pendingCount, pendingTotal] = counted(pending);
+    const [row] = await this.timed((db) =>
+      db
+        .select({
+          unpaidCount,
+          unpaidTotal,
+          shipCount,
+          shipTotal,
+          pendingCount,
+          pendingTotal,
+        })
+        .from(orders)
+        .where(
+          and(
+            ne(orders.orderStatus, OrderStatus.Cancelled),
+            sql`(${unpaid} or ${notYetShipped} or ${pending})`,
+          ),
+        ),
+    );
+    return {
+      unpaid: { count: row.unpaidCount, total: row.unpaidTotal },
+      notYetShipped: { count: row.shipCount, total: row.shipTotal },
+      pending: { count: row.pendingCount, total: row.pendingTotal },
     };
-    const pending = { $eq: ['$orderStatus', OrderStatus.Pending] };
-    const [row] = await timed(
-      this.orders
-        .aggregate<IncompleteOrders>(
-          [
-            {
-              $match: {
-                orderStatus: { $ne: OrderStatus.Cancelled },
-                $or: [
-                  { paymentStatus: PaymentStatus.Pending },
-                  { shippingStatus: ShippingStatus.NotYetShipped },
-                  { orderStatus: OrderStatus.Pending },
-                ],
-              },
-            },
-            {
-              $group: {
-                _id: null,
-                unpaidCount: counted(unpaid).count,
-                unpaidTotal: counted(unpaid).total,
-                notYetShippedCount: counted(notYetShipped).count,
-                notYetShippedTotal: counted(notYetShipped).total,
-                pendingCount: counted(pending).count,
-                pendingTotal: counted(pending).total,
-              },
-            },
-            {
-              $project: {
-                _id: 0,
-                unpaid: { count: '$unpaidCount', total: '$unpaidTotal' },
-                notYetShipped: {
-                  count: '$notYetShippedCount',
-                  total: '$notYetShippedTotal',
-                },
-                pending: { count: '$pendingCount', total: '$pendingTotal' },
-              },
-            },
-          ],
-          OPTIONS,
-        )
-        .exec(),
-    );
-    return (
-      row ?? { unpaid: NO_ORDERS, notYetShipped: NO_ORDERS, pending: NO_ORDERS }
-    );
   }
 
   /** The latest orders, any status. */
-  latestOrders(limit: number): Promise<Order[]> {
-    return timed(
-      this.orders
-        .find()
-        .sort({ createdAt: -1, orderId: -1 })
-        .limit(limit)
-        .maxTimeMS(REPORT_TIME_LIMIT_MS)
-        .lean<Order[]>()
-        .exec(),
+  async latestOrders(limit: number): Promise<Order[]> {
+    const rows = await this.timed((db) =>
+      db
+        .select()
+        .from(orders)
+        .orderBy(desc(orders.createdAt), desc(orders.orderId))
+        .limit(limit),
     );
+    return rows.map(toOrder);
   }
 
   /** Accounts created per period, oldest first, deleted ones included. */
@@ -370,304 +325,222 @@ export class ReportRepository {
     to: Date,
     period: ReportPeriod,
   ): Promise<PeriodCount[]> {
-    return timed(
-      this.customers
-        .aggregate<PeriodCount>(
-          [
-            { $match: { createdAt: { $gte: from, $lte: to } } },
-            {
-              $group: {
-                _id: truncated('$createdAt', period),
-                count: { $sum: 1 },
-              },
-            },
-            { $sort: { _id: 1 } },
-            { $project: { _id: 0, start: '$_id', count: 1 } },
-          ],
-          OPTIONS,
+    return this.timed(async (db) => {
+      const start = truncated(customers.createdAt, period);
+      const rows = await db
+        .select({
+          start: sql<string>`${start}`.as('start'),
+          count: sql<number>`count(*)::int`,
+        })
+        .from(customers)
+        .where(
+          and(gte(customers.createdAt, from), lte(customers.createdAt, to)),
         )
-        .exec(),
-    );
+        .groupBy(sql`"start"`)
+        .orderBy(sql`"start"`);
+      return rows.map((row) => ({ ...row, start: new Date(row.start) }));
+    });
   }
 
   /** How many accounts were created since then, deleted ones included. */
-  countCustomersSince(since: Date): Promise<number> {
-    return timed(
-      this.customers
-        .countDocuments({ createdAt: { $gte: since } })
-        .maxTimeMS(REPORT_TIME_LIMIT_MS)
-        .exec(),
+  async countCustomersSince(since: Date): Promise<number> {
+    const [row] = await this.timed((db) =>
+      db
+        .select({ value: count() })
+        .from(customers)
+        .where(gte(customers.createdAt, since)),
     );
+    return row.value;
   }
 
   /** Products by quantity sold or by amount, largest first. */
-  async bestsellers(
+  bestsellers(
     filter: OrderReportFilter,
     orderBy: BestsellerOrder,
     page: PageRequest,
   ): Promise<Page<BestsellerRow>> {
-    const rows = await timed(
-      this.orders
-        .aggregate<Faceted<BestsellerRow>>(
-          [
-            { $match: orderReportFilter(filter) },
-            { $unwind: '$items' },
-            {
-              $group: {
-                _id: '$items.productId',
-                productName: latest('$items.productName'),
-                quantity: { $sum: '$items.quantity' },
-                amount: { $sum: '$items.subTotal' },
-              },
-            },
-            {
-              $sort:
-                orderBy === 'quantity'
-                  ? { quantity: -1, amount: -1, _id: 1 }
-                  : { amount: -1, quantity: -1, _id: 1 },
-            },
-            {
-              $project: {
-                _id: 0,
-                productId: '$_id',
-                productName: 1,
-                quantity: 1,
-                amount: 1,
-              },
-            },
-            pageStage(page),
-          ],
-          OPTIONS,
-        )
-        .exec(),
-    );
-    return toPage(rows);
+    return this.timed(async (db) => {
+      const groups = sql`
+        select (item->>'productId')::int as "productId",
+               ${latest(sql`item->>'productName'`)} as "productName",
+               coalesce(sum((item->>'quantity')::int), 0)::int as "quantity",
+               coalesce(sum((item->>'subTotal')::numeric), 0)::float8 as "amount"
+        from ${ORDER_LINES}
+        where ${orderReportFilter(filter)}
+        group by 1`;
+      const order =
+        orderBy === 'quantity'
+          ? sql`"quantity" desc, "amount" desc, "productId"`
+          : sql`"amount" desc, "quantity" desc, "productId"`;
+      const [items, total] = await Promise.all([
+        db.execute(
+          sql`select * from (${groups}) g order by ${order} limit ${page.pageSize} offset ${skipOf(page)}`,
+        ),
+        db.execute(sql`select count(*)::int as "count" from (${groups}) g`),
+      ]);
+      return {
+        items: rowsOf<BestsellerRow>(items),
+        totalCount: rowsOf<{ count: number }>(total)[0]?.count ?? 0,
+      };
+    });
   }
 
   /**
    * Products, and attribute combinations, with at most `threshold` in stock,
    * fewest first. Deleted products are left out; unpublished ones are not.
    */
-  async lowStock(
-    threshold: number,
-    page: PageRequest,
-  ): Promise<Page<LowStockRow>> {
-    const rows = await timed(
-      this.products
-        .aggregate<Faceted<LowStockRow>>(
-          [...this.lowStockRows(threshold), pageStage(page)],
-          OPTIONS,
-        )
-        .exec(),
-    );
-    return toPage(rows);
+  lowStock(threshold: number, page: PageRequest): Promise<Page<LowStockRow>> {
+    return this.timed(async (db) => {
+      const rows = this.lowStockRows(threshold);
+      const [items, total] = await Promise.all([
+        db.execute(
+          sql`select * from (${rows}) r order by "stockQuantity", "productId", "combination"->>'attributesKey' limit ${page.pageSize} offset ${skipOf(page)}`,
+        ),
+        db.execute(sql`select count(*)::int as "count" from (${rows}) r`),
+      ]);
+      return {
+        items: rowsOf<LowStockRow>(items),
+        totalCount: rowsOf<{ count: number }>(total)[0]?.count ?? 0,
+      };
+    });
   }
 
   /** How many rows `lowStock` has. */
   async countLowStock(threshold: number): Promise<number> {
-    const [row] = await timed(
-      this.products
-        .aggregate<{ count: number }>(
-          [...this.lowStockRows(threshold), { $count: 'count' }],
-          OPTIONS,
-        )
-        .exec(),
+    const [row] = await this.timed(async (db) =>
+      rowsOf<{ count: number }>(
+        await db.execute(
+          sql`select count(*)::int as "count" from (${this.lowStockRows(threshold)}) r`,
+        ),
+      ),
     );
     return row?.count ?? 0;
   }
 
-  private lowStockRows(threshold: number): PipelineStage[] {
-    const hasCombinations = {
-      $gt: [{ $size: { $ifNull: ['$combinations', []] } }, 0],
-    };
-    return [
-      {
-        $match: {
-          ...LIVE_PRODUCT,
-          $or: [
-            { stockQuantity: { $lte: threshold } },
-            { 'combinations.stockQuantity': { $lte: threshold } },
-          ],
-        },
-      },
-      {
-        $project: {
-          _id: 0,
-          productId: 1,
-          productName: '$name',
-          published: 1,
-          productAttributes: {
-            $cond: [hasCombinations, { $ifNull: ['$attributes', []] }, []],
-          },
-          row: {
-            $cond: [
-              hasCombinations,
-              {
-                $map: {
-                  input: '$combinations',
-                  as: 'c',
-                  in: {
-                    sku: { $ifNull: ['$$c.sku', '$sku'] },
-                    stockQuantity: '$$c.stockQuantity',
-                    combination: {
-                      attributesKey: '$$c.attributesKey',
-                      attributes: '$$c.attributes',
-                    },
-                  },
-                },
-              },
-              [
-                {
-                  sku: '$sku',
-                  stockQuantity: '$stockQuantity',
-                  combination: null,
-                },
-              ],
-            ],
-          },
-        },
-      },
-      { $unwind: '$row' },
-      { $match: { 'row.stockQuantity': { $lte: threshold } } },
-      {
-        $sort: {
-          'row.stockQuantity': 1,
-          productId: 1,
-          'row.combination.attributesKey': 1,
-        },
-      },
-      {
-        $project: {
-          productId: 1,
-          productName: 1,
-          published: 1,
-          productAttributes: 1,
-          sku: '$row.sku',
-          stockQuantity: '$row.stockQuantity',
-          combination: '$row.combination',
-        },
-      },
-    ];
+  /** One row per product without combinations, one per combination otherwise. */
+  private lowStockRows(threshold: number): SQL {
+    return sql`
+      select p.product_id as "productId", p.name as "productName",
+             p.published as "published", '[]'::jsonb as "productAttributes",
+             p.sku as "sku", p.stock_quantity as "stockQuantity",
+             null::jsonb as "combination"
+      from products p
+      where not p.deleted and p.stock_quantity <= ${threshold}
+        and not exists (select 1 from product_combinations c where c.product_id = p.product_id)
+      union all
+      select p.product_id, p.name, p.published, p.attributes,
+             coalesce(c.sku, p.sku), c.stock_quantity,
+             jsonb_build_object('attributesKey', c.attributes_key, 'attributes', c.attributes)
+      from products p
+      join product_combinations c on c.product_id = p.product_id
+      where not p.deleted and c.stock_quantity <= ${threshold}`;
   }
 
   /**
    * Products on no order in the range, cancelled orders left out, by id.
    * Deleted products are left out; unpublished ones are not.
    */
-  async neverPurchased(
+  neverPurchased(
     range: Pick<OrderReportFilter, 'createdFrom' | 'createdTo'>,
     page: PageRequest,
   ): Promise<Page<NeverPurchasedRow>> {
-    const sold = await timed(
-      this.orders
-        .aggregate<{ _id: number }>(
-          [
-            { $match: orderReportFilter(range) },
-            { $unwind: '$items' },
-            { $group: { _id: '$items.productId' } },
-          ],
-          OPTIONS,
-        )
-        .exec(),
+    const where = and(
+      eq(products.deleted, false),
+      sql`not exists (
+        select 1 from ${ORDER_LINES}
+        where ${orderReportFilter(range)}
+          and (item->>'productId')::int = ${products.productId}
+      )`,
     );
-    const filter: QueryFilter<Product> = {
-      ...LIVE_PRODUCT,
-      productId: { $nin: sold.map((row) => row._id) },
-    };
-    const [items, totalCount] = await timed(
-      Promise.all([
-        this.products
-          .find(filter, {
-            _id: 0,
-            productId: 1,
-            name: 1,
-            sku: 1,
-            price: 1,
-            published: 1,
+    return this.timed(async (db) => {
+      const [items, [total]] = await Promise.all([
+        db
+          .select({
+            productId: products.productId,
+            name: products.name,
+            sku: products.sku,
+            price: products.price,
+            published: products.published,
           })
-          .sort({ productId: 1 })
-          .skip(skipOf(page))
-          .limit(page.pageSize)
-          .maxTimeMS(REPORT_TIME_LIMIT_MS)
-          .lean<NeverPurchasedRow[]>()
-          .exec(),
-        this.products
-          .countDocuments(filter)
-          .maxTimeMS(REPORT_TIME_LIMIT_MS)
-          .exec(),
-      ]),
-    );
-    return { items, totalCount };
+          .from(products)
+          .where(where)
+          .orderBy(products.productId)
+          .offset(skipOf(page))
+          .limit(page.pageSize),
+        db.select({ value: count() }).from(products).where(where),
+      ]);
+      return { items, totalCount: total.value };
+    });
   }
 
   /** Orders and their totals per delivery district, largest total first. */
   salesByDistrict(filter: OrderReportFilter): Promise<DistrictSales[]> {
-    return timed(
-      this.orders
-        .aggregate<DistrictSales>(
-          [
-            { $match: orderReportFilter(filter) },
-            {
-              $group: {
-                _id: '$shippingAddress.districtId',
-                districtName: latest('$shippingAddress.districtName'),
-                count: { $sum: 1 },
-                total: { $sum: '$orderTotal' },
-              },
-            },
-            { $sort: { total: -1, count: -1, _id: 1 } },
-            {
-              $project: {
-                _id: 0,
-                districtId: '$_id',
-                districtName: 1,
-                count: 1,
-                total: 1,
-              },
-            },
-          ],
-          OPTIONS,
-        )
-        .exec(),
+    return this.timed(async (db) =>
+      rowsOf<DistrictSales>(
+        await db.execute(sql`
+          select (${orders.shippingAddress}->>'districtId')::int as "districtId",
+                 ${latest(sql`${orders.shippingAddress}->>'districtName'`)} as "districtName",
+                 count(*)::int as "count",
+                 coalesce(sum(${orders.orderTotal}), 0)::float8 as "total"
+          from ${orders}
+          where ${orderReportFilter(filter)}
+          group by 1
+          order by "total" desc, "count" desc, "districtId"`),
+      ),
     );
   }
 
   /** Registered customers by order total or by order count, largest first. */
-  async topCustomers(
+  topCustomers(
     filter: OrderReportFilter,
     orderBy: TopCustomerOrder,
     page: PageRequest,
   ): Promise<Page<TopCustomerRow>> {
-    const rows = await timed(
-      this.orders
-        .aggregate<Faceted<TopCustomerRow>>(
-          [
-            {
-              $match: {
-                ...orderReportFilter(filter),
-                customerId: { $type: 'number' },
-              },
-            },
-            {
-              $group: {
-                _id: '$customerId',
-                count: { $sum: 1 },
-                total: { $sum: '$orderTotal' },
-              },
-            },
-            {
-              $sort:
-                orderBy === 'total'
-                  ? { total: -1, count: -1, _id: 1 }
-                  : { count: -1, total: -1, _id: 1 },
-            },
-            { $project: { _id: 0, customerId: '$_id', count: 1, total: 1 } },
-            pageStage(page),
-          ],
-          OPTIONS,
-        )
-        .exec(),
-    );
-    return toPage(rows);
+    return this.timed(async (db) => {
+      const groups = sql`
+        select ${orders.customerId} as "customerId", count(*)::int as "count",
+               coalesce(sum(${orders.orderTotal}), 0)::float8 as "total"
+        from ${orders}
+        where ${and(orderReportFilter(filter), isNotNull(orders.customerId))}
+        group by 1`;
+      const order =
+        orderBy === 'total'
+          ? sql`"total" desc, "count" desc, "customerId"`
+          : sql`"count" desc, "total" desc, "customerId"`;
+      const [items, total] = await Promise.all([
+        db.execute(
+          sql`select * from (${groups}) g order by ${order} limit ${page.pageSize} offset ${skipOf(page)}`,
+        ),
+        db.execute(sql`select count(*)::int as "count" from (${groups}) g`),
+      ]);
+      return {
+        items: rowsOf<TopCustomerRow>(items),
+        totalCount: rowsOf<{ count: number }>(total)[0]?.count ?? 0,
+      };
+    });
+  }
+
+  /**
+   * Runs a report query in a transaction with a time limit, turning
+   * PostgreSQL's cancellation into a 503. `set local` keeps the limit to this
+   * transaction, as a pooled connection requires.
+   */
+  private async timed<T>(work: (db: Database) => Promise<T>): Promise<T> {
+    try {
+      return await this.db.transaction(async (tx) => {
+        await tx.execute(
+          sql.raw(`set local statement_timeout = ${REPORT_TIME_LIMIT_MS}`),
+        );
+        return work(tx);
+      });
+    } catch (error) {
+      if (isTimeLimitError(error)) {
+        throw new ServiceUnavailableException({
+          message: REPORT_TOO_SLOW_MESSAGE,
+          errors: ['Narrow the date range or the filters and try again'],
+        });
+      }
+      throw error;
+    }
   }
 }

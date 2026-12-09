@@ -11,7 +11,7 @@ export class HealthDataDto {
   environment: Environment;
 
   @ApiProperty({
-    enum: ['connected', 'disconnected', 'connecting', 'disconnecting'],
+    enum: ['connected', 'disconnected'],
     example: 'connected',
   })
   database: DatabaseStatus;

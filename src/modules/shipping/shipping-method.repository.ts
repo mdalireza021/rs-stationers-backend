@@ -1,11 +1,13 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
+import { asc, eq } from 'drizzle-orm';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../../database/id-sequence.service.js';
-import { ShippingMethod } from './schemas/shipping-method.schema.js';
+import { shippingMethods } from '../../database/schema/shipping.js';
+import type { ShippingMethod } from './schemas/shipping-method.schema.js';
 
 /** What an administrator sets on a shipping method. */
 export type ShippingMethodInput = Pick<
@@ -13,66 +15,72 @@ export type ShippingMethodInput = Pick<
   'name' | 'description' | 'displayOrder' | 'active'
 >;
 
-const DISPLAY_ORDER = { displayOrder: 1, name: 1 } as const;
+const DISPLAY_ORDER = [
+  asc(shippingMethods.displayOrder),
+  asc(shippingMethods.name),
+];
 
-/** MongoDB access for shipping methods. Returns plain objects. */
+/** PostgreSQL access for shipping methods. */
 @Injectable()
 export class ShippingMethodRepository {
   constructor(
-    @InjectModel(ShippingMethod.name)
-    private readonly methods: Model<ShippingMethod>,
+    @Inject(DATABASE) private readonly db: Database,
     private readonly ids: IdSequenceService,
   ) {}
 
   /** The methods offered to customers, in display order, then by name. */
   findActive(): Promise<ShippingMethod[]> {
-    return this.methods
-      .find({ active: true })
-      .sort(DISPLAY_ORDER)
-      .lean<ShippingMethod[]>()
-      .exec();
+    return this.db
+      .select()
+      .from(shippingMethods)
+      .where(eq(shippingMethods.active, true))
+      .orderBy(...DISPLAY_ORDER);
   }
 
   /** Every method, active or not, in display order, then by name. */
   findAll(): Promise<ShippingMethod[]> {
-    return this.methods
-      .find()
-      .sort(DISPLAY_ORDER)
-      .lean<ShippingMethod[]>()
-      .exec();
+    return this.db
+      .select()
+      .from(shippingMethods)
+      .orderBy(...DISPLAY_ORDER);
   }
 
-  findById(shippingMethodId: number): Promise<ShippingMethod | null> {
-    return this.methods
-      .findOne({ shippingMethodId })
-      .lean<ShippingMethod>()
-      .exec();
+  async findById(shippingMethodId: number): Promise<ShippingMethod | null> {
+    const [method] = await this.db
+      .select()
+      .from(shippingMethods)
+      .where(eq(shippingMethods.shippingMethodId, shippingMethodId));
+    return method ?? null;
   }
 
   async create(input: ShippingMethodInput): Promise<ShippingMethod> {
     const shippingMethodId = await this.ids.next(ID_SEQUENCES.SHIPPING_METHOD);
-    const created = await this.methods.create({ ...input, shippingMethodId });
-    return created.toObject<ShippingMethod>();
+    const [created] = await this.db
+      .insert(shippingMethods)
+      .values({ ...input, shippingMethodId })
+      .returning();
+    return created;
   }
 
   /** Replaces what an administrator sets; null when there is no such method. */
-  update(
+  async update(
     shippingMethodId: number,
     input: ShippingMethodInput,
   ): Promise<ShippingMethod | null> {
-    return this.methods
-      .findOneAndUpdate(
-        { shippingMethodId },
-        { $set: input },
-        { returnDocument: 'after', runValidators: true },
-      )
-      .lean<ShippingMethod>()
-      .exec();
+    const [updated] = await this.db
+      .update(shippingMethods)
+      .set(input)
+      .where(eq(shippingMethods.shippingMethodId, shippingMethodId))
+      .returning();
+    return updated ?? null;
   }
 
   /** Deletes the method; false when there is no such method. */
   async delete(shippingMethodId: number): Promise<boolean> {
-    const result = await this.methods.deleteOne({ shippingMethodId }).exec();
-    return result.deletedCount > 0;
+    const deleted = await this.db
+      .delete(shippingMethods)
+      .where(eq(shippingMethods.shippingMethodId, shippingMethodId))
+      .returning({ id: shippingMethods.shippingMethodId });
+    return deleted.length > 0;
   }
 }

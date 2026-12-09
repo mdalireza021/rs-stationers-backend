@@ -277,11 +277,13 @@ export function editability(state: OrderState): OrderEditability {
   return { editable: true };
 }
 
-/** The states `editability` allows, as a query filter. */
+/** The states `editability` allows. */
 export const EDITABLE_STATE = {
-  orderStatus: {
-    $in: [OrderStatus.Pending, OrderStatus.Confirmed, OrderStatus.Processing],
-  },
+  orderStatuses: [
+    OrderStatus.Pending,
+    OrderStatus.Confirmed,
+    OrderStatus.Processing,
+  ],
   shippingStatus: ShippingStatus.NotYetShipped,
   paymentStatus: PaymentStatus.Pending,
 } as const;

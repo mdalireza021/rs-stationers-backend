@@ -57,8 +57,8 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 
 ## Conventions
 
-- **Ids** are numbers (`productId`, `orderId`...), never MongoDB ids. Cart and wishlist line ids are
-  24-character strings.
+- **Ids** are numbers (`productId`, `orderId`...), never database row ids. Cart and wishlist line ids are
+  integers (`/shoppingcart/items/42`); they were 24-character strings before the move to PostgreSQL.
 - **Property names** are PascalCase (`FirstName`, `PageNumber`) in bodies, query strings and responses.
 - **Unknown properties** in a JSON body are a 400. Send only documented fields.
 - **Paging:** `PageNumber` (from 1), `PageSize` (1-100, default 20), `OrderBy`.

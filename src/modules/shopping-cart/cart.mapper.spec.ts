@@ -40,7 +40,7 @@ const noOffers = {
 
 /** Three large red sneakers with gift wrap: tk 1,300 overridden + 50. */
 const largeRedGiftWrapped: StoredCartLine = {
-  id: '6750a1b2c3d4e5f601234567',
+  id: 101,
   productId: 1001,
   attributes: [
     { attributeId: 1, valueIds: [12] },
@@ -51,7 +51,7 @@ const largeRedGiftWrapped: StoredCartLine = {
   quantity: 3,
 };
 const notebooks: StoredCartLine = {
-  id: '6750a1b2c3d4e5f601234568',
+  id: 102,
   productId: 1002,
   attributes: [{ attributeId: 1, valueIds: [11] }],
   attributesKey: '1:11',
@@ -91,7 +91,7 @@ describe('attributeInfo', () => {
 describe('toCartItemDto', () => {
   it("prices the line with the variant's price, SKU and picture", () => {
     expect(itemOf(largeRedGiftWrapped, sneaker())).toStrictEqual({
-      Id: '6750a1b2c3d4e5f601234567',
+      Id: 101,
       ProductId: 1001,
       ProductName: 'Classic Canvas Sneaker',
       ProductSeName: 'classic-canvas-sneaker',
@@ -135,7 +135,7 @@ describe('toCartItemDto', () => {
 
   it('keeps a line whose product is no longer sold, unpriced', () => {
     expect(itemOf(notebooks, null)).toStrictEqual({
-      Id: '6750a1b2c3d4e5f601234568',
+      Id: 102,
       ProductId: 1002,
       ProductName: null,
       ProductSeName: null,

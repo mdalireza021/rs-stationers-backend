@@ -1,19 +1,33 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
+import { Inject, Injectable } from '@nestjs/common';
 import {
-  type ClientSession,
-  type Model,
-  mongo,
-  type PipelineStage,
-  type Types,
-} from 'mongoose';
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  max,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
+import { shoppingCartItems as items } from '../../database/schema/cart.js';
+import type { Transaction } from '../../database/transaction-runner.js';
 import type { AttributeSelection } from '../catalog/product-variant.resolver.js';
 import type { CartOwner } from './cart-owner.js';
-import { ShoppingCartItem } from './schemas/shopping-cart-item.schema.js';
+import type { ShoppingCartItem } from './schemas/shopping-cart-item.schema.js';
 import { ShoppingCartType } from './shopping-cart-type.js';
 
-const DUPLICATE_KEY_ERROR = 11000;
+/** The database, or the transaction a caller is running. */
+type Executor = Database | Transaction;
 
 /** How long an untouched guest cart or wishlist is kept. */
 export const GUEST_CART_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -25,24 +39,11 @@ export interface CartLineInput {
   attributesKey: string;
 }
 
-/** A line in a cart or wishlist, as stored. `id` is its MongoDB `_id` as hex. */
+/** A line in a cart or wishlist, as stored. `id` is the public item id. */
 export interface StoredCartLine extends CartLineInput {
-  id: string;
+  id: number;
   quantity: number;
 }
-
-type CartItemRecord = ShoppingCartItem & { _id: Types.ObjectId };
-
-const toStoredLine = (item: CartItemRecord): StoredCartLine => ({
-  id: item._id.toHexString(),
-  productId: item.productId,
-  attributes: item.attributes.map(({ attributeId, valueIds }) => ({
-    attributeId,
-    valueIds: [...valueIds],
-  })),
-  attributesKey: item.attributesKey,
-  quantity: item.quantity,
-});
 
 /** The most lines of one owner's list the admin list shows. */
 export const MAX_OWNER_LINES = 50;
@@ -80,11 +81,6 @@ export interface CartOwnerList {
   lines: DatedCartLine[];
 }
 
-type OwnerListRecord = Omit<CartOwnerList, 'owner' | 'lines'> & {
-  _id: string;
-  lines: (Omit<DatedCartLine, 'id'> & { id: Types.ObjectId })[];
-};
-
 /** Adding would take the line above the quantity allowed for one line. */
 export class CartLineLimitError extends Error {
   constructor(readonly maxQuantity: number) {
@@ -92,44 +88,53 @@ export class CartLineLimitError extends Error {
   }
 }
 
+const toStoredLine = (
+  item: Pick<
+    ShoppingCartItem,
+    'id' | 'productId' | 'attributes' | 'attributesKey' | 'quantity'
+  >,
+): StoredCartLine => ({
+  id: item.id,
+  productId: item.productId,
+  attributes: item.attributes.map(({ attributeId, valueIds }) => ({
+    attributeId,
+    valueIds: [...valueIds],
+  })),
+  attributesKey: item.attributesKey,
+  quantity: item.quantity,
+});
+
+const LINE_ORDER = [asc(items.createdAt), asc(items.id)];
+
 /**
- * MongoDB access for the lines of shopping carts and wishlists. Every method
- * works on one list: the owner's cart or wishlist (`type`). Returns plain
- * objects, not documents.
+ * PostgreSQL access for the lines of shopping carts and wishlists. Every
+ * method works on one list: the owner's cart or wishlist (`type`). Returns
+ * plain objects.
  */
 @Injectable()
 export class ShoppingCartRepository {
-  constructor(
-    @InjectModel(ShoppingCartItem.name)
-    private readonly items: Model<ShoppingCartItem>,
-  ) {}
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   /** The quantity of this line in the owner's list; 0 when there is none. */
   async findLineQuantity(
     owner: CartOwner,
     type: ShoppingCartType,
     line: Pick<CartLineInput, 'productId' | 'attributesKey'>,
-    session?: ClientSession,
+    executor: Executor = this.db,
   ): Promise<number> {
-    const filter = this.lineFilter(owner, type, line);
-    const item = await (
-      session
-        ? this.items.findOne(filter, null, { session })
-        : this.items.findOne(filter)
-    )
-      .select({ quantity: 1 })
-      .lean<Pick<ShoppingCartItem, 'quantity'>>()
-      .exec();
+    const [item] = await executor
+      .select({ quantity: items.quantity })
+      .from(items)
+      .where(this.lineFilter(owner, type, line));
     return item?.quantity ?? 0;
   }
 
   /**
    * Adds `quantity` to the line, creating it if needed, in one atomic write,
-   * and returns the line's new quantity. Safe under concurrent requests: the
-   * filter only matches while the result stays within `maxLineQuantity`;
-   * otherwise the upsert collides with the unique line index. A guest's whole
-   * list then expires GUEST_CART_TTL_MS after this change. With `session` it
-   * is part of that transaction.
+   * and returns the line's new quantity. Safe under concurrent requests: an
+   * existing line is only updated while the result stays within
+   * `maxLineQuantity`. A guest's whole list then expires GUEST_CART_TTL_MS
+   * after this change. With a transaction it is part of that transaction.
    * @throws CartLineLimitError when the line would exceed `maxLineQuantity`.
    */
   async addQuantity(
@@ -139,24 +144,34 @@ export class ShoppingCartRepository {
     quantity: number,
     maxLineQuantity: number,
     now: Date = new Date(),
-    session?: ClientSession,
+    executor: Executor = this.db,
   ): Promise<number> {
     if (quantity > maxLineQuantity) {
       throw new CartLineLimitError(maxLineQuantity);
     }
 
     const expiresAt = this.expiryOf(owner, now);
-    const lineQuantity = await this.incrementLine(
-      owner,
-      type,
-      line,
-      quantity,
-      maxLineQuantity,
-      expiresAt,
-      session,
-    );
-    await this.renewGuestList(owner, type, expiresAt, session);
-    return lineQuantity;
+    const [saved] = await executor
+      .insert(items)
+      .values(this.newLine(owner, type, line, quantity, expiresAt))
+      .onConflictDoUpdate({
+        target: [
+          items.owner,
+          items.shoppingCartType,
+          items.productId,
+          items.attributesKey,
+        ],
+        set: {
+          quantity: sql`${items.quantity} + ${quantity}`,
+          expiresAt,
+          updatedAt: now,
+        },
+        setWhere: lte(items.quantity, maxLineQuantity - quantity),
+      })
+      .returning({ quantity: items.quantity });
+    if (!saved) throw new CartLineLimitError(maxLineQuantity);
+    await this.renewGuestList(owner, type, expiresAt, executor);
+    return saved.quantity;
   }
 
   /**
@@ -164,9 +179,8 @@ export class ShoppingCartRepository {
    * or creates it, as when a guest signs in. A line that would go over
    * `maxLineQuantity` is filled up to it instead, and one already above it
    * (after the product's maximum was lowered) is not lowered. Returns the
-   * line's new quantity. Run it in a transaction (`session`): it reads the
-   * line before writing it, and a concurrent change to the line then
-   * conflicts and is retried, never lost.
+   * line's new quantity. One atomic upsert, so a concurrent change to the
+   * line is never lost.
    */
   async mergeLine(
     owner: CartOwner,
@@ -175,32 +189,36 @@ export class ShoppingCartRepository {
     quantity: number,
     maxLineQuantity: number,
     now: Date,
-    session: ClientSession,
+    executor: Executor = this.db,
   ): Promise<number> {
-    const filter = this.lineFilter(owner, type, line);
-    const existing = await this.items
-      .findOne(filter, null, { session })
-      .select({ quantity: 1 })
-      .lean<Pick<ShoppingCartItem, 'quantity'>>()
-      .exec();
-    const current = existing?.quantity ?? 0;
-    const merged = Math.max(
-      current,
-      Math.min(current + quantity, maxLineQuantity),
-    );
     const expiresAt = this.expiryOf(owner, now);
-    await this.items
-      .updateOne(
-        filter,
-        {
-          $set: { quantity: merged, expiresAt },
-          $setOnInsert: this.newLineFields(owner, line),
-        },
-        { upsert: true, session },
+    const [saved] = await executor
+      .insert(items)
+      .values(
+        this.newLine(
+          owner,
+          type,
+          line,
+          Math.max(0, Math.min(quantity, maxLineQuantity)),
+          expiresAt,
+        ),
       )
-      .exec();
-    await this.renewGuestList(owner, type, expiresAt, session);
-    return merged;
+      .onConflictDoUpdate({
+        target: [
+          items.owner,
+          items.shoppingCartType,
+          items.productId,
+          items.attributesKey,
+        ],
+        set: {
+          quantity: sql`greatest(${items.quantity}, least(${items.quantity} + ${quantity}, ${maxLineQuantity}))`,
+          expiresAt,
+          updatedAt: now,
+        },
+      })
+      .returning({ quantity: items.quantity });
+    await this.renewGuestList(owner, type, expiresAt, executor);
+    return saved.quantity;
   }
 
   /**
@@ -211,16 +229,13 @@ export class ShoppingCartRepository {
   async takeLine(
     owner: CartOwner,
     type: ShoppingCartType,
-    lineId: string,
-    session?: ClientSession,
+    lineId: number,
+    executor: Executor = this.db,
   ): Promise<StoredCartLine | null> {
-    const item = await this.items
-      .findOneAndDelete(
-        { _id: lineId, ...this.listFilter(owner, type) },
-        { session },
-      )
-      .lean<CartItemRecord>()
-      .exec();
+    const [item] = await executor
+      .delete(items)
+      .where(and(eq(items.id, lineId), this.listFilter(owner, type)))
+      .returning();
     return item ? toStoredLine(item) : null;
   }
 
@@ -229,18 +244,14 @@ export class ShoppingCartRepository {
     owner: CartOwner,
     type: ShoppingCartType,
     productId: number,
-    session?: ClientSession,
+    executor: Executor = this.db,
   ): Promise<StoredCartLine[]> {
-    const items = await this.items
-      .find(
-        { ...this.listFilter(owner, type), productId },
-        null,
-        session ? { session } : undefined,
-      )
-      .sort({ createdAt: 1, _id: 1 })
-      .lean<CartItemRecord[]>()
-      .exec();
-    return items.map(toStoredLine);
+    const found = await executor
+      .select()
+      .from(items)
+      .where(and(this.listFilter(owner, type), eq(items.productId, productId)))
+      .orderBy(...LINE_ORDER);
+    return found.map(toStoredLine);
   }
 
   /** The lines of the owner's list, oldest first. */
@@ -248,97 +259,103 @@ export class ShoppingCartRepository {
     owner: CartOwner,
     type: ShoppingCartType,
   ): Promise<StoredCartLine[]> {
-    const items = await this.items
-      .find(this.listFilter(owner, type))
-      .sort({ createdAt: 1, _id: 1 })
-      .lean<CartItemRecord[]>()
-      .exec();
-    return items.map(toStoredLine);
+    const found = await this.db
+      .select()
+      .from(items)
+      .where(this.listFilter(owner, type))
+      .orderBy(...LINE_ORDER);
+    return found.map(toStoredLine);
   }
 
   /**
    * A page of carts or wishlists, one entry per owner, most recently changed
-   * first, each with its `MAX_OWNER_LINES` latest lines. Runs from the
-   * `{ shoppingCartType, updatedAt }` index; groups may spill to disk.
+   * first, each with its `MAX_OWNER_LINES` latest lines.
    */
   async findOwnerPage(
     query: CartOwnerQuery,
     page: PageRequest,
   ): Promise<Page<CartOwnerList>> {
-    const match: Record<string, unknown> = { shoppingCartType: query.type };
-    if (query.customerId !== undefined) match.customerId = query.customerId;
-    else if (query.ownerType === 'customer') match.customerId = { $ne: null };
-    else if (query.ownerType === 'guest') match.customerId = null;
-
-    const having: Record<string, unknown> = {};
-    if (query.productId !== undefined) {
-      having['lines.productId'] = query.productId;
-    }
-    if (query.updatedFrom || query.updatedTo) {
-      having.updatedAt = {
-        ...(query.updatedFrom ? { $gte: query.updatedFrom } : {}),
-        ...(query.updatedTo ? { $lte: query.updatedTo } : {}),
-      };
+    const match: (SQL | undefined)[] = [eq(items.shoppingCartType, query.type)];
+    if (query.customerId !== undefined) {
+      match.push(eq(items.customerId, query.customerId));
+    } else if (query.ownerType === 'customer') {
+      match.push(isNotNull(items.customerId));
+    } else if (query.ownerType === 'guest') {
+      match.push(isNull(items.customerId));
     }
 
-    const pipeline: PipelineStage[] = [
-      { $match: match },
-      // Newest line first, so each group starts with it.
-      { $sort: { updatedAt: -1, _id: 1 } },
-      {
-        $group: {
-          _id: '$owner',
-          customerId: { $first: '$customerId' },
-          deviceId: { $first: '$deviceId' },
-          updatedAt: { $first: '$updatedAt' },
-          lineCount: { $sum: 1 },
-          totalQuantity: { $sum: '$quantity' },
-          lines: {
-            $push: {
-              id: '$_id',
-              productId: '$productId',
-              attributes: '$attributes',
-              attributesKey: '$attributesKey',
-              quantity: '$quantity',
-              createdAt: '$createdAt',
-              updatedAt: '$updatedAt',
-            },
-          },
-        },
-      },
-      ...(Object.keys(having).length > 0 ? [{ $match: having }] : []),
-      { $sort: { updatedAt: -1, _id: 1 } },
-      {
-        $facet: {
-          items: [
-            { $skip: skipOf(page) },
-            { $limit: page.pageSize },
-            { $set: { lines: { $slice: ['$lines', MAX_OWNER_LINES] } } },
-          ],
-          total: [{ $count: 'count' }],
-        },
-      },
-    ];
-    const [result] = await this.items
-      .aggregate<{ items: OwnerListRecord[]; total: { count: number }[] }>(
-        pipeline,
+    const lastChange = max(items.updatedAt);
+    const groups = this.db
+      .select({
+        owner: items.owner,
+        customerId: max(items.customerId).as('customer_id'),
+        deviceId: max(items.deviceId).as('device_id'),
+        updatedAt: lastChange.as('updated_at'),
+        lineCount: sql<number>`count(*)::int`.as('line_count'),
+        totalQuantity: sql<number>`sum(${items.quantity})::int`.as(
+          'total_quantity',
+        ),
+      })
+      .from(items)
+      .where(and(...match))
+      .groupBy(items.owner)
+      .having(
+        and(
+          query.productId === undefined
+            ? undefined
+            : sql`bool_or(${items.productId} = ${query.productId})`,
+          query.updatedFrom ? gte(lastChange, query.updatedFrom) : undefined,
+          query.updatedTo ? lte(lastChange, query.updatedTo) : undefined,
+        ),
       )
-      .allowDiskUse(true)
-      .exec();
+      .as('groups');
+
+    const [owners, [total]] = await Promise.all([
+      this.db
+        .select()
+        .from(groups)
+        .orderBy(desc(groups.updatedAt), asc(groups.owner))
+        .offset(skipOf(page))
+        .limit(page.pageSize),
+      this.db.select({ value: count() }).from(groups),
+    ]);
+    if (owners.length === 0) return { items: [], totalCount: total.value };
+
+    const lines = await this.db
+      .select()
+      .from(items)
+      .where(
+        and(
+          eq(items.shoppingCartType, query.type),
+          inArray(
+            items.owner,
+            owners.map((o) => o.owner),
+          ),
+        ),
+      )
+      .orderBy(desc(items.updatedAt), asc(items.id));
+    const byOwner = new Map<string, typeof lines>();
+    for (const line of lines) {
+      byOwner.set(line.owner, [...(byOwner.get(line.owner) ?? []), line]);
+    }
+
     return {
-      items: (result?.items ?? []).map(({ _id, lines, ...list }) => ({
-        ...list,
-        owner: _id,
-        lines: lines.map(({ id, attributes, ...line }) => ({
-          ...line,
-          id: id.toHexString(),
-          attributes: attributes.map(({ attributeId, valueIds }) => ({
-            attributeId,
-            valueIds: [...valueIds],
+      items: owners.map((o) => ({
+        owner: o.owner,
+        customerId: o.customerId,
+        deviceId: o.deviceId,
+        lineCount: o.lineCount,
+        totalQuantity: o.totalQuantity,
+        updatedAt: o.updatedAt as Date,
+        lines: (byOwner.get(o.owner) ?? [])
+          .slice(0, MAX_OWNER_LINES)
+          .map((line) => ({
+            ...toStoredLine(line),
+            createdAt: line.createdAt,
+            updatedAt: line.updatedAt,
           })),
-        })),
       })),
-      totalCount: result?.total[0]?.count ?? 0,
+      totalCount: total.value,
     };
   }
 
@@ -352,31 +369,30 @@ export class ShoppingCartRepository {
     before: Date,
     type?: ShoppingCartType,
   ): Promise<number> {
-    const result = await this.items
-      .deleteMany({
-        customerId: null,
-        expiresAt: { $lt: new Date(before.getTime() + GUEST_CART_TTL_MS) },
-        ...(type ? { shoppingCartType: type } : {}),
-      })
-      .exec();
-    return result.deletedCount;
+    const deleted = await this.db
+      .delete(items)
+      .where(
+        and(
+          isNull(items.customerId),
+          lt(items.expiresAt, new Date(before.getTime() + GUEST_CART_TTL_MS)),
+          type ? eq(items.shoppingCartType, type) : undefined,
+        ),
+      )
+      .returning({ id: items.id });
+    return deleted.length;
   }
 
   /** The line with this id, if it is in the owner's list. */
   async findLine(
     owner: CartOwner,
     type: ShoppingCartType,
-    lineId: string,
-    session?: ClientSession,
+    lineId: number,
+    executor: Executor = this.db,
   ): Promise<StoredCartLine | null> {
-    const filter = { _id: lineId, ...this.listFilter(owner, type) };
-    const item = await (
-      session
-        ? this.items.findOne(filter, null, { session })
-        : this.items.findOne(filter)
-    )
-      .lean<CartItemRecord>()
-      .exec();
+    const [item] = await executor
+      .select()
+      .from(items)
+      .where(and(eq(items.id, lineId), this.listFilter(owner, type)));
     return item ? toStoredLine(item) : null;
   }
 
@@ -387,17 +403,16 @@ export class ShoppingCartRepository {
   async setQuantity(
     owner: CartOwner,
     type: ShoppingCartType,
-    lineId: string,
+    lineId: number,
     quantity: number,
     now: Date = new Date(),
   ): Promise<boolean> {
-    const result = await this.items
-      .updateOne(
-        { _id: lineId, ...this.listFilter(owner, type) },
-        { $set: { quantity } },
-      )
-      .exec();
-    if (result.matchedCount === 0) return false;
+    const updated = await this.db
+      .update(items)
+      .set({ quantity })
+      .where(and(eq(items.id, lineId), this.listFilter(owner, type)))
+      .returning({ id: items.id });
+    if (updated.length === 0) return false;
     await this.renewGuestList(owner, type, this.expiryOf(owner, now));
     return true;
   }
@@ -416,24 +431,18 @@ export class ShoppingCartRepository {
   ): Promise<void> {
     const line = { productId, attributes: [], attributesKey: '' };
     const expiresAt = this.expiryOf(owner, now);
-    const upsert = () =>
-      this.items
-        .updateOne(
-          this.lineFilter(owner, type, line),
-          {
-            $set: { quantity, expiresAt },
-            $setOnInsert: this.newLineFields(owner, line),
-          },
-          { upsert: true },
-        )
-        .exec();
-    try {
-      await upsert();
-    } catch (error) {
-      // A concurrent request created the line first; set it instead.
-      if (!this.isDuplicateKey(error)) throw error;
-      await upsert();
-    }
+    await this.db
+      .insert(items)
+      .values(this.newLine(owner, type, line, quantity, expiresAt))
+      .onConflictDoUpdate({
+        target: [
+          items.owner,
+          items.shoppingCartType,
+          items.productId,
+          items.attributesKey,
+        ],
+        set: { quantity, expiresAt, updatedAt: now },
+      });
     await this.renewGuestList(owner, type, expiresAt);
   }
 
@@ -447,9 +456,9 @@ export class ShoppingCartRepository {
     productId: number,
     now: Date = new Date(),
   ): Promise<void> {
-    await this.items
-      .deleteOne(this.lineFilter(owner, type, { productId, attributesKey: '' }))
-      .exec();
+    await this.db
+      .delete(items)
+      .where(this.lineFilter(owner, type, { productId, attributesKey: '' }));
     await this.renewGuestList(owner, type, this.expiryOf(owner, now));
   }
 
@@ -460,13 +469,14 @@ export class ShoppingCartRepository {
   async deleteLine(
     owner: CartOwner,
     type: ShoppingCartType,
-    lineId: string,
+    lineId: number,
     now: Date = new Date(),
   ): Promise<boolean> {
-    const result = await this.items
-      .deleteOne({ _id: lineId, ...this.listFilter(owner, type) })
-      .exec();
-    if (result.deletedCount === 0) return false;
+    const deleted = await this.db
+      .delete(items)
+      .where(and(eq(items.id, lineId), this.listFilter(owner, type)))
+      .returning({ id: items.id });
+    if (deleted.length === 0) return false;
     await this.renewGuestList(owner, type, this.expiryOf(owner, now));
     return true;
   }
@@ -476,10 +486,11 @@ export class ShoppingCartRepository {
     owner: CartOwner,
     type: ShoppingCartType,
   ): Promise<number> {
-    const result = await this.items
-      .deleteMany(this.listFilter(owner, type))
-      .exec();
-    return result.deletedCount;
+    const deleted = await this.db
+      .delete(items)
+      .where(this.listFilter(owner, type))
+      .returning({ id: items.id });
+    return deleted.length;
   }
 
   /**
@@ -491,19 +502,27 @@ export class ShoppingCartRepository {
   async removeCheckedOutLines(
     owner: CartOwner,
     lines: readonly Pick<StoredCartLine, 'id' | 'quantity'>[],
-    session?: ClientSession,
+    executor: Executor = this.db,
   ): Promise<boolean> {
     if (lines.length === 0) return true;
-    const filter = {
-      ...this.listFilter(owner, ShoppingCartType.ShoppingCart),
-      $or: lines.map((line) => ({ _id: line.id, quantity: line.quantity })),
-    };
-    const matching = await this.items
-      .countDocuments(filter, { session })
-      .exec();
-    if (matching !== lines.length) return false;
-    const result = await this.items.deleteMany(filter, { session }).exec();
-    return result.deletedCount === lines.length;
+    const where = and(
+      this.listFilter(owner, ShoppingCartType.ShoppingCart),
+      or(
+        ...lines.map((line) =>
+          and(eq(items.id, line.id), eq(items.quantity, line.quantity)),
+        ),
+      ),
+    );
+    const [matching] = await executor
+      .select({ value: count() })
+      .from(items)
+      .where(where);
+    if (matching.value !== lines.length) return false;
+    const deleted = await executor
+      .delete(items)
+      .where(where)
+      .returning({ id: items.id });
+    return deleted.length === lines.length;
   }
 
   /** Whether the owner's list has the product, with any values. */
@@ -512,10 +531,25 @@ export class ShoppingCartRepository {
     type: ShoppingCartType,
     productId: number,
   ): Promise<boolean> {
-    const item = await this.items
-      .exists({ ...this.listFilter(owner, type), productId })
-      .exec();
-    return item !== null;
+    const found = await this.db
+      .select({ id: items.id })
+      .from(items)
+      .where(and(this.listFilter(owner, type), eq(items.productId, productId)))
+      .limit(1);
+    return found.length > 0;
+  }
+
+  /** The number of items in the owner's list: the sum of line quantities. */
+  async countProducts(
+    owner: CartOwner,
+    type: ShoppingCartType,
+    executor: Executor = this.db,
+  ): Promise<number> {
+    const [result] = await executor
+      .select({ total: sql<number>`coalesce(sum(${items.quantity}), 0)::int` })
+      .from(items)
+      .where(this.listFilter(owner, type));
+    return result.total;
   }
 
   /** When a guest's list expires after a change now; customer lists never do. */
@@ -533,21 +567,21 @@ export class ShoppingCartRepository {
     owner: CartOwner,
     type: ShoppingCartType,
     expiresAt: Date | null,
-    session?: ClientSession,
+    executor: Executor = this.db,
   ): Promise<void> {
     if (!expiresAt) return;
-    const filter = this.listFilter(owner, type);
-    const update = { $set: { expiresAt } };
-    await (
-      session
-        ? this.items.updateMany(filter, update, { session })
-        : this.items.updateMany(filter, update)
-    ).exec();
+    await executor
+      .update(items)
+      .set({ expiresAt })
+      .where(this.listFilter(owner, type));
   }
 
   /** Every line of the owner's list. */
-  private listFilter(owner: CartOwner, type: ShoppingCartType) {
-    return { owner: owner.key, shoppingCartType: type };
+  private listFilter(owner: CartOwner, type: ShoppingCartType): SQL {
+    return and(
+      eq(items.owner, owner.key),
+      eq(items.shoppingCartType, type),
+    ) as SQL;
   }
 
   /** The owner's line for this product and values, in the unique index's order. */
@@ -555,87 +589,32 @@ export class ShoppingCartRepository {
     owner: CartOwner,
     type: ShoppingCartType,
     line: Pick<CartLineInput, 'productId' | 'attributesKey'>,
-  ) {
-    return {
-      ...this.listFilter(owner, type),
-      productId: line.productId,
-      attributesKey: line.attributesKey,
-    };
+  ): SQL {
+    return and(
+      this.listFilter(owner, type),
+      eq(items.productId, line.productId),
+      eq(items.attributesKey, line.attributesKey),
+    ) as SQL;
   }
 
-  /** Fields a line gets only when it is created. */
-  private newLineFields(owner: CartOwner, line: CartLineInput) {
-    return {
-      customerId: owner.customerId,
-      deviceId: owner.deviceId,
-      attributes: line.attributes,
-    };
-  }
-
-  private async incrementLine(
+  /** A line as inserted: its owner, list and what the customer picked. */
+  private newLine(
     owner: CartOwner,
     type: ShoppingCartType,
     line: CartLineInput,
     quantity: number,
-    maxLineQuantity: number,
     expiresAt: Date | null,
-    session?: ClientSession,
-  ): Promise<number> {
-    // A first attempt can also collide with a concurrent request creating the
-    // same line; the retry then finds that line and adds to it. A transaction
-    // cannot go on after an error: a concurrent change to the line is a
-    // write conflict there, which MongoDB retries as a whole.
-    for (let attempt = 1; ; attempt++) {
-      try {
-        const item = await this.items
-          .findOneAndUpdate(
-            {
-              ...this.lineFilter(owner, type, line),
-              quantity: { $lte: maxLineQuantity - quantity },
-            },
-            {
-              $inc: { quantity },
-              $set: { expiresAt },
-              $setOnInsert: this.newLineFields(owner, line),
-            },
-            session
-              ? { upsert: true, returnDocument: 'after', session }
-              : { upsert: true, returnDocument: 'after' },
-          )
-          .lean<ShoppingCartItem>()
-          .exec();
-        return item.quantity;
-      } catch (error) {
-        if (!this.isDuplicateKey(error)) throw error;
-        if (session || attempt >= 2) {
-          throw new CartLineLimitError(maxLineQuantity);
-        }
-      }
-    }
-  }
-
-  /** The number of items in the owner's list: the sum of line quantities. */
-  async countProducts(
-    owner: CartOwner,
-    type: ShoppingCartType,
-    session?: ClientSession,
-  ): Promise<number> {
-    const pipeline = [
-      { $match: this.listFilter(owner, type) },
-      { $group: { _id: null, total: { $sum: '$quantity' } } },
-    ];
-    const [result] = await (
-      session
-        ? this.items.aggregate<{ total: number }>(pipeline, { session })
-        : this.items.aggregate<{ total: number }>(pipeline)
-    ).exec();
-    return result?.total ?? 0;
-  }
-
-  private isDuplicateKey(error: unknown): boolean {
-    return (
-      error instanceof mongo.MongoServerError &&
-      error.code === DUPLICATE_KEY_ERROR
-    );
+  ) {
+    return {
+      owner: owner.key,
+      shoppingCartType: type,
+      customerId: owner.customerId,
+      deviceId: owner.deviceId,
+      productId: line.productId,
+      attributes: line.attributes,
+      attributesKey: line.attributesKey,
+      quantity,
+      expiresAt,
+    };
   }
 }

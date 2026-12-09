@@ -83,7 +83,7 @@ const jane = {
 
 /** Two medium red sneakers and three 100-page notebooks: tk 3,260. */
 const sneakerLine: StoredCartLine = {
-  id: 'line-sneaker',
+  id: 301,
   productId: 1001,
   attributes: [
     { attributeId: 1, valueIds: [11] },
@@ -93,7 +93,7 @@ const sneakerLine: StoredCartLine = {
   quantity: 2,
 };
 const notebookLine: StoredCartLine = {
-  id: 'line-notebook',
+  id: 302,
   productId: 1002,
   attributes: [{ attributeId: 1, valueIds: [11] }],
   attributesKey: '1:11',

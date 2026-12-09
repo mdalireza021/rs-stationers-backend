@@ -6,6 +6,7 @@ import {
   Post,
   UseFilters,
 } from '@nestjs/common';
+import { ParsePositiveIntPipe } from '../../common/pipes/parse-positive-int.pipe.js';
 import { Authenticate, CurrentSession } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import {
@@ -24,7 +25,6 @@ import { SkipResponseWrap } from '../../common/decorators/response.decorators.js
 import { MobileErrorResponseDto } from '../../common/dto/api-response.dto.js';
 import { MobileEnvelopeExceptionFilter } from '../../common/filters/mobile-envelope-exception.filter.js';
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
-import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
 import { CartOwnerService } from '../shopping-cart/cart-owner.service.js';
@@ -59,8 +59,8 @@ export class CartToWishlistController {
   })
   @ApiParam({
     name: 'itemId',
-    schema: { type: 'string', pattern: '^[0-9a-fA-F]{24}$' },
-    example: '6750a1b2c3d4e5f601234567',
+    schema: { type: 'integer', minimum: 1 },
+    example: 42,
     description: 'The cart line id (`Items[].Id`).',
   })
   @ApiOkResponse({
@@ -77,7 +77,7 @@ export class CartToWishlistController {
     type: MobileErrorResponseDto,
   })
   async moveToWishlist(
-    @Param('itemId', ParseObjectIdPipe) itemId: string,
+    @Param('itemId', ParsePositiveIntPipe) itemId: number,
     @CurrentSession() session: CustomerTokenClaims | null,
     @Client() client: ClientInfo | undefined,
   ): Promise<CartResponseDto> {

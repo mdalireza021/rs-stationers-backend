@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { AuthModule } from '../auth/auth.module.js';
@@ -21,13 +20,9 @@ import { CustomerService } from './customer.service.js';
 import { PasswordHasher } from './password-hasher.js';
 import { PasswordRecoveryController } from './password-recovery.controller.js';
 import { PasswordRecoveryService } from './password-recovery.service.js';
-import { Customer, CustomerSchema } from './schemas/customer.schema.js';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([
-      { name: Customer.name, schema: CustomerSchema },
-    ]),
     // Public ids, and the counter document that guards the last administrator.
     IdSequenceModule,
     // Profiles offer and check districts and cities from the directory.

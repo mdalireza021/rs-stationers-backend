@@ -1,22 +1,20 @@
-/** How long the driver waits to find a reachable server before failing an operation. */
-export const SERVER_SELECTION_TIMEOUT_MS = 5_000;
+/** Injection token for the shared Drizzle database (see `DatabaseModule`). */
+export const DATABASE = Symbol('DATABASE');
 
-/** Kept small: each serverless instance holds its own pool. */
-export const MAX_POOL_SIZE = 10;
+/** Injection token for the shared `pg` pool behind it. */
+export const PG_POOL = Symbol('PG_POOL');
 
-/** Startup connection retries performed by @nestjs/mongoose before the app fails. */
-export const CONNECTION_RETRY_ATTEMPTS = 3;
-export const CONNECTION_RETRY_DELAY_MS = 2_000;
+/**
+ * Kept small: each serverless instance holds its own pool, and Neon's pooler
+ * (PgBouncer) multiplexes the instances onto few real connections.
+ */
+export const MAX_POOL_SIZE = 5;
 
-export type DatabaseStatus =
-  'disconnected' | 'connected' | 'connecting' | 'disconnecting';
+/** How long to wait for a free pooled connection before failing. */
+export const CONNECTION_TIMEOUT_MS = 5_000;
 
-/** Mongoose `Connection#readyState` values (mongoose.ConnectionStates). */
-export const DATABASE_STATUS_BY_READY_STATE: Readonly<
-  Record<number, DatabaseStatus>
-> = {
-  0: 'disconnected',
-  1: 'connected',
-  2: 'connecting',
-  3: 'disconnecting',
-};
+/** Close idle connections early so a frozen function does not hold them. */
+export const IDLE_TIMEOUT_MS = 10_000;
+
+/** What `/health` reports about the database. */
+export type DatabaseStatus = 'connected' | 'disconnected';

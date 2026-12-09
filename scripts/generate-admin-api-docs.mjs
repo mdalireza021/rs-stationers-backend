@@ -418,8 +418,8 @@ ${json(example({ $ref: '#/components/schemas/MobileErrorResponseDto' }))}
 
 ## Conventions
 
-- **Ids** are numbers (\`productId\`, \`orderId\`...), never MongoDB ids. Cart and wishlist line ids are
-  24-character strings.
+- **Ids** are numbers (\`productId\`, \`orderId\`...), never database row ids. Cart and wishlist line ids are
+  integers (\`/shoppingcart/items/42\`); they were 24-character strings before the move to PostgreSQL.
 - **Property names** are PascalCase (\`FirstName\`, \`PageNumber\`) in bodies, query strings and responses.
 - **Unknown properties** in a JSON body are a 400. Send only documented fields.
 - **Paging:** \`PageNumber\` (from 1), \`PageSize\` (1-100, default 20), \`OrderBy\`.
@@ -487,7 +487,7 @@ ${json(errorExample)}
 
 ## Conventions
 
-- **Ids** are numbers (\`productId\`, \`orderId\`...), never MongoDB ids.
+- **Ids** are numbers (\`productId\`, \`orderId\`...), never database row ids.
 - **Paging:** list endpoints take \`pageNumber\` (from 1) and \`pageSize\` (1-100, default 20) and answer with
   \`data.items\` and the paging fields (see each endpoint).
 - **Dates:** responses are UTC ISO 8601. A date without a time in a filter means that whole day in Dhaka

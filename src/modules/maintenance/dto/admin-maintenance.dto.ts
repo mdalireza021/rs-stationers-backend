@@ -48,26 +48,20 @@ export class DeletedGuestCartsResponseDto extends ApiSuccessResponseDto<DeletedG
   data: DeletedGuestCartsDto;
 }
 
-export class CollectionInfoDto {
+export class TableInfoDto {
   @ApiProperty({ example: 'orders' })
   name: string;
 
   @ApiProperty({ example: 1250, description: 'Estimated.' })
-  documents: number;
+  rows: number;
 }
 
 export class DatabaseInfoDto {
-  @ApiProperty({ example: '8.0.4' })
-  mongoVersion: string;
+  @ApiProperty({ example: '17.5' })
+  postgresVersion: string;
 
-  @ApiProperty({
-    example: true,
-    description: 'Whether MongoDB runs as a replica set, which orders need.',
-  })
-  replicaSet: boolean;
-
-  @ApiProperty({ type: () => [CollectionInfoDto] })
-  collections: CollectionInfoDto[];
+  @ApiProperty({ type: () => [TableInfoDto] })
+  tables: TableInfoDto[];
 }
 
 /** Which optional features are set up. Never their values. */
@@ -130,9 +124,6 @@ export class SystemInfoDto {
   @ApiProperty({ example: 'v22.19.0' })
   nodeVersion: string;
 
-  @ApiProperty({ example: '9.13.2' })
-  mongooseVersion: string;
-
   @ApiProperty({ example: 'linux x64' })
   platform: string;
 
@@ -169,4 +160,47 @@ export class SystemInfoResponseDto extends ApiSuccessResponseDto<SystemInfoDto> 
 
   @ApiProperty({ type: () => SystemInfoDto })
   data: SystemInfoDto;
+}
+
+export class PurgeResultDto {
+  @ApiProperty({ example: 120, description: 'Expired rate limit counters.' })
+  rateLimits: number;
+
+  @ApiProperty({
+    example: 8,
+    description: 'Revoked tokens that expired anyway.',
+  })
+  revokedTokens: number;
+
+  @ApiProperty({
+    example: 42,
+    description: "Expired guests' cart and wishlist lines.",
+  })
+  guestCartLines: number;
+
+  @ApiProperty({
+    example: 3,
+    description: "Expired guests' applied coupon codes.",
+  })
+  guestCartStates: number;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Activity log entries past their retention.',
+  })
+  activityLog: number;
+
+  @ApiProperty({
+    example: 15,
+    description: 'Sent emails past their retention.',
+  })
+  sentEmails: number;
+}
+
+export class PurgeResponseDto extends ApiSuccessResponseDto<PurgeResultDto> {
+  @ApiProperty({ example: 'Expired data purged' })
+  declare message: string;
+
+  @ApiProperty({ type: () => PurgeResultDto })
+  data: PurgeResultDto;
 }

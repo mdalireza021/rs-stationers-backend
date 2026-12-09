@@ -1,17 +1,16 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { getModelToken } from '@nestjs/mongoose';
-import { type Model, mongo } from 'mongoose';
+import { inArray } from 'drizzle-orm';
 import { AppModule } from '../app.module.js';
+import { DATABASE } from '../database/database.constants.js';
+import type { Database } from '../database/database.module.js';
+import { isUniqueViolation } from '../database/duplicate-key.js';
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../database/id-sequence.service.js';
-import { City } from '../modules/directory/schemas/city.schema.js';
-import { District } from '../modules/directory/schemas/district.schema.js';
+import { cities, districts } from '../database/schema/directory.js';
 import { SEED_CITIES, SEED_DISTRICTS } from './data/bangladesh-directory.js';
-
-const DUPLICATE_KEY_ERROR = 11000;
 
 /**
  * Inserts the starter districts and cities that are missing. Never changes or
@@ -25,24 +24,19 @@ async function seedDirectory(): Promise<void> {
   });
 
   try {
-    const model = <T>(name: string) =>
-      app.get<Model<T>>(getModelToken(name), { strict: false });
-    const districts = model<District>(District.name);
-    const cities = model<City>(City.name);
+    const db = app.get<Database>(DATABASE, { strict: false });
 
     const districtResult = await insertMissing(
+      db,
       districts,
-      SEED_DISTRICTS.map((d) => ({
-        filter: { districtId: d.districtId },
-        doc: { ...d, published: true, displayOrder: 0 },
-      })),
+      'districtId',
+      SEED_DISTRICTS.map((d) => ({ ...d, published: true, displayOrder: 0 })),
     );
     const cityResult = await insertMissing(
+      db,
       cities,
-      SEED_CITIES.map((c) => ({
-        filter: { cityId: c.cityId },
-        doc: { ...c, published: true, displayOrder: 0 },
-      })),
+      'cityId',
+      SEED_CITIES.map((c) => ({ ...c, published: true, displayOrder: 0 })),
     );
 
     // Ids handed out later must not collide with the seeded ones.
@@ -70,38 +64,47 @@ async function seedDirectory(): Promise<void> {
   }
 }
 
+type Place = typeof districts | typeof cities;
+
 /**
- * Upserts with `$setOnInsert` only, so existing documents stay as they are.
- * Entries whose name another place already has (one an administrator added)
- * are skipped and counted, and the others still go in.
+ * Inserts the entries whose id is not there yet, leaving the existing rows as
+ * they are. Entries whose name another place already has (one an
+ * administrator added) are skipped and counted, and the others still go in.
  */
-async function insertMissing<T>(
-  model: Model<T>,
-  entries: { filter: object; doc: object }[],
+async function insertMissing(
+  db: Database,
+  table: Place,
+  idField: 'districtId' | 'cityId',
+  entries: readonly Record<string, unknown>[],
 ): Promise<{ inserted: number; nameTaken: number }> {
-  try {
-    const result = await model.bulkWrite(
-      entries.map(({ filter, doc }) => ({
-        updateOne: {
-          filter,
-          update: { $setOnInsert: doc },
-          upsert: true,
-        },
-      })),
-      { ordered: false },
-    );
-    return { inserted: result.upsertedCount, nameTaken: 0 };
-  } catch (error) {
-    if (!(error instanceof mongo.MongoBulkWriteError)) throw error;
-    const writeErrors = ([] as mongo.WriteError[]).concat(
-      error.writeErrors as mongo.WriteError | mongo.WriteError[],
-    );
-    if (writeErrors.some((e) => e.code !== DUPLICATE_KEY_ERROR)) throw error;
-    return {
-      inserted: error.result.upsertedCount,
-      nameTaken: writeErrors.length,
-    };
+  const idColumn =
+    idField === 'districtId' ? districts.districtId : cities.cityId;
+  const existing = new Set(
+    (
+      await db
+        .select({ id: idColumn })
+        .from(table as typeof districts)
+        .where(
+          inArray(
+            idColumn,
+            entries.map((entry) => entry[idField] as number),
+          ),
+        )
+    ).map((row) => row.id),
+  );
+  let inserted = 0;
+  let nameTaken = 0;
+  for (const entry of entries) {
+    if (existing.has(entry[idField] as number)) continue;
+    try {
+      await db.insert(table).values(entry as never);
+      inserted++;
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      nameTaken++;
+    }
   }
+  return { inserted, nameTaken };
 }
 
 seedDirectory().catch((error: unknown) => {

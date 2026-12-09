@@ -15,7 +15,7 @@ update it when something here changes. Last verified against commit `3be726a` (2
   storage.
 - Roles and permissions, rate limiting, activity log, email outbox and retry job.
 - Test suites (unit, e2e, integration) and CI.
-- **Deployed:** https://rs-stationers-api.vercel.app on Vercel with MongoDB Atlas, Swagger public
+- **Deployed:** https://rs-stationers-api.vercel.app on Vercel with PostgreSQL on Neon, Swagger public
   ([deployment.md](deployment.md)).
 
 ## Known gaps and decisions pending
@@ -29,7 +29,7 @@ update it when something here changes. Last verified against commit `3be726a` (2
 | Work is on `feat/admin-nop-parity`, not merged to `main`   | `main` does not hold the deployed code                                            | Merge [pull request 1](https://github.com/mdalireza021/rs-stationers-backend/pull/1)                                                    |
 | Manual deploys only                                        | Each release needs the CLI steps                                                  | Connect the GitHub repo to Vercel once the commit-author email issue is solved ([gotchas.md](gotchas.md#vercel-cli-and-deploy-hygiene)) |
 | `sanitize-html` pinned, `@nestjs/throttler` replaced       | Dependency upgrades are constrained                                               | Revisit when Vercel supports `require()` of ES modules ([gotchas.md](gotchas.md#vercel-runtime-and-es-modules))                         |
-| Free Atlas M0                                              | 512 MB, idle pause, no backups                                                    | Move to a paid tier before real orders                                                                                                  |
+| Free Neon plan                                             | Small storage, compute scales to zero when idle, short restore window             | Move to a paid plan before real orders                                                                                                  |
 | CORS lists only the API's own origin                       | A website on another origin is blocked in browsers                                | Add its origin to `CORS_ORIGINS`                                                                                                        |
 | `Permission.AccessAdminPanel` is not required by any route | An account with only that permission gets nothing; it is only a role marker today | Decide whether the admin app should gate on it                                                                                          |
 | Online payments, tax, reviews, customer returns            | Out of scope                                                                      | Not planned                                                                                                                             |

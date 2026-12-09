@@ -66,7 +66,7 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 
 ## Conventions
 
-- **Ids** are numbers (`productId`, `orderId`...), never MongoDB ids.
+- **Ids** are numbers (`productId`, `orderId`...), never database row ids.
 - **Paging:** list endpoints take `pageNumber` (from 1) and `pageSize` (1-100, default 20) and answer with
   `data.items` and the paging fields (see each endpoint).
 - **Dates:** responses are UTC ISO 8601. A date without a time in a filter means that whole day in Dhaka

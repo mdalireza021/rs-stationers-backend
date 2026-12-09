@@ -1,6 +1,6 @@
-import { Customer } from '../../src/modules/customer/schemas/customer.schema.js';
+import { eq } from 'drizzle-orm';
+import { customers } from '../../src/database/schema/customer.js';
 import { eraser } from '../fixtures/catalog.fixtures.js';
-import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
 import { DHAKA, MIRPUR, ok, statuses, TestApp } from './support/test-app.js';
 
 interface Model {
@@ -10,11 +10,10 @@ interface Model {
   StreetAddress: string;
 }
 
-describe('The address book against MongoDB', () => {
+describe('The address book against PostgreSQL', () => {
   let store: TestApp;
-  const customers = () => store.model<Customer>(Customer.name);
   const stored = async () =>
-    (await customers().findOne({}).lean<Customer>().exec())!;
+    (await store.db.select().from(customers).limit(1))[0];
   const form = (change: object = {}) => ({
     Data: {
       AddressType: 2,
@@ -62,7 +61,7 @@ describe('The address book against MongoDB', () => {
       .expect(ok);
 
     expect(await defaults(token)).toEqual([1]);
-    expect((await stored()).addresses?.[0]).toMatchObject({
+    expect((await stored()).addresses[0]).toMatchObject({
       addressId: 1,
       addressType: 3,
       fullName: 'Jane Doe',
@@ -75,17 +74,25 @@ describe('The address book against MongoDB', () => {
 
   it('reads an address saved before FullName, and converts it on edit', async () => {
     const token = await store.customer(1);
-    await customers().collection.updateOne(
-      {},
-      {
-        $set: {
-          'addresses.0.firstName': 'Old',
-          'addresses.0.lastName': 'Record',
-          'addresses.0.area': 'Mirpur 10',
-        },
-        $unset: { 'addresses.0.fullName': 1, 'addresses.0.addressType': 1 },
-      },
-    );
+    const { customerId, addresses } = await stored();
+    const [first, ...rest] = addresses as unknown as Record<string, unknown>[];
+    const legacy: Record<string, unknown> = { ...first };
+    delete legacy.fullName;
+    delete legacy.addressType;
+    await store.db
+      .update(customers)
+      .set({
+        addresses: [
+          {
+            ...legacy,
+            firstName: 'Old',
+            lastName: 'Record',
+            area: 'Mirpur 10',
+          },
+          ...rest,
+        ] as never,
+      })
+      .where(eq(customers.customerId, customerId));
 
     const [old] = await list(token);
     expect(old).toMatchObject({
@@ -95,7 +102,7 @@ describe('The address book against MongoDB', () => {
     });
 
     // An old record can be checked out as it is.
-    await store.model<Product>(Product.name).create(eraser());
+    await store.insertProducts(eraser());
     await store.addToCart(token, 1003, 1).expect(ok);
     const order = await store.confirm(token, 'old-record-0001').expect(ok);
     expect(order.body).toMatchObject({
@@ -116,7 +123,7 @@ describe('The address book against MongoDB', () => {
     expect((await list(token))[0].StreetAddress).toBe(
       'House 12, Road 5, Mirpur 10',
     );
-    const [address] = (await stored()).addresses!;
+    const [address] = (await stored()).addresses;
     expect(address.fullName).toBe('Old Record');
     expect(address).not.toHaveProperty('firstName');
     expect(address).not.toHaveProperty('lastName');

@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { City } from '../../src/modules/directory/schemas/city.schema.js';
-import { District } from '../../src/modules/directory/schemas/district.schema.js';
+import { count as countRows } from 'drizzle-orm';
+import { cities, districts } from '../../src/database/schema/directory.js';
 import { DHAKA, MIRPUR, statuses, TestApp } from './support/test-app.js';
 
-/** The directory admin against MongoDB: unique names and reference counts. */
-describe('Directory admin against MongoDB', () => {
+/** The directory admin against PostgreSQL: unique names and reference counts. */
+describe('Directory admin against PostgreSQL', () => {
   let store: TestApp;
   let admin: string;
 
@@ -75,7 +75,8 @@ describe('Directory admin against MongoDB', () => {
     store
       .call('post', '/admin/directory/import', { token: admin })
       .attach('file', csv, 'places.csv');
-  const count = (name: string) => store.model(name).countDocuments().exec();
+  const count = async (table: typeof districts | typeof cities) =>
+    (await store.db.select({ value: countRows() }).from(table))[0].value;
 
   it('imports the Bangladesh upazila file once', async () => {
     const csv = readFileSync(
@@ -94,9 +95,9 @@ describe('Directory admin against MongoDB', () => {
     expect(second.body).toMatchObject({
       data: { districtsAdded: 0, areasAdded: 0, rowsSkipped: 503 },
     });
-    expect(await count(District.name)).toBe(64);
+    expect(await count(districts)).toBe(64);
     // And Mirpur, seeded before.
-    expect(await count(City.name)).toBe(504);
+    expect(await count(cities)).toBe(504);
   });
 
   it('adds each place once when the same file is imported twice at once', async () => {
@@ -106,7 +107,7 @@ describe('Directory admin against MongoDB', () => {
 
     expect(codes[0]).toBe(200);
     expect([200, 409]).toContain(codes[1]);
-    expect(await count(District.name)).toBe(2);
-    expect(await count(City.name)).toBe(3);
+    expect(await count(districts)).toBe(2);
+    expect(await count(cities)).toBe(3);
   });
 });

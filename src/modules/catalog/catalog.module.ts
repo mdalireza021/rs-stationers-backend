@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
 import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { AdminCategoryController } from './admin-category.controller.js';
@@ -15,12 +14,6 @@ import { ProductAdminService } from './product-admin.service.js';
 import { SeNameService } from './se-name.service.js';
 import { ProductVariantResolver } from './product-variant.resolver.js';
 import { ProductRepository } from './product.repository.js';
-import {
-  Manufacturer,
-  ManufacturerSchema,
-} from './schemas/manufacturer.schema.js';
-import { Category, CategorySchema } from './schemas/category.schema.js';
-import { Product, ProductSchema } from './schemas/product.schema.js';
 
 /**
  * Categories, brands and products: the storefront catalog routes, their
@@ -29,11 +22,6 @@ import { Product, ProductSchema } from './schemas/product.schema.js';
  */
 @Module({
   imports: [
-    MongooseModule.forFeature([
-      { name: Product.name, schema: ProductSchema },
-      { name: Manufacturer.name, schema: ManufacturerSchema },
-      { name: Category.name, schema: CategorySchema },
-    ]),
     // Public ids for new categories, brands and products.
     IdSequenceModule,
     // The discounts anyone gets, in list prices.

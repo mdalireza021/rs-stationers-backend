@@ -1,5 +1,3 @@
-import type { PipelineStage } from 'mongoose';
-
 /** One caller's count on one rate-limited route. */
 export interface RateLimitWindow {
   hits: number;
@@ -20,8 +18,6 @@ export interface ThrottlerRecord {
   /** Seconds until the block ends; 0 when not blocked. */
   timeToBlockExpire: number;
 }
-
-const EPOCH = new Date(0);
 
 /** When a block that starts now ends: with no block length, with the window. */
 const blockEnd = (
@@ -44,7 +40,7 @@ const laterOf = ({
  * windows: requests count until the window of `ttlMs` ends, and the request
  * that passes `limit` blocks the caller for `blockDurationMs`. Blocked
  * requests are not counted; the first request after a block starts a new
- * window. `rateLimitPipeline` does the same in MongoDB, in one atomic update.
+ * window. `RateLimitStorage` does the same in PostgreSQL, in one atomic upsert.
  */
 export function nextRateLimitWindow(
   previous: Omit<RateLimitWindow, 'expiresAt'> | null,
@@ -70,75 +66,6 @@ export function nextRateLimitWindow(
     blockedUntil,
     expiresAt: laterOf({ windowEndsAt, blockedUntil }),
   };
-}
-
-/** `nextRateLimitWindow` as a MongoDB update pipeline, for an upsert. */
-export function rateLimitPipeline(
-  ttlMs: number,
-  limit: number,
-  blockDurationMs: number,
-  now: Date,
-): PipelineStage.Set[] {
-  const blocked = { $gt: [{ $ifNull: ['$blockedUntil', EPOCH] }, now] };
-  const restart = {
-    $or: [
-      { $lte: [{ $ifNull: ['$windowEndsAt', EPOCH] }, now] },
-      // A block that has ended.
-      { $ne: [{ $ifNull: ['$blockedUntil', null] }, null] },
-    ],
-  };
-  return [
-    {
-      $set: {
-        hits: {
-          $cond: [
-            blocked,
-            '$hits',
-            { $cond: [restart, 1, { $add: ['$hits', 1] }] },
-          ],
-        },
-        windowEndsAt: {
-          $cond: [
-            blocked,
-            '$windowEndsAt',
-            {
-              $cond: [
-                restart,
-                new Date(now.getTime() + ttlMs),
-                '$windowEndsAt',
-              ],
-            },
-          ],
-        },
-        blockedUntil: { $cond: [blocked, '$blockedUntil', null] },
-      },
-    },
-    {
-      $set: {
-        blockedUntil: {
-          $cond: [
-            {
-              $and: [
-                { $eq: ['$blockedUntil', null] },
-                { $gt: ['$hits', limit] },
-              ],
-            },
-            blockDurationMs > 0
-              ? new Date(now.getTime() + blockDurationMs)
-              : '$windowEndsAt',
-            '$blockedUntil',
-          ],
-        },
-      },
-    },
-    {
-      $set: {
-        expiresAt: {
-          $max: ['$windowEndsAt', { $ifNull: ['$blockedUntil', EPOCH] }],
-        },
-      },
-    },
-  ];
 }
 
 const secondsUntil = (at: Date, now: Date): number =>

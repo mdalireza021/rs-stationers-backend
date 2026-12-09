@@ -1,23 +1,42 @@
-import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
+import { count, eq, sql } from 'drizzle-orm';
+import { products } from '../../src/database/schema/catalog.js';
+import {
+  discounts,
+  discountUsageHistory,
+} from '../../src/database/schema/discount.js';
+import { orders } from '../../src/database/schema/order.js';
 import {
   DiscountLimitation,
   DiscountType,
 } from '../../src/modules/discount/discount-type.js';
-import { DiscountUsage } from '../../src/modules/discount/schemas/discount-usage.schema.js';
-import { Discount } from '../../src/modules/discount/schemas/discount.schema.js';
-import { Order } from '../../src/modules/order/schemas/order.schema.js';
 import { eraser } from '../fixtures/catalog.fixtures.js';
 import { discountOf } from '../fixtures/discount.fixtures.js';
 import { type Body, ok, statuses, TestApp } from './support/test-app.js';
 
 const ERASER = 1003;
 
-describe('Checkout against MongoDB', () => {
+describe('Checkout against PostgreSQL', () => {
   let store: TestApp;
-  const products = () => store.model<Product>(Product.name);
-  const orders = () => store.model<Order>(Order.name);
   const stockOf = async (productId: number) =>
-    (await products().findOne({ productId }).lean().exec())!.stockQuantity;
+    (
+      await store.db
+        .select({ stock: products.stockQuantity })
+        .from(products)
+        .where(eq(products.productId, productId))
+    )[0].stock;
+  const countOf = async (table: typeof orders | typeof discountUsageHistory) =>
+    (await store.db.select({ value: count() }).from(table))[0].value;
+  const orderById = async (orderId: number) =>
+    (
+      await store.db.select().from(orders).where(eq(orders.orderId, orderId))
+    )[0];
+  const discountById = async (discountId: number) =>
+    (
+      await store.db
+        .select()
+        .from(discounts)
+        .where(eq(discounts.discountId, discountId))
+    )[0];
 
   /** Customers 1..count, each with `quantity` erasers in the cart. */
   const shoppers = async (count: number, quantity: number) => {
@@ -44,7 +63,7 @@ describe('Checkout against MongoDB', () => {
   });
 
   it('never sells more than the stock when customers check out at once', async () => {
-    await products().create(eraser({ stockQuantity: 3 }));
+    await store.insertProducts(eraser({ stockQuantity: 3 }));
     const tokens = await shoppers(5, 1);
 
     const responses = await Promise.all(
@@ -58,11 +77,11 @@ describe('Checkout against MongoDB', () => {
       expect([400, 409]).toContain(refused.status);
     }
     expect(await stockOf(ERASER)).toBe(0);
-    expect(await orders().countDocuments().exec()).toBe(3);
+    expect(await countOf(orders)).toBe(3);
   });
 
   it('places one order for one Idempotency-Key, however many requests race', async () => {
-    await products().create(eraser());
+    await store.insertProducts(eraser());
     const [token] = await shoppers(1, 2);
 
     const responses = await Promise.all(
@@ -73,12 +92,12 @@ describe('Checkout against MongoDB', () => {
     expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
     const orderIds = responses.map((r) => (r.body as Body).Data!.OrderId);
     expect(new Set(orderIds).size).toBe(1);
-    expect(await orders().countDocuments().exec()).toBe(1);
+    expect(await countOf(orders)).toBe(1);
     expect(await stockOf(ERASER)).toBe(498);
   });
 
   it('refuses a racing request that reuses the key with another body', async () => {
-    await products().create(eraser());
+    await store.insertProducts(eraser());
     const [token] = await shoppers(1, 2);
 
     const responses = await Promise.all([
@@ -90,13 +109,13 @@ describe('Checkout against MongoDB', () => {
     expect(responses.map((r) => r.status).sort()).toEqual([200, 422]);
     const refused = responses.find((r) => r.status === 422)!;
     expect((refused.body as Body).Data).toBeNull();
-    expect(await orders().countDocuments().exec()).toBe(1);
+    expect(await countOf(orders)).toBe(1);
     expect(await stockOf(ERASER)).toBe(498);
   });
 
   it('never uses a limited coupon more often than allowed when customers check out at once', async () => {
-    await products().create(eraser());
-    await store.model<Discount>(Discount.name).create(
+    await store.insertProducts(eraser());
+    await store.insertDiscount(
       discountOf({
         name: 'tk 5 off, twice only',
         discountType: DiscountType.AssignedToOrderSubTotal,
@@ -122,26 +141,18 @@ describe('Checkout against MongoDB', () => {
       tokens.map((token, i) => store.confirm(token, `order-key-000${i}`)),
     );
 
-    const discount = await store
-      .model<Discount>(Discount.name)
-      .findOne({ discountId: 1 })
-      .lean()
-      .exec();
-    expect(discount!.usageCount).toBe(2);
-    expect(
-      await store
-        .model<DiscountUsage>(DiscountUsage.name)
-        .countDocuments()
-        .exec(),
-    ).toBe(2);
-    expect(
-      await orders().countDocuments({ 'discounts.discountId': 1 }).exec(),
-    ).toBe(2);
+    expect((await discountById(1)).usageCount).toBe(2);
+    expect(await countOf(discountUsageHistory)).toBe(2);
+    const [withDiscount] = await store.db
+      .select({ value: count() })
+      .from(orders)
+      .where(sql`${orders.discounts} @> '[{"discountId": 1}]'::jsonb`);
+    expect(withDiscount.value).toBe(2);
   });
 
   it('puts the stock and the coupon use back once when a refused parcel is returned', async () => {
-    await products().create(eraser());
-    await store.model<Discount>(Discount.name).create(
+    await store.insertProducts(eraser());
+    await store.insertDiscount(
       discountOf({
         name: 'tk 5 off, once only',
         discountType: DiscountType.AssignedToOrderSubTotal,
@@ -168,14 +179,9 @@ describe('Checkout against MongoDB', () => {
         .call('post', `/admin/orders/${orderId}/${action}`, { token: admin })
         .expect(ok);
     }
-    const discount = () =>
-      store
-        .model<Discount>(Discount.name)
-        .findOne({ discountId: 1 })
-        .lean()
-        .exec();
+    const discount = () => discountById(1);
     expect(await stockOf(ERASER)).toBe(498);
-    expect((await discount())!.usageCount).toBe(1);
+    expect((await discount()).usageCount).toBe(1);
 
     // Two administrators record the return at the same moment.
     const returned = await statuses(
@@ -188,20 +194,15 @@ describe('Checkout against MongoDB', () => {
     await store.settle();
 
     expect(returned).toEqual([200, 409]);
-    expect(await orders().findOne({ orderId }).lean().exec()).toMatchObject({
+    expect(await orderById(orderId)).toMatchObject({
       orderStatus: 'Cancelled',
       paymentStatus: 'Voided',
       shippingStatus: 'Shipped',
       returnedAt: expect.any(Date) as unknown,
     });
     expect(await stockOf(ERASER)).toBe(500);
-    expect((await discount())!.usageCount).toBe(0);
-    expect(
-      await store
-        .model<DiscountUsage>(DiscountUsage.name)
-        .countDocuments()
-        .exec(),
-    ).toBe(0);
+    expect((await discount()).usageCount).toBe(0);
+    expect(await countOf(discountUsageHistory)).toBe(0);
     expect(
       store.emails.sent.filter(({ subject }) =>
         /came back to us/.test(subject),
@@ -216,17 +217,17 @@ describe('Checkout against MongoDB', () => {
         .send({ name: 'Dust-Free Eraser', price: 16 });
 
     it('keeps the stock, published flag and seName the form leaves out', async () => {
-      await products().create(eraser({ published: true }));
+      await store.insertProducts(eraser({ published: true }));
       const admin = await store.admin(9);
       const [token] = await shoppers(1, 2);
       await store.confirm(token, 'order-key-0001').expect(ok);
 
       await edit(admin).expect(ok);
 
-      const product = await products()
-        .findOne({ productId: ERASER })
-        .lean()
-        .exec();
+      const [product] = await store.db
+        .select()
+        .from(products)
+        .where(eq(products.productId, ERASER));
       expect(product).toMatchObject({
         price: 16,
         stockQuantity: 498,
@@ -236,18 +237,18 @@ describe('Checkout against MongoDB', () => {
     });
 
     it('never writes back stock that orders took while it was saved', async () => {
-      await products().create(eraser());
+      await store.insertProducts(eraser());
       const admin = await store.admin(9);
       const tokens = await shoppers(8, 2);
 
-      const [orders, edits] = await Promise.all([
+      const [placed, edits] = await Promise.all([
         Promise.all(
           tokens.map((token, i) => store.confirm(token, `order-key-000${i}`)),
         ),
         Promise.all(Array.from({ length: 10 }, () => edit(admin))),
       ]);
 
-      for (const res of orders) ok(res);
+      for (const res of placed) ok(res);
       // An edit that lost every race is refused whole, never half-saved.
       for (const res of edits) expect([200, 409]).toContain(res.status);
       expect(await stockOf(ERASER)).toBe(500 - 8 * 2);

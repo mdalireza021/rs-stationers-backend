@@ -1,16 +1,30 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type { Model, QueryFilter } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  like,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
-import { escapeRegex } from '../../common/utils/regex.util.js';
+import { prefixPattern } from '../../common/utils/like.util.js';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
 import { isDuplicateKeyOn } from '../../database/duplicate-key.js';
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../../database/id-sequence.service.js';
+import { mobileDevices } from '../../database/schema/system.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import type { DeviceType } from './device-type.js';
-import { MobileDevice } from './schemas/mobile-device.schema.js';
+import type { MobileDevice } from './schemas/mobile-device.schema.js';
 
 /** What a device registers itself with. */
 export type DeviceRegistration = Pick<
@@ -30,16 +44,19 @@ export interface MobileDeviceQuery {
 /** Registrations of one device or token that arrive at once collide. */
 const REGISTER_ATTEMPTS = 3;
 
-const isRaceLost = (error: unknown): boolean =>
-  isDuplicateKeyOn(error, 'deviceId') ||
-  isDuplicateKeyOn(error, 'subscriptionId');
+/** Names of the unique indexes a lost registration race trips. */
+export const MOBILE_DEVICE_ID_UNIQUE = 'mobile_devices_device_uq';
+export const MOBILE_SUBSCRIPTION_UNIQUE = 'mobile_devices_subscription_uq';
 
-/** MongoDB access for registered mobile devices. Returns plain objects. */
+const isRaceLost = (error: unknown): boolean =>
+  isDuplicateKeyOn(error, MOBILE_DEVICE_ID_UNIQUE) ||
+  isDuplicateKeyOn(error, MOBILE_SUBSCRIPTION_UNIQUE);
+
+/** PostgreSQL access for registered mobile devices. */
 @Injectable()
 export class MobileDeviceRepository {
   constructor(
-    @InjectModel(MobileDevice.name)
-    private readonly devices: Model<MobileDevice>,
+    @Inject(DATABASE) private readonly db: Database,
     private readonly ids: IdSequenceService,
     private readonly transactions: TransactionRunner,
   ) {}
@@ -64,57 +81,64 @@ export class MobileDeviceRepository {
 
   private save(registration: DeviceRegistration): Promise<void> {
     const { deviceId, subscriptionId } = registration;
-    return this.transactions.run(async (session) => {
-      const matches = await this.devices
-        .find({ $or: [{ subscriptionId }, { deviceId }] })
-        .session(session)
-        .lean<MobileDevice[]>()
-        .exec();
+    return this.transactions.run(async (tx) => {
+      const matches = await tx
+        .select()
+        .from(mobileDevices)
+        .where(
+          or(
+            eq(mobileDevices.subscriptionId, subscriptionId),
+            eq(mobileDevices.deviceId, deviceId),
+          ),
+        );
       const keep =
         matches.find((d) => d.subscriptionId === subscriptionId) ??
         matches.find((d) => d.deviceId === deviceId);
 
       if (!keep) {
         const mobileDeviceId = await this.ids.next(ID_SEQUENCES.MOBILE_DEVICE);
-        await this.devices.create([{ ...registration, mobileDeviceId }], {
-          session,
-        });
+        await tx
+          .insert(mobileDevices)
+          .values({ ...registration, mobileDeviceId });
         return;
       }
       const stale = matches.filter(
         (d) => d.mobileDeviceId !== keep.mobileDeviceId,
       );
       if (stale.length) {
-        await this.devices
-          .deleteMany({
-            mobileDeviceId: { $in: stale.map((d) => d.mobileDeviceId) },
-          })
-          .session(session)
-          .exec();
+        await tx.delete(mobileDevices).where(
+          inArray(
+            mobileDevices.mobileDeviceId,
+            stale.map((d) => d.mobileDeviceId),
+          ),
+        );
       }
-      await this.devices
-        .updateOne(
-          { mobileDeviceId: keep.mobileDeviceId },
-          { $set: registration },
-          { session, runValidators: true },
-        )
-        .exec();
+      await tx
+        .update(mobileDevices)
+        .set(registration)
+        .where(eq(mobileDevices.mobileDeviceId, keep.mobileDeviceId));
     });
   }
 
   /** Puts the customer on the device; nothing when it never registered. */
   async linkCustomer(deviceId: string, customerId: number): Promise<void> {
-    await this.devices.updateOne({ deviceId }, { $set: { customerId } }).exec();
+    await this.db
+      .update(mobileDevices)
+      .set({ customerId })
+      .where(eq(mobileDevices.deviceId, deviceId));
   }
 
   /** Makes the device a guest's again. */
   async unlinkDevice(deviceId: string): Promise<void> {
-    await this.devices
-      .updateOne(
-        { deviceId, customerId: { $ne: null } },
-        { $set: { customerId: null } },
-      )
-      .exec();
+    await this.db
+      .update(mobileDevices)
+      .set({ customerId: null })
+      .where(
+        and(
+          eq(mobileDevices.deviceId, deviceId),
+          isNotNull(mobileDevices.customerId),
+        ),
+      );
   }
 
   /** Makes the customer's devices guests' again, but `exceptDeviceId`. */
@@ -122,15 +146,17 @@ export class MobileDeviceRepository {
     customerId: number,
     exceptDeviceId?: string | null,
   ): Promise<void> {
-    await this.devices
-      .updateMany(
-        {
-          customerId,
-          ...(exceptDeviceId ? { deviceId: { $ne: exceptDeviceId } } : {}),
-        },
-        { $set: { customerId: null } },
-      )
-      .exec();
+    await this.db
+      .update(mobileDevices)
+      .set({ customerId: null })
+      .where(
+        and(
+          eq(mobileDevices.customerId, customerId),
+          exceptDeviceId
+            ? ne(mobileDevices.deviceId, exceptDeviceId)
+            : undefined,
+        ),
+      );
   }
 
   /** A page of devices, last updated first. */
@@ -138,30 +164,46 @@ export class MobileDeviceRepository {
     query: MobileDeviceQuery,
     page: PageRequest,
   ): Promise<Page<MobileDevice>> {
-    const filter: QueryFilter<MobileDevice> = {};
-    if (query.deviceType !== undefined) filter.deviceType = query.deviceType;
+    const filters: (SQL | undefined)[] = [];
+    if (query.deviceType !== undefined) {
+      filters.push(eq(mobileDevices.deviceType, query.deviceType));
+    }
     if (query.subscriptionId) {
-      filter.subscriptionId = {
-        $regex: `^${escapeRegex(query.subscriptionId)}`,
-      };
+      filters.push(
+        like(mobileDevices.subscriptionId, prefixPattern(query.subscriptionId)),
+      );
     }
     if (query.customerIds) {
-      filter.customerId = { $in: [...query.customerIds] };
+      filters.push(
+        query.customerIds.length === 0
+          ? sqlFalse
+          : inArray(mobileDevices.customerId, [...query.customerIds]),
+      );
     }
-    const [items, totalCount] = await Promise.all([
-      this.devices
-        .find(filter)
-        .sort({ updatedAt: -1, mobileDeviceId: -1 })
-        .skip(skipOf(page))
-        .limit(page.pageSize)
-        .lean<MobileDevice[]>()
-        .exec(),
-      this.devices.countDocuments(filter).exec(),
+    const where = and(...filters);
+    const [items, [total]] = await Promise.all([
+      this.db
+        .select()
+        .from(mobileDevices)
+        .where(where)
+        .orderBy(
+          desc(mobileDevices.updatedAt),
+          desc(mobileDevices.mobileDeviceId),
+        )
+        .offset(skipOf(page))
+        .limit(page.pageSize),
+      this.db.select({ value: count() }).from(mobileDevices).where(where),
     ]);
-    return { items, totalCount };
+    return { items, totalCount: total.value };
   }
 
-  findById(mobileDeviceId: number): Promise<MobileDevice | null> {
-    return this.devices.findOne({ mobileDeviceId }).lean<MobileDevice>().exec();
+  async findById(mobileDeviceId: number): Promise<MobileDevice | null> {
+    const [device] = await this.db
+      .select()
+      .from(mobileDevices)
+      .where(eq(mobileDevices.mobileDeviceId, mobileDeviceId));
+    return device ?? null;
   }
 }
+
+const sqlFalse = sql`false`;

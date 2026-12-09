@@ -14,9 +14,9 @@ npm run format && npm run lint && npm test && npm run test:e2e && npm run test:i
 
 | Command                              | Config                             | Where the tests are                                                | Needs                         | Takes                        |
 | ------------------------------------ | ---------------------------------- | ------------------------------------------------------------------ | ----------------------------- | ---------------------------- |
-| `npm test`                           | `vitest.config.ts`                 | `src/**/*.spec.ts`, next to the code (126 files, about 1070 tests) | nothing                       | about 25 s                   |
-| `npm run test:e2e`                   | `vitest.config.e2e.ts`             | `test/app.e2e-spec.ts` (HTTP-level, 289 tests)                     | nothing; MongoDB is stubbed   | about 1 min                  |
-| `npm run test:integration`           | `vitest.config.integration.ts`     | `test/integration/*.int-spec.ts`                                   | a `mongod` binary (see below) | a few minutes the first time |
+| `npm test`                           | `vitest.config.ts`                 | `src/**/*.spec.ts`, next to the code (126 files, about 1070 tests) | nothing (repository tests run on PGlite, an in-process PostgreSQL) | about 30 s |
+| `npm run test:e2e`                   | `vitest.config.e2e.ts`             | `test/app.e2e-spec.ts` (HTTP-level, 289 tests)                     | nothing; the database is in-process | about 1 min                  |
+| `npm run test:integration`           | `vitest.config.integration.ts`     | `test/integration/*.int-spec.ts`                                   | a PostgreSQL server (see below)     | about 1 min                  |
 | `npm run build`                      | `nest-cli.json`                    | n/a                                                                | nothing                       | about 20 s                   |
 | `npm run lint:check`, `format:check` | `eslint.config.mjs`, `.prettierrc` | n/a                                                                | nothing                       | seconds                      |
 
@@ -25,22 +25,25 @@ Counts change as tests are added; do not treat the numbers as fixed.
 ## What each suite is for
 
 - **Unit** (`*.spec.ts` beside the file): services, guards, pipes, pure functions. Use `vi.fn()`
-  (Vitest), not `jest.fn()`. Mock the repository, not Mongoose.
+  (Vitest), not `jest.fn()`. Mock the repository; a repository itself is tested against a real SQL engine with
+  `createTestDatabase()` (`src/database/testing/test-database.ts`, PGlite with the migrations applied).
 - **E2E** (`test/app.e2e-spec.ts`): boots the real `AppModule` with the production HTTP setup from
-  `src/app.setup.ts` and replaces only the MongoDB connection, repositories (with in-memory fakes in
+  `src/app.setup.ts` and replaces only the database (an in-process PGlite for what still reads it), repositories (with in-memory fakes in
   `test/fixtures/fakes/`), email sender, Cloudinary and the rate-limit storage. Add to it only for
   cross-cutting HTTP behaviour (envelopes, auth, headers, a whole feature's routes).
-- **Integration** (`test/integration/*.int-spec.ts`): the real app against a real MongoDB replica
-  set, for what fakes cannot prove: transactions, unique and TTL indexes, query plans, and requests
+- **Integration** (`test/integration/*.int-spec.ts`): the real app against a real PostgreSQL
+  server, for what fakes cannot prove: transactions, unique indexes, query plans, and requests
   that race for the same stock, coupon, cart or account. Add one for anything like that.
 
 ## Integration test database
 
-`test/integration/global-setup.ts` starts a single-node replica set in a temporary folder, once per
-run, and each test file gets its own database (`rs_int_...`, dropped afterwards). It never reads the
-`MONGODB_URI` from your `.env` and refuses any other database. It uses `mongod` from your `PATH`
-(or `MONGOMS_SYSTEM_BINARY`); without one the first run downloads about 100 MB into
-`~/.cache/mongodb-binaries`. Rate limiting is off in this suite.
+The suite needs a PostgreSQL server it may create databases on: `TEST_DATABASE_URL`, default
+`postgresql://localhost:5432/postgres` (start one locally, or use a Docker container). Each test
+file creates its own database (`rs_int_...`) with every migration applied, and global setup drops
+all `rs_int_*` databases before and after the run. It never reads the `DATABASE_URL` from your `.env`
+and refuses to run against a database that is not one of its own. Do not point it at a server whose
+`rs_int_*` databases you care about. Rate limiting is off in this suite. CI uses a `postgres:17`
+service container.
 
 ## Writing tests here
 
@@ -56,5 +59,5 @@ run, and each test file gets its own database (`rs_int_...`, dropped afterwards)
 ## CI
 
 `.github/workflows/ci.yml` runs on pushes to `main` and on pull requests (Node 22): format check,
-lint check, unit, e2e, integration, build. It caches the downloaded `mongod`. A second workflow,
+lint check, unit, e2e, integration, build. It starts a `postgres:17` service for the integration tests. A second workflow,
 `send-emails.yml`, calls the email job on a schedule.

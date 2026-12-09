@@ -1,7 +1,6 @@
-import type { Model } from 'mongoose';
-import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
-import { Customer } from '../../src/modules/customer/schemas/customer.schema.js';
-import { ShoppingCartItem } from '../../src/modules/shopping-cart/schemas/shopping-cart-item.schema.js';
+import { count, eq } from 'drizzle-orm';
+import { shoppingCartItems } from '../../src/database/schema/cart.js';
+import { customers } from '../../src/database/schema/customer.js';
 import { eraser } from '../fixtures/catalog.fixtures.js';
 import { ok, PASSWORD, statuses, TestApp } from './support/test-app.js';
 
@@ -12,15 +11,13 @@ const form = (email: string, phone: string) => ({
   phone,
 });
 
-/** The customer admin against MongoDB: unique contacts, soft delete, roster. */
-describe('Customer admin against MongoDB', () => {
+/** The customer admin against PostgreSQL: unique contacts, soft delete, roster. */
+describe('Customer admin against PostgreSQL', () => {
   let store: TestApp;
   let admin: string;
-  let customers: Model<Customer>;
 
   beforeAll(async () => {
     store = await TestApp.start();
-    customers = store.model<Customer>(Customer.name);
   });
 
   afterAll(async () => {
@@ -37,7 +34,12 @@ describe('Customer admin against MongoDB', () => {
     store.call('post', '/admin/customers', { token }).send(body);
 
   const idOf = async (email: string): Promise<number> =>
-    (await customers.findOne({ email }).lean().exec())!.customerId;
+    (
+      await store.db
+        .select({ id: customers.customerId })
+        .from(customers)
+        .where(eq(customers.email, email))
+    )[0].id;
 
   it('gives an email to only one of two customers created at once', async () => {
     const codes = await statuses([
@@ -60,11 +62,10 @@ describe('Customer admin against MongoDB', () => {
       .call('delete', `/admin/customers/${customerId}`, { token: admin })
       .expect(200);
 
-    const stored = await customers
-      .findOne({ customerId })
-      .select('+passwordHash')
-      .lean()
-      .exec();
+    const [stored] = await store.db
+      .select()
+      .from(customers)
+      .where(eq(customers.customerId, customerId));
     expect(stored).toMatchObject({
       deleted: true,
       email: null,
@@ -96,13 +97,15 @@ describe('Customer admin against MongoDB', () => {
     // as the last administrator (409).
     expect(codes[0]).toBe(200);
     expect([401, 409]).toContain(codes[1]);
-    expect(
-      await customers.countDocuments({ deleted: { $ne: true } }).exec(),
-    ).toBe(1);
+    const [live] = await store.db
+      .select({ value: count() })
+      .from(customers)
+      .where(eq(customers.deleted, false));
+    expect(live.value).toBe(1);
   });
 
   it("empties the deleted customer's cart", async () => {
-    await store.model<Product>(Product.name).create(eraser());
+    await store.insertProducts(eraser());
     const shopper = await store.customer(3);
     await store.addToCart(shopper, 1003, 1).expect(ok);
     expect(await store.cartQuantities(shopper)).toEqual({ 1003: 1 });
@@ -112,10 +115,10 @@ describe('Customer admin against MongoDB', () => {
       .call('delete', `/admin/customers/${customerId}`, { token: admin })
       .expect(200);
 
-    const lines = await store
-      .model<ShoppingCartItem>(ShoppingCartItem.name)
-      .countDocuments({ customerId })
-      .exec();
-    expect(lines).toBe(0);
+    const [lines] = await store.db
+      .select({ value: count() })
+      .from(shoppingCartItems)
+      .where(eq(shoppingCartItems.customerId, customerId));
+    expect(lines.value).toBe(0);
   });
 });

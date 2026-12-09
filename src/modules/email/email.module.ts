@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
 import { CronSecretGuard } from '../../common/guards/cron-secret.guard.js';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
 import { AdminEmailController } from './admin-email.controller.js';
@@ -14,14 +13,6 @@ import { MessageTemplateAdminService } from './message-template-admin.service.js
 import { MessageTemplateRepository } from './message-template.repository.js';
 import { MessageTemplateService } from './message-template.service.js';
 import { QueuedEmailRepository } from './queued-email.repository.js';
-import {
-  MessageTemplateRecord,
-  MessageTemplateSchema,
-} from './schemas/message-template.schema.js';
-import {
-  QueuedEmail,
-  QueuedEmailSchema,
-} from './schemas/queued-email.schema.js';
 
 /**
  * Email: the outbox features queue emails in (`EmailOutbox`), which sends
@@ -30,13 +21,7 @@ import {
  * emails. Email is off, and nothing is queued, until SMTP_HOST is set.
  */
 @Module({
-  imports: [
-    MongooseModule.forFeature([
-      { name: QueuedEmail.name, schema: QueuedEmailSchema },
-      { name: MessageTemplateRecord.name, schema: MessageTemplateSchema },
-    ]),
-    IdSequenceModule,
-  ],
+  imports: [IdSequenceModule],
   controllers: [
     EmailJobsController,
     AdminEmailController,

@@ -9,9 +9,9 @@ import {
 } from './validation.schema.js';
 
 describe('validateEnvironment', () => {
-  const MONGODB_URI = 'mongodb://localhost:27017/rs_stationers';
+  const DATABASE_URL = 'postgres://user:pass@localhost:5432/rs_stationers';
   const JWT_SECRET = 'unit-test-secret';
-  const required = { MONGODB_URI, JWT_SECRET };
+  const required = { DATABASE_URL, JWT_SECRET };
 
   it('applies defaults when only the required variables are set', () => {
     const env = validateEnvironment(required);
@@ -99,11 +99,11 @@ describe('validateEnvironment', () => {
     ).toThrow(/TRUST_PROXY_HOPS/);
   });
 
-  it('accepts MongoDB Atlas SRV connection strings', () => {
+  it('accepts Neon pooled connection strings', () => {
     const uri =
-      'mongodb+srv://user:pass@cluster0.example.mongodb.net/rs?retryWrites=true';
+      'postgresql://user:pass@ep-cool-123-pooler.eu-central-1.aws.neon.tech/rs?sslmode=require';
     expect(
-      validateEnvironment({ JWT_SECRET, MONGODB_URI: uri }).MONGODB_URI,
+      validateEnvironment({ JWT_SECRET, DATABASE_URL: uri }).DATABASE_URL,
     ).toBe(uri);
   });
 
@@ -115,17 +115,17 @@ describe('validateEnvironment', () => {
         SWAGGER_ENABLED: 'yes',
       }),
     ).toThrow(
-      /NODE_ENV[\s\S]*PORT[\s\S]*MONGODB_URI[\s\S]*JWT_SECRET[\s\S]*SWAGGER_ENABLED/,
+      /NODE_ENV[\s\S]*PORT[\s\S]*DATABASE_URL[\s\S]*JWT_SECRET[\s\S]*SWAGGER_ENABLED/,
     );
   });
 
-  it('rejects a non-MongoDB connection string', () => {
+  it('rejects a non-Postgres connection string', () => {
     expect(() =>
       validateEnvironment({
         JWT_SECRET,
-        MONGODB_URI: 'postgres://localhost/db',
+        DATABASE_URL: 'mongodb://localhost/db',
       }),
-    ).toThrow(/MONGODB_URI must be a mongodb:\/\/ or mongodb\+srv:\/\//);
+    ).toThrow(/DATABASE_URL must be a postgres:\/\/ or postgresql:\/\//);
   });
 
   it('accepts an http(s) WEBSITE_URL and treats a blank one as unset', () => {
@@ -142,14 +142,14 @@ describe('validateEnvironment', () => {
   });
 
   it('requires JWT_SECRET and keeps it exactly as given', () => {
-    expect(() => validateEnvironment({ MONGODB_URI })).toThrow(
+    expect(() => validateEnvironment({ DATABASE_URL })).toThrow(
       /JWT_SECRET: .*JWT_SECRET is required/,
     );
     expect(validateEnvironment(required).JWT_SECRET).toBe(JWT_SECRET);
   });
 
   it('refuses the .env.example JWT_SECRET in production only', () => {
-    const placeholder = { MONGODB_URI, JWT_SECRET: JWT_SECRET_PLACEHOLDER };
+    const placeholder = { DATABASE_URL, JWT_SECRET: JWT_SECRET_PLACEHOLDER };
 
     expect(() =>
       validateEnvironment({ ...placeholder, NODE_ENV: 'production' }),

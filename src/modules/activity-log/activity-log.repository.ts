@@ -1,9 +1,21 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type { Model, QueryFilter } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  lte,
+  or,
+  type SQL,
+} from 'drizzle-orm';
 import { type Page, type PageRequest, skipOf } from '../../common/paging.js';
-import { escapeRegex } from '../../common/utils/regex.util.js';
-import { ActivityLog } from './schemas/activity-log.schema.js';
+import { containsPattern } from '../../common/utils/like.util.js';
+import { DATABASE } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
+import { activityLog } from '../../database/schema/system.js';
+import type { ActivityLog } from './schemas/activity-log.schema.js';
 
 /** An entry to save; `createdAt` is set on insert. */
 export type ActivityLogInput = Omit<ActivityLog, 'createdAt'>;
@@ -18,15 +30,13 @@ export interface ActivityLogQuery {
   q?: string;
 }
 
-/** MongoDB access for the admin activity log. */
+/** PostgreSQL access for the admin activity log. */
 @Injectable()
 export class ActivityLogRepository {
-  constructor(
-    @InjectModel(ActivityLog.name) private readonly entries: Model<ActivityLog>,
-  ) {}
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   async insert(entry: ActivityLogInput): Promise<void> {
-    await this.entries.create(entry);
+    await this.db.insert(activityLog).values(entry);
   }
 
   /** A page of entries, newest first. */
@@ -34,29 +44,36 @@ export class ActivityLogRepository {
     query: ActivityLogQuery,
     page: PageRequest,
   ): Promise<Page<ActivityLog>> {
-    const filter: QueryFilter<ActivityLog> = {};
-    if (query.customerId !== undefined) filter.customerId = query.customerId;
-    if (query.permission) filter.permission = query.permission;
-    if (query.createdFrom || query.createdTo) {
-      filter.createdAt = {
-        ...(query.createdFrom ? { $gte: query.createdFrom } : {}),
-        ...(query.createdTo ? { $lte: query.createdTo } : {}),
-      };
+    const filters: (SQL | undefined)[] = [];
+    if (query.customerId !== undefined) {
+      filters.push(eq(activityLog.customerId, query.customerId));
+    }
+    if (query.permission) {
+      filters.push(eq(activityLog.permission, query.permission));
+    }
+    if (query.createdFrom) {
+      filters.push(gte(activityLog.createdAt, query.createdFrom));
+    }
+    if (query.createdTo) {
+      filters.push(lte(activityLog.createdAt, query.createdTo));
     }
     if (query.q) {
-      const text = new RegExp(escapeRegex(query.q), 'i');
-      filter.$or = [{ summary: text }, { route: text }];
+      const text = containsPattern(query.q);
+      filters.push(
+        or(ilike(activityLog.summary, text), ilike(activityLog.route, text)),
+      );
     }
-    const [items, totalCount] = await Promise.all([
-      this.entries
-        .find(filter)
-        .sort({ activityLogId: -1 })
-        .skip(skipOf(page))
-        .limit(page.pageSize)
-        .lean<ActivityLog[]>()
-        .exec(),
-      this.entries.countDocuments(filter).exec(),
+    const where = and(...filters);
+    const [items, [total]] = await Promise.all([
+      this.db
+        .select()
+        .from(activityLog)
+        .where(where)
+        .orderBy(desc(activityLog.activityLogId))
+        .offset(skipOf(page))
+        .limit(page.pageSize),
+      this.db.select({ value: count() }).from(activityLog).where(where),
     ]);
-    return { items, totalCount };
+    return { items, totalCount: total.value };
   }
 }

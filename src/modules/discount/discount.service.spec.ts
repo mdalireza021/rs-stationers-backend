@@ -1,6 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import type { ClientSession } from 'mongoose';
+import type { Transaction } from '../../database/transaction-runner.js';
 import {
   discountOf,
   welcomeCoupon,
@@ -19,7 +19,7 @@ import {
 } from './discount.service.js';
 
 const now = new Date('2026-12-05T12:00:00Z');
-const session = { id: 'session' } as unknown as ClientSession;
+const session = { id: 'session' } as unknown as Transaction;
 const jane = { key: 'customer:5', customerId: 5, deviceId: 'device-1' };
 const guest = { key: 'guest:device-1', customerId: null, deviceId: 'device-1' };
 const errorsOf = async (promise: Promise<unknown>) => {

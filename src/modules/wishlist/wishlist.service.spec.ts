@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import type { ClientSession } from 'mongoose';
+import type { Transaction } from '../../database/transaction-runner.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import {
   eraser,
@@ -44,7 +44,7 @@ const now = new Date('2026-12-04T12:00:00Z');
 
 /** Sneaker, XL green: sold, but out of stock. */
 const xlGreen: StoredCartLine = {
-  id: '6750a1b2c3d4e5f601234561',
+  id: 201,
   productId: 1001,
   attributes: [
     { attributeId: 1, valueIds: [13] },
@@ -54,7 +54,7 @@ const xlGreen: StoredCartLine = {
   quantity: 1,
 };
 const goneLine: StoredCartLine = {
-  id: '6750a1b2c3d4e5f601234562',
+  id: 202,
   productId: 404,
   attributes: [],
   attributesKey: '',
@@ -73,10 +73,14 @@ describe('WishlistService', () => {
     deleteLine: vi.fn(),
     takeLine: vi.fn(),
   };
-  const shoppingCart = { addProduct: vi.fn(), getCart: vi.fn() };
-  const session = { id: 'session-1' } as unknown as ClientSession;
+  const shoppingCart = {
+    addProduct: vi.fn(),
+    getCart: vi.fn(),
+    assertCartEnabled: vi.fn().mockResolvedValue(undefined),
+  };
+  const session = { id: 'session-1' } as unknown as Transaction;
   const transactions = {
-    run: vi.fn((work: (session: ClientSession) => Promise<unknown>) =>
+    run: vi.fn((work: (session: Transaction) => Promise<unknown>) =>
       work(session),
     ),
   };

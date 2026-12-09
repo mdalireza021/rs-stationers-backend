@@ -4,7 +4,7 @@
  * Weeks start on Saturday, the first working day in Bangladesh.
  */
 
-/** The store's time zone, as MongoDB's date operators name it. */
+/** The store's time zone, as PostgreSQL's `at time zone` names it. */
 export const STORE_TIME_ZONE = 'Asia/Dhaka';
 
 /** `$dateTrunc`'s `startOfWeek` for the store's weeks. */

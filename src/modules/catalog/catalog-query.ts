@@ -1,5 +1,16 @@
-import type { QueryFilter, SortOrder } from 'mongoose';
-import type { Product } from './schemas/product.schema.js';
+import {
+  and,
+  arrayContains,
+  arrayOverlaps,
+  asc,
+  desc,
+  eq,
+  gte,
+  lte,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+import { products } from '../../database/schema/catalog.js';
 
 /** How a product list is sorted; the values are nopCommerce's. */
 export enum ProductSorting {
@@ -18,7 +29,7 @@ export interface CatalogScope {
   categoryIds?: readonly number[];
   /** Products of this brand. */
   manufacturerId?: number;
-  /** Products matching these words (MongoDB text search). */
+  /** Products matching these words (full-text search). */
   text?: string;
   /** Featured products only. */
   showOnHomepage?: boolean;
@@ -49,57 +60,77 @@ export interface CatalogFilterOptions {
   specifications: SpecificationFilter[];
 }
 
-/** Products customers may see. Products stored before `deleted` existed count as not deleted. */
-export const VISIBLE_PRODUCT: QueryFilter<Product> = {
-  published: true,
-  deleted: { $ne: true },
-};
+/** Products customers may see. */
+export const VISIBLE_PRODUCT: SQL = and(
+  eq(products.published, true),
+  eq(products.deleted, false),
+) as SQL;
 
 /**
- * The MongoDB filter for the visible products in `scope` that pass
- * `filters`. Several values of one specification widen the list (or); several
+ * The words of a search, as a tsquery matching products that have any of
+ * them (ranked by how many and how well), or null when there are none.
+ */
+function searchQuery(text: string): SQL | null {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu);
+  if (!words) return null;
+  return sql`to_tsquery('simple', ${[...new Set(words)].join(' | ')})`;
+}
+
+/**
+ * The condition for the visible products in `scope` that pass `filters`.
+ * Several values of one specification widen the list (or); several
  * specifications narrow it (and), as in nopCommerce.
  */
 export function catalogFilter(
   scope: CatalogScope,
   filters: CatalogFilters = {},
-): QueryFilter<Product> {
-  const conditions: QueryFilter<Product>[] = [VISIBLE_PRODUCT];
+): SQL {
+  const conditions: (SQL | undefined)[] = [VISIBLE_PRODUCT];
 
+  if (scope.text !== undefined) {
+    const query = searchQuery(scope.text);
+    conditions.push(
+      query ? sql`${products.searchVector} @@ ${query}` : sql`false`,
+    );
+  }
   if (scope.categoryIds) {
-    conditions.push({ categoryIds: { $in: [...scope.categoryIds] } });
+    conditions.push(
+      scope.categoryIds.length > 0
+        ? arrayOverlaps(products.categoryIds, [...scope.categoryIds])
+        : sql`false`,
+    );
   }
   if (scope.manufacturerId !== undefined) {
-    conditions.push({ manufacturerIds: scope.manufacturerId });
+    conditions.push(
+      arrayContains(products.manufacturerIds, [scope.manufacturerId]),
+    );
   }
-  if (scope.showOnHomepage) conditions.push({ showOnHomepage: true });
+  if (scope.showOnHomepage) conditions.push(eq(products.showOnHomepage, true));
 
   if (filters.manufacturerIds && filters.manufacturerIds.length > 0) {
-    conditions.push({ manufacturerIds: { $in: [...filters.manufacturerIds] } });
+    conditions.push(
+      arrayOverlaps(products.manufacturerIds, [...filters.manufacturerIds]),
+    );
   }
-  if (filters.priceMin !== undefined || filters.priceMax !== undefined) {
-    conditions.push({
-      price: {
-        ...(filters.priceMin !== undefined && { $gte: filters.priceMin }),
-        ...(filters.priceMax !== undefined && { $lte: filters.priceMax }),
-      },
-    });
+  if (filters.priceMin !== undefined) {
+    conditions.push(gte(products.price, filters.priceMin));
+  }
+  if (filters.priceMax !== undefined) {
+    conditions.push(lte(products.price, filters.priceMax));
   }
   for (const specification of filters.specifications ?? []) {
-    conditions.push({
-      specifications: {
-        $elemMatch: {
-          name: specification.name,
-          value: { $in: specification.values },
-        },
-      },
-    });
+    conditions.push(
+      sql`exists (
+        select 1 from jsonb_array_elements(${products.specifications}) as spec
+        where spec->>'name' = ${specification.name}
+          and spec->>'value' in (${sql.join(
+            specification.values.map((value) => sql`${value}`),
+            sql`, `,
+          )})
+      )`,
+    );
   }
-
-  // `$text` must be at the top level of the query.
-  return scope.text
-    ? { $text: { $search: scope.text }, $and: conditions }
-    : { $and: conditions };
+  return and(...conditions) as SQL;
 }
 
 /**
@@ -108,22 +139,32 @@ export function catalogFilter(
  */
 export function catalogSort(
   sorting: ProductSorting,
-  isSearch = false,
-): Record<string, SortOrder | { $meta: 'textScore' }> {
+  searchText?: string,
+): SQL[] {
   switch (sorting) {
     case ProductSorting.NameAsc:
-      return { name: 1, productId: 1 };
+      return [asc(products.name), asc(products.productId)];
     case ProductSorting.NameDesc:
-      return { name: -1, productId: 1 };
+      return [desc(products.name), asc(products.productId)];
     case ProductSorting.PriceAsc:
-      return { price: 1, productId: 1 };
+      return [asc(products.price), asc(products.productId)];
     case ProductSorting.PriceDesc:
-      return { price: -1, productId: 1 };
+      return [desc(products.price), asc(products.productId)];
     case ProductSorting.CreatedOn:
-      return { createdAt: -1, productId: -1 };
-    case ProductSorting.Position:
-      return isSearch
-        ? { score: { $meta: 'textScore' }, displayOrder: 1, productId: 1 }
-        : { displayOrder: 1, name: 1, productId: 1 };
+      return [desc(products.createdAt), desc(products.productId)];
+    case ProductSorting.Position: {
+      const query = searchText === undefined ? null : searchQuery(searchText);
+      return query
+        ? [
+            sql`ts_rank(${products.searchVector}, ${query}) desc`,
+            asc(products.displayOrder),
+            asc(products.productId),
+          ]
+        : [
+            asc(products.displayOrder),
+            asc(products.name),
+            asc(products.productId),
+          ];
+    }
   }
 }

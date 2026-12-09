@@ -38,9 +38,9 @@ returns. Admins can still mark an order returned.
 
 ## Technology
 
-Node.js 22 (ESM), NestJS 12 on Express, TypeScript 6 strict, MongoDB via Mongoose 9, class-validator
+Node.js 22 (ESM), NestJS 12 on Express, TypeScript 6 strict, PostgreSQL via Drizzle ORM and `pg`, class-validator
 for DTOs, `@nestjs/swagger`, Helmet, Vitest and Supertest, ESLint and Prettier. Hosted on Vercel
-(one Fluid-compute function), database on MongoDB Atlas. Full table: [README: Technology
+(one Fluid-compute function), database on PostgreSQL (Neon). Full table: [README: Technology
 stack](../README.md#technology-stack).
 
 ## Vocabulary
@@ -51,7 +51,7 @@ stack](../README.md#technology-stack).
 | **Admin route**       | `/api/v1/admin/<feature>`. Answers in `{ success, message, data, timestamp }` (camelCase); errors add `statusCode`, `path`, `errors[]`                                                              |
 | **`deviceId` header** | A stable id the client makes up for each install (1-128 of letters, digits, `.`, `_`, `:`, `-`). Required on every route except `/health`. Guests are just a `deviceId`                             |
 | **`Token` header**    | The customer JWT (HS256, 30 days) from sign-in. Not `Authorization: Bearer`                                                                                                                         |
-| **Public id**         | The number clients use (`productId`, `orderId`...), from `IdSequenceService` and the `counters` collection. MongoDB `_id` never leaves the server                                                   |
+| **Public id**         | The number clients use (`productId`, `orderId`...), from `IdSequenceService` and the `counters` table. A row's internal key never leaves the server                                                   |
 | **`seName`**          | The URL slug of a product, category, brand or topic                                                                                                                                                 |
 | **Permission / role** | Roles (`Administrators`, `Registered`) grant permissions (`ManageCatalog`, `ManageOrders`, ...), defined in code: `src/modules/security/permissions.ts`. Read from the database on every admin call |
 | **Dhaka time**        | The store's time zone, UTC+06:00, no daylight saving. A date without a time means that whole day in Dhaka. Responses use UTC                                                                        |

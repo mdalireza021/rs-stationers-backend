@@ -27,7 +27,7 @@ const customer: CartOwner = {
 const now = new Date('2026-12-04T12:00:00Z');
 
 const line = (
-  id: string,
+  id: number,
   productId: number,
   quantity: number,
 ): StoredCartLine => ({
@@ -37,9 +37,9 @@ const line = (
   attributesKey: '1:11',
   quantity,
 });
-const sneakers = line('6750a1b2c3d4e5f601234561', 1001, 12);
-const books = line('6750a1b2c3d4e5f601234562', 1002, 3);
-const gone = line('6750a1b2c3d4e5f601234563', 404, 1);
+const sneakers = line(201, 1001, 12);
+const books = line(202, 1002, 3);
+const gone = line(203, 404, 1);
 
 /** Stands in for a transaction's session; each transaction gets its own. */
 type FakeSession = { transaction: number };
@@ -69,7 +69,7 @@ describe('CartMigrationService', () => {
     );
     // Each line is still in the guest's list, as read.
     cart.takeLine.mockImplementation(
-      (_owner: CartOwner, type: ShoppingCartType, id: string) =>
+      (_owner: CartOwner, type: ShoppingCartType, id: number) =>
         Promise.resolve(
           [sneakers, books, gone].find((candidate) => candidate.id === id) ??
             null,
@@ -118,7 +118,7 @@ describe('CartMigrationService', () => {
 
   it('merges only the lines it took, never one a concurrent sign-in took first', async () => {
     cart.takeLine.mockImplementation(
-      (_owner: CartOwner, _type: ShoppingCartType, id: string) =>
+      (_owner: CartOwner, _type: ShoppingCartType, id: number) =>
         Promise.resolve(id === books.id ? { ...books, quantity: 5 } : null),
     );
 

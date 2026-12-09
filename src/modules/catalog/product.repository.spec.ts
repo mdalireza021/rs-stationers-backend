@@ -1,233 +1,304 @@
-import { getModelToken } from '@nestjs/mongoose';
-import { Test } from '@nestjs/testing';
-import { Mongoose, mongo } from 'mongoose';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   notebook,
   sneaker,
   without,
 } from '../../../test/fixtures/catalog.fixtures.js';
 import { IdSequenceService } from '../../database/id-sequence.service.js';
-import { catalogFilter, ProductSorting } from './catalog-query.js';
-import { DuplicateSeNameError, ProductChangedError } from './catalog.errors.js';
-import type { ProductReplacement } from './product-replacement.js';
 import {
-  MAX_REPLACE_ATTEMPTS,
-  ProductRepository,
-} from './product.repository.js';
-import { Product, ProductSchema } from './schemas/product.schema.js';
+  productCombinations,
+  products,
+} from '../../database/schema/catalog.js';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '../../database/testing/test-database.js';
+import { ProductSorting } from './catalog-query.js';
+import {
+  DuplicateSeNameError,
+  ProductIntegrityError,
+} from './catalog.errors.js';
+import type { ProductReplacement } from './product-replacement.js';
+import { ProductRepository, type ProductInput } from './product.repository.js';
+import type { Product } from './schemas/product.schema.js';
 
-const exec = <T>(value: T) => ({ exec: () => Promise.resolve(value) });
-const duplicateSeName = () =>
-  new mongo.MongoServerError({
-    message: 'E11000 duplicate key',
-    code: 11000,
-    keyPattern: { seName: 1 },
-  });
-const NOT_DELETED = { deleted: { $ne: true } };
+const input = (product: Product): ProductInput =>
+  without(product, 'productId', 'deleted', 'createdAt', 'updatedAt');
+
+const replacementOf = (
+  product: Product,
+  change: Partial<ProductReplacement> = {},
+): ProductReplacement => ({
+  ...input(product),
+  ...change,
+  combinations: product.combinations.map((c) => ({
+    ...c,
+    stockQuantity: null,
+  })),
+});
+
+const page = { pageNumber: 1, pageSize: 20 };
 
 describe('ProductRepository', () => {
-  const Model = new Mongoose().model(Product.name, ProductSchema);
-  const products = {
-    findOne: vi.fn(),
-    find: vi.fn(),
-    countDocuments: vi.fn(),
-    aggregate: vi.fn(),
-    create: vi.fn(),
-    findOneAndUpdate: vi.fn(),
-    updateOne: vi.fn(),
-    updateMany: vi.fn(),
-  };
-  const ids = { next: vi.fn() };
-  let repository: ProductRepository;
+  let testDb: TestDatabase;
+  let repo: ProductRepository;
 
-  /** A stored product as Mongoose returns it, whose save() is recorded. */
-  const stored = (product: Product) => {
-    const document = Model.hydrate(structuredClone(product));
-    const save = vi.spyOn(document, 'save').mockResolvedValue(document);
-    return { document, save };
-  };
-  /** find().sort().skip().limit().exec(), recording each step. */
-  const findChain = (items: unknown[]) => {
-    const chain = {
-      sort: vi.fn(),
-      skip: vi.fn(),
-      limit: vi.fn(),
-      exec: () => Promise.resolve(items),
-    };
-    chain.sort.mockReturnValue(chain);
-    chain.skip.mockReturnValue(chain);
-    chain.limit.mockReturnValue(chain);
-    return chain;
-  };
-
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+    repo = new ProductRepository(testDb.db, new IdSequenceService(testDb.db));
+  });
+  afterAll(() => testDb.close());
   beforeEach(async () => {
-    vi.resetAllMocks();
-    const moduleRef = await Test.createTestingModule({
-      providers: [
-        ProductRepository,
-        { provide: getModelToken(Product.name), useValue: products },
-        { provide: IdSequenceService, useValue: ids },
-      ],
-    }).compile();
-    repository = moduleRef.get(ProductRepository);
+    await testDb.db.delete(products);
   });
 
-  it('fills in defaults a stored product lacks, e.g. one added by hand', async () => {
-    // Exactly what MongoDB returns for a minimal hand-written document.
-    const raw = { productId: 9, seName: 'raw', name: 'Raw', price: 10 };
-    products.findOne.mockReturnValue(exec(Model.hydrate(raw)));
+  const seed = async (...items: Partial<Product>[]) => {
+    const created: Product[] = [];
+    for (const item of items) {
+      created.push(
+        await repo.create(
+          input(notebook({ showOnHomepage: false, categoryIds: [], ...item })),
+        ),
+      );
+    }
+    return created;
+  };
 
-    const product = await repository.findPublished(9);
-
-    expect(products.findOne).toHaveBeenCalledWith({
-      productId: 9,
-      published: true,
-      ...NOT_DELETED,
+  describe('create and read', () => {
+    it('stores a product with its combinations, keyed, and reads it back whole', async () => {
+      const created = await repo.create(
+        input(sneaker({ seName: ' Sneaker-One ' })),
+      );
+      expect(created.productId).toBeGreaterThan(0);
+      expect(created.seName).toBe('sneaker-one');
+      expect(created).not.toHaveProperty('searchVector');
+      expect(created.combinations).toHaveLength(sneaker().combinations.length);
+      expect(created.combinations[0].attributesKey).toBe('1:11|2:21');
+      expect(created.pictures).toEqual(sneaker().pictures);
+      expect(created.attributes).toEqual(sneaker().attributes);
+      expect(await repo.findById(created.productId)).toEqual(created);
     });
-    expect(product).toMatchObject({
-      productId: 9,
-      oldPrice: null,
-      sku: null,
-      stockQuantity: 0,
-      orderMinimumQuantity: 1,
-      pictures: [],
-      attributes: [],
-      combinations: [],
-      tags: [],
-      manufacturerIds: [],
-      categoryIds: [],
-      deleted: false,
-      showOnHomepage: false,
-      markAsNew: false,
-      displayOrder: 0,
+
+    it('rejects a duplicate seName and an inconsistent product', async () => {
+      await repo.create(input(notebook()));
+      await expect(repo.create(input(notebook()))).rejects.toBeInstanceOf(
+        DuplicateSeNameError,
+      );
+      await expect(
+        repo.create(
+          input(
+            sneaker({
+              seName: 'other',
+              orderMinimumQuantity: 5,
+              orderMaximumQuantity: 2,
+            }),
+          ),
+        ),
+      ).rejects.toBeInstanceOf(ProductIntegrityError);
     });
-  });
 
-  it('returns null when there is no published product', async () => {
-    products.findOne.mockReturnValue(exec(null));
-
-    await expect(repository.findPublished(9)).resolves.toBeNull();
-  });
-
-  it('loads several published products at once, with defaults filled in', async () => {
-    const raw = { productId: 9, seName: 'raw', name: 'Raw', price: 10 };
-    products.find.mockReturnValue(exec([Model.hydrate(raw)]));
-
-    const found = await repository.findPublishedByIds([9, 12, 9]);
-
-    expect(products.find).toHaveBeenCalledWith({
-      productId: { $in: [9, 12] },
-      published: true,
-      ...NOT_DELETED,
+    it('hides unpublished and deleted products from the storefront, deleted ones from admin', async () => {
+      const [a, b, c] = await seed(
+        { seName: 'a' },
+        { seName: 'b', published: false },
+        { seName: 'c' },
+      );
+      await repo.softDelete(c.productId);
+      expect(await repo.findPublished(a.productId)).not.toBeNull();
+      expect(await repo.findPublished(b.productId)).toBeNull();
+      expect(await repo.findPublished(c.productId)).toBeNull();
+      expect(await repo.findById(b.productId)).not.toBeNull();
+      expect(await repo.findById(c.productId)).toBeNull();
+      expect(
+        (
+          await repo.findPublishedByIds([a.productId, b.productId, c.productId])
+        ).map((p) => p.productId),
+      ).toEqual([a.productId]);
+      expect(await repo.findPublishedByIds([])).toEqual([]);
+      expect(
+        await repo.existingIds([a.productId, b.productId, c.productId, 999]),
+      ).toEqual(new Set([a.productId, b.productId]));
+      expect(await repo.softDelete(c.productId)).toBe(false);
     });
-    expect(found).toEqual([
-      expect.objectContaining({ productId: 9, combinations: [] }),
-    ]);
-  });
 
-  it('does not query for no ids', async () => {
-    await expect(repository.findPublishedByIds([])).resolves.toEqual([]);
-    expect(products.find).not.toHaveBeenCalled();
-  });
-
-  it('says which products exist, published or not', async () => {
-    const lean = { lean: () => exec([{ productId: 1001 }]) };
-    products.find.mockReturnValue(lean);
-
-    await expect(repository.existingIds([1001, 404])).resolves.toEqual(
-      new Set([1001]),
-    );
-    expect(products.find).toHaveBeenCalledWith(
-      { productId: { $in: [1001, 404] }, ...NOT_DELETED },
-      { productId: 1, _id: 0 },
-    );
-    await expect(repository.existingIds([])).resolves.toEqual(new Set());
-    expect(products.find).toHaveBeenCalledTimes(1);
-  });
-
-  it('reads one page of a catalog list and counts the whole list', async () => {
-    const chain = findChain([Model.hydrate(notebook())]);
-    products.find.mockReturnValue(chain);
-    products.countDocuments.mockReturnValue(exec(41));
-    const scope = { categoryIds: [1, 4] };
-    const filters = { priceMax: 500 };
-
-    const page = await repository.findCatalogPage(
-      scope,
-      filters,
-      ProductSorting.PriceAsc,
-      { pageNumber: 3, pageSize: 20 },
-    );
-
-    const filter = catalogFilter(scope, filters);
-    expect(products.find).toHaveBeenCalledWith(filter);
-    expect(products.countDocuments).toHaveBeenCalledWith(filter);
-    expect(chain.sort).toHaveBeenCalledWith({ price: 1, productId: 1 });
-    expect(chain.skip).toHaveBeenCalledWith(40);
-    expect(chain.limit).toHaveBeenCalledWith(20);
-    expect(page).toEqual({
-      items: [expect.objectContaining({ productId: 1002 })],
-      totalCount: 41,
+    it('finds the seName family, deleted products included', async () => {
+      const [a] = await seed(
+        { seName: 'pen' },
+        { seName: 'pen-2' },
+        { seName: 'pencil' },
+      );
+      await repo.softDelete(a.productId);
+      const family = await repo.findSeNameFamily('pen');
+      expect(family.map((f) => f.seName).sort()).toEqual(['pen', 'pen-2']);
     });
   });
 
-  it('sorts a search by relevance', async () => {
-    const chain = findChain([]);
-    products.find.mockReturnValue(chain);
-    products.countDocuments.mockReturnValue(exec(0));
-
-    await repository.findCatalogPage(
-      { text: 'note' },
-      {},
-      ProductSorting.Position,
-      { pageNumber: 1, pageSize: 20 },
-    );
-    expect(chain.sort).toHaveBeenCalledWith({
-      score: { $meta: 'textScore' },
-      displayOrder: 1,
-      productId: 1,
+  describe('catalog queries', () => {
+    it('searches by words ranked by relevance, any word matching', async () => {
+      await seed(
+        {
+          seName: 'a',
+          name: 'Spiral Notebook',
+          sku: 'NB1',
+          tags: [],
+          shortDescription: null,
+        },
+        {
+          seName: 'b',
+          name: 'Blue Pen',
+          sku: 'PEN',
+          tags: ['notebook'],
+          shortDescription: null,
+        },
+        {
+          seName: 'c',
+          name: 'Ruler',
+          sku: 'RL',
+          tags: [],
+          shortDescription: 'goes with a notebook',
+        },
+        {
+          seName: 'd',
+          name: 'Stapler',
+          sku: 'ST',
+          tags: [],
+          shortDescription: null,
+        },
+      );
+      const found = await repo.findCatalogPage(
+        { text: 'notebook' },
+        {},
+        ProductSorting.Position,
+        page,
+      );
+      expect(found.items.map((p) => p.seName)).toEqual(['a', 'b', 'c']);
+      expect(found.totalCount).toBe(3);
+      const either = await repo.findCatalogPage(
+        { text: 'stapler ruler' },
+        {},
+        ProductSorting.NameAsc,
+        page,
+      );
+      expect(either.items.map((p) => p.seName)).toEqual(['c', 'd']);
+      expect(
+        (
+          await repo.findCatalogPage(
+            { text: '!!!' },
+            {},
+            ProductSorting.Position,
+            page,
+          )
+        ).totalCount,
+      ).toBe(0);
     });
-  });
 
-  describe('findFilterOptions', () => {
-    it('collects the price range, brands and specification values of the scope', async () => {
-      products.aggregate.mockReturnValue(
-        exec([
+    it('filters by scope and filters and sorts with a tie-breaker', async () => {
+      await seed(
+        {
+          seName: 'a',
+          name: 'A',
+          price: 100,
+          categoryIds: [1],
+          manufacturerIds: [5],
+          showOnHomepage: true,
+          specifications: [
+            { name: 'Material', value: 'Canvas', displayOrder: 0 },
+          ],
+        },
+        {
+          seName: 'b',
+          name: 'B',
+          price: 200,
+          categoryIds: [1, 2],
+          manufacturerIds: [6],
+          specifications: [
+            { name: 'Material', value: 'Rubber', displayOrder: 0 },
+            { name: 'Sole', value: 'Rubber', displayOrder: 1 },
+          ],
+        },
+        {
+          seName: 'c',
+          name: 'C',
+          price: 200,
+          categoryIds: [3],
+          manufacturerIds: [],
+          published: false,
+        },
+      );
+      const seNames = async (
+        scope = {},
+        filters = {},
+        sorting = ProductSorting.PriceDesc,
+      ) =>
+        (await repo.findCatalogPage(scope, filters, sorting, page)).items.map(
+          (p) => p.seName,
+        );
+      expect(await seNames()).toEqual(['b', 'a']);
+      expect(await seNames({}, {}, ProductSorting.PriceAsc)).toEqual([
+        'a',
+        'b',
+      ]);
+      expect(await seNames({ categoryIds: [2, 3] })).toEqual(['b']);
+      expect(await seNames({ categoryIds: [] })).toEqual([]);
+      expect(await seNames({ manufacturerId: 5 })).toEqual(['a']);
+      expect(await seNames({ showOnHomepage: true })).toEqual(['a']);
+      expect(
+        await seNames({}, { manufacturerIds: [5, 6], priceMin: 150 }),
+      ).toEqual(['b']);
+      expect(await seNames({}, { priceMax: 150 })).toEqual(['a']);
+      expect(
+        await seNames(
+          {},
           {
-            price: [{ min: 15, max: 1450 }],
-            manufacturers: [{ _id: 5 }, { _id: 6 }],
             specifications: [
-              { _id: 'Material', values: ['Rubber', 'Canvas'] },
-              { _id: 'Sole', values: ['Rubber'] },
+              { name: 'Material', values: ['Canvas', 'Rubber'] },
+              { name: 'Sole', values: ['Rubber'] },
             ],
           },
-        ]),
-      );
-
-      await expect(
-        repository.findFilterOptions({ categoryIds: [1] }),
-      ).resolves.toEqual({
-        priceRange: { min: 15, max: 1450 },
-        manufacturerIds: [5, 6],
-        specifications: [
-          { name: 'Material', values: ['Canvas', 'Rubber'] },
-          { name: 'Sole', values: ['Rubber'] },
-        ],
+        ),
+      ).toEqual(['b']);
+      expect(await seNames({}, {}, ProductSorting.NameDesc)).toEqual([
+        'b',
+        'a',
+      ]);
+      const paged = await repo.findCatalogPage({}, {}, ProductSorting.NameAsc, {
+        pageNumber: 2,
+        pageSize: 1,
       });
-      const [pipeline] = products.aggregate.mock.calls[0] as [
-        Record<string, unknown>[],
-      ];
-      expect(pipeline[0]).toEqual({
-        $match: catalogFilter({ categoryIds: [1] }),
-      });
+      expect(paged.items.map((p) => p.seName)).toEqual(['b']);
+      expect(paged.totalCount).toBe(2);
     });
 
-    it('has no price range for an empty list', async () => {
-      products.aggregate.mockReturnValue(
-        exec([{ price: [], manufacturers: [], specifications: [] }]),
+    it('reports what a list can be narrowed by', async () => {
+      await seed(
+        {
+          seName: 'a',
+          price: 100,
+          manufacturerIds: [6, 5],
+          specifications: [
+            { name: 'Material', value: 'Rubber', displayOrder: 0 },
+          ],
+        },
+        {
+          seName: 'b',
+          price: 250.5,
+          manufacturerIds: [5],
+          specifications: [
+            { name: 'Material', value: 'Canvas', displayOrder: 0 },
+            { name: 'Color', value: 'Red', displayOrder: 1 },
+          ],
+        },
+        { seName: 'c', price: 9999, published: false, manufacturerIds: [9] },
       );
-
-      await expect(repository.findFilterOptions({})).resolves.toEqual({
+      expect(await repo.findFilterOptions({})).toEqual({
+        priceRange: { min: 100, max: 250.5 },
+        manufacturerIds: [5, 6],
+        specifications: [
+          { name: 'Color', values: ['Red'] },
+          { name: 'Material', values: ['Canvas', 'Rubber'] },
+        ],
+      });
+      expect(await repo.findFilterOptions({ categoryIds: [77] })).toEqual({
         priceRange: null,
         manufacturerIds: [],
         specifications: [],
@@ -235,337 +306,200 @@ describe('ProductRepository', () => {
     });
   });
 
-  it('lists products for the admin, newest first, matching text literally', async () => {
-    const chain = findChain([]);
-    products.find.mockReturnValue(chain);
-    products.countDocuments.mockReturnValue(exec(0));
-
-    await repository.findAdminPage(
-      {
-        text: 'A5 (ruled)',
-        categoryId: 4,
-        manufacturerId: 6,
-        published: false,
-      },
-      { pageNumber: 2, pageSize: 10 },
-    );
-
-    const contains = { $regex: 'A5 \\(ruled\\)', $options: 'i' };
-    expect(products.find).toHaveBeenCalledWith({
-      ...NOT_DELETED,
-      $or: [{ name: contains }, { sku: contains }, { seName: contains }],
-      categoryIds: 4,
-      manufacturerIds: 6,
-      published: false,
-    });
-    expect(chain.sort).toHaveBeenCalledWith({ productId: -1 });
-    expect(chain.skip).toHaveBeenCalledWith(10);
-  });
-
-  describe('create', () => {
-    const input = without(notebook(), 'productId');
-
-    it('saves the product under the next product id', async () => {
-      ids.next.mockResolvedValue(1004);
-      products.create.mockResolvedValue(
-        Model.hydrate({ ...input, productId: 1004 }),
+  describe('admin', () => {
+    it('lists newest first with filters, and exports with combination stock', async () => {
+      const [a] = await seed(
+        { seName: 'alpha', name: 'Alpha 100%', sku: 'AA' },
+        {
+          seName: 'beta',
+          categoryIds: [4],
+          manufacturerIds: [8],
+          published: false,
+        },
       );
-
-      await expect(repository.create(input)).resolves.toMatchObject({
-        productId: 1004,
-        name: 'A5 Spiral Notebook',
-      });
-      expect(ids.next).toHaveBeenCalledWith('productId');
-      expect(products.create).toHaveBeenCalledWith({
-        ...input,
-        productId: 1004,
-      });
-    });
-
-    it('reports a seName another product uses', async () => {
-      ids.next.mockResolvedValue(1004);
-      products.create.mockRejectedValue(duplicateSeName());
-
-      await expect(repository.create(input)).rejects.toEqual(
-        new DuplicateSeNameError('a5-spiral-notebook'),
+      const s = await repo.create(input(sneaker()));
+      const list = async (q = {}) =>
+        (await repo.findAdminPage(q, page)).items.map((p) => p.seName);
+      expect((await list())[0]).toBe(s.seName);
+      expect(await list({ text: '100%' })).toEqual(['alpha']);
+      expect(await list({ text: 'BET' })).toEqual(['beta']);
+      expect(await list({ text: 'aa' })).toEqual(['alpha']);
+      expect(await list({ categoryId: 4 })).toEqual(['beta']);
+      expect(await list({ manufacturerId: 8 })).toEqual(['beta']);
+      expect(await list({ published: true })).toEqual([s.seName, 'alpha']);
+      const rows = await repo.findAdminExport({}, 2);
+      expect(rows).toHaveLength(2);
+      expect(rows[0].combinations?.map((c) => c.stockQuantity)).toEqual(
+        sneaker().combinations.map((c) => c.stockQuantity),
       );
+      expect(rows[1]).toMatchObject({
+        productId: expect.any(Number) as unknown,
+        combinations: [],
+      });
+      expect(rows[1]).not.toHaveProperty('fullDescription');
+      expect(a.productId).toBeTruthy();
     });
   });
 
   describe('replace', () => {
-    const readAt = new Date('2026-12-05T10:00:00Z');
-    /** The notebook as stored, read at `readAt`. */
-    const read = (change: Partial<Product> = {}) =>
-      Model.hydrate({ ...notebook(change), updatedAt: readAt });
-    /** An edit of the notebook that leaves published and stock out. */
-    const edit = (change: Partial<ProductReplacement> = {}) => ({
-      ...without(notebook({ name: 'Notebook', price: 99 }), 'productId'),
-      published: null,
-      stockQuantity: null,
-      combinations: [],
-      ...change,
-    });
-    const savedAs = (fields: object) =>
-      exec(Model.hydrate({ ...notebook(), ...fields }));
-
-    it('saves the edit only if the product is still as it was read, keeping its stock', async () => {
-      products.findOne.mockReturnValue(
-        exec(read({ stockQuantity: 37, published: false })),
-      );
-      products.findOneAndUpdate.mockReturnValue(
-        savedAs({ name: 'Notebook', price: 99, stockQuantity: 37 }),
-      );
-
-      await expect(repository.replace(1002, edit())).resolves.toMatchObject({
-        productId: 1002,
-        name: 'Notebook',
-        stockQuantity: 37,
-      });
-      expect(products.findOne).toHaveBeenCalledWith({
-        productId: 1002,
-        ...NOT_DELETED,
-      });
-      const [filter, update] = products.findOneAndUpdate.mock.calls[0] as [
-        Record<string, unknown>,
-        { $set: Record<string, unknown> },
-      ];
-      expect(filter).toEqual({
-        productId: 1002,
-        ...NOT_DELETED,
-        updatedAt: readAt,
-      });
-      expect(update.$set).toMatchObject({
-        name: 'Notebook',
-        price: 99,
-        published: false,
-        stockQuantity: 37,
-      });
-      // Only what an administrator sets.
-      expect(Object.keys(update.$set)).not.toContain('productId');
-      expect(Object.keys(update.$set)).not.toContain('updatedAt');
-    });
-
-    it('keys combinations and checks the product as on create', async () => {
-      products.findOne.mockReturnValue(exec(Model.hydrate(sneaker())));
-      products.findOneAndUpdate.mockReturnValue(savedAs({}));
-      const product = without(sneaker(), 'productId');
-
-      await repository.replace(1001, {
-        ...product,
-        published: null,
-        stockQuantity: null,
-        combinations: product.combinations.map((c) => ({
-          ...c,
-          attributesKey: '',
+    it('rewrites the product, keeping stored stock, published and combination stock when null', async () => {
+      const created = await repo.create(input(sneaker()));
+      await repo.reserveStock(created.productId, '1:11|2:21', 2);
+      const replaced = await repo.replace(
+        created.productId,
+        replacementOf(created, {
+          name: 'Renamed',
+          price: 999,
+          published: null,
           stockQuantity: null,
-        })),
-      });
-
-      const update = products.findOneAndUpdate.mock.calls[0][1] as {
-        $set: {
-          combinations: { attributesKey: string; stockQuantity: number }[];
-        };
-      };
-      expect(update.$set.combinations[0]).toMatchObject({
-        attributesKey: '1:11|2:21',
-        stockQuantity: 5,
-      });
-
-      products.findOne.mockReturnValue(exec(Model.hydrate(sneaker())));
-      await expect(
-        repository.replace(1001, {
-          ...edit(),
-          attributes: [],
-          combinations: [
-            {
-              attributes: [{ attributeId: 1, valueId: 11 }],
-              attributesKey: '',
-              sku: null,
-              stockQuantity: null,
-              overriddenPrice: null,
-              overriddenOldPrice: null,
-              pictureId: null,
-            },
-          ],
         }),
-      ).rejects.toThrow(/attributes/);
-    });
-
-    it('reads the product again when it changed meanwhile, then gives up', async () => {
-      products.findOne
-        .mockReturnValueOnce(exec(read({ stockQuantity: 37 })))
-        .mockReturnValueOnce(exec(read({ stockQuantity: 35 })));
-      products.findOneAndUpdate
-        .mockReturnValueOnce(exec(null))
-        .mockReturnValueOnce(savedAs({ stockQuantity: 35 }));
-
-      await expect(repository.replace(1002, edit())).resolves.toMatchObject({
-        stockQuantity: 35,
-      });
-      const update = products.findOneAndUpdate.mock.calls[1][1] as {
-        $set: { stockQuantity: number };
-      };
-      expect(update.$set.stockQuantity).toBe(35);
-
-      products.findOne.mockReturnValue(exec(read()));
-      products.findOneAndUpdate.mockReturnValue(exec(null));
-      await expect(repository.replace(1002, edit())).rejects.toEqual(
-        new ProductChangedError(1002),
       );
-      expect(products.findOneAndUpdate).toHaveBeenCalledTimes(
-        2 + MAX_REPLACE_ATTEMPTS,
+      expect(replaced).toMatchObject({
+        name: 'Renamed',
+        price: 999,
+        published: true,
+      });
+      const m = replaced?.combinations.find(
+        (c) => c.attributesKey === '1:11|2:21',
+      );
+      expect(m?.stockQuantity).toBe(
+        created.combinations.find((c) => c.attributesKey === '1:11|2:21')!
+          .stockQuantity - 2,
       );
     });
 
-    it('returns null for a missing product and reports a seName in use', async () => {
-      products.findOne.mockReturnValue(exec(null));
-      await expect(repository.replace(1002, edit())).resolves.toBeNull();
-
-      products.findOne.mockReturnValue(exec(read()));
-      products.findOneAndUpdate.mockReturnValue({
-        exec: () => Promise.reject(duplicateSeName()),
+    it('sets given stock, adds new combinations and drops removed ones', async () => {
+      const created = await repo.create(input(sneaker()));
+      const [first, second] = created.combinations;
+      const replaced = await repo.replace(created.productId, {
+        ...replacementOf(created, { published: false, stockQuantity: 3 }),
+        combinations: [
+          { ...first, stockQuantity: 42 },
+          { ...second, stockQuantity: null },
+        ],
       });
-      await expect(repository.replace(1002, edit())).rejects.toEqual(
-        new DuplicateSeNameError('a5-spiral-notebook'),
-      );
-    });
-  });
-
-  describe('setStock', () => {
-    it('sets the stock of a product without combinations', async () => {
-      const { document, save } = stored(notebook());
-      products.findOne.mockReturnValue(exec(document));
-
-      await expect(repository.setStock(1002, null, 7)).resolves.toMatchObject({
-        stockQuantity: 7,
-      });
-      expect(save).toHaveBeenCalledOnce();
-    });
-
-    it('sets the stock of the combination with these values', async () => {
-      const { document, save } = stored(sneaker());
-      products.findOne.mockReturnValue(exec(document));
-
-      const product = await repository.setStock(1001, '1:12|2:21', 9);
+      expect(replaced).toMatchObject({ published: false, stockQuantity: 3 });
       expect(
-        product?.combinations.find((c) => c.sku === 'SNK-12-21')?.stockQuantity,
-      ).toBe(9);
-      expect(save).toHaveBeenCalledOnce();
+        replaced?.combinations.map((c) => [c.attributesKey, c.stockQuantity]),
+      ).toEqual([
+        [first.attributesKey, 42],
+        [second.attributesKey, second.stockQuantity],
+      ]);
+      const rows = await testDb.db.select().from(productCombinations);
+      expect(rows).toHaveLength(2);
     });
 
-    it('finds nothing for an unknown product or combination', async () => {
-      const { document, save } = stored(sneaker());
-      products.findOne.mockReturnValue(exec(document));
-      await expect(repository.setStock(1001, '1:99', 9)).resolves.toBeNull();
-      expect(save).not.toHaveBeenCalled();
-
-      products.findOne.mockReturnValue(exec(null));
-      await expect(repository.setStock(1001, null, 9)).resolves.toBeNull();
-    });
-  });
-
-  it('publishes or hides a product', async () => {
-    products.findOneAndUpdate.mockReturnValue(
-      exec(Model.hydrate(notebook({ published: false }))),
-    );
-
-    await expect(repository.setPublished(1002, false)).resolves.toMatchObject({
-      published: false,
-    });
-    expect(products.findOneAndUpdate).toHaveBeenCalledWith(
-      { productId: 1002, ...NOT_DELETED },
-      { $set: { published: false } },
-      { returnDocument: 'after' },
-    );
-  });
-
-  it('soft-deletes a product, reporting one that does not exist', async () => {
-    products.updateOne.mockReturnValue(exec({ matchedCount: 1 }));
-    await expect(repository.softDelete(1002)).resolves.toBe(true);
-    expect(products.updateOne).toHaveBeenCalledWith(
-      { productId: 1002, ...NOT_DELETED },
-      { $set: { deleted: true } },
-    );
-
-    products.updateOne.mockReturnValue(exec({ matchedCount: 0 }));
-    await expect(repository.softDelete(1002)).resolves.toBe(false);
-  });
-
-  it('takes a deleted category or brand off every product', async () => {
-    products.updateMany.mockReturnValue(exec({}));
-
-    await repository.removeCategory(4);
-    await repository.removeManufacturer(6);
-    expect(products.updateMany.mock.calls).toEqual([
-      [{ categoryIds: 4 }, { $pull: { categoryIds: 4 } }],
-      [{ manufacturerIds: 6 }, { $pull: { manufacturerIds: 6 } }],
-    ]);
-  });
-
-  describe('reserveStock', () => {
-    const session = { id: 'session' } as never;
-
-    it("takes from the product's own stock only while there is enough", async () => {
-      products.updateOne.mockReturnValue(exec({ modifiedCount: 1 }));
-
+    it('reports a missing product, a duplicate seName and an inconsistent product, changing nothing', async () => {
+      const [a, b] = await seed({ seName: 'a' }, { seName: 'b' });
+      expect(await repo.replace(999, replacementOf(a))).toBeNull();
       await expect(
-        repository.reserveStock(1002, null, 3, session),
-      ).resolves.toBe(true);
-      expect(products.updateOne).toHaveBeenCalledWith(
-        {
-          productId: 1002,
-          published: true,
-          ...NOT_DELETED,
-          stockQuantity: { $gte: 3 },
-        },
-        { $inc: { stockQuantity: -3 } },
-        { session },
-      );
+        repo.replace(a.productId, replacementOf(a, { seName: b.seName })),
+      ).rejects.toBeInstanceOf(DuplicateSeNameError);
+      await expect(
+        repo.replace(
+          a.productId,
+          replacementOf(a, { orderMinimumQuantity: 500 }),
+        ),
+      ).rejects.toBeInstanceOf(ProductIntegrityError);
+      expect((await repo.findById(a.productId))?.seName).toBe('a');
+    });
 
-      products.updateOne.mockReturnValue(exec({ modifiedCount: 0 }));
-      await expect(repository.reserveStock(1002, null, 300)).resolves.toBe(
+    it('never writes back stock an order took while the edit ran', async () => {
+      const created = await repo.create(input(sneaker()));
+      const key = '1:11|2:21';
+      const before = created.combinations.find(
+        (c) => c.attributesKey === key,
+      )!.stockQuantity;
+      await Promise.all([
+        repo.replace(
+          created.productId,
+          replacementOf(created, { name: 'Edited' }),
+        ),
+        repo.reserveStock(created.productId, key, 1),
+        repo.reserveStock(created.productId, key, 1),
+      ]);
+      const after = await repo.findById(created.productId);
+      expect(after?.name).toBe('Edited');
+      expect(
+        after?.combinations.find((c) => c.attributesKey === key)?.stockQuantity,
+      ).toBe(before - 2);
+    });
+  });
+
+  describe('stock', () => {
+    it('sets stock of a product or a combination', async () => {
+      const [plain] = await seed({ seName: 'p', stockQuantity: 1 });
+      const s = await repo.create(input(sneaker()));
+      expect(
+        (await repo.setStock(plain.productId, null, 9))?.stockQuantity,
+      ).toBe(9);
+      const updated = await repo.setStock(s.productId, '1:12|2:22', 77);
+      expect(
+        updated?.combinations.find((c) => c.attributesKey === '1:12|2:22')
+          ?.stockQuantity,
+      ).toBe(77);
+      expect(await repo.setStock(s.productId, '99:99', 1)).toBeNull();
+      expect(await repo.setStock(999, null, 1)).toBeNull();
+      expect(await repo.setStock(999, '1:1', 1)).toBeNull();
+    });
+
+    it('reserves only what is there, never below zero under a race, and releases it back', async () => {
+      const [plain] = await seed({ seName: 'p', stockQuantity: 5 });
+      const s = await repo.create(input(sneaker()));
+      const results = await Promise.all(
+        Array.from({ length: 9 }, () =>
+          repo.reserveStock(plain.productId, null, 1),
+        ),
+      );
+      expect(results.filter(Boolean)).toHaveLength(5);
+      expect((await repo.findById(plain.productId))?.stockQuantity).toBe(0);
+      expect(await repo.reserveStock(plain.productId, null, 1)).toBe(false);
+
+      expect(await repo.reserveStock(s.productId, '1:13|2:22', 1)).toBe(false); // stock 0
+      expect(await repo.reserveStock(s.productId, '1:11|2:21', 6)).toBe(false); // stock 5
+      expect(await repo.reserveStock(s.productId, '1:11|2:21', 5)).toBe(true);
+      expect(await repo.reserveStock(s.productId, 'nope', 1)).toBe(false);
+      await repo.releaseStock(s.productId, '1:11|2:21', 5);
+      await repo.releaseStock(plain.productId, null, 2);
+      await repo.releaseStock(s.productId, 'gone', 2);
+      expect(
+        (await repo.findById(s.productId))?.combinations[0].stockQuantity,
+      ).toBe(5);
+      expect((await repo.findById(plain.productId))?.stockQuantity).toBe(2);
+    });
+
+    it('does not reserve from a hidden product but still takes stock back', async () => {
+      const [hidden] = await seed({
+        seName: 'h',
+        stockQuantity: 5,
+        published: false,
+      });
+      expect(await repo.reserveStock(hidden.productId, null, 1)).toBe(false);
+      await repo.releaseStock(hidden.productId, null, 1);
+      expect((await repo.findById(hidden.productId))?.stockQuantity).toBe(6);
+    });
+  });
+
+  describe('publishing and taxonomy', () => {
+    it('publishes or hides, and takes a deleted category or brand off products', async () => {
+      const [a, b] = await seed(
+        { seName: 'a', categoryIds: [1, 2], manufacturerIds: [5, 6] },
+        { seName: 'b', categoryIds: [3], manufacturerIds: [6] },
+      );
+      expect((await repo.setPublished(a.productId, false))?.published).toBe(
         false,
       );
+      expect(await repo.setPublished(999, false)).toBeNull();
+      await repo.removeCategory(2);
+      await repo.removeManufacturer(6);
+      expect(await repo.findById(a.productId)).toMatchObject({
+        categoryIds: [1],
+        manufacturerIds: [5],
+      });
+      expect(await repo.findById(b.productId)).toMatchObject({
+        categoryIds: [3],
+        manufacturerIds: [],
+      });
     });
-
-    it("takes from the combination's stock, found by its key", async () => {
-      products.updateOne.mockReturnValue(exec({ modifiedCount: 1 }));
-
-      await repository.reserveStock(1001, '1:11|2:21', 2, session);
-      expect(products.updateOne).toHaveBeenCalledWith(
-        {
-          productId: 1001,
-          published: true,
-          ...NOT_DELETED,
-          combinations: {
-            $elemMatch: {
-              attributesKey: '1:11|2:21',
-              stockQuantity: { $gte: 2 },
-            },
-          },
-        },
-        { $inc: { 'combinations.$.stockQuantity': -2 } },
-        { session },
-      );
-    });
-  });
-
-  it('puts stock back where it was taken from', async () => {
-    products.updateOne.mockReturnValue(exec({ modifiedCount: 1 }));
-
-    await repository.releaseStock(1002, null, 3);
-    await repository.releaseStock(1001, '1:11|2:21', 2);
-    expect(products.updateOne.mock.calls).toEqual([
-      [
-        { productId: 1002 },
-        { $inc: { stockQuantity: 3 } },
-        { session: undefined },
-      ],
-      [
-        { productId: 1001, 'combinations.attributesKey': '1:11|2:21' },
-        { $inc: { 'combinations.$.stockQuantity': 2 } },
-        { session: undefined },
-      ],
-    ]);
   });
 });

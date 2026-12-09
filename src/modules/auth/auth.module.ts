@@ -3,14 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { JwtModule } from '@nestjs/jwt';
-import { MongooseModule } from '@nestjs/mongoose';
 import type { AppConfig } from '../../config/configuration.js';
 import { CustomerTokenProvider } from './customer-token.provider.js';
 import { CustomerTokenService } from './customer-token.service.js';
-import {
-  RevokedToken,
-  RevokedTokenSchema,
-} from './schemas/revoked-token.schema.js';
 
 /**
  * Customer authentication. `AuthenticationModule` registers a global guard:
@@ -30,9 +25,6 @@ import {
     AuthenticationModule.forRoot({}),
     // After AuthenticationModule: its guard must set the user first.
     AuthorizationModule.forRoot(),
-    MongooseModule.forFeature([
-      { name: RevokedToken.name, schema: RevokedTokenSchema },
-    ]),
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<AppConfig, true>) => ({

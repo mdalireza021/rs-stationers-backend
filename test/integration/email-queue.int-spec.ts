@@ -5,9 +5,9 @@ import {
   QueuedEmailRepository,
   QueuedEmailStatus,
 } from '../../src/modules/email/queued-email.repository.js';
-import { QueuedEmail } from '../../src/modules/email/schemas/queued-email.schema.js';
+import { count, eq, isNotNull } from 'drizzle-orm';
+import { queuedEmails } from '../../src/database/schema/email.js';
 import { eraser } from '../fixtures/catalog.fixtures.js';
-import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
 import { ok, TestApp } from './support/test-app.js';
 
 const shipped = (
@@ -58,11 +58,7 @@ describe('Email queue against MongoDB', () => {
       .map((email) => (email as { queuedEmailId?: number }).queuedEmailId)
       .sort((a, b) => a! - b!);
     expect(sentIds).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    const stored = await store
-      .model<QueuedEmail>(QueuedEmail.name)
-      .find({}, { sentAt: 1, sentTries: 1, lockedUntil: 1 })
-      .lean()
-      .exec();
+    const stored = await store.db.select().from(queuedEmails);
     for (const email of stored) {
       expect(email).toMatchObject({ sentTries: 1, lockedUntil: null });
       expect(email.sentAt).toBeInstanceOf(Date);
@@ -71,7 +67,7 @@ describe('Email queue against MongoDB', () => {
 
   it("sends an order's emails right after checkout", async () => {
     await store.seedStore();
-    await store.model<Product>(Product.name).create(eraser());
+    await store.insertProducts(eraser());
     const token = await store.customer(1);
     await store.addToCart(token, 1003, 1).expect(ok);
 
@@ -82,12 +78,11 @@ describe('Email queue against MongoDB', () => {
       'customer1@example.com',
       'owner@rsstationers.test',
     ]);
-    expect(
-      await store
-        .model<QueuedEmail>(QueuedEmail.name)
-        .countDocuments({ sentAt: { $ne: null } })
-        .exec(),
-    ).toBe(2);
+    const [sent] = await store.db
+      .select({ value: count() })
+      .from(queuedEmails)
+      .where(isNotNull(queuedEmails.sentAt));
+    expect(sent.value).toBe(2);
   });
 
   it('sends a recovery link at once and stores no copy of it', async () => {
@@ -104,11 +99,7 @@ describe('Email queue against MongoDB', () => {
     const token = /token=([A-Za-z0-9_-]{43})/.exec(
       store.emails.sent[0].text,
     )![1];
-    const stored = await store
-      .model<QueuedEmail>(QueuedEmail.name)
-      .find()
-      .lean()
-      .exec();
+    const stored = await store.db.select().from(queuedEmails);
     expect(stored).toEqual([
       expect.objectContaining({
         template: EmailTemplate.PasswordRecovery,
@@ -154,10 +145,10 @@ describe('Email queue against MongoDB', () => {
     ).resolves.toBe(false);
     await emails.markSent(1, new Date(now.getTime() + 1000));
 
-    const stored = await store
-      .model<QueuedEmail>(QueuedEmail.name)
-      .findOne({ queuedEmailId: 1 })
-      .lean<QueuedEmail>();
+    const [stored] = await store.db
+      .select()
+      .from(queuedEmails)
+      .where(eq(queuedEmails.queuedEmailId, 1));
     expect(stored).toMatchObject({
       sentAt: now,
       sentTries: 2,
@@ -180,9 +171,13 @@ describe('Email queue against MongoDB', () => {
     ]);
     const later = new Date(Date.now() + 60_000);
     await emails.markSent(1, new Date());
-    const model = store.model<QueuedEmail>(QueuedEmail.name);
-    await model.updateOne({ queuedEmailId: 2 }, { sentTries: 3 });
-    await model.updateOne({ queuedEmailId: 3 }, { sentTries: 1 });
+    const setTries = (id: number, sentTries: number) =>
+      store.db
+        .update(queuedEmails)
+        .set({ sentTries })
+        .where(eq(queuedEmails.queuedEmailId, id));
+    await setTries(2, 3);
+    await setTries(3, 1);
     await expect(
       emails.markFailed(4, 'claim-4', 'refused', later),
     ).resolves.toBe(true);

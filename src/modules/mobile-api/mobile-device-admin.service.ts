@@ -72,8 +72,8 @@ export class MobileDeviceAdminService {
         deviceTypeName: deviceTypeName(device.deviceType),
         deviceId: device.deviceId,
         subscriptionId: device.subscriptionId,
-        createdOn: device.createdAt,
-        updatedOn: device.updatedAt,
+        createdOn: device.createdAt as Date, // stamped by the database
+        updatedOn: device.updatedAt as Date, // stamped by the database
       };
     });
   }

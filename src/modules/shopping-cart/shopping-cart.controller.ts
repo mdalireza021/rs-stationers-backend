@@ -28,7 +28,6 @@ import {
 import { SkipResponseWrap } from '../../common/decorators/response.decorators.js';
 import { MobileErrorResponseDto } from '../../common/dto/api-response.dto.js';
 import { MobileEnvelopeExceptionFilter } from '../../common/filters/mobile-envelope-exception.filter.js';
-import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe.js';
 import {
   MAX_ID,
   ParsePositiveIntPipe,
@@ -55,8 +54,8 @@ import { RATE_LIMITS, RateLimit } from '../rate-limit/rate-limit.decorator.js';
 
 const ITEM_ID_PARAM = ApiParam({
   name: 'itemId',
-  schema: { type: 'string', pattern: '^[0-9a-fA-F]{24}$' },
-  example: '6750a1b2c3d4e5f601234567',
+  schema: { type: 'integer', minimum: 1 },
+  example: 42,
   description: 'The cart line id (`Items[].Id`).',
 });
 
@@ -195,7 +194,7 @@ export class ShoppingCartController {
   })
   @ITEM_NOT_FOUND_DOCS
   async updateItem(
-    @Param('itemId', ParseObjectIdPipe) itemId: string,
+    @Param('itemId', ParsePositiveIntPipe) itemId: number,
     @Body() request: UpdateCartItemRequestDto,
     @CurrentSession() session: CustomerTokenClaims | null,
     @Client() client: ClientInfo | undefined,
@@ -221,7 +220,7 @@ export class ShoppingCartController {
   })
   @ITEM_NOT_FOUND_DOCS
   async removeItem(
-    @Param('itemId', ParseObjectIdPipe) itemId: string,
+    @Param('itemId', ParsePositiveIntPipe) itemId: number,
     @CurrentSession() session: CustomerTokenClaims | null,
     @Client() client: ClientInfo | undefined,
   ): Promise<CartResponseDto> {

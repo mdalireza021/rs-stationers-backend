@@ -26,7 +26,7 @@ export interface UploadedServiceAccountFile {
 }
 
 /**
- * Keeps the Firebase service account encrypted in MongoDB: Vercel has no
+ * Keeps the Firebase service account encrypted in PostgreSQL: Vercel has no
  * private disk, and the key to it lives in the environment, not beside it.
  */
 @Injectable()

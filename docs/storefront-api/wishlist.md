@@ -28,7 +28,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
   "Data": {
     "Items": [
       {
-        "Id": "6750a1b2c3d4e5f601234567",
+        "Id": 42,
         "ProductId": 1001,
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
@@ -142,9 +142,9 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
 
 **Parameters**
 
-| Name     | In   | Type   | Required | Rules                       | Description                          |
-| -------- | ---- | ------ | -------- | --------------------------- | ------------------------------------ |
-| `itemId` | path | string | yes      | pattern `^[0-9a-fA-F]{24}$` | The wishlist line id (`Items[].Id`). |
+| Name     | In   | Type    | Required | Rules | Description                          |
+| -------- | ---- | ------- | -------- | ----- | ------------------------------------ |
+| `itemId` | path | integer | yes      | min 1 | The wishlist line id (`Items[].Id`). |
 
 **Responses**
 
@@ -155,7 +155,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
   "Data": {
     "Items": [
       {
-        "Id": "6750a1b2c3d4e5f601234567",
+        "Id": 42,
         "ProductId": 1001,
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
@@ -212,9 +212,9 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
 
 **Parameters**
 
-| Name     | In   | Type   | Required | Rules                       | Description                          |
-| -------- | ---- | ------ | -------- | --------------------------- | ------------------------------------ |
-| `itemId` | path | string | yes      | pattern `^[0-9a-fA-F]{24}$` | The wishlist line id (`Items[].Id`). |
+| Name     | In   | Type    | Required | Rules | Description                          |
+| -------- | ---- | ------- | -------- | ----- | ------------------------------------ |
+| `itemId` | path | integer | yes      | min 1 | The wishlist line id (`Items[].Id`). |
 
 **Responses**
 
@@ -225,7 +225,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
   "Data": {
     "Items": [
       {
-        "Id": "6750a1b2c3d4e5f601234567",
+        "Id": 42,
         "ProductId": 1001,
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",

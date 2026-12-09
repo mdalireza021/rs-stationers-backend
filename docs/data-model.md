@@ -1,78 +1,98 @@
 # Data model
 
-_Purpose: the MongoDB collections, who owns them and how indexes are managed. Field-level detail is
-in the Mongoose schema classes (`src/modules/*/schemas/*.schema.ts`), which are the source of truth.
-Last verified against commit `828d2a4`._
+_Purpose: the PostgreSQL tables, who owns them and how the schema is managed. Field-level detail is
+in the Drizzle table definitions (`src/database/schema/*.ts`), which are the source of truth; the
+`schemas/` folders of the modules hold the TypeScript types derived from them._
 
 ## Conventions
 
 - **Public ids are numbers** (`customerId`, `productId`, `orderId`...) from `IdSequenceService`,
-  stored next to MongoDB's own `_id`. Clients and URLs only ever use the public id.
-  The counters live in the `counters` collection (`src/database/schemas/counter.schema.ts`).
-- Most documents have `createdAt` / `updatedAt` (Mongoose `timestamps`). All dates are stored as UTC.
-- Money is a number in taka (BDT); the currency is fixed (`src/shared/constants`).
-- Addresses saved or ordered before 2026-12-08 have `firstName`, `lastName` and a typed `area`
-  instead of `fullName`. There is no migration: read them through `addressText`
-  (`src/modules/directory/stored-address.ts`). Saving an address book entry converts it.
+  stored as the primary key. Clients and URLs only ever use them. The counters live in the
+  `counters` table (`src/database/schema/counters.ts`). Cart and wishlist lines use a plain
+  `serial` id.
+- Most tables have `created_at` / `updated_at` (`timestamptz`, so all times are UTC instants).
+- Money is a `numeric(12,2)` read as a number in taka (BDT); the currency is fixed
+  (`src/shared/constants`).
+- Small lists (`categoryIds`, `manufacturerIds`, `tags`, `roles`) are `integer[]` / `text[]`
+  columns with GIN indexes where they are searched by membership. Things that belong to one row and
+  are always read with it (product pictures, specifications and attributes, order lines, notes,
+  addresses, a customer's address book) are `jsonb` columns. Product **combinations** are their own
+  table, `product_combinations`, because stock is reserved per combination.
 - Orders keep their **own copy** of addresses and product lines, so editing a product or address
   later never changes a placed order.
-- Carts and wishlists share one collection and are told apart by `shoppingCartType`; the owner is
+- Carts and wishlists share one table and are told apart by `shopping_cart_type`; the owner is
   `customer:<id>` or `guest:<deviceId>`.
+- Names that must be unique ignoring case (district, city and topic names, emails) use `lower()`
+  unique indexes. Unique-violation errors (SQLSTATE 23505) are recognised by constraint name
+  (`src/database/duplicate-key.ts`).
+- Product search is a `tsvector` column kept up to date by a trigger (migration
+  `0001_product_search_trigger.sql`), with a GIN index; the text config is `simple`.
 
-## Collections (24)
+## Tables (25)
 
-| Collection                 | Owner module    | Holds                                                                                                                                         | Notable indexes and expiry                                                                                                                                                                           |
-| -------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `counters`                 | `database`      | The next public id per sequence                                                                                                               | `_id` only                                                                                                                                                                                           |
-| `customers`                | `customer`      | Accounts, roles, password hash, token version, lockout counters, embedded address book (limit in the address settings) and default address id | unique `customerId`, partial unique `email` and `phone`, `passwordRecoveryTokenHash`                                                                                                                 |
-| `revoked_tokens`           | `auth`          | Hashes of signed-out tokens                                                                                                                   | unique `tokenHash`, TTL on `expiresAt`                                                                                                                                                               |
-| `categories`               | `catalog`       | Category tree and publish state                                                                                                               | unique `categoryId` and `seName`                                                                                                                                                                     |
-| `manufacturers`            | `catalog`       | Brands                                                                                                                                        | unique `manufacturerId` and `seName`                                                                                                                                                                 |
-| `products`                 | `catalog`       | Products with pictures, specifications, attributes and combinations (price, stock key)                                                        | unique `productId` and `seName`, text index `product_text` (search), `categoryIds`, `manufacturerIds`, `price`, `showOnHomepage`                                                                     |
-| `shopping_cart_items`      | `shopping-cart` | Cart lines and wishlist lines                                                                                                                 | unique per owner + type + product + attributes; `{ shoppingCartType, updatedAt }` for the admin list; TTL on `expiresAt` (guests)                                                                    |
-| `cart_states`              | `discount`      | Coupon codes applied to a cart                                                                                                                | unique owner key, TTL on `expiresAt`                                                                                                                                                                 |
-| `discounts`                | `discount`      | Discounts (levels, amount or percent, dates, limits, optional coupon code)                                                                    | `discountId`, unique `couponCode`, `{ active, discountType }`                                                                                                                                        |
-| `discount_usage_history`   | `discount`      | One row per discount used on an order                                                                                                         | unique `{ discountId, orderId }`, `{ discountId, customerId }`, `orderId`, `{ discountId, createdAt }`                                                                                               |
-| `orders`                   | `order`         | Orders, their lines, addresses, totals, state history, notes                                                                                  | unique `orderId`, `customOrderNumber`, unique `{ ownerKey, idempotencyKey }`; `{ customerId, createdAt, orderId }`, `{ createdAt, orderId }`, `{ orderStatus, createdAt, orderId }` for list sorting |
-| `districts`                | `directory`     | The 64 districts of Bangladesh                                                                                                                | unique `districtId`, unique name                                                                                                                                                                     |
-| `cities`                   | `directory`     | Areas inside a district                                                                                                                       | unique `cityId`, `{ districtId, displayOrder, name }`, unique `{ districtId, name }`                                                                                                                 |
-| `shipping_methods`         | `shipping`      | Delivery methods                                                                                                                              | unique `shippingMethodId`                                                                                                                                                                            |
-| `shipping_rates`           | `shipping`      | Price per method and place (district, optional city)                                                                                          | unique `shippingRateId`, unique `{ method, district, city }`                                                                                                                                         |
-| `settings`                 | `settings`      | One document: store, storefront, address and app-landing settings                                                                             | none needed                                                                                                                                                                                          |
-| `topics`                   | `topic`         | Content pages (About us, policies)                                                                                                            | unique `topicId` and `seName`, unique system name ignoring case                                                                                                                                      |
-| `home_sliders`             | `home`          | Home-page slides                                                                                                                              | unique `sliderId`, `{ published, displayOrder, sliderId }`                                                                                                                                           |
-| `mobile_devices`           | `mobile-api`    | Phones registered by `POST /appstart`: `deviceId`, FCM token, platform, signed-in customer (null for guests)                                  | unique `mobileDeviceId`, `deviceId` and `subscriptionId`, `customerId`, `{ updatedAt, mobileDeviceId }`, `{ deviceType, updatedAt, mobileDeviceId }`                                                 |
-| `firebase_service_account` | `mobile-api`    | One document: the Firebase key file, AES-256-GCM encrypted                                                                                    | none needed                                                                                                                                                                                          |
-| `message_templates`        | `email`         | Overrides of the built-in email templates                                                                                                     | unique `name`                                                                                                                                                                                        |
-| `queued_emails`            | `email`         | The email outbox: body, state, attempts, next attempt                                                                                         | unique `queuedEmailId`, `{ sentAt, nextAttemptAt }`, `createdAt`, `orderId`                                                                                                                          |
-| `activity_log`             | `activity-log`  | Who changed what in the admin API (no request bodies)                                                                                         | unique `activityLogId`, `{ customerId, activityLogId }`, TTL on `createdAt` (365 days)                                                                                                               |
-| `rate_limits`              | `rate-limit`    | Request counts per route and caller                                                                                                           | TTL on `expiresAt`                                                                                                                                                                                   |
+| Table                      | Owner module    | Holds                                                                                                                                          | Notable indexes and expiry                                                                                                      |
+| -------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `counters`                 | `database`      | The next public id per sequence                                                                                                                | primary key                                                                                                                     |
+| `customers`                | `customer`      | Accounts, roles, password hash, token version, lockout counters, address book (`jsonb`; limit in the address settings), default address id    | unique `customer_id`; partial unique `email`, `phone`, `password_recovery_token_hash`                                           |
+| `revoked_tokens`           | `auth`          | Hashes of signed-out tokens                                                                                                                    | primary key `token_hash`; purged after `expires_at`                                                                             |
+| `categories`               | `catalog`       | Category tree and publish state                                                                                                                | unique `category_id` and `se_name`                                                                                              |
+| `manufacturers`            | `catalog`       | Brands                                                                                                                                         | unique `manufacturer_id` and `se_name`                                                                                          |
+| `products`                 | `catalog`       | Products with pictures, specifications and attributes (`jsonb`), the search vector, `category_ids` and `manufacturer_ids`                      | unique `product_id` and `se_name`; GIN on `search_vector`, `category_ids`, `manufacturer_ids`                                   |
+| `product_combinations`     | `catalog`       | One row per attribute combination of a product (key, SKU, price change, stock)                                                                 | unique `(product_id, attributes_key)`                                                                                           |
+| `shopping_cart_items`      | `shopping-cart` | Cart lines and wishlist lines                                                                                                                  | unique per owner + type + product + attributes; `(shopping_cart_type, updated_at)` for the admin list; purged after `expires_at` |
+| `cart_states`              | `discount`      | Coupon codes applied to a cart                                                                                                                 | unique owner key; purged after `expires_at`                                                                                     |
+| `discounts`                | `discount`      | Discounts (levels, amount or percent, dates, limits, optional coupon code)                                                                     | unique `coupon_code`, `(active, discount_type)`                                                                                 |
+| `discount_usage_history`   | `discount`      | One row per discount used on an order                                                                                                          | unique `(discount_id, order_id)`, `(discount_id, customer_id)`, `order_id`, `(discount_id, created_at)`                         |
+| `orders`                   | `order`         | Orders, their lines, addresses, totals, state history, notes (`jsonb`)                                                                         | unique `order_id`, `custom_order_number`, `(owner_key, idempotency_key)`; `(created_at, order_id)` indexes for list sorting     |
+| `districts`                | `directory`     | The 64 districts of Bangladesh                                                                                                                 | unique `district_id`, unique name ignoring case                                                                                 |
+| `cities`                   | `directory`     | Areas inside a district                                                                                                                        | unique `city_id`, unique `(district_id, lower(name))`                                                                           |
+| `shipping_methods`         | `shipping`      | Delivery methods                                                                                                                               | primary key                                                                                                                     |
+| `shipping_rates`           | `shipping`      | Price per method and place (district, optional city)                                                                                           | unique `(method, district, city)` with nulls equal                                                                              |
+| `settings`                 | `settings`      | One row: store, storefront, address and app-landing settings (`jsonb`)                                                                         | primary key                                                                                                                     |
+| `topics`                   | `topic`         | Content pages (About us, policies)                                                                                                             | unique `topic_id`, `se_name`, system name ignoring case                                                                         |
+| `home_sliders`             | `home`          | Home-page slides                                                                                                                               | primary key, `(published, display_order, slider_id)`                                                                            |
+| `mobile_devices`           | `mobile-api`    | Phones registered by `POST /appstart`: device id, FCM token, platform, signed-in customer (null for guests)                                    | unique `device_id` and `subscription_id`, `customer_id`, `(updated_at, id)`                                                     |
+| `firebase_service_account` | `mobile-api`    | One row: the Firebase key file, AES-256-GCM encrypted                                                                                          | primary key                                                                                                                     |
+| `message_templates`        | `email`         | Overrides of the built-in email templates                                                                                                      | primary key `name`                                                                                                              |
+| `queued_emails`            | `email`         | The email outbox: body, state, attempts, next attempt                                                                                          | `(sent_at, next_attempt_at)`, `created_at`, `order_id`                                                                          |
+| `activity_log`             | `activity-log`  | Who changed what in the admin API (no request bodies)                                                                                          | `(customer_id, activity_log_id)`; purged after 365 days                                                                         |
+| `rate_limits`              | `rate-limit`    | Request counts per route and caller                                                                                                            | purged after `expires_at`                                                                                                       |
 
-`report` reads `orders`, `customers` and `products` and owns nothing.
+`report` reads `orders`, `customers` and `products` and owns nothing. Indexes that sort `DESC` are
+declared `NULLS FIRST` to match PostgreSQL's default ([gotchas.md](gotchas.md)).
 
-## Indexes in production
+## Migrations
 
-Mongoose builds indexes by itself only outside production (`autoIndex` is off in production).
-The unique emails, seNames, the text index and every TTL depend on them, so **after any deploy that
-changes a schema** run:
+The schema is SQL in `drizzle/`, generated by drizzle-kit from `src/database/schema/`:
 
 ```bash
-npm run build && npm run db:indexes     # needs MONGODB_URI in the environment
+npm run db:generate                  # after changing src/database/schema: writes drizzle/NNNN_*.sql
+npm run build && npm run db:migrate  # applies the migrations that have not run yet
 ```
 
-It is safe to re-run, creates missing indexes, drops only the ones a newer index replaced, applies
-data upgrades (for example the wishlist and shipping releases, see
-[README: Deploying to Vercel](../README.md#deploying-to-vercel)), prints a per-collection summary and
-exits 1 if any collection failed. The list of indexed models is `src/scripts/indexed-models.ts`;
-add a new model there. A new collection with indexes is not safe to ship without this step.
+`db:migrate` is safe to re-run and uses `DATABASE_URL_UNPOOLED` (Neon's direct connection) when it
+is set, else `DATABASE_URL`. Commit the generated file and the `drizzle/meta` changes together with
+the schema change, and run it against each database (local, Neon branch, production) **before**
+deploying code that needs it. Never edit a migration that has been applied anywhere; add a new one.
 
-`settings` and `firebase_service_account` have no explicit indexes, so the run reports 22 collections.
+## Expiry (the purge job)
+
+PostgreSQL has no time-to-live indexes. A Vercel cron (`vercel.json`) calls
+`/api/v1/internal/jobs/purge-expired` daily at 03:00 UTC (`CRON_SECRET`, as the email job does).
+`ExpiredDataPurger` deletes expired rate-limit windows, revoked tokens, guest cart lines and cart
+states, activity-log rows older than 365 days, and sent emails older than 30 days. Readers never
+depend on it: an expired rate-limit window restarts when read, and an expired revoked token is an
+invalid token anyway. One visible effect: a guest cart line may live up to about a day longer than
+its 30 days, until the next purge.
 
 ## Transactions
 
-Order placement and a few cart moves write several documents at once through
-`TransactionRunner`, which needs a **replica set**. Atlas always is one; for local MongoDB start
-`mongod` with `--replSet`. The integration tests start their own single-node replica set.
+Order placement and a few cart moves write several rows at once through `TransactionRunner`
+(`src/database/transaction-runner.ts`), which retries a transaction PostgreSQL aborted for a
+serialization failure (40001) or a deadlock (40P01). Repository methods take an optional
+`executor` (the database or the transaction); inside a transaction, pass the transaction to every
+call (see [gotchas.md](gotchas.md)). Stock, coupon, cart and login-lockout counters change in one
+guarded `UPDATE ... RETURNING` statement, so racing requests cannot oversell.
 
 ## Seed and sample data
 

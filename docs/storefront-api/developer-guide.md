@@ -83,7 +83,7 @@ Most of the shop works without an account. Build the app as a guest first.
 
 ## 4. Rules that cause most bugs
 
-- Ids are **numbers**. Cart and wishlist line ids (`Items[].Id`) are 24-character strings.
+- Ids are **numbers**. Cart and wishlist line ids (`Items[].Id`) are integers.
 - Prices come twice: a number (`UnitPrice: 1450`) for maths and a string (`FormattedUnitPrice:
 "tk 1,450.00"`) for display. Show the string; do not format money yourself.
 - Never calculate totals on the device. The cart and the checkout summary come

@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import type { ClientSession } from 'mongoose';
+import type { Transaction } from '../../database/transaction-runner.js';
 import {
   eraser,
   notebook,
@@ -37,7 +37,7 @@ import type { Order } from './schemas/order.schema.js';
 
 const now = new Date('2026-12-05T10:00:00Z');
 const read = new Date('2026-12-04T12:00:00Z');
-const session = {} as ClientSession;
+const session = {} as Transaction;
 const SNEAKER = [
   { attributeId: 1, valueIds: [11] },
   { attributeId: 2, valueIds: [21] },
@@ -73,7 +73,7 @@ describe('OrderEditService', () => {
   const shipping = { getOptions: vi.fn() };
   const directory = { names: vi.fn(), addressChoices: vi.fn() };
   const transactions = {
-    run: vi.fn((work: (s: ClientSession) => Promise<unknown>) => work(session)),
+    run: vi.fn((work: (s: Transaction) => Promise<unknown>) => work(session)),
   };
 
   beforeEach(async () => {

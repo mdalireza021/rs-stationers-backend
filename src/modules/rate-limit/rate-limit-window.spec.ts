@@ -1,6 +1,5 @@
 import {
   nextRateLimitWindow,
-  rateLimitPipeline,
   type RateLimitWindow,
   toThrottlerRecord,
 } from './rate-limit-window.js';
@@ -127,27 +126,5 @@ describe('toThrottlerRecord', () => {
       timeToExpire: 0,
       timeToBlockExpire: 0,
     });
-  });
-});
-
-describe('rateLimitPipeline', () => {
-  it('computes the window from the stored record in three stages', () => {
-    const pipeline = rateLimitPipeline(MINUTE, 3, 5 * MINUTE, t0);
-
-    expect(pipeline).toHaveLength(3);
-    expect(Object.keys(pipeline[0].$set)).toEqual([
-      'hits',
-      'windowEndsAt',
-      'blockedUntil',
-    ]);
-    // The block starts now and lasts the block length.
-    expect(JSON.stringify(pipeline[1])).toContain(at(5 * MINUTE).toISOString());
-    expect(Object.keys(pipeline[2].$set)).toEqual(['expiresAt']);
-  });
-
-  it('blocks until the window ends when there is no block length', () => {
-    expect(JSON.stringify(rateLimitPipeline(MINUTE, 3, 0, t0)[1])).toContain(
-      '"$windowEndsAt"',
-    );
   });
 });

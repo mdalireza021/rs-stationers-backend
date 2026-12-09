@@ -1,4 +1,5 @@
-import { ShippingRate } from '../../src/modules/shipping/schemas/shipping-rate.schema.js';
+import { and, count, isNotNull, isNull } from 'drizzle-orm';
+import { shippingRates } from '../../src/database/schema/shipping.js';
 import { ShippingService } from '../../src/modules/shipping/shipping.service.js';
 import { DHAKA, MIRPUR, statuses, TestApp } from './support/test-app.js';
 
@@ -9,8 +10,8 @@ interface Saved {
   };
 }
 
-/** One rate for many districts, against MongoDB: upserts and their races. */
-describe('District shipping rates against MongoDB', () => {
+/** One rate for many districts, against PostgreSQL: upserts and their races. */
+describe('District shipping rates against PostgreSQL', () => {
   let store: TestApp;
   let admin: string;
   let bogura: number;
@@ -61,11 +62,18 @@ describe('District shipping rates against MongoDB', () => {
     return options[0]?.rate;
   };
 
-  const districtRateCount = () =>
-    store
-      .model(ShippingRate.name)
-      .countDocuments({ districtId: { $ne: null }, cityId: null })
-      .exec();
+  const districtRateCount = async () =>
+    (
+      await store.db
+        .select({ value: count() })
+        .from(shippingRates)
+        .where(
+          and(
+            isNotNull(shippingRates.districtId),
+            isNull(shippingRates.cityId),
+          ),
+        )
+    )[0].value;
 
   it('charges every area of a district its rate', async () => {
     await setRates({ districtIds: [DHAKA], rate: 80 }).expect(200);

@@ -1254,7 +1254,7 @@ Priced at today's prices, before discounts.
     "updatedAt": "2026-12-04T10:30:00.000Z",
     "lines": [
       {
-        "lineId": "6750a1f0c2a4b9e3d1f0a123",
+        "lineId": 42,
         "productId": 1003,
         "productName": "Eraser",
         "sku": "ERS-01",
@@ -1285,7 +1285,7 @@ Priced at today's prices, before discounts.
 | `data.subTotal`              | number                     |                            | The lines shown at today's prices, before discounts; lines that cannot be bought now count 0. |
 | `data.updatedAt`             | string (date-time) or null |                            | When a line last changed; null for an empty list.                                             |
 | `data.lines`                 | object[]                   |                            | The 50 lines changed last, newest first.                                                      |
-| `data.lines[].lineId`        | string                     |                            |                                                                                               |
+| `data.lines[].lineId`        | number                     |                            |                                                                                               |
 | `data.lines[].productId`     | number                     |                            |                                                                                               |
 | `data.lines[].productName`   | string or null             |                            | Null when the product is no longer sold.                                                      |
 | `data.lines[].sku`           | string or null             |                            |                                                                                               |
@@ -1341,7 +1341,7 @@ Priced at today's prices, before discounts.
     "updatedAt": "2026-12-04T10:30:00.000Z",
     "lines": [
       {
-        "lineId": "6750a1f0c2a4b9e3d1f0a123",
+        "lineId": 42,
         "productId": 1003,
         "productName": "Eraser",
         "sku": "ERS-01",

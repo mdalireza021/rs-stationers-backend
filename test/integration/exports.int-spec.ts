@@ -1,4 +1,3 @@
-import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
 import { eraser, sneaker } from '../fixtures/catalog.fixtures.js';
 import { ok, TestApp } from './support/test-app.js';
 
@@ -30,9 +29,7 @@ describe('Admin exports against MongoDB', () => {
   });
 
   it('exports orders, products and customers with only the fields they list', async () => {
-    await store
-      .model<Product>(Product.name)
-      .create([eraser({ stockQuantity: 10 }), sneaker()]);
+    await store.insertProducts(eraser({ stockQuantity: 10 }), sneaker());
     const token = await store.customer(1);
     await store.addToCart(token, 1003, 2).expect(ok);
     await store.confirm(token, 'order-key-1').expect(ok);

@@ -361,7 +361,7 @@ export class OrderEditService {
       const { variant } = resolution;
       const line = toCartItemDto(
         {
-          id: `items[${index}]`,
+          id: 0, // not a cart line
           productId: product.productId,
           attributes: variant.selections,
           attributesKey: variant.selectionKey,

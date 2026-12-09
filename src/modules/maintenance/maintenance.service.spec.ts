@@ -8,7 +8,7 @@ import { MaintenanceService } from './maintenance.service.js';
 
 const now = new Date('2026-12-05T12:30:00Z');
 const SECRETS = {
-  uri: 'mongodb+srv://admin:db-password@cluster.example.net/store',
+  uri: 'postgresql://admin:db-password@ep-example.neon.tech/store',
   jwt: 'jwt-secret-that-is-at-least-32-bytes-long',
   smtpPassword: 'smtp-password',
   cron: 'cron-secret-of-32-characters-long',
@@ -16,7 +16,7 @@ const SECRETS = {
 };
 const config: Record<string, unknown> = {
   app: { name: 'Rs Stationers', env: 'production', vercelEnv: 'production' },
-  database: { uri: SECRETS.uri },
+  database: { url: SECRETS.uri },
   auth: { jwtSecret: SECRETS.jwt },
   store: { websiteUrl: 'https://rs.example' },
   email: {
@@ -54,9 +54,8 @@ describe('MaintenanceService', () => {
     carts.deleteGuestLinesBefore.mockResolvedValue(4);
     cartStates.deleteGuestStatesBefore.mockResolvedValue(2);
     database.read.mockResolvedValue({
-      mongoVersion: '8.0.4',
-      replicaSet: true,
-      collections: [{ name: 'orders', documents: 10 }],
+      postgresVersion: '17.5',
+      tables: [{ name: 'orders', rows: 10 }],
     });
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -101,7 +100,7 @@ describe('MaintenanceService', () => {
       environment: 'production',
       serverTimeUtc: now,
       serverTimeDhaka: '2026-12-05 18:30:00',
-      database: { mongoVersion: '8.0.4', replicaSet: true },
+      database: { postgresVersion: '17.5' },
       features: {
         email: true,
         websiteUrl: true,

@@ -5,7 +5,7 @@ import { hasPermission, type Permission, rolesOf } from './permissions.js';
 
 /**
  * Admin access, checked on every call with the customer's current roles from
- * MongoDB (never from token claims), so granting or removing a role applies
+ * PostgreSQL (never from token claims), so granting or removing a role applies
  * on the next request. Used through `@RequirePermission()`.
  */
 @Policy()

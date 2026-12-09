@@ -1,24 +1,31 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectConnection } from '@nestjs/mongoose';
-import type { Connection } from 'mongoose';
+import { sql } from 'drizzle-orm';
 import type { AppConfig } from '../../config/configuration.js';
 import {
-  DATABASE_STATUS_BY_READY_STATE,
+  DATABASE,
   type DatabaseStatus,
 } from '../../database/database.constants.js';
+import type { Database } from '../../database/database.module.js';
 import type { HealthDataDto } from './dto/health-response.dto.js';
+
+/** How long the database may take to answer `select 1`. */
+export const HEALTH_CHECK_TIMEOUT_MS = 3_000;
 
 @Injectable()
 export class HealthService {
   constructor(
-    @InjectConnection() private readonly connection: Connection,
+    @Inject(DATABASE) private readonly db: Database,
     private readonly config: ConfigService<AppConfig, true>,
   ) {}
 
   /**
    * Reports application and database health.
-   * @throws ServiceUnavailableException (503) when MongoDB is not reachable.
+   * @throws ServiceUnavailableException (503) when PostgreSQL is not reachable.
    */
   async check(): Promise<HealthDataDto> {
     const app = this.config.get('app', { infer: true });
@@ -38,21 +45,24 @@ export class HealthService {
     };
   }
 
-  /** Uses the connection state, then confirms reachability with a ping. */
+  /** Confirms the database answers a trivial query in time. */
   private async getDatabaseStatus(): Promise<DatabaseStatus> {
-    const status =
-      DATABASE_STATUS_BY_READY_STATE[this.connection.readyState] ??
-      'disconnected';
-
-    if (status !== 'connected' || !this.connection.db) {
-      return status === 'connected' ? 'disconnected' : status;
-    }
-
+    let timer: NodeJS.Timeout | undefined;
     try {
-      await this.connection.db.command({ ping: 1 });
+      await Promise.race([
+        this.db.execute(sql`select 1`),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error('Health check timed out')),
+            HEALTH_CHECK_TIMEOUT_MS,
+          );
+        }),
+      ]);
       return 'connected';
     } catch {
       return 'disconnected';
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import mongoose from 'mongoose';
 import type { AppConfig } from '../../config/configuration.js';
 import { CartStateRepository } from '../discount/cart-state.repository.js';
 import { ShoppingCartType } from '../shopping-cart/shopping-cart-type.js';
@@ -70,7 +69,6 @@ export class MaintenanceService {
       region: process.env.VERCEL_REGION || null,
       commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || null,
       nodeVersion: process.version,
-      mongooseVersion: mongoose.version,
       platform: `${process.platform} ${process.arch}`,
       uptimeSeconds: Math.floor(process.uptime()),
       memoryMb: Math.round(memory.rss / (1024 * 1024)),

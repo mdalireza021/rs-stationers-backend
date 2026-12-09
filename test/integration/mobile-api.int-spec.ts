@@ -1,8 +1,10 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { Product } from '../../src/modules/catalog/schemas/product.schema.js';
+import { asc } from 'drizzle-orm';
+import {
+  firebaseServiceAccount,
+  mobileDevices,
+} from '../../src/database/schema/system.js';
 import { FirebaseServiceAccountService } from '../../src/modules/mobile-api/firebase-service-account.service.js';
-import { FirebaseServiceAccountRecord } from '../../src/modules/mobile-api/schemas/firebase-service-account.schema.js';
-import { MobileDevice } from '../../src/modules/mobile-api/schemas/mobile-device.schema.js';
 import { eraser } from '../fixtures/catalog.fixtures.js';
 import { ok, PASSWORD, statuses, TestApp } from './support/test-app.js';
 
@@ -67,12 +69,10 @@ describe('Mobile API against MongoDB', () => {
       .send({ deviceType, subscriptionId });
 
   const records = () =>
-    store
-      .model<MobileDevice>(MobileDevice.name)
-      .find()
-      .sort({ mobileDeviceId: 1 })
-      .lean<MobileDevice[]>()
-      .exec();
+    store.db
+      .select()
+      .from(mobileDevices)
+      .orderBy(asc(mobileDevices.mobileDeviceId));
 
   const owners = async () =>
     Object.fromEntries(
@@ -276,7 +276,7 @@ describe('Mobile API against MongoDB', () => {
       const { Data } = res.body as { Data: Record<string, number> };
       return [Data.TotalShoppingCartProducts, Data.TotalWishListProducts];
     };
-    await store.model<Product>(Product.name).create(eraser());
+    await store.insertProducts(eraser());
     const jane = await store.customer(1, 'phone-1');
     await store.addToCart(jane, 1003, 2, 'phone-1').expect(ok);
     await store
@@ -304,11 +304,7 @@ describe('Mobile API against MongoDB', () => {
     });
     expect(JSON.stringify(replaced.body)).not.toContain('PRIVATE KEY');
 
-    const stored = await store
-      .model<FirebaseServiceAccountRecord>(FirebaseServiceAccountRecord.name)
-      .find()
-      .lean()
-      .exec();
+    const stored = await store.db.select().from(firebaseServiceAccount);
     expect(stored).toHaveLength(1);
     expect(JSON.stringify(stored)).not.toContain('PRIVATE KEY');
     await expect(

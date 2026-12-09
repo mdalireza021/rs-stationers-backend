@@ -35,7 +35,7 @@ class CartChangedError extends Error {}
 
 /**
  * Places orders and moves them through their life, as nopCommerce's order
- * processing service. Writes that must happen together run in one MongoDB
+ * processing service. Writes that must happen together run in one PostgreSQL
  * transaction.
  */
 @Injectable()

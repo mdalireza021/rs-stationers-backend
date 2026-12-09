@@ -17,7 +17,11 @@ describe('HomeService', () => {
   const settings = { getSettings: vi.fn() };
   const cartOwners = { forRequest: vi.fn() };
   const carts = { countProducts: vi.fn() };
-  const client = { deviceId: 'phone-1' };
+  const client = {
+    deviceId: 'phone-1',
+    userAgent: null,
+    isMobileApp: true,
+  };
   const owner = { deviceId: 'phone-1' };
   const landing = () => service.getAppLandingSettings(null, client);
 
@@ -110,7 +114,7 @@ describe('HomeService', () => {
 
     const { Data } = await service.getAppLandingSettings(
       session as never,
-      client as never,
+      client,
     );
 
     expect(cartOwners.forRequest).toHaveBeenCalledWith(session, client);

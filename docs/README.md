@@ -9,7 +9,7 @@ _Last verified against commit `828d2a4` (2026-12-06)._
 ## What this is
 
 A REST API for **Rs Stationers**, a stationery and office-supplies shop in Bangladesh. One NestJS 12
-service (TypeScript, ESM) on MongoDB holds all business logic. The Next.js website, the Flutter
+service (TypeScript, ESM) on PostgreSQL holds all business logic. The Next.js website, the Flutter
 storefront app and the planned admin mobile app are clients only.
 
 Live: <https://rs-stationers-api.vercel.app> (API base `/api/v1`, Swagger UI `/api/docs`, health
@@ -21,7 +21,7 @@ Live: <https://rs-stationers-api.vercel.app> (API base `/api/v1`, Swagger UI `/a
 | --- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | [overview.md](overview.md)                                             | What the system is, scope, clients, tech stack, vocabulary                                                                                            |
 | 2   | [architecture.md](architecture.md)                                     | How a request flows, the module map, the cross-cutting mechanisms                                                                                     |
-| 3   | [data-model.md](data-model.md)                                         | The MongoDB collections, their indexes and who owns them                                                                                              |
+| 3   | [data-model.md](data-model.md)                                         | The PostgreSQL tables, their indexes and who owns them                                                                                              |
 | 4   | [api-guide.md](api-guide.md)                                           | How to call the API (headers, sign-in, envelopes) and the admin route map: **start here for the admin mobile app**                                    |
 | 4a  | [mobile-app-integration.md](mobile-app-integration.md)                 | Storefront app: push device registration (`POST /appstart`), to hand to the mobile team                                                               |
 | 4b  | [admin-app-integration.md](admin-app-integration.md)                   | Admin app: Mobile API screens, to hand to the mobile team                                                                                             |
@@ -39,7 +39,7 @@ Live: <https://rs-stationers-api.vercel.app> (API base `/api/v1`, Swagger UI `/a
 | 4n  | [mobile-cart-api.md](mobile-cart-api.md)                               | Cart page: free delivery and minimum order progress, discounted total, move to wishlist, for the storefront app                                       |
 | 4p  | [mobile-quick-add-api.md](mobile-quick-add-api.md)                     | Add to cart and change quantity from a product card, for the storefront app                                                                           |
 | 4o  | [admin-store-settings-api.md](admin-store-settings-api.md)             | Editing store settings and the return policy, for the admin app                                                                                       |
-| 5   | [deployment.md](deployment.md)                                         | The live Vercel and Atlas setup, and the runbook (redeploy, seed, make an admin)                                                                      |
+| 5   | [deployment.md](deployment.md)                                         | The live Vercel and Neon setup, and the runbook (redeploy, seed, make an admin)                                                                      |
 | 5a  | [deployment-log.md](deployment-log.md)                                 | What each production deployment shipped and how it was checked                                                                                        |
 | 6   | [gotchas.md](gotchas.md)                                               | Traps and decisions, above all the Vercel and ES-module rules. **Read before changing dependencies or `main.ts`**                                     |
 | 7   | [testing.md](testing.md)                                               | The test suites, CI and how to add tests                                                                                                              |

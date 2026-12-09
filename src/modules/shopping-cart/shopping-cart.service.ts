@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { ClientSession } from 'mongoose';
+import type { Transaction } from '../../database/transaction-runner.js';
 import { PRODUCT_NOT_FOUND_MESSAGE } from '../catalog/catalog.constants.js';
 import { toAttributeSelections } from '../catalog/dto/selected-attribute.dto.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
@@ -87,7 +87,7 @@ const CANNOT_UPDATE_MESSAGE = 'The cart item could not be updated';
 export const cannotAddToCart = (...errors: string[]): BadRequestException =>
   new BadRequestException({ message: CANNOT_ADD_TO_CART_MESSAGE, errors });
 
-export const cartItemNotFound = (itemId: string): NotFoundException =>
+export const cartItemNotFound = (itemId: number): NotFoundException =>
   new NotFoundException({
     message: CART_ITEM_NOT_FOUND_MESSAGE,
     errors: [`There is no item ${itemId} in your cart`],
@@ -144,7 +144,7 @@ export class ShoppingCartService {
    */
   async updateItem(
     shopper: Shopper,
-    itemId: string,
+    itemId: number,
     request: UpdateCartItemRequestDto,
     now: Date = new Date(),
   ): Promise<CartResponseDto> {
@@ -186,7 +186,7 @@ export class ShoppingCartService {
    */
   async removeItem(
     shopper: Shopper,
-    itemId: string,
+    itemId: number,
     now: Date = new Date(),
   ): Promise<CartResponseDto> {
     if (!(await this.cart.deleteLine(shopper.owner, CART, itemId, now))) {
@@ -337,9 +337,11 @@ export class ShoppingCartService {
     quantity: number,
     selections: readonly AttributeSelection[],
     now: Date = new Date(),
-    session?: ClientSession,
+    session?: Transaction,
   ): Promise<AddToCartResultDto> {
-    await this.assertCartEnabled();
+    // Inside a transaction the caller has checked already: a settings read
+    // here would take a second pool connection while the transaction holds one.
+    if (!session) await this.assertCartEnabled();
     if (product.disableBuyButton) {
       throw cannotAddToCart(buyButtonDisabledWarning(product));
     }
@@ -513,8 +515,8 @@ export class ShoppingCartService {
     owner: CartOwner,
     product: Product,
     stockKey: string | null,
-    exceptLineId?: string,
-    session?: ClientSession,
+    exceptLineId?: number,
+    session?: Transaction,
   ): Promise<CartQuantities> {
     const lines = await this.cart.findProductLines(
       owner,
@@ -537,7 +539,8 @@ export class ShoppingCartService {
     );
   }
 
-  private async assertCartEnabled(): Promise<void> {
+  /** Throws unless the shopping cart is on. */
+  async assertCartEnabled(): Promise<void> {
     if (!(await this.settings.getStorefrontSettings()).shoppingCartEnabled) {
       throw cannotAddToCart(CART_DISABLED_WARNING);
     }
