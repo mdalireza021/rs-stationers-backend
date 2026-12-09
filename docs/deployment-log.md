@@ -22,6 +22,31 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Result: succeeded, failed or rolled back, with follow-ups
 ```
 
+## 2026-12-09: MongoDB replaced by PostgreSQL on Neon
+
+- Tag / commit: `deploy-2026-12-09` (`1a62e42`), branch `feat/postgres-neon`
+- Previous: `deploy-2026-12-08-4` (`28e98c7`)
+- Changes: the database moved from MongoDB Atlas to PostgreSQL on Neon (Drizzle ORM, `pg`, SQL
+  migrations in `drizzle/`); a daily purge cron replaces the TTL indexes
+  (`/api/v1/internal/jobs/purge-expired`, 03:00 UTC); maintenance `system-info` now reports
+  `postgresVersion` and `tables`
+- Client impact: **breaking**: cart and wishlist line ids (`Items[].Id`, `/shoppingcart/items/{itemId}`,
+  `/wishlist/items/{itemId}`, admin `lineId`) are integers, not 24-character strings. The storefront
+  app must send and read integers. No data was migrated: carts, accounts and orders of the old
+  database do not exist in the new one
+- Environment: `DATABASE_URL` added (Neon pooled string); `MONGODB_URI` no longer used
+- Database: new Neon project (production branch, Singapore); migrations `0000` to `0002` applied
+  with `db:migrate`; `db:seed:directory` (64 districts, 10 areas) and `db:seed:topics` (5 topics)
+  run. No demo catalog, no administrator yet
+- Checks: format, lint, unit (1151), e2e (296), integration (106, on a local PostgreSQL 16), build,
+  and booting `dist/main.js` with `require(esm)` off passed. Live: health 200 with the database
+  connected, API docs 200 with the integer cart item route, districts and topics served from Neon
+- Not verified: a checkout or any write through the live API; the purge cron has not run yet; the
+  integration suite has not run against Neon; deployed from a copy without `.git` (commit author
+  is not a Vercel team member)
+- Result: succeeded. Follow-ups: register and grant the first administrator, add the real catalog,
+  update the storefront app for integer line ids
+
 ## 2026-12-08: cart page progress and add to cart from product cards
 
 - Tag / commit: `deploy-2026-12-08-4` (`28e98c7`)
