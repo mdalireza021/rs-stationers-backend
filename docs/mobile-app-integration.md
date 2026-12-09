@@ -4,12 +4,12 @@ For the mobile team working on the Rs Stationers storefront app (`rs_stationers`
 
 ## Status
 
-|                  |                                                                                                      |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| Backend          | Live since 2026-12-07 ([deployment log](deployment-log.md))                                          |
-| Base URL         | `https://rs-stationers-api.vercel.app/api/v1`                                                        |
-| Push sending     | Built on the server (Android only), not deployed yet. Section 6 says what arrives and how to open it |
-| Firebase project | Needed from the project owner before step 1                                                          |
+|                  |                                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Backend          | Live since 2026-12-07 ([deployment log](deployment-log.md))                                                       |
+| Base URL         | `https://rs-stationers-api.vercel.app/api/v1`                                                                     |
+| Push sending     | Live on the server (Android only), off until an admin turns it on. Section 6 says what arrives and how to open it |
+| Firebase project | Needed from the project owner before step 1                                                                       |
 
 ## What you need to do
 

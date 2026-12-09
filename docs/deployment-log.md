@@ -22,6 +22,30 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Result: succeeded, failed or rolled back, with follow-ups
 ```
 
+## 2026-12-09: Android push notifications
+
+- Tag / commit: `deploy-2026-12-09-2` (`db4178a`), branch `feat/postgres-neon`
+- Previous: `deploy-2026-12-09` (`1a62e42`)
+- Changes: push notifications over FCM for Android. Order updates push to the customer's devices;
+  admins send campaigns (all devices, one device, one customer), keep campaign templates, reword or
+  switch off each order push, turn push off entirely, and read the history. 22 new admin routes under
+  `/admin/push` and `/admin/settings/push`, permission `ManagePush`. Purge job also deletes push
+  history older than 90 days
+- Client impact: none breaking. The storefront app must handle `itemType`/`itemId` in the push data
+  ([guide](mobile-app-integration.md)); the admin app gets new screens
+  ([guide](admin-push-notifications-api.md)). Push stays **off** until an admin turns it on
+- Environment: none changed
+- Database: migration `0003_push_notifications` applied with `db:migrate` before the deploy (new:
+  `push_templates`, `push_event_templates`, `push_notifications`)
+- Checks: format, lint, unit (1211), e2e (296), integration (115, local PostgreSQL), build, boot with
+  `--no-experimental-require-module` passed. Live: health 200 with the database connected, the four
+  checked push routes answer 401 without a token, 9 push paths in the live OpenAPI, no errors or 5xx
+  in the production logs for the first ten minutes
+- Not verified: an actual push to a phone (no devices registered, and the Firebase key and the
+  administrator account were not touched here); the admin-only routes with a token
+- Result: succeeded. To start using it: upload the Firebase key, turn on `pushEnabled`, send to one
+  registered device first
+
 ## 2026-12-09: MongoDB replaced by PostgreSQL on Neon
 
 - Tag / commit: `deploy-2026-12-09` (`1a62e42`), branch `feat/postgres-neon`

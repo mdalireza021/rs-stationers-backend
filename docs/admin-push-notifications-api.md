@@ -1,7 +1,7 @@
 # Admin app: push notifications
 
-> **Status:** built on the backend, **not deployed yet**. These routes go live with the next
-> server deployment ([deployment log](deployment-log.md)). Until then the endpoints return 404.
+> **Status:** live since 2026-12-09 ([deployment log](deployment-log.md)). Push is **off** until an
+> admin turns it on (section 1), and nothing is sent until the Firebase service account is uploaded.
 
 For the team working on the admin app (`rs_sta_admin_app`, Flutter). The storefront side (what the
 phone receives and how it opens a page) is in [mobile-app-integration.md](mobile-app-integration.md).

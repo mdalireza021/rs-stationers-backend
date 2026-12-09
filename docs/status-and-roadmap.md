@@ -15,7 +15,7 @@ update it when something here changes. Last verified against commit `3be726a` (2
   storage.
 - Push notifications (Android, FCM): order updates, admin campaigns (all devices, one device, one
   customer), campaign templates, editable order wording, an on/off setting, history
-  ([admin guide](admin-push-notifications-api.md)). Built; not deployed yet.
+  ([admin guide](admin-push-notifications-api.md)). Live since 2026-12-09; off until an admin turns it on.
 - Roles and permissions, rate limiting, activity log, email outbox and retry job.
 - Test suites (unit, e2e, integration) and CI.
 - **Deployed:** https://rs-stationers-api.vercel.app on Vercel with PostgreSQL on Neon, Swagger public
