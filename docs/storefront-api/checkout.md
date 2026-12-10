@@ -197,6 +197,16 @@ Example:
     ],
     "Items": [
       {
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
+        "SelectedAttributes": [
+          {
+            "Name": "Color",
+            "Value": "Red"
+          }
+        ],
+        "RegularPrice": 120,
         "ProductId": 1001,
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
@@ -401,6 +411,16 @@ Example:
     ],
     "Items": [
       {
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
+        "SelectedAttributes": [
+          {
+            "Name": "Color",
+            "Value": "Red"
+          }
+        ],
+        "RegularPrice": 120,
         "ProductId": 1001,
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",

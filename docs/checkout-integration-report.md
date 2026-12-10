@@ -3,8 +3,7 @@
 The new product variants can now be put in the cart, ordered and managed. Checkout was extended, not
 rebuilt: same routes, same plan, quote and confirm steps, same shipping, payment and coupons.
 
-**Not deployed, not committed. Production was not touched.** Apply migration `0015` before this code
-is deployed: the cart reads the new column.
+**Deployed on 2026-12-10** ([log](deployment-log.md)), with migration `0015` applied.
 
 ## Changes
 
@@ -55,10 +54,7 @@ The 19 tests in `test/integration/variant-checkout.int-spec.ts` run the real app
 - Adding to the cart does not free overdue checkout holds; checkout and the expiry job do.
 - No load test beyond the concurrency cases above.
 
-## To deploy
+## Still to do
 
-1. Commit.
-2. Back up production and run the migration (see [deployment.md](deployment.md#migrations-after-any-schema-change)).
-3. Deploy, tag and record it in [deployment-log.md](deployment-log.md).
-4. The apps need to handle `ProductId` `0` and `VariantId` before they add variants
-   ([storefront-catalog-api.md](storefront-catalog-api.md#buying-a-variant)).
+The apps need to handle `ProductId` `0` and `VariantId` before they add variants
+([storefront-app-guide.md](storefront-app-guide.md)).

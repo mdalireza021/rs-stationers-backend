@@ -1,6 +1,6 @@
 # Admin API: variant prices
 
-_For the admin app team. These routes exist in the code but are **not deployed yet**. They work on
+_For the admin app team. Live since 2026-12-10. They work on
 the variants of [admin-catalog-variants-api.md](admin-catalog-variants-api.md)._
 
 Base path `/api/v1/admin/catalog/products/:productId`. Same headers, envelope and permission

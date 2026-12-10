@@ -1,6 +1,6 @@
 # Admin API: product variants
 
-_For the admin app team. These routes exist in the code but are **not deployed yet**. Products are
+_For the admin app team. Live since 2026-12-10. Products are
 created with [admin-catalog-api.md](admin-catalog-api.md). Prices are in
 [admin-catalog-pricing-api.md](admin-catalog-pricing-api.md); stock is in
 [admin-catalog-inventory-api.md](admin-catalog-inventory-api.md)._

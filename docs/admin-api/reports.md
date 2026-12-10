@@ -444,6 +444,7 @@ Products by quantity sold or by amount (after product discounts), largest first.
     "totalPages": 3,
     "items": [
       {
+        "catalogProductId": 2001,
         "productId": 1003,
         "productName": "Dust-Free Eraser",
         "quantity": 120,
@@ -456,17 +457,18 @@ Products by quantity sold or by amount (after product discounts), largest first.
 
 <details><summary>Fields of <code>data</code></summary>
 
-| Field                      | Type     | Rules | Description                                      |
-| -------------------------- | -------- | ----- | ------------------------------------------------ |
-| `data.pageNumber`          | number   |       |                                                  |
-| `data.pageSize`            | number   |       |                                                  |
-| `data.totalCount`          | number   |       |                                                  |
-| `data.totalPages`          | number   |       |                                                  |
-| `data.items`               | object[] |       |                                                  |
-| `data.items[].productId`   | number   |       |                                                  |
-| `data.items[].productName` | string   |       | The name on the latest order.                    |
-| `data.items[].quantity`    | number   |       |                                                  |
-| `data.items[].amount`      | number   |       | What the lines came to, after product discounts. |
+| Field                           | Type     | Rules | Description                                            |
+| ------------------------------- | -------- | ----- | ------------------------------------------------------ |
+| `data.pageNumber`               | number   |       |                                                        |
+| `data.pageSize`                 | number   |       |                                                        |
+| `data.totalCount`               | number   |       |                                                        |
+| `data.totalPages`               | number   |       |                                                        |
+| `data.items`                    | object[] |       |                                                        |
+| `data.items[].catalogProductId` | number   |       | Only for a new-catalog product; `productId` is then 0. |
+| `data.items[].productId`        | number   |       |                                                        |
+| `data.items[].productName`      | string   |       | The name on the latest order.                          |
+| `data.items[].quantity`         | number   |       |                                                        |
+| `data.items[].amount`           | number   |       | What the lines came to, after product discounts.       |
 
 </details>
 

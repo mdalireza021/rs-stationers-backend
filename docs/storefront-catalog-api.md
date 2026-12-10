@@ -1,7 +1,6 @@
 # Storefront API: product catalog
 
-_For the Android and iOS app team. These routes exist in the code but are **not deployed yet**. They
-read the new catalog, which is empty in production. A `VariantId` from here can be added to the cart
+_For the Android and iOS app team. Live since 2026-12-10. They read the new catalog, which is empty until an administrator adds products. A `VariantId` from here can be added to the cart
 and ordered (see [Buying a variant](#buying-a-variant)); the wishlist still takes old-catalog
 products only._
 
@@ -54,7 +53,7 @@ There is no preorder status, and stock quantities are never sent.
 | `GET /filters?CategoryId=&Search=` | Filter choices                                          |
 | `POST /variants/check`             | Price and buyability of chosen variants                 |
 
-Best-selling is **empty for now**: nothing is dispatched through the new inventory yet.
+Best-selling is empty until orders with variants are shipped.
 
 ## Pages
 

@@ -1,6 +1,6 @@
 # Admin API: inventory and reservations
 
-_For the admin app team. These routes exist in the code but are **not deployed yet**._
+_For the admin app team. Live since 2026-12-10._
 
 Base path `/api/v1/admin/catalog`. Same headers, envelope and permission (`ManageCatalog`) as the
 [variant routes](admin-catalog-variants-api.md). `variantId` is the variant's numeric id.
@@ -92,8 +92,9 @@ one cannot be released.
 | 409    | `REQUEST_ID_CONFLICT`                        | That `requestId` saved something else   |
 | 409    | `RESERVATION_CLOSED`                         | Already dispatched                      |
 
-## For checkout and dispatch (server code, no route)
+## Orders and stock
 
-`ReservationsService`: `reserve({ reference, items })`, `confirm(reference, orderId)`,
-`consume(reference)`, `release(reference)`. Every call can be repeated safely. `reserve` returns the
-existing reservation for a known reference, so check its `status`.
+A placed order holds the stock of its variants (a `CONFIRMED` reservation). Shipping the order takes
+it off the shelf, cancelling releases it and a returned parcel puts it back. Such a reservation cannot
+be released here (400): cancel or edit the order instead. Shipping an order whose backordered units
+have not arrived answers 409; receive them first.

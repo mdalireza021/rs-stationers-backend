@@ -1,7 +1,6 @@
 # Admin API: product management
 
-_For the admin app team. These routes exist in the code but are **not deployed yet**. They work on the
-new catalog, which the storefront does not read yet; the older `/admin/products` and
+_For the admin app team. Live since 2026-12-10. They work on the new catalog (`/storefront`, cart and checkout read it); the older `/admin/products` and
 `/admin/categories` routes are unchanged and still serve the current app._
 
 Base path `/api/v1/admin/catalog`. Every request sends the `deviceId` header and the `Token` of an

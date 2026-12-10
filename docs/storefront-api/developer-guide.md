@@ -8,6 +8,9 @@ For the team building the Rs Stationers storefront app (Flutter). Read this firs
 - Machine-readable: [`openapi-storefront.json`](openapi-storefront.json) (52 endpoints)
 - Store: a stationery shop in Bangladesh. Prices are in taka, shown as `tk 1,450.00`.
 
+**Product variants** (the new catalog) are covered in
+[storefront-app-guide.md](../storefront-app-guide.md). Read it before adding a variant to the cart.
+
 ## 1. Set up the client
 
 1. Generate a typed client from `openapi-storefront.json` (for example `openapi-generator` with the

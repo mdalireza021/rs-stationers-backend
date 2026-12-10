@@ -36,6 +36,9 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       {
         "Id": 42,
         "ProductId": 1001,
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
         "Sku": "SNK-L-RED",
@@ -122,6 +125,9 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       {
         "Id": 42,
         "ProductId": 1001,
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
         "Sku": "SNK-L-RED",
@@ -319,6 +325,9 @@ Example:
       {
         "Id": 42,
         "ProductId": 1001,
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
         "Sku": "SNK-L-RED",
@@ -412,6 +421,9 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       {
         "Id": 42,
         "ProductId": 1001,
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
         "Sku": "SNK-L-RED",
@@ -516,6 +528,9 @@ Example:
       {
         "Id": 42,
         "ProductId": 1001,
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
         "Sku": "SNK-L-RED",
@@ -609,6 +624,9 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       {
         "Id": 42,
         "ProductId": 1001,
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
         "Sku": "SNK-L-RED",
@@ -690,7 +708,8 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
 | Field                           | Type             | Required | Rules            | Description                                                                                                             |
 | ------------------------------- | ---------------- | -------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `Data`                          | object           | yes      |                  |                                                                                                                         |
-| `Data.ProductId`                | number           | yes      | min 1            |                                                                                                                         |
+| `Data.ProductId`                | number           | no       | min 1            | Required without `VariantId`.                                                                                           |
+| `Data.VariantId`                | number           | no       | min 1            | A variant of the new catalog; then leave out `ProductId` and `Attributes`.                                              |
 | `Data.Quantity`                 | number           | yes      | min 1; max 10000 |                                                                                                                         |
 | `Data.Attributes`               | object[] or null | yes      |                  | The selected value of every required attribute. Null or empty for a product without attributes.                         |
 | `Data.Attributes[].AttributeId` | number           | yes      | min 1            |                                                                                                                         |
@@ -702,6 +721,7 @@ Example:
 {
   "Data": {
     "ProductId": 1001,
+    "VariantId": 5001,
     "Quantity": 2,
     "Attributes": [
       {
@@ -721,6 +741,7 @@ Example:
 {
   "Data": {
     "ProductId": 1001,
+    "VariantId": 5001,
     "Quantity": 2,
     "TotalShoppingCartProducts": 5
   },
@@ -760,6 +781,9 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       {
         "Id": 42,
         "ProductId": 1001,
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
         "Sku": "SNK-L-RED",

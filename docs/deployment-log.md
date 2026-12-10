@@ -22,6 +22,23 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Result: succeeded, failed or rolled back, with follow-ups
 ```
 
+## 2026-12-10 (third): variant catalog, inventory and checkout
+
+- Tag / commit: `deploy-2026-12-10-2` (`3fb8b83`), then `deploy-2026-12-10-3` (`4c4eb42`)
+- Changes: the new catalog (admin and storefront APIs), variants, pricing, inventory and
+  reservations; cart, checkout and orders accept variants. `-3` only gives two new request classes
+  unique names, so the API reference is right
+- Client impact: additive. Cart and order lines of variants have `ProductId` `0` and a `VariantId`
+- Environment: no changes. New daily cron: reservation expiry
+- Database: `pg_dump` backup taken, then migration `0015` applied (16 migrations recorded;
+  `0005` to `0014` had been applied earlier)
+- Checks: format, lint, build, unit (1260), e2e (298), integration (249). Live: health 200,
+  storefront catalog and guest cart 200, admin routes 401 without a token
+- Not verified: creating a product or placing an order on production (they would write data); the
+  integration suite has not run against Neon; deployed from a copy without `.git` (commit author
+  is not a Vercel team member)
+- Result: succeeded
+
 ## 2026-12-10: district-based shipping
 
 - Tag / commit: `deploy-2026-12-10` (`fb80957`), branch `feat/postgres-neon`

@@ -30,6 +30,9 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       {
         "Id": 42,
         "ProductId": 1001,
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
         "Sku": "SNK-L-RED",
@@ -157,6 +160,9 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       {
         "Id": 42,
         "ProductId": 1001,
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
         "Sku": "SNK-L-RED",
@@ -227,6 +233,9 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       {
         "Id": 42,
         "ProductId": 1001,
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
         "Sku": "SNK-L-RED",

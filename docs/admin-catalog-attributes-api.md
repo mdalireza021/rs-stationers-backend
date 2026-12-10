@@ -1,8 +1,6 @@
 # Admin API: product attributes and specifications
 
-_For the admin app team. These routes exist in the code but are **not deployed yet**. Categories and
-products of the new catalog have no create routes yet, so the category and specification routes have
-nothing to work on until those arrive._
+_For the admin app team. Live since 2026-12-10. Categories and products are created with [admin-catalog-api.md](admin-catalog-api.md)._
 
 Base path `/api/v1/admin/catalog`. Every request sends the `deviceId` header and the `Token` of an
 administrator (permission `ManageCatalog`). Responses use the admin envelope

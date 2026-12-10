@@ -30,6 +30,9 @@
       "name": "Topics"
     },
     {
+      "name": "Storefront"
+    },
+    {
       "name": "Product"
     },
     {
@@ -3059,6 +3062,1026 @@
         ]
       }
     },
+    "/api/v1/storefront/products": {
+      "get": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid.",
+        "operationId": "StorefrontProductsController_list",
+        "parameters": [
+          {
+            "name": "PageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "PageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "Search",
+            "required": false,
+            "in": "query",
+            "description": "Words from the start of the name or tags, or an SKU.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BrandIds",
+            "required": false,
+            "in": "query",
+            "description": "Brand ids, comma separated or repeated.",
+            "schema": {
+              "example": "1,3",
+              "type": "string"
+            }
+          },
+          {
+            "name": "PriceMin",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "100",
+              "type": "string"
+            }
+          },
+          {
+            "name": "PriceMax",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "500.50",
+              "type": "string"
+            }
+          },
+          {
+            "name": "InStock",
+            "required": false,
+            "in": "query",
+            "description": "Only what can be sent now.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "Attributes",
+            "required": false,
+            "in": "query",
+            "description": "`key:value,value`, one per attribute, repeatable.",
+            "schema": {
+              "example": [
+                "colour:4,5"
+              ],
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "SortBy",
+            "required": false,
+            "in": "query",
+            "description": "Default: `relevance` with `Search`, else `position`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "position",
+                "relevance",
+                "newest",
+                "priceAsc",
+                "priceDesc",
+                "popularity"
+              ]
+            }
+          },
+          {
+            "name": "CategoryId",
+            "required": false,
+            "in": "query",
+            "description": "Subcategories included.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontProductPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`CATEGORY_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "List, search and filter products",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/api/v1/storefront/products/{slug}": {
+      "get": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A former slug still answers; `Slug` is the current one.",
+        "operationId": "StorefrontProductsController_details",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "VariantId",
+            "required": false,
+            "in": "query",
+            "description": "The variant to preselect.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontProductDetailsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`PRODUCT_NOT_FOUND` or `VARIANT_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Product details",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/api/v1/storefront/products/{slug}/related": {
+      "get": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid.",
+        "operationId": "StorefrontProductsController_related",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontRelatedProductsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`PRODUCT_NOT_FOUND` or `VARIANT_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Related products",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/api/v1/storefront/collections/featured": {
+      "get": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid.",
+        "operationId": "StorefrontProductsController_featured",
+        "parameters": [
+          {
+            "name": "PageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "PageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontProductPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Featured products",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/api/v1/storefront/collections/new-arrivals": {
+      "get": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid.",
+        "operationId": "StorefrontProductsController_newArrivals",
+        "parameters": [
+          {
+            "name": "PageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "PageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontProductPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "New arrivals",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/api/v1/storefront/collections/best-selling": {
+      "get": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. By units dispatched in the last 90 days.",
+        "operationId": "StorefrontProductsController_bestSelling",
+        "parameters": [
+          {
+            "name": "PageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "PageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontProductPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Best-selling products",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/api/v1/storefront/variants/check": {
+      "post": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. The current price of each line and whether it can be bought. Holds no stock.",
+        "operationId": "StorefrontProductsController_check",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorefrontVariantCheckRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontVariantCheckResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Check variants before buying",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/api/v1/storefront/categories": {
+      "get": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid.",
+        "operationId": "StorefrontCatalogController_categories",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontCategoryTreeResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Category tree",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/api/v1/storefront/categories/{slug}": {
+      "get": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid.",
+        "operationId": "StorefrontCatalogController_category",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontCategoryDetailsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`CATEGORY_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Category details",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/api/v1/storefront/categories/{slug}/products": {
+      "get": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid.",
+        "operationId": "StorefrontCatalogController_categoryProducts",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "PageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "PageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "Search",
+            "required": false,
+            "in": "query",
+            "description": "Words from the start of the name or tags, or an SKU.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BrandIds",
+            "required": false,
+            "in": "query",
+            "description": "Brand ids, comma separated or repeated.",
+            "schema": {
+              "example": "1,3",
+              "type": "string"
+            }
+          },
+          {
+            "name": "PriceMin",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "100",
+              "type": "string"
+            }
+          },
+          {
+            "name": "PriceMax",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "500.50",
+              "type": "string"
+            }
+          },
+          {
+            "name": "InStock",
+            "required": false,
+            "in": "query",
+            "description": "Only what can be sent now.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "Attributes",
+            "required": false,
+            "in": "query",
+            "description": "`key:value,value`, one per attribute, repeatable.",
+            "schema": {
+              "example": [
+                "colour:4,5"
+              ],
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "SortBy",
+            "required": false,
+            "in": "query",
+            "description": "Default: `relevance` with `Search`, else `position`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "position",
+                "relevance",
+                "newest",
+                "priceAsc",
+                "priceDesc",
+                "popularity"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontProductPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`CATEGORY_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Products of a category and its subcategories",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/api/v1/storefront/brands": {
+      "get": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid.",
+        "operationId": "StorefrontCatalogController_brands",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontBrandListResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Brands",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/api/v1/storefront/filters": {
+      "get": {
+        "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid.",
+        "operationId": "StorefrontCatalogController_filters",
+        "parameters": [
+          {
+            "name": "CategoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontFiltersResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`CATEGORY_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Filter choices",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
     "/api/v1/product/{productId}": {
       "get": {
         "description": "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Returns everything on the product page: pictures, descriptions, brands, specifications, tags, delivery and free shipping, the attributes with their values, and the wishlist and cart flags. Price, discount, SKU, stock and picture are those of the pre-selected values. `TotalShoppingCartProducts` counts the caller's cart: the customer's, or this device's for guests.",
@@ -4476,7 +5499,14 @@
           "ProductId": {
             "type": "number",
             "minimum": 1,
-            "example": 1001
+            "example": 1001,
+            "description": "Required without `VariantId`."
+          },
+          "VariantId": {
+            "type": "number",
+            "minimum": 1,
+            "example": 5001,
+            "description": "A variant of the new catalog; then leave out `ProductId` and `Attributes`."
           },
           "Quantity": {
             "type": "number",
@@ -4494,7 +5524,6 @@
           }
         },
         "required": [
-          "ProductId",
           "Quantity",
           "Attributes"
         ]
@@ -4549,7 +5578,12 @@
         "properties": {
           "ProductId": {
             "type": "number",
-            "example": 1001
+            "example": 1001,
+            "description": "0 when a variant was added."
+          },
+          "VariantId": {
+            "type": "number",
+            "example": 5001
           },
           "Quantity": {
             "type": "number",
@@ -4572,7 +5606,7 @@
         "type": "object",
         "properties": {
           "Data": {
-            "$ref": "#/components/schemas/AddToCartFormDto"
+            "$ref": "#/components/schemas/ProductSelectionFormDto"
           }
         },
         "required": [
@@ -5396,7 +6430,23 @@
           },
           "ProductId": {
             "type": "number",
-            "example": 1001
+            "example": 1001,
+            "description": "0 on a line of a variant (`VariantId`)."
+          },
+          "VariantId": {
+            "type": "number",
+            "example": 5001,
+            "description": "Only on a line of a new-catalog variant, with `CatalogProductId` and `VariantTitle`."
+          },
+          "CatalogProductId": {
+            "type": "number",
+            "example": 2001,
+            "description": "The variant's product in the new catalog."
+          },
+          "VariantTitle": {
+            "type": "string",
+            "nullable": true,
+            "example": "Red / A4"
           },
           "ProductName": {
             "type": "string",
@@ -8325,9 +9375,51 @@
           "FormattedAmount"
         ]
       },
+      "OrderItemAttributeValueDto": {
+        "type": "object",
+        "properties": {
+          "Name": {
+            "type": "string",
+            "example": "Color"
+          },
+          "Value": {
+            "type": "string",
+            "example": "Red"
+          }
+        },
+        "required": [
+          "Name",
+          "Value"
+        ]
+      },
       "OrderItemDto": {
         "type": "object",
         "properties": {
+          "VariantId": {
+            "type": "number",
+            "example": 5001,
+            "description": "Only on a line of a new-catalog variant, with the four below; `ProductId` is then 0."
+          },
+          "CatalogProductId": {
+            "type": "number",
+            "example": 2001
+          },
+          "VariantTitle": {
+            "type": "string",
+            "nullable": true,
+            "example": "Red / A4"
+          },
+          "SelectedAttributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItemAttributeValueDto"
+            }
+          },
+          "RegularPrice": {
+            "type": "number",
+            "example": 120,
+            "description": "The unit price before any sale."
+          },
           "ProductId": {
             "type": "number",
             "example": 1001
@@ -9277,6 +10369,35 @@
           "ErrorList"
         ]
       },
+      "ProductSelectionFormDto": {
+        "type": "object",
+        "properties": {
+          "ProductId": {
+            "type": "number",
+            "minimum": 1,
+            "example": 1001
+          },
+          "Quantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 2
+          },
+          "Attributes": {
+            "nullable": true,
+            "description": "The selected value of every required attribute. Null or empty for a product without attributes.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedAttributeDto"
+            }
+          }
+        },
+        "required": [
+          "ProductId",
+          "Quantity",
+          "Attributes"
+        ]
+      },
       "ProductSpecificationDto": {
         "type": "object",
         "properties": {
@@ -9765,6 +10886,1041 @@
           "Values"
         ]
       },
+      "StorefrontAttributeFacetDto": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "Values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontAttributeValueFacetDto"
+            }
+          }
+        },
+        "required": [
+          "Key",
+          "Name",
+          "Unit",
+          "Values"
+        ]
+      },
+      "StorefrontAttributeValueFacetDto": {
+        "type": "object",
+        "properties": {
+          "Value": {
+            "type": "string"
+          },
+          "Label": {
+            "type": "string"
+          },
+          "SwatchHex": {
+            "type": "string",
+            "nullable": true
+          },
+          "Count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "Value",
+          "Label",
+          "SwatchHex",
+          "Count"
+        ]
+      },
+      "StorefrontBrandFacetDto": {
+        "type": "object",
+        "properties": {
+          "BrandId": {
+            "type": "number"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "BrandId",
+          "Name",
+          "Count"
+        ]
+      },
+      "StorefrontBrandListResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontBrandSummaryDto"
+            }
+          },
+          "Message": {
+            "type": "string"
+          },
+          "ErrorList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "StorefrontBrandSummaryDto": {
+        "type": "object",
+        "properties": {
+          "BrandId": {
+            "type": "number"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Slug": {
+            "type": "string"
+          },
+          "ImageUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "BrandId",
+          "Name",
+          "Slug",
+          "ImageUrl"
+        ]
+      },
+      "StorefrontCategoryDetailsDto": {
+        "type": "object",
+        "properties": {
+          "CategoryId": {
+            "type": "number"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Slug": {
+            "type": "string"
+          },
+          "ImageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "Description": {
+            "type": "string",
+            "nullable": true
+          },
+          "Breadcrumb": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontCategoryLinkDto"
+            }
+          },
+          "Subcategories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontCategoryTreeDto"
+            }
+          },
+          "MetaTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "MetaDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "MetaKeywords": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "CategoryId",
+          "Name",
+          "Slug",
+          "ImageUrl",
+          "Description",
+          "Breadcrumb",
+          "Subcategories",
+          "MetaTitle",
+          "MetaDescription",
+          "MetaKeywords"
+        ]
+      },
+      "StorefrontCategoryDetailsResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/StorefrontCategoryDetailsDto"
+          },
+          "Message": {
+            "type": "string"
+          },
+          "ErrorList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "StorefrontCategoryLinkDto": {
+        "type": "object",
+        "properties": {
+          "CategoryId": {
+            "type": "number"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "CategoryId",
+          "Name",
+          "Slug"
+        ]
+      },
+      "StorefrontCategoryTreeDto": {
+        "type": "object",
+        "properties": {
+          "CategoryId": {
+            "type": "number"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Slug": {
+            "type": "string"
+          },
+          "ImageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "ShowOnHomepage": {
+            "type": "boolean"
+          },
+          "IncludeInTopMenu": {
+            "type": "boolean"
+          },
+          "Children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontCategoryTreeDto"
+            }
+          }
+        },
+        "required": [
+          "CategoryId",
+          "Name",
+          "Slug",
+          "ImageUrl",
+          "ShowOnHomepage",
+          "IncludeInTopMenu",
+          "Children"
+        ]
+      },
+      "StorefrontCategoryTreeResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontCategoryTreeDto"
+            }
+          },
+          "Message": {
+            "type": "string"
+          },
+          "ErrorList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "StorefrontFiltersDto": {
+        "type": "object",
+        "properties": {
+          "PriceRange": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontPriceRangeDto"
+              }
+            ]
+          },
+          "Brands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontBrandFacetDto"
+            }
+          },
+          "Attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontAttributeFacetDto"
+            }
+          }
+        },
+        "required": [
+          "PriceRange",
+          "Brands",
+          "Attributes"
+        ]
+      },
+      "StorefrontFiltersResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/StorefrontFiltersDto"
+          },
+          "Message": {
+            "type": "string"
+          },
+          "ErrorList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "StorefrontImageDto": {
+        "type": "object",
+        "properties": {
+          "Url": {
+            "type": "string"
+          },
+          "ThumbUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "FullSizeUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "AltText": {
+            "type": "string",
+            "nullable": true
+          },
+          "Title": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "Url",
+          "ThumbUrl",
+          "FullSizeUrl",
+          "AltText",
+          "Title"
+        ]
+      },
+      "StorefrontOptionDto": {
+        "type": "object",
+        "properties": {
+          "AttributeId": {
+            "type": "number"
+          },
+          "Key": {
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontOptionValueDto"
+            }
+          }
+        },
+        "required": [
+          "AttributeId",
+          "Key",
+          "Name",
+          "Values"
+        ]
+      },
+      "StorefrontOptionValueDto": {
+        "type": "object",
+        "properties": {
+          "OptionId": {
+            "type": "number"
+          },
+          "Value": {
+            "type": "string"
+          },
+          "SwatchHex": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "OptionId",
+          "Value",
+          "SwatchHex"
+        ]
+      },
+      "StorefrontPriceRangeDto": {
+        "type": "object",
+        "properties": {
+          "Min": {
+            "type": "string"
+          },
+          "Max": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Min",
+          "Max"
+        ]
+      },
+      "StorefrontProductCardDto": {
+        "type": "object",
+        "properties": {
+          "ProductId": {
+            "type": "number"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Slug": {
+            "type": "string"
+          },
+          "Brand": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontBrandSummaryDto"
+              }
+            ]
+          },
+          "ImageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "Price": {
+            "type": "string"
+          },
+          "RegularPrice": {
+            "type": "string"
+          },
+          "OnSale": {
+            "type": "boolean"
+          },
+          "Currency": {
+            "type": "string"
+          },
+          "Availability": {
+            "type": "string",
+            "enum": [
+              "IN_STOCK",
+              "BACKORDER",
+              "OUT_OF_STOCK"
+            ]
+          },
+          "MaxPrice": {
+            "type": "string"
+          },
+          "HasOptions": {
+            "type": "boolean"
+          },
+          "DefaultVariantId": {
+            "type": "number",
+            "nullable": true
+          },
+          "IsFreeShipping": {
+            "type": "boolean"
+          },
+          "MarkAsNew": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ProductId",
+          "Name",
+          "Slug",
+          "Brand",
+          "ImageUrl",
+          "Price",
+          "RegularPrice",
+          "OnSale",
+          "Currency",
+          "Availability",
+          "MaxPrice",
+          "HasOptions",
+          "DefaultVariantId",
+          "IsFreeShipping",
+          "MarkAsNew"
+        ]
+      },
+      "StorefrontProductDetailsDto": {
+        "type": "object",
+        "properties": {
+          "ProductId": {
+            "type": "number"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Slug": {
+            "type": "string"
+          },
+          "ShortDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "Description": {
+            "type": "string",
+            "nullable": true
+          },
+          "Brand": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontBrandSummaryDto"
+              }
+            ]
+          },
+          "Breadcrumb": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontCategoryLinkDto"
+            }
+          },
+          "Images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontImageDto"
+            }
+          },
+          "Specifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontSpecificationDto"
+            }
+          },
+          "Options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontOptionDto"
+            }
+          },
+          "Variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontVariantDto"
+            }
+          },
+          "SelectedVariantId": {
+            "type": "number"
+          },
+          "Price": {
+            "type": "string"
+          },
+          "RegularPrice": {
+            "type": "string"
+          },
+          "OnSale": {
+            "type": "boolean"
+          },
+          "Currency": {
+            "type": "string"
+          },
+          "Availability": {
+            "type": "string",
+            "enum": [
+              "IN_STOCK",
+              "BACKORDER",
+              "OUT_OF_STOCK"
+            ]
+          },
+          "MaxPrice": {
+            "type": "string"
+          },
+          "IsFreeShipping": {
+            "type": "boolean"
+          },
+          "DeliveryEstimate": {
+            "type": "string",
+            "nullable": true
+          },
+          "MarkAsNew": {
+            "type": "boolean"
+          },
+          "Tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "MetaTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "MetaDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "MetaKeywords": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ProductId",
+          "Name",
+          "Slug",
+          "ShortDescription",
+          "Description",
+          "Brand",
+          "Breadcrumb",
+          "Images",
+          "Specifications",
+          "Options",
+          "Variants",
+          "SelectedVariantId",
+          "Price",
+          "RegularPrice",
+          "OnSale",
+          "Currency",
+          "Availability",
+          "MaxPrice",
+          "IsFreeShipping",
+          "DeliveryEstimate",
+          "MarkAsNew",
+          "Tags",
+          "MetaTitle",
+          "MetaDescription",
+          "MetaKeywords"
+        ]
+      },
+      "StorefrontProductDetailsResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/StorefrontProductDetailsDto"
+          },
+          "Message": {
+            "type": "string"
+          },
+          "ErrorList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "StorefrontProductPageDto": {
+        "type": "object",
+        "properties": {
+          "Items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontProductCardDto"
+            }
+          },
+          "TotalCount": {
+            "type": "number"
+          },
+          "PageNumber": {
+            "type": "number"
+          },
+          "PageSize": {
+            "type": "number"
+          },
+          "TotalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "Items",
+          "TotalCount",
+          "PageNumber",
+          "PageSize",
+          "TotalPages"
+        ]
+      },
+      "StorefrontProductPageResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/StorefrontProductPageDto"
+          },
+          "Message": {
+            "type": "string"
+          },
+          "ErrorList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "StorefrontRelatedProductsResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontProductCardDto"
+            }
+          },
+          "Message": {
+            "type": "string"
+          },
+          "ErrorList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "StorefrontSpecificationDto": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "Values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Key",
+          "Name",
+          "Unit",
+          "Values"
+        ]
+      },
+      "StorefrontVariantAttributeDto": {
+        "type": "object",
+        "properties": {
+          "AttributeId": {
+            "type": "number"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "OptionId": {
+            "type": "number"
+          },
+          "Value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "AttributeId",
+          "Name",
+          "OptionId",
+          "Value"
+        ]
+      },
+      "StorefrontVariantCheckDataDto": {
+        "type": "object",
+        "properties": {
+          "Items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontVariantCheckItemDto"
+            }
+          }
+        },
+        "required": [
+          "Items"
+        ]
+      },
+      "StorefrontVariantCheckDto": {
+        "type": "object",
+        "properties": {
+          "Items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontVariantCheckLineDto"
+            }
+          },
+          "CanPurchaseAll": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "Items",
+          "CanPurchaseAll"
+        ]
+      },
+      "StorefrontVariantCheckItemDto": {
+        "type": "object",
+        "properties": {
+          "VariantId": {
+            "type": "number"
+          },
+          "Quantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "VariantId",
+          "Quantity"
+        ]
+      },
+      "StorefrontVariantCheckLineDto": {
+        "type": "object",
+        "properties": {
+          "VariantId": {
+            "type": "number"
+          },
+          "Quantity": {
+            "type": "number"
+          },
+          "CanPurchase": {
+            "type": "boolean"
+          },
+          "Problem": {
+            "type": "string",
+            "nullable": true
+          },
+          "ProductId": {
+            "type": "number",
+            "nullable": true
+          },
+          "ProductSlug": {
+            "type": "string",
+            "nullable": true
+          },
+          "Name": {
+            "type": "string",
+            "nullable": true
+          },
+          "Sku": {
+            "type": "string",
+            "nullable": true
+          },
+          "Price": {
+            "type": "string",
+            "nullable": true
+          },
+          "RegularPrice": {
+            "type": "string",
+            "nullable": true
+          },
+          "OnSale": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "LineTotal": {
+            "type": "string",
+            "nullable": true
+          },
+          "Currency": {
+            "type": "string",
+            "nullable": true
+          },
+          "Availability": {
+            "type": "string",
+            "enum": [
+              "IN_STOCK",
+              "BACKORDER",
+              "OUT_OF_STOCK"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "VariantId",
+          "Quantity",
+          "CanPurchase",
+          "Problem",
+          "ProductId",
+          "ProductSlug",
+          "Name",
+          "Sku",
+          "Price",
+          "RegularPrice",
+          "OnSale",
+          "LineTotal",
+          "Currency",
+          "Availability"
+        ]
+      },
+      "StorefrontVariantCheckRequestDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/StorefrontVariantCheckDataDto"
+          }
+        },
+        "required": [
+          "Data"
+        ]
+      },
+      "StorefrontVariantCheckResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/StorefrontVariantCheckDto"
+          },
+          "Message": {
+            "type": "string"
+          },
+          "ErrorList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "StorefrontVariantDto": {
+        "type": "object",
+        "properties": {
+          "VariantId": {
+            "type": "number"
+          },
+          "Sku": {
+            "type": "string"
+          },
+          "IsDefault": {
+            "type": "boolean"
+          },
+          "OptionIds": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "Attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontVariantAttributeDto"
+            }
+          },
+          "Price": {
+            "type": "string"
+          },
+          "RegularPrice": {
+            "type": "string"
+          },
+          "OnSale": {
+            "type": "boolean"
+          },
+          "Currency": {
+            "type": "string"
+          },
+          "Availability": {
+            "type": "string",
+            "enum": [
+              "IN_STOCK",
+              "BACKORDER",
+              "OUT_OF_STOCK"
+            ]
+          },
+          "SaleEndsAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "Images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontImageDto"
+            }
+          },
+          "MinQuantity": {
+            "type": "number"
+          },
+          "MaxQuantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "VariantId",
+          "Sku",
+          "IsDefault",
+          "OptionIds",
+          "Attributes",
+          "Price",
+          "RegularPrice",
+          "OnSale",
+          "Currency",
+          "Availability",
+          "SaleEndsAt",
+          "Images",
+          "MinQuantity",
+          "MaxQuantity"
+        ]
+      },
       "TopicDetailsDto": {
         "type": "object",
         "properties": {
@@ -9973,7 +12129,23 @@
           },
           "ProductId": {
             "type": "number",
-            "example": 1001
+            "example": 1001,
+            "description": "0 on a line of a variant (`VariantId`)."
+          },
+          "VariantId": {
+            "type": "number",
+            "example": 5001,
+            "description": "Only on a line of a new-catalog variant, with `CatalogProductId` and `VariantTitle`."
+          },
+          "CatalogProductId": {
+            "type": "number",
+            "example": 2001,
+            "description": "The variant's product in the new catalog."
+          },
+          "VariantTitle": {
+            "type": "string",
+            "nullable": true,
+            "example": "Red / A4"
           },
           "ProductName": {
             "type": "string",

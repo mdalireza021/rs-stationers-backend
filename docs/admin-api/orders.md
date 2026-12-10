@@ -198,6 +198,8 @@ The whole order with its history (every note).
     },
     "items": [
       {
+        "variantId": 5001,
+        "variantTitle": "Red / A4",
         "productId": 1001,
         "productName": "Classic Canvas Sneaker",
         "sku": "SNK-12-21",
@@ -289,6 +291,8 @@ The whole order with its history (every note).
 | `data.billingAddress.streetAddress`     | string or null             |                                                                                                                                                     |                                                                                                               |
 | `data.billingAddress.zipPostalCode`     | string or null             |                                                                                                                                                     |                                                                                                               |
 | `data.items`                            | object[]                   |                                                                                                                                                     |                                                                                                               |
+| `data.items[].variantId`                | number                     |                                                                                                                                                     | Only on a variant line; `productId` is then 0.                                                                |
+| `data.items[].variantTitle`             | string or null             |                                                                                                                                                     |                                                                                                               |
 | `data.items[].productId`                | number                     |                                                                                                                                                     |                                                                                                               |
 | `data.items[].productName`              | string                     |                                                                                                                                                     |                                                                                                               |
 | `data.items[].sku`                      | string or null             |                                                                                                                                                     |                                                                                                               |
@@ -422,6 +426,8 @@ Pending → Confirmed. The customer can no longer cancel it.
     },
     "items": [
       {
+        "variantId": 5001,
+        "variantTitle": "Red / A4",
         "productId": 1001,
         "productName": "Classic Canvas Sneaker",
         "sku": "SNK-12-21",
@@ -546,6 +552,8 @@ Confirmed → Processing.
     },
     "items": [
       {
+        "variantId": 5001,
+        "variantTitle": "Red / A4",
         "productId": 1001,
         "productName": "Classic Canvas Sneaker",
         "sku": "SNK-12-21",
@@ -670,6 +678,8 @@ Not yet shipped → Shipped; the order becomes Processing.
     },
     "items": [
       {
+        "variantId": 5001,
+        "variantTitle": "Red / A4",
         "productId": 1001,
         "productName": "Classic Canvas Sneaker",
         "sku": "SNK-12-21",
@@ -794,6 +804,8 @@ Shipped → Delivered. Cash on delivery is paid then too, which completes the or
     },
     "items": [
       {
+        "variantId": 5001,
+        "variantTitle": "Red / A4",
         "productId": 1001,
         "productName": "Classic Canvas Sneaker",
         "sku": "SNK-12-21",
@@ -918,6 +930,8 @@ Pending payment → Paid, e.g. paid in advance by bank transfer. A delivered and
     },
     "items": [
       {
+        "variantId": 5001,
+        "variantTitle": "Red / A4",
         "productId": 1001,
         "productName": "Classic Canvas Sneaker",
         "sku": "SNK-12-21",
@@ -1042,6 +1056,8 @@ Only before it ships and is paid. The products go back into stock, the payment i
     },
     "items": [
       {
+        "variantId": 5001,
+        "variantTitle": "Red / A4",
         "productId": 1001,
         "productName": "Classic Canvas Sneaker",
         "sku": "SNK-12-21",
@@ -1166,6 +1182,8 @@ For a shipped order that was not accepted on delivery and has come back, still u
     },
     "items": [
       {
+        "variantId": 5001,
+        "variantTitle": "Red / A4",
         "productId": 1001,
         "productName": "Classic Canvas Sneaker",
         "sku": "SNK-12-21",
@@ -1306,6 +1324,8 @@ Example:
     },
     "items": [
       {
+        "variantId": 5001,
+        "variantTitle": "Red / A4",
         "productId": 1001,
         "productName": "Classic Canvas Sneaker",
         "sku": "SNK-12-21",
@@ -1393,7 +1413,8 @@ Replaces the items with `items`. A line with the product and attribute values of
 | `note`                             | string             | no       | max length 2000            | Added to the order's history after the note saying what changed.                                                                                                                              |
 | `displayNoteToCustomer`            | boolean            | no       | default `false`            | Show `note` on the customer's order page.                                                                                                                                                     |
 | `items`                            | object[]           | yes      | min 1 items; max 100 items | Every line the order keeps or gets; items left out are removed.                                                                                                                               |
-| `items[].productId`                | number             | yes      | min 1; max 2147483647      |                                                                                                                                                                                               |
+| `items[].productId`                | number             | no       | min 1; max 2147483647      | Required without `variantId`.                                                                                                                                                                 |
+| `items[].variantId`                | number             | no       | min 1; max 2147483647      | A new-catalog variant; then leave out `productId` and `attributes`.                                                                                                                           |
 | `items[].attributes`               | object[]           | no       | default `[]`               | The attribute values, as the order's items list them. A line with the product and values of an item keeps that item; any other line is new.                                                   |
 | `items[].attributes[].attributeId` | number             | yes      | min 1; max 2147483647      |                                                                                                                                                                                               |
 | `items[].attributes[].valueIds`    | number[]           | yes      |                            |                                                                                                                                                                                               |
@@ -1412,6 +1433,7 @@ Example:
   "items": [
     {
       "productId": 1002,
+      "variantId": 5001,
       "attributes": [],
       "quantity": 2,
       "unitPrice": null
@@ -1467,6 +1489,8 @@ Example:
     },
     "items": [
       {
+        "variantId": 5001,
+        "variantTitle": "Red / A4",
         "productId": 1001,
         "productName": "Classic Canvas Sneaker",
         "sku": "SNK-12-21",
@@ -1655,6 +1679,8 @@ Example:
     },
     "items": [
       {
+        "variantId": 5001,
+        "variantTitle": "Red / A4",
         "productId": 1001,
         "productName": "Classic Canvas Sneaker",
         "sku": "SNK-12-21",

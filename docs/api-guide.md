@@ -6,7 +6,7 @@ against commit `828d2a4`._
 
 - Base URL: `https://rs-stationers-api.vercel.app/api/v1` (local: `http://localhost:3000/api/v1`)
 - Swagger UI: `/api/docs` · OpenAPI JSON: `/api/docs-json` (generate a typed client from the JSON)
-- 52 storefront routes (the storefront app: see [storefront-api/developer-guide.md](storefront-api/developer-guide.md) and the [reference](storefront-api/README.md)) and 121 routes under `/admin`.
+- Storefront app: see [storefront-api/developer-guide.md](storefront-api/developer-guide.md) and the [reference](storefront-api/README.md). New catalog: [admin guide](admin-app-guide.md), [storefront guide](storefront-app-guide.md).
 
 ## 1. Headers
 

@@ -3,7 +3,7 @@
 # Storefront API reference
 
 For the storefront mobile app team. Every storefront endpoint with its HTTP method, path, parameters,
-request body and response JSON. 56 endpoints in 11 areas.
+request body and response JSON. 68 endpoints in 12 areas.
 
 Start with the [developer guide](developer-guide.md): the flows, the order to build the screens in
 and the rules that cause most bugs. This reference is the field-level detail.
@@ -73,6 +73,7 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 - [Catalog](catalog.md): 5 endpoints
 - [Shopping cart](shopping-cart.md): 10 endpoints
 - [Topics](topics.md): 3 endpoints
+- [Storefront](storefront.md): 12 endpoints
 - [Product](product.md): 2 endpoints
 - [Wishlist](wishlist.md): 4 endpoints
 - [Checkout](checkout.md): 3 endpoints
@@ -124,6 +125,18 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 | `GET`    | [`/topics`](topics.md#get-topics)                                                                             | List the topics of the menus                        | `none`     |
 | `GET`    | [`/topics/sename/{seName}`](topics.md#get-topicssenamesename)                                                 | Get a topic by its seName                           | `none`     |
 | `GET`    | [`/topics/{systemName}`](topics.md#get-topicssystemname)                                                      | Get a topic by its system name                      | `none`     |
+| `GET`    | [`/storefront/products`](storefront.md#get-storefrontproducts)                                                | List, search and filter products                    | `optional` |
+| `GET`    | [`/storefront/products/{slug}`](storefront.md#get-storefrontproductsslug)                                     | Product details                                     | `optional` |
+| `GET`    | [`/storefront/products/{slug}/related`](storefront.md#get-storefrontproductsslugrelated)                      | Related products                                    | `optional` |
+| `GET`    | [`/storefront/collections/featured`](storefront.md#get-storefrontcollectionsfeatured)                         | Featured products                                   | `optional` |
+| `GET`    | [`/storefront/collections/new-arrivals`](storefront.md#get-storefrontcollectionsnew-arrivals)                 | New arrivals                                        | `optional` |
+| `GET`    | [`/storefront/collections/best-selling`](storefront.md#get-storefrontcollectionsbest-selling)                 | Best-selling products                               | `optional` |
+| `POST`   | [`/storefront/variants/check`](storefront.md#post-storefrontvariantscheck)                                    | Check variants before buying                        | `optional` |
+| `GET`    | [`/storefront/categories`](storefront.md#get-storefrontcategories)                                            | Category tree                                       | `optional` |
+| `GET`    | [`/storefront/categories/{slug}`](storefront.md#get-storefrontcategoriesslug)                                 | Category details                                    | `optional` |
+| `GET`    | [`/storefront/categories/{slug}/products`](storefront.md#get-storefrontcategoriesslugproducts)                | Products of a category and its subcategories        | `optional` |
+| `GET`    | [`/storefront/brands`](storefront.md#get-storefrontbrands)                                                    | Brands                                              | `optional` |
+| `GET`    | [`/storefront/filters`](storefront.md#get-storefrontfilters)                                                  | Filter choices                                      | `optional` |
 | `GET`    | [`/product/{productId}`](product.md#get-productproductid)                                                     | Get product details                                 | `optional` |
 | `POST`   | [`/product/{productId}/attributechange`](product.md#post-productproductidattributechange)                     | Recalculate the product for the selected attributes | `optional` |
 | `GET`    | [`/wishlist`](wishlist.md#get-wishlist)                                                                       | Get the wishlist                                    | `optional` |

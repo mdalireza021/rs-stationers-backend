@@ -1254,6 +1254,7 @@ Priced at today's prices, before discounts.
     "updatedAt": "2026-12-04T10:30:00.000Z",
     "lines": [
       {
+        "variantId": 5001,
         "lineId": 42,
         "productId": 1003,
         "productName": "Eraser",
@@ -1285,6 +1286,7 @@ Priced at today's prices, before discounts.
 | `data.subTotal`              | number                     |                            | The lines shown at today's prices, before discounts; lines that cannot be bought now count 0. |
 | `data.updatedAt`             | string (date-time) or null |                            | When a line last changed; null for an empty list.                                             |
 | `data.lines`                 | object[]                   |                            | The 50 lines changed last, newest first.                                                      |
+| `data.lines[].variantId`     | number                     |                            | Only on a line of a new-catalog variant; `productId` is then 0.                               |
 | `data.lines[].lineId`        | number                     |                            |                                                                                               |
 | `data.lines[].productId`     | number                     |                            |                                                                                               |
 | `data.lines[].productName`   | string or null             |                            | Null when the product is no longer sold.                                                      |
@@ -1341,6 +1343,7 @@ Priced at today's prices, before discounts.
     "updatedAt": "2026-12-04T10:30:00.000Z",
     "lines": [
       {
+        "variantId": 5001,
         "lineId": 42,
         "productId": 1003,
         "productName": "Eraser",

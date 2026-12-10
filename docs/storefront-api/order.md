@@ -126,6 +126,16 @@ Requires the `deviceId` header and a valid customer `Token`: the signed-in custo
     ],
     "Items": [
       {
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
+        "SelectedAttributes": [
+          {
+            "Name": "Color",
+            "Value": "Red"
+          }
+        ],
+        "RegularPrice": 120,
         "ProductId": 1001,
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
@@ -281,6 +291,16 @@ Requires the `deviceId` header and a valid customer `Token`: the signed-in custo
     ],
     "Items": [
       {
+        "VariantId": 5001,
+        "CatalogProductId": 2001,
+        "VariantTitle": "Red / A4",
+        "SelectedAttributes": [
+          {
+            "Name": "Color",
+            "Value": "Red"
+          }
+        ],
+        "RegularPrice": 120,
         "ProductId": 1001,
         "ProductName": "Classic Canvas Sneaker",
         "ProductSeName": "classic-canvas-sneaker",
