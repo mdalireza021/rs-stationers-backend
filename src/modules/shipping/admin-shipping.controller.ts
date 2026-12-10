@@ -4,10 +4,12 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   Post,
   Put,
   Query,
 } from '@nestjs/common';
+import { CurrentUser } from '@nestjs/authentication';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -28,33 +30,33 @@ import {
   ParsePositiveIntPipe,
 } from '../../common/pipes/parse-positive-int.pipe.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
+import type { AuthenticatedCustomer } from '../auth/interfaces/authenticated-customer.interface.js';
 import { Permission } from '../security/permissions.js';
 import { RequirePermission } from '../security/require-permission.decorator.js';
 import {
-  AdminDistrictRatesDto,
-  AdminDistrictRatesResponseDto,
+  AdminShippingDistrictDto,
+  AdminShippingDistrictListQueryDto,
+  AdminShippingDistrictListResponseDto,
+  AdminShippingMethodDetailsDto,
   AdminShippingMethodDto,
+  AdminShippingMethodListQueryDto,
   AdminShippingMethodListResponseDto,
   AdminShippingMethodResponseDto,
-  AdminShippingRateDto,
-  AdminShippingRateListQueryDto,
-  AdminShippingRatePageDto,
-  AdminShippingRatePageResponseDto,
-  AdminShippingRateResponseDto,
-  DistrictRatesFormDto,
+  AdminShippingPriceDto,
+  AdminShippingPriceListResponseDto,
+  AssignDistrictsFormDto,
+  ShippingChargeFormDto,
+  ShippingMethodCreateDto,
   ShippingMethodFormDto,
-  ShippingRateFormDto,
+  ShippingStatusFormDto,
 } from './dto/admin-shipping.dto.js';
 import { ShippingAdminService } from './shipping-admin.service.js';
 
 const METHOD_ID = 'shippingMethodId';
-const RATE_ID = 'shippingRateId';
+const DISTRICT_ID = 'districtId';
 
 const ADMIN_NOTE =
   'Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission.';
-
-const RATE_RULES =
-  'The method must exist. `districtId` null makes the default rate of the method; otherwise it must be a published district, and `cityId` (null for the whole district) a published city of it. A method has at most one rate per place. Customers get the most specific rate for their address: the city, else the district, else the default; without one, the method does not deliver there.';
 
 const idParam = (name: string) =>
   ApiParam({
@@ -71,14 +73,16 @@ const notFoundDocs = (what: string) =>
 
 const BAD_REQUEST_DOCS = ApiBadRequestResponse({
   description:
-    'The headers or the body are invalid, or the item breaks a rule. `errors` lists every problem.',
+    'The headers or the body are invalid. `errors` lists every problem.',
   type: ApiErrorResponseDto,
 });
 
-const RATE_CONFLICT_DOCS = ApiConflictResponse({
-  description: 'The method already has a rate for the place.',
-  type: ApiErrorResponseDto,
-});
+const conflictDocs = (description: string) =>
+  ApiConflictResponse({ description, type: ApiErrorResponseDto });
+
+const NAME_CONFLICT_DOCS = conflictDocs(
+  '`SHIPPING_METHOD_NAME_IN_USE`, or `SHIPPING_METHOD_ARCHIVED`.',
+);
 
 @ApiTags(API_TAGS.ADMIN_SHIPPING)
 @RequirePermission(Permission.ManageShipping)
@@ -90,11 +94,13 @@ export class AdminShippingController {
   @ResponseMessage('Shipping methods')
   @ApiOperation({
     summary: 'List shipping methods',
-    description: `${ADMIN_NOTE} Every method, active or not, in display order.`,
+    description: `${ADMIN_NOTE} In display order. Archived methods only with \`includeArchived=true\`.`,
   })
   @ApiOkResponse({ type: AdminShippingMethodListResponseDto })
-  listMethods(): Promise<AdminShippingMethodDto[]> {
-    return this.shipping.listMethods();
+  listMethods(
+    @Query() query: AdminShippingMethodListQueryDto,
+  ): Promise<AdminShippingMethodDto[]> {
+    return this.shipping.listMethods(query.includeArchived === 'true');
   }
 
   @Get('methods/:shippingMethodId')
@@ -105,7 +111,7 @@ export class AdminShippingController {
   @notFoundDocs('shipping method')
   getMethod(
     @Param(METHOD_ID, ParsePositiveIntPipe) shippingMethodId: number,
-  ): Promise<AdminShippingMethodDto> {
+  ): Promise<AdminShippingMethodDetailsDto> {
     return this.shipping.getMethod(shippingMethodId);
   }
 
@@ -113,130 +119,151 @@ export class AdminShippingController {
   @ResponseMessage('Shipping method created')
   @ApiOperation({
     summary: 'Create a shipping method',
-    description: `${ADMIN_NOTE} A new method delivers nowhere until it has rates.`,
+    description: `${ADMIN_NOTE} A new method delivers nowhere until districts are assigned to it.`,
   })
   @ApiCreatedResponse({ type: AdminShippingMethodResponseDto })
   @BAD_REQUEST_DOCS
+  @NAME_CONFLICT_DOCS
   createMethod(
-    @Body() form: ShippingMethodFormDto,
-  ): Promise<AdminShippingMethodDto> {
-    return this.shipping.createMethod(form);
+    @Body() form: ShippingMethodCreateDto,
+    @CurrentUser() admin: AuthenticatedCustomer,
+  ): Promise<AdminShippingMethodDetailsDto> {
+    return this.shipping.createMethod(form, admin.customerId);
   }
 
   @Put('methods/:shippingMethodId')
   @ResponseMessage('Shipping method saved')
   @ApiOperation({
     summary: 'Replace a shipping method',
-    description: `${ADMIN_NOTE} Anything left out takes its default. Deactivate a method to stop offering it.`,
+    description: `${ADMIN_NOTE} Name, description, display order and active flag; anything left out takes its default. The charge has its own route.`,
   })
   @idParam(METHOD_ID)
   @ApiOkResponse({ type: AdminShippingMethodResponseDto })
   @BAD_REQUEST_DOCS
+  @NAME_CONFLICT_DOCS
   @notFoundDocs('shipping method')
   updateMethod(
     @Param(METHOD_ID, ParsePositiveIntPipe) shippingMethodId: number,
     @Body() form: ShippingMethodFormDto,
-  ): Promise<AdminShippingMethodDto> {
+  ): Promise<AdminShippingMethodDetailsDto> {
     return this.shipping.updateMethod(shippingMethodId, form);
   }
 
-  @Delete('methods/:shippingMethodId')
-  @ResponseMessage('Shipping method deleted')
+  @Patch('methods/:shippingMethodId/status')
+  @ResponseMessage('Shipping method saved')
   @ApiOperation({
-    summary: 'Delete a shipping method',
-    description: `${ADMIN_NOTE} Deletes the method and all its rates.`,
+    summary: 'Activate or deactivate a shipping method',
+    description: `${ADMIN_NOTE} While inactive, customers in its districts cannot check out.`,
+  })
+  @idParam(METHOD_ID)
+  @ApiOkResponse({ type: AdminShippingMethodResponseDto })
+  @BAD_REQUEST_DOCS
+  @conflictDocs('`SHIPPING_METHOD_ARCHIVED`.')
+  @notFoundDocs('shipping method')
+  setStatus(
+    @Param(METHOD_ID, ParsePositiveIntPipe) shippingMethodId: number,
+    @Body() form: ShippingStatusFormDto,
+  ): Promise<AdminShippingMethodDetailsDto> {
+    return this.shipping.setActive(shippingMethodId, form.active);
+  }
+
+  @Put('methods/:shippingMethodId/charge')
+  @ResponseMessage('Shipping charge saved')
+  @ApiOperation({
+    summary: 'Change the shipping charge',
+    description: `${ADMIN_NOTE} Keeps the previous charge in the price history and raises \`priceVersion\`; the same charge changes nothing. Placed orders keep their charge.`,
+  })
+  @idParam(METHOD_ID)
+  @ApiOkResponse({ type: AdminShippingMethodResponseDto })
+  @BAD_REQUEST_DOCS
+  @conflictDocs(
+    '`SHIPPING_PRICE_CHANGED` (`expectedPriceVersion` is old), or `SHIPPING_METHOD_ARCHIVED`.',
+  )
+  @notFoundDocs('shipping method')
+  setCharge(
+    @Param(METHOD_ID, ParsePositiveIntPipe) shippingMethodId: number,
+    @Body() form: ShippingChargeFormDto,
+    @CurrentUser() admin: AuthenticatedCustomer,
+  ): Promise<AdminShippingMethodDetailsDto> {
+    return this.shipping.setCharge(shippingMethodId, form, admin.customerId);
+  }
+
+  @Get('methods/:shippingMethodId/price-history')
+  @ResponseMessage('Price history')
+  @ApiOperation({
+    summary: 'Price history of a shipping method',
+    description: `${ADMIN_NOTE} Newest first.`,
+  })
+  @idParam(METHOD_ID)
+  @ApiOkResponse({ type: AdminShippingPriceListResponseDto })
+  @notFoundDocs('shipping method')
+  priceHistory(
+    @Param(METHOD_ID, ParsePositiveIntPipe) shippingMethodId: number,
+  ): Promise<AdminShippingPriceDto[]> {
+    return this.shipping.priceHistory(shippingMethodId);
+  }
+
+  @Delete('methods/:shippingMethodId')
+  @ResponseMessage('Shipping method archived')
+  @ApiOperation({
+    summary: 'Archive a shipping method',
+    description: `${ADMIN_NOTE} For good: it is never offered again and cannot change. Its districts must be removed or moved first. Orders and price history are kept.`,
   })
   @idParam(METHOD_ID)
   @ApiOkResponse({ type: AdminEmptyResponseDto })
+  @conflictDocs('`SHIPPING_METHOD_IN_USE`: it still has districts.')
   @notFoundDocs('shipping method')
-  async deleteMethod(
+  async archiveMethod(
     @Param(METHOD_ID, ParsePositiveIntPipe) shippingMethodId: number,
   ): Promise<null> {
-    await this.shipping.deleteMethod(shippingMethodId);
+    await this.shipping.archive(shippingMethodId);
     return null;
   }
 
-  @Get('rates')
-  @ResponseMessage('Shipping rates')
+  @Put('methods/:shippingMethodId/districts')
+  @ResponseMessage('Districts assigned')
   @ApiOperation({
-    summary: 'List shipping rates',
-    description: `${ADMIN_NOTE} A page of rates, by method and then place. Filter by method or district.`,
+    summary: 'Assign districts to a shipping method',
+    description: `${ADMIN_NOTE} Adds these districts to the method; one already on another method moves here. The method's other districts stay. Nothing is saved when a district is unknown. Safe to repeat.`,
   })
-  @ApiOkResponse({ type: AdminShippingRatePageResponseDto })
-  listRates(
-    @Query() query: AdminShippingRateListQueryDto,
-  ): Promise<AdminShippingRatePageDto> {
-    return this.shipping.listRates(query);
-  }
-
-  @Get('rates/:shippingRateId')
-  @ResponseMessage('Shipping rate')
-  @ApiOperation({ summary: 'Get a shipping rate', description: ADMIN_NOTE })
-  @idParam(RATE_ID)
-  @ApiOkResponse({ type: AdminShippingRateResponseDto })
-  @notFoundDocs('shipping rate')
-  getRate(
-    @Param(RATE_ID, ParsePositiveIntPipe) shippingRateId: number,
-  ): Promise<AdminShippingRateDto> {
-    return this.shipping.getRate(shippingRateId);
-  }
-
-  @Post('rates')
-  @ResponseMessage('Shipping rate created')
-  @ApiOperation({
-    summary: 'Create a shipping rate',
-    description: `${ADMIN_NOTE} ${RATE_RULES}`,
-  })
-  @ApiCreatedResponse({ type: AdminShippingRateResponseDto })
+  @idParam(METHOD_ID)
+  @ApiOkResponse({ type: AdminShippingMethodResponseDto })
   @BAD_REQUEST_DOCS
-  @RATE_CONFLICT_DOCS
-  createRate(@Body() form: ShippingRateFormDto): Promise<AdminShippingRateDto> {
-    return this.shipping.createRate(form);
+  @conflictDocs('`SHIPPING_METHOD_ARCHIVED`.')
+  @notFoundDocs('shipping method')
+  assignDistricts(
+    @Param(METHOD_ID, ParsePositiveIntPipe) shippingMethodId: number,
+    @Body() form: AssignDistrictsFormDto,
+  ): Promise<AdminShippingMethodDetailsDto> {
+    return this.shipping.assignDistricts(shippingMethodId, form.districtIds);
   }
 
-  // Before `rates/:shippingRateId`, which would take `districts` as an id.
-  @Put('rates/districts')
-  @ResponseMessage('District rates saved')
+  @Get('districts')
+  @ResponseMessage('Districts')
   @ApiOperation({
-    summary: 'Set one rate for many districts',
-    description: `${ADMIN_NOTE} Creates or replaces the district rate (\`cityId\` null) of the method in every district sent; other districts and the default rate are untouched. Area rates keep applying before the district rate unless \`removeAreaRates\` is true. Nothing is saved when the method or any district is invalid. Repeating the request is safe.`,
+    summary: 'Districts and their shipping method',
+    description: `${ADMIN_NOTE} Every district, published or not. Filter by method, or \`unmapped=true\`.`,
   })
-  @ApiOkResponse({ type: AdminDistrictRatesResponseDto })
-  @BAD_REQUEST_DOCS
-  setDistrictRates(
-    @Body() form: DistrictRatesFormDto,
-  ): Promise<AdminDistrictRatesDto> {
-    return this.shipping.setDistrictRates(form);
+  @ApiOkResponse({ type: AdminShippingDistrictListResponseDto })
+  listDistricts(
+    @Query() query: AdminShippingDistrictListQueryDto,
+  ): Promise<AdminShippingDistrictDto[]> {
+    return this.shipping.listDistricts(query);
   }
 
-  @Put('rates/:shippingRateId')
-  @ResponseMessage('Shipping rate saved')
+  @Delete('districts/:districtId')
+  @ResponseMessage('District mapping removed')
   @ApiOperation({
-    summary: 'Replace a shipping rate',
-    description: `${ADMIN_NOTE} ${RATE_RULES}`,
+    summary: "Remove a district's shipping method",
+    description: `${ADMIN_NOTE} Customers in the district cannot check out until it has one again.`,
   })
-  @idParam(RATE_ID)
-  @ApiOkResponse({ type: AdminShippingRateResponseDto })
-  @BAD_REQUEST_DOCS
-  @RATE_CONFLICT_DOCS
-  @notFoundDocs('shipping rate')
-  updateRate(
-    @Param(RATE_ID, ParsePositiveIntPipe) shippingRateId: number,
-    @Body() form: ShippingRateFormDto,
-  ): Promise<AdminShippingRateDto> {
-    return this.shipping.updateRate(shippingRateId, form);
-  }
-
-  @Delete('rates/:shippingRateId')
-  @ResponseMessage('Shipping rate deleted')
-  @ApiOperation({ summary: 'Delete a shipping rate', description: ADMIN_NOTE })
-  @idParam(RATE_ID)
+  @idParam(DISTRICT_ID)
   @ApiOkResponse({ type: AdminEmptyResponseDto })
-  @notFoundDocs('shipping rate')
-  async deleteRate(
-    @Param(RATE_ID, ParsePositiveIntPipe) shippingRateId: number,
+  @notFoundDocs('mapping')
+  async removeDistrict(
+    @Param(DISTRICT_ID, ParsePositiveIntPipe) districtId: number,
   ): Promise<null> {
-    await this.shipping.deleteRate(shippingRateId);
+    await this.shipping.removeDistrict(districtId);
     return null;
   }
 }

@@ -28,8 +28,10 @@ import {
   EmailSender,
   type OutgoingEmail,
 } from '../../../src/modules/email/email-sender.js';
-import { ShippingMethodRepository } from '../../../src/modules/shipping/shipping-method.repository.js';
-import { ShippingRateRepository } from '../../../src/modules/shipping/shipping-rate.repository.js';
+import {
+  districtShippingMethods,
+  shippingMethods,
+} from '../../../src/database/schema/shipping.js';
 import {
   SEED_CITIES,
   SEED_DISTRICTS,
@@ -197,24 +199,19 @@ export class TestApp {
     await ids.ensureAtLeast(ID_SEQUENCES.DISTRICT, DHAKA);
     await ids.ensureAtLeast(ID_SEQUENCES.CITY, MIRPUR);
 
-    const { shippingMethodId } = await this.app
-      .get(ShippingMethodRepository)
-      .create({
-        name: 'Standard delivery',
-        description: null,
-        displayOrder: 0,
-        active: true,
-      });
-    await this.app.get(ShippingRateRepository).create({
-      shippingMethodId,
-      districtId: null,
-      cityId: null,
-      rate: 60,
+    await this.db.insert(shippingMethods).values({
+      shippingMethodId: 1,
+      name: 'Standard delivery',
+      charge: 60,
     });
+    await this.db
+      .insert(districtShippingMethods)
+      .values({ districtId: DHAKA, shippingMethodId: 1 });
+    await ids.ensureAtLeast(ID_SEQUENCES.SHIPPING_METHOD, 1);
   }
 
   call(
-    method: 'get' | 'post' | 'put' | 'delete',
+    method: 'get' | 'post' | 'put' | 'patch' | 'delete',
     path: string,
     { token, deviceId = DEVICE_ID }: { token?: string; deviceId?: string } = {},
   ): request.Test {
@@ -282,25 +279,53 @@ export class TestApp {
     });
   }
 
+  /** A shipping quote for the customer's address, or null if refused. */
+  async quote(token: string, addressId: unknown = 1): Promise<string | null> {
+    const res = await this.call('post', '/checkout/shipping-quote', {
+      token,
+    }).send({ Data: { ShippingAddressId: addressId } });
+    const body = res.body as { Data: { ShippingQuote?: string } | null };
+    return body.Data?.ShippingQuote ?? null;
+  }
+
   /**
-   * Places the cart's order with cash on delivery to the first address;
-   * `change` replaces or adds form fields.
+   * Places the cart's order with cash on delivery to the first address, with
+   * a quote taken just before; `change` replaces or adds form fields.
    */
   confirm(
     token: string,
     idempotencyKey: string,
     change: Record<string, unknown> = {},
-  ): request.Test {
+  ): Promise<request.Response> & {
+    expect(check: (res: request.Response) => void): Promise<request.Response>;
+  } {
+    const sent = this.sendConfirmation(token, idempotencyKey, change);
+    return Object.assign(sent, {
+      async expect(check: (res: request.Response) => void) {
+        const res = await sent;
+        check(res);
+        return res;
+      },
+    });
+  }
+
+  private async sendConfirmation(
+    token: string,
+    idempotencyKey: string,
+    change: Record<string, unknown>,
+  ): Promise<request.Response> {
+    const form = {
+      ShippingAddressId: 1,
+      PaymentMethod: 'Payments.CashOnDelivery',
+      ...change,
+    };
+    const ShippingQuote =
+      'ShippingQuote' in change
+        ? change.ShippingQuote
+        : await this.quote(token, form.ShippingAddressId);
     return this.call('post', '/checkout/confirm', { token })
       .set('Idempotency-Key', idempotencyKey)
-      .send({
-        Data: {
-          ShippingAddressId: 1,
-          ShippingMethodId: 1,
-          PaymentMethod: 'Payments.CashOnDelivery',
-          ...change,
-        },
-      });
+      .send({ Data: { ...form, ShippingQuote } });
   }
 
   /** The login form as the app sends it, filled in with email and password. */

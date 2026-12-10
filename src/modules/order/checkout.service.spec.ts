@@ -34,7 +34,9 @@ import {
   DEFAULT_STORE_SETTINGS,
   type StoreSettings,
 } from '../settings/store-settings.js';
-import { ShippingService } from '../shipping/shipping.service.js';
+import { ShippingResolverService } from '../shipping/shipping-resolver.service.js';
+import { ShippingException } from '../shipping/shipping.errors.js';
+import { ShippingQuoteService } from './shipping-quote.service.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import type { StoredCartLine } from '../shopping-cart/shopping-cart.repository.js';
 import {
@@ -100,6 +102,14 @@ const notebookLine: StoredCartLine = {
   quantity: 3,
 };
 
+const insideDhaka = {
+  shippingMethodId: 1,
+  name: 'Standard delivery',
+  description: null,
+  charge: 60,
+  priceVersion: 1,
+};
+
 const form = (change: Partial<CheckoutFormDto> = {}): CheckoutFormDto => ({
   ShippingAddressId: 1,
   ShippingMethodId: 1,
@@ -144,10 +154,20 @@ describe('CheckoutService', () => {
       }),
     ),
   };
-  const shipping = { getOptions: vi.fn() };
+  const shipping = { resolve: vi.fn(), assertPlace: vi.fn() };
+  const quotes = new ShippingQuoteService({
+    get: () => 'unit-test-secret-of-at-least-32-bytes',
+  } as unknown as ConstructorParameters<typeof ShippingQuoteService>[0]);
   const orders = { findByIdempotencyKey: vi.fn() };
   const processing = { placeOrder: vi.fn() };
   const discounts = { forShopper: vi.fn() };
+
+  /** The form with the quote a summary would have given it. */
+  const quoted = (change: Partial<CheckoutFormDto> = {}) =>
+    form({
+      ShippingQuote: quotes.sign('customer:5', insideDhaka, now).token,
+      ...change,
+    });
 
   const summary = (caller: CheckoutCaller, change?: Partial<CheckoutFormDto>) =>
     service.summary(caller, { Data: form(change) });
@@ -159,17 +179,7 @@ describe('CheckoutService', () => {
     sessions.load.mockResolvedValue(jane);
     cart.findByOwner.mockResolvedValue([sneakerLine, notebookLine]);
     products.findPublishedByIds.mockResolvedValue([sneaker(), notebook()]);
-    shipping.getOptions.mockResolvedValue({
-      options: [
-        {
-          shippingMethodId: 1,
-          name: 'Standard delivery',
-          description: null,
-          rate: 60,
-        },
-      ],
-      freeShipping: false,
-    });
+    shipping.resolve.mockResolvedValue({ ...insideDhaka });
     orders.findByIdempotencyKey.mockResolvedValue(null);
     discounts.forShopper.mockResolvedValue({
       calculator: DiscountCalculator.NONE,
@@ -196,7 +206,8 @@ describe('CheckoutService', () => {
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: ProductRepository, useValue: products },
         { provide: DirectoryService, useValue: directory },
-        { provide: ShippingService, useValue: shipping },
+        { provide: ShippingResolverService, useValue: shipping },
+        { provide: ShippingQuoteService, useValue: quotes },
         {
           provide: PaymentService,
           useValue: new PaymentService([new CashOnDeliveryPaymentMethod()]),
@@ -252,12 +263,7 @@ describe('CheckoutService', () => {
         },
         expect.any(Date),
       );
-      expect(shipping.getOptions).toHaveBeenCalledWith({
-        items: [{ isFreeShipping: true }, { isFreeShipping: false }],
-        subTotal: 3260,
-        districtId: 14,
-        cityId: 6,
-      });
+      expect(shipping.resolve).toHaveBeenCalledWith(14, 6);
       expect(cart.findByOwner).toHaveBeenCalledWith(
         { key: 'customer:5', customerId: 5, deviceId: 'device-1' },
         'ShoppingCart',
@@ -321,12 +327,9 @@ describe('CheckoutService', () => {
       );
 
       // The address book is for signed-in customers.
-      const error = await errorOf(summary(guest));
-      expect((error as BadRequestException).getResponse()).toEqual({
-        message: 'Validation failed',
-        errors: [
-          'Data.ShippingAddressId needs a signed-in customer; send Data.ShippingAddress',
-        ],
+      await expect(summary(guest)).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'ADDRESS_ACCESS_DENIED' },
       });
     });
 
@@ -350,11 +353,8 @@ describe('CheckoutService', () => {
           ],
         ],
         [
-          { ShippingAddress: wholeAddress, BillingAddressId: 9 },
-          [
-            'Send Data.ShippingAddressId or Data.ShippingAddress, not both',
-            'Data.BillingAddressId: there is no address 9 in your address book',
-          ],
+          { ShippingAddress: wholeAddress },
+          ['Send Data.ShippingAddressId or Data.ShippingAddress, not both'],
         ],
         [
           {
@@ -380,17 +380,24 @@ describe('CheckoutService', () => {
       }
     });
 
-    it('refuses an address book address whose place is no longer delivered to', async () => {
-      directory.addressChoices.mockResolvedValueOnce({
-        districts: [{ id: 14, name: 'Dhaka' }],
-        cities: [],
-      });
+    it('reports a delivery place that cannot be served by its code', async () => {
+      shipping.assertPlace.mockRejectedValueOnce(
+        new ShippingException('AREA_INACTIVE', 'Area Mirpur is closed'),
+      );
 
-      const error = await errorOf(summary(signedIn, { ShippingAddressId: 2 }));
-      expect((error as BadRequestException).getResponse()).toMatchObject({
-        errors: [
-          'Data.ShippingAddressId: address 2 is no longer valid; edit it or choose another',
-        ],
+      await expect(summary(signedIn)).rejects.toMatchObject({
+        status: 422,
+        response: { code: 'AREA_INACTIVE' },
+      });
+      expect(shipping.assertPlace).toHaveBeenCalledWith(14, 6);
+    });
+
+    it('answers 404 for an address that is not in the book', async () => {
+      await expect(
+        summary(signedIn, { ShippingAddressId: 9 }),
+      ).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'ADDRESS_NOT_FOUND' },
       });
     });
 
@@ -408,7 +415,7 @@ describe('CheckoutService', () => {
           'Product 1009: This product is no longer available',
         ],
       });
-      expect(shipping.getOptions).not.toHaveBeenCalled();
+      expect(shipping.resolve).not.toHaveBeenCalled();
     });
 
     it("refuses a subtotal below the store's minimum", async () => {
@@ -421,14 +428,21 @@ describe('CheckoutService', () => {
       });
     });
 
-    it('refuses a shipping method that does not deliver to the address', async () => {
-      const error = await errorOf(summary(signedIn, { ShippingMethodId: 2 }));
-      expect((error as BadRequestException).getResponse()).toEqual({
-        message: 'Validation failed',
-        errors: [
-          'Data.ShippingMethodId must be a shipping method that delivers to the address',
-        ],
-      });
+    it('ignores a shipping method the client asks for', async () => {
+      const res = await summary(signedIn, { ShippingMethodId: 2 });
+
+      expect(res.Data).toMatchObject({ ShippingMethodId: 1, Shipping: 60 });
+    });
+
+    it('gives a quote for the shipping it shows', async () => {
+      const res = await service.summary(signedIn, { Data: form() }, now);
+
+      expect(res.Data.ShippingQuoteExpiresAt).toEqual(
+        new Date(now.getTime() + 15 * 60 * 1000),
+      );
+      expect(() =>
+        quotes.verify(res.Data.ShippingQuote, 'customer:5', insideDhaka, now),
+      ).not.toThrow();
     });
 
     it("takes the shopper's discounts off the products, the subtotal, shipping and the total", async () => {
@@ -501,71 +515,27 @@ describe('CheckoutService', () => {
           },
         ],
       });
-      // Free shipping looks at the subtotal after its discount.
-      expect(shipping.getOptions).toHaveBeenCalledWith(
-        expect.objectContaining({ subTotal: 3124 }),
-      );
-    });
-
-    it('uses the first method that delivers when none is chosen', async () => {
-      shipping.getOptions.mockResolvedValue({
-        options: [
-          { shippingMethodId: 3, name: 'Courier', description: null, rate: 80 },
-          {
-            shippingMethodId: 1,
-            name: 'Standard',
-            description: null,
-            rate: 60,
-          },
-        ],
-        freeShipping: false,
-      });
-
-      for (const ShippingMethodId of [undefined, null]) {
-        const res = await summary(signedIn, { ShippingMethodId });
-        expect(res.Data).toMatchObject({
-          ShippingMethodId: 3,
-          ShippingMethodName: 'Courier',
-          Shipping: 80,
-        });
-      }
-      const res = await summary(signedIn, { ShippingMethodId: 1 });
-      expect(res.Data).toMatchObject({ ShippingMethodId: 1, Shipping: 60 });
-    });
-
-    it('refuses the order when no method delivers to the address', async () => {
-      shipping.getOptions.mockResolvedValue({
-        options: [],
-        freeShipping: false,
-      });
-
-      await expect(
-        summary(signedIn, { ShippingMethodId: undefined }),
-      ).rejects.toMatchObject({
-        response: {
-          errors: ['No shipping method delivers to the address'],
-        },
-      });
     });
 
     it('charges no shipping when the order ships free', async () => {
-      shipping.getOptions.mockResolvedValue({
-        options: [
-          {
-            shippingMethodId: 1,
-            name: 'Standard delivery',
-            description: null,
-            rate: 0,
-          },
-        ],
-        freeShipping: true,
-      });
+      settings.freeShippingOverAmount = 3000;
 
       const res = await summary(signedIn);
       expect(res.Data).toMatchObject({
         IsFreeShipping: true,
         Shipping: 0,
         OrderTotal: 3280,
+      });
+    });
+
+    it('blocks checkout when the district has no method', async () => {
+      shipping.resolve.mockRejectedValue(
+        new ShippingException('SHIPPING_NOT_CONFIGURED', 'none'),
+      );
+
+      await expect(summary(signedIn)).rejects.toMatchObject({
+        status: 422,
+        response: { code: 'SHIPPING_NOT_CONFIGURED' },
       });
     });
   });
@@ -577,7 +547,7 @@ describe('CheckoutService', () => {
 
       const res = await service.confirm(
         signedIn,
-        { Data: form() },
+        { Data: quoted() },
         'checkout-0001',
         now,
       );
@@ -611,7 +581,7 @@ describe('CheckoutService', () => {
         coupons: [],
       });
 
-      await service.confirm(signedIn, { Data: form() }, 'checkout-0001', now);
+      await service.confirm(signedIn, { Data: quoted() }, 'checkout-0001', now);
       expect(discounts.forShopper).toHaveBeenCalledWith(expect.anything(), now);
       expect(processing.placeOrder).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -643,7 +613,7 @@ describe('CheckoutService', () => {
 
       const res = await service.confirm(
         signedIn,
-        { Data: form() },
+        { Data: quoted() },
         'checkout-0001',
         now,
       );
@@ -659,7 +629,7 @@ describe('CheckoutService', () => {
       const error = await errorOf(
         service.confirm(
           signedIn,
-          { Data: { ...form(), ShippingMethodId: 2 } },
+          { Data: { ...quoted(), ShippingMethodId: 2 } },
           'checkout-0001',
           now,
         ),
@@ -678,7 +648,7 @@ describe('CheckoutService', () => {
 
       const res = await service.confirm(
         signedIn,
-        { Data: form() },
+        { Data: quoted() },
         'checkout-0001',
         now,
       );
@@ -691,7 +661,7 @@ describe('CheckoutService', () => {
       cart.findByOwner.mockResolvedValue([]);
 
       const error = await errorOf(
-        service.confirm(signedIn, { Data: form() }, 'checkout-0001', now),
+        service.confirm(signedIn, { Data: quoted() }, 'checkout-0001', now),
       );
       expect((error as BadRequestException).getResponse()).toMatchObject({
         message: 'Your shopping cart is empty',
@@ -705,7 +675,7 @@ describe('CheckoutService', () => {
       const error = await errorOf(
         service.confirm(
           signedIn,
-          { Data: { ...form(), ExpectedTotal: 3300 } },
+          { Data: { ...quoted(), ExpectedTotal: 3300 } },
           'checkout-0001',
           now,
         ),
@@ -722,16 +692,54 @@ describe('CheckoutService', () => {
 
       await service.confirm(
         signedIn,
-        { Data: { ...form(), ExpectedTotal: 3340 } },
+        { Data: { ...quoted(), ExpectedTotal: 3340 } },
         'checkout-0001',
         now,
       );
       expect(processing.placeOrder).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      [undefined, {}, 400, 'SHIPPING_QUOTE_REQUIRED'],
+      ['forged.token', {}, 400, 'SHIPPING_QUOTE_INVALID'],
+      ['quote', { charge: 90, priceVersion: 2 }, 409, 'SHIPPING_PRICE_CHANGED'],
+      ['quote', { shippingMethodId: 2 }, 409, 'SHIPPING_METHOD_CHANGED'],
+    ])(
+      'places nothing with the quote %s when shipping is %o',
+      async (token, change, status, code) => {
+        const ShippingQuote =
+          token === 'quote' ? quoted().ShippingQuote : token;
+        shipping.resolve.mockResolvedValue({ ...insideDhaka, ...change });
+
+        await expect(
+          service.confirm(
+            signedIn,
+            { Data: form({ ShippingQuote }) },
+            'checkout-0001',
+            now,
+          ),
+        ).rejects.toMatchObject({ status, response: { code } });
+        expect(processing.placeOrder).not.toHaveBeenCalled();
+      },
+    );
+
+    it('places nothing with an expired quote, and sends a new one', async () => {
+      const later = new Date(now.getTime() + 15 * 60 * 1000);
+
+      await expect(
+        service.confirm(signedIn, { Data: quoted() }, 'checkout-0001', later),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: {
+          code: 'SHIPPING_QUOTE_EXPIRED',
+          data: { ShippingQuote: expect.any(String) as unknown },
+        },
+      });
+    });
+
     it('requires a well-formed idempotency key', async () => {
       const error = await errorOf(
-        service.confirm(signedIn, { Data: form() }, undefined, now),
+        service.confirm(signedIn, { Data: quoted() }, undefined, now),
       );
       expect((error as BadRequestException).getResponse()).toEqual({
         message: 'Validation failed',

@@ -464,9 +464,8 @@ A full address book is a `400` with `Message: "Your address book is full"`.
 
 ## 7. Delivery charge
 
-There is no separate shipping estimate (`/shoppingcart/estimateshipping` was removed). Call
-`POST /checkout/summary` with the delivery address: `Data.Shipping` is the charge for its district and
-area.
+The district of the delivery address decides the shipping method and charge, and confirming needs a
+shipping quote: see [storefront-mobile-shipping-api.md](storefront-mobile-shipping-api.md).
 
 ## 8. Checkout and orders
 

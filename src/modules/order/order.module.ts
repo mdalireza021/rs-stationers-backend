@@ -21,6 +21,7 @@ import { OrderController } from './order.controller.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { OrderRepository } from './order.repository.js';
 import { OrderService } from './order.service.js';
+import { ShippingQuoteService } from './shipping-quote.service.js';
 
 /** Checkout, the customer's orders and the admin order API. */
 @Module({
@@ -52,6 +53,7 @@ import { OrderService } from './order.service.js';
     OrderEditService,
     OrderProcessingService,
     OrderRepository,
+    ShippingQuoteService,
     TransactionRunner,
   ],
 })

@@ -1,6 +1,7 @@
 import type { Customer } from '../customer/schemas/customer.schema.js';
 import type { PaymentMethod } from '../payment/payment-method.js';
 import type { OrderTotals } from '../pricing/order-totals.js';
+import type { ResolvedShipping } from '../shipping/shipping-resolver.service.js';
 import type { CartOwner } from '../shopping-cart/cart-owner.js';
 import type {
   OrderAddress,
@@ -26,7 +27,8 @@ export interface CheckoutPlan {
   lines: PlannedLine[];
   shippingAddress: OrderAddress;
   billingAddress: OrderAddress;
-  shippingMethod: { shippingMethodId: number; name: string };
+  /** The district's method, at its charge before free shipping. */
+  shipping: ResolvedShipping;
   freeShipping: boolean;
   paymentMethod: PaymentMethod;
   totals: OrderTotals;

@@ -1,288 +1,340 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { totalPages } from '../../common/paging.js';
-import { DirectoryService } from '../directory/directory.service.js';
+import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
+import {
+  type Transaction,
+  TransactionRunner,
+} from '../../database/transaction-runner.js';
+import { DirectoryRepository } from '../directory/directory.repository.js';
 import type {
-  AdminDistrictRatesDto,
+  AdminShippingDistrictDto,
+  AdminShippingDistrictListQueryDto,
+  AdminShippingMethodDetailsDto,
   AdminShippingMethodDto,
-  AdminShippingRateDto,
-  AdminShippingRateListQueryDto,
-  AdminShippingRatePageDto,
-  DistrictRatesFormDto,
+  AdminShippingPriceDto,
+  ShippingChargeFormDto,
+  ShippingMethodCreateDto,
   ShippingMethodFormDto,
-  ShippingRateFormDto,
 } from './dto/admin-shipping.dto.js';
 import type { ShippingMethod } from './schemas/shipping-method.schema.js';
-import type { ShippingRate } from './schemas/shipping-rate.schema.js';
 import {
-  type ShippingMethodInput,
+  DuplicateShippingMethodNameError,
   ShippingMethodRepository,
 } from './shipping-method.repository.js';
-import {
-  DuplicateShippingRateError,
-  type ShippingRateInput,
-  ShippingRateRepository,
-} from './shipping-rate.repository.js';
+import { ShippingErrorCode, ShippingException } from './shipping.errors.js';
 
-export const RATE_NOT_VALID_MESSAGE = 'The shipping rate is not valid';
-export const RATE_EXISTS_MESSAGE = 'The place already has a rate';
-
-/** Shipping methods and rates for administrators. */
+/** Shipping methods, their charges and districts, for administrators. */
 @Injectable()
 export class ShippingAdminService {
   constructor(
     private readonly methods: ShippingMethodRepository,
-    private readonly rates: ShippingRateRepository,
-    private readonly directory: DirectoryService,
+    private readonly directory: DirectoryRepository,
+    private readonly transactions: TransactionRunner,
   ) {}
 
-  /** Every method, active or not, in display order. */
-  async listMethods(): Promise<AdminShippingMethodDto[]> {
-    return (await this.methods.findAll()).map(toAdminMethodDto);
+  async listMethods(
+    includeArchived: boolean,
+  ): Promise<AdminShippingMethodDto[]> {
+    const [methods, mappings] = await Promise.all([
+      this.methods.findAll(includeArchived),
+      this.methods.findMappings(),
+    ]);
+    return methods.map((method) =>
+      toMethodDto(
+        method,
+        mappings.filter((m) => m.shippingMethodId === method.shippingMethodId)
+          .length,
+      ),
+    );
   }
 
   /** @throws NotFoundException when there is no such method. */
-  async getMethod(shippingMethodId: number): Promise<AdminShippingMethodDto> {
-    const method = await this.methods.findById(shippingMethodId);
-    if (!method) throw notFound('shipping method', shippingMethodId);
-    return toAdminMethodDto(method);
+  async getMethod(
+    shippingMethodId: number,
+  ): Promise<AdminShippingMethodDetailsDto> {
+    const [method, mappings] = await Promise.all([
+      this.methods.findById(shippingMethodId),
+      this.methods.findMappings(),
+    ]);
+    if (!method) throw methodNotFound(shippingMethodId);
+    const districtIds = mappings
+      .filter((m) => m.shippingMethodId === shippingMethodId)
+      .map((m) => m.districtId);
+    return { ...toMethodDto(method, districtIds.length), districtIds };
   }
 
+  /** @throws ShippingException when the name is taken. */
   async createMethod(
-    form: ShippingMethodFormDto,
-  ): Promise<AdminShippingMethodDto> {
-    return toAdminMethodDto(await this.methods.create(toMethodInput(form)));
+    form: ShippingMethodCreateDto,
+    adminId: number,
+  ): Promise<AdminShippingMethodDetailsDto> {
+    const shippingMethodId = await this.methods.nextId();
+    const method = await this.write(async (tx) => {
+      const created = await this.methods.create(
+        shippingMethodId,
+        { ...toDetails(form), charge: form.charge },
+        tx,
+      );
+      await this.methods.addPriceChange(
+        {
+          shippingMethodId,
+          priceVersion: created.priceVersion,
+          previousCharge: null,
+          charge: created.charge,
+          changedByCustomerId: adminId,
+        },
+        tx,
+      );
+      return created;
+    });
+    return { ...toMethodDto(method, 0), districtIds: [] };
   }
 
   /**
-   * Replaces the method; anything left out takes its default.
-   * @throws NotFoundException when there is no such method.
+   * Replaces the name, description, display order and active flag; the charge
+   * has its own route.
    */
   async updateMethod(
     shippingMethodId: number,
     form: ShippingMethodFormDto,
-  ): Promise<AdminShippingMethodDto> {
-    const method = await this.methods.update(
-      shippingMethodId,
-      toMethodInput(form),
-    );
-    if (!method) throw notFound('shipping method', shippingMethodId);
-    return toAdminMethodDto(method);
+  ): Promise<AdminShippingMethodDetailsDto> {
+    await this.change(shippingMethodId, async (_method, tx) => {
+      await this.methods.update(shippingMethodId, toDetails(form), tx);
+    });
+    return this.getMethod(shippingMethodId);
+  }
+
+  async setActive(
+    shippingMethodId: number,
+    active: boolean,
+  ): Promise<AdminShippingMethodDetailsDto> {
+    await this.change(shippingMethodId, async (_method, tx) => {
+      await this.methods.update(shippingMethodId, { active }, tx);
+    });
+    return this.getMethod(shippingMethodId);
   }
 
   /**
-   * Deletes the method and its rates. Orders keep the name of the method
-   * they were shipped with. To stop offering it for a while, deactivate it.
-   * @throws NotFoundException when there is no such method.
+   * Sets a new charge, keeping the old one in the history and raising the
+   * price version. The same charge again changes nothing.
+   * @throws ShippingException SHIPPING_PRICE_CHANGED when
+   *   `expectedPriceVersion` is not the version now.
    */
-  async deleteMethod(shippingMethodId: number): Promise<void> {
-    if (!(await this.methods.delete(shippingMethodId))) {
-      throw notFound('shipping method', shippingMethodId);
-    }
-    await this.rates.deleteByMethod(shippingMethodId);
-  }
-
-  async listRates(
-    query: AdminShippingRateListQueryDto,
-  ): Promise<AdminShippingRatePageDto> {
-    const page = await this.rates.findPage(
-      {
-        shippingMethodId: query.shippingMethodId,
-        districtId: query.districtId,
-      },
-      { pageNumber: query.pageNumber, pageSize: query.pageSize },
-    );
-    return {
-      items: page.items.map(toAdminRateDto),
-      pageNumber: query.pageNumber,
-      pageSize: query.pageSize,
-      totalCount: page.totalCount,
-      totalPages: totalPages(page.totalCount, query.pageSize),
-    };
-  }
-
-  /** @throws NotFoundException when there is no such rate. */
-  async getRate(shippingRateId: number): Promise<AdminShippingRateDto> {
-    const rate = await this.rates.findById(shippingRateId);
-    if (!rate) throw notFound('shipping rate', shippingRateId);
-    return toAdminRateDto(rate);
-  }
-
-  /**
-   * @throws BadRequestException when the method does not exist, or the place
-   * is not a published district and one of its published cities.
-   * @throws ConflictException when the method already has a rate there.
-   */
-  async createRate(form: ShippingRateFormDto): Promise<AdminShippingRateDto> {
-    const input = await this.validRate(form);
-    return toAdminRateDto(
-      await this.withConflictHandling(() => this.rates.create(input)),
-    );
-  }
-
-  /**
-   * Replaces the rate.
-   * @throws NotFoundException when there is no such rate.
-   * @throws BadRequestException as `createRate`.
-   * @throws ConflictException when another rate has the method and place.
-   */
-  async updateRate(
-    shippingRateId: number,
-    form: ShippingRateFormDto,
-  ): Promise<AdminShippingRateDto> {
-    if (!(await this.rates.findById(shippingRateId))) {
-      throw notFound('shipping rate', shippingRateId);
-    }
-    const input = await this.validRate(form);
-    const rate = await this.withConflictHandling(() =>
-      this.rates.update(shippingRateId, input),
-    );
-    // Deleted by another request since it was read.
-    if (!rate) throw notFound('shipping rate', shippingRateId);
-    return toAdminRateDto(rate);
-  }
-
-  /**
-   * Sets one rate for many districts of a method at once.
-   * @throws BadRequestException, saving nothing, when the method does not
-   * exist or any district is not published.
-   */
-  async setDistrictRates(
-    form: DistrictRatesFormDto,
-  ): Promise<AdminDistrictRatesDto> {
-    const { shippingMethodId, districtIds, rate } = form;
-    const [method, choices] = await Promise.all([
-      this.methods.findById(shippingMethodId),
-      this.directory.addressChoices(null),
-    ]);
-    const errors: string[] = [];
-    if (!method) {
-      errors.push(`There is no shipping method with id ${shippingMethodId}`);
-    }
-    const published = new Set(choices.districts.map((d) => d.id));
-    for (const districtId of districtIds) {
-      if (!published.has(districtId)) {
-        errors.push(`District ${districtId} is not a published district`);
-      }
-    }
-    if (errors.length) {
-      throw new BadRequestException({
-        message: RATE_NOT_VALID_MESSAGE,
-        errors,
-      });
-    }
-
-    // The district rates first: an area is never left without a price.
-    const rates = await this.rates.upsertDistrictRates(
-      shippingMethodId,
-      districtIds,
-      rate,
-    );
-    const removedAreaRates = form.removeAreaRates
-      ? await this.rates.deleteCityRates(shippingMethodId, districtIds)
-      : 0;
-    return { rates: rates.map(toAdminRateDto), removedAreaRates };
-  }
-
-  /** @throws NotFoundException when there is no such rate. */
-  async deleteRate(shippingRateId: number): Promise<void> {
-    if (!(await this.rates.delete(shippingRateId))) {
-      throw notFound('shipping rate', shippingRateId);
-    }
-  }
-
-  /** The rate to save, or a 400 listing every problem. */
-  private async validRate(
-    form: ShippingRateFormDto,
-  ): Promise<ShippingRateInput> {
-    const { shippingMethodId, districtId, cityId } = form;
-    const errors: string[] = [];
-    if (!(await this.methods.findById(shippingMethodId))) {
-      errors.push(`There is no shipping method with id ${shippingMethodId}`);
-    }
-    if (districtId === null) {
-      if (cityId !== null) errors.push('cityId needs a districtId');
-    } else {
-      const choices = await this.directory.addressChoices(districtId);
-      if (!choices.districts.some((d) => d.id === districtId)) {
-        errors.push('districtId must be a published district');
-      } else if (
-        cityId !== null &&
-        !choices.cities.some((c) => c.id === cityId)
+  async setCharge(
+    shippingMethodId: number,
+    { charge, expectedPriceVersion }: ShippingChargeFormDto,
+    adminId: number,
+  ): Promise<AdminShippingMethodDetailsDto> {
+    await this.change(shippingMethodId, async (method, tx) => {
+      if (
+        expectedPriceVersion !== undefined &&
+        expectedPriceVersion !== method.priceVersion
       ) {
-        errors.push('cityId must be a published city of the district');
+        throw new ShippingException(
+          ShippingErrorCode.PriceChanged,
+          `The charge was changed meanwhile; it is at version ${method.priceVersion}`,
+        );
       }
-    }
-    if (errors.length) {
-      throw new BadRequestException({
-        message: RATE_NOT_VALID_MESSAGE,
-        errors,
-      });
-    }
-    return { shippingMethodId, districtId, cityId, rate: form.rate };
+      if (charge === method.charge) return;
+      const priceVersion = method.priceVersion + 1;
+      await this.methods.update(shippingMethodId, { charge, priceVersion }, tx);
+      await this.methods.addPriceChange(
+        {
+          shippingMethodId,
+          priceVersion,
+          previousCharge: method.charge,
+          charge,
+          changedByCustomerId: adminId,
+        },
+        tx,
+      );
+    });
+    return this.getMethod(shippingMethodId);
   }
 
-  private async withConflictHandling<T>(action: () => Promise<T>): Promise<T> {
+  async priceHistory(
+    shippingMethodId: number,
+  ): Promise<AdminShippingPriceDto[]> {
+    if (!(await this.methods.findById(shippingMethodId))) {
+      throw methodNotFound(shippingMethodId);
+    }
+    const history = await this.methods.findPriceHistory(shippingMethodId);
+    return history.map((entry) => ({
+      priceVersion: entry.priceVersion,
+      previousCharge: entry.previousCharge,
+      charge: entry.charge,
+      changedByCustomerId: entry.changedByCustomerId,
+      createdAt: entry.createdAt,
+    }));
+  }
+
+  /**
+   * Archives the method for good; archiving it again does nothing.
+   * @throws ShippingException SHIPPING_METHOD_IN_USE while it has districts.
+   */
+  async archive(shippingMethodId: number): Promise<void> {
+    await this.write(async (tx) => {
+      const method = await this.methods.findById(
+        shippingMethodId,
+        tx,
+        'update',
+      );
+      if (!method) throw methodNotFound(shippingMethodId);
+      if (method.archivedAt) return;
+      const districts = await this.methods.countMappings(shippingMethodId, tx);
+      if (districts > 0) {
+        throw new ShippingException(
+          ShippingErrorCode.MethodInUse,
+          `Remove its ${districts} district(s) before archiving ${method.name}`,
+        );
+      }
+      await this.methods.update(
+        shippingMethodId,
+        { active: false, archivedAt: new Date() },
+        tx,
+      );
+    });
+  }
+
+  /** Every district, published or not, with the method delivering to it. */
+  async listDistricts(
+    query: AdminShippingDistrictListQueryDto,
+  ): Promise<AdminShippingDistrictDto[]> {
+    const [districts, mappings, methods] = await Promise.all([
+      this.directory.findAllDistricts(),
+      this.methods.findMappings(),
+      this.methods.findAll(true),
+    ]);
+    const methodOf = new Map(
+      mappings.map((m) => [
+        m.districtId,
+        methods.find((x) => x.shippingMethodId === m.shippingMethodId),
+      ]),
+    );
+    return districts
+      .map((district) => {
+        const method = methodOf.get(district.districtId);
+        return {
+          districtId: district.districtId,
+          name: district.name,
+          published: district.published,
+          shippingMethodId: method?.shippingMethodId ?? null,
+          shippingMethodName: method?.name ?? null,
+          charge: method?.charge ?? null,
+        };
+      })
+      .filter(
+        (district) =>
+          (query.shippingMethodId === undefined ||
+            district.shippingMethodId === query.shippingMethodId) &&
+          (query.unmapped !== 'true' || district.shippingMethodId === null),
+      );
+  }
+
+  /**
+   * Gives these districts the method, taking over any other mapping they
+   * had; the method's other districts stay.
+   * @throws BadRequestException, saving nothing, for an unknown district.
+   */
+  async assignDistricts(
+    shippingMethodId: number,
+    districtIds: readonly number[],
+  ): Promise<AdminShippingMethodDetailsDto> {
+    const known = new Set(
+      (await this.directory.findAllDistricts()).map((d) => d.districtId),
+    );
+    const unknown = districtIds.filter((id) => !known.has(id));
+    if (unknown.length > 0) {
+      throw new BadRequestException({
+        message: VALIDATION_ERROR_MESSAGE,
+        errors: unknown.map((id) => `There is no district with id ${id}`),
+      });
+    }
+    await this.change(shippingMethodId, async (_method, tx) => {
+      await this.methods.assignDistricts(shippingMethodId, districtIds, tx);
+    });
+    return this.getMethod(shippingMethodId);
+  }
+
+  /** @throws NotFoundException when the district has no method. */
+  async removeDistrict(districtId: number): Promise<void> {
+    if (!(await this.methods.removeMapping(districtId))) {
+      throw new NotFoundException({
+        message: 'Mapping not found',
+        errors: [`District ${districtId} has no shipping method`],
+      });
+    }
+  }
+
+  /**
+   * Runs a change to a method that is not archived, with its row locked, so
+   * changes to one method happen one after another.
+   */
+  private change(
+    shippingMethodId: number,
+    work: (method: ShippingMethod, tx: Transaction) => Promise<void>,
+  ): Promise<void> {
+    return this.write(async (tx) => {
+      const method = await this.methods.findById(
+        shippingMethodId,
+        tx,
+        'update',
+      );
+      if (!method) throw methodNotFound(shippingMethodId);
+      if (method.archivedAt) {
+        throw new ShippingException(
+          ShippingErrorCode.MethodArchived,
+          `${method.name} is archived and cannot change`,
+        );
+      }
+      await work(method, tx);
+    });
+  }
+
+  private async write<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
     try {
-      return await action();
+      return await this.transactions.run(work);
     } catch (error) {
-      if (error instanceof DuplicateShippingRateError) {
-        throw new ConflictException({
-          message: RATE_EXISTS_MESSAGE,
-          errors: [
-            `Shipping method ${error.input.shippingMethodId} already has a rate ${placeOf(error.input)}`,
-          ],
-        });
+      if (error instanceof DuplicateShippingMethodNameError) {
+        throw new ShippingException(
+          ShippingErrorCode.MethodNameInUse,
+          `Another shipping method is named ${error.name}`,
+        );
       }
       throw error;
     }
   }
 }
 
-const placeOf = ({
-  districtId,
-  cityId,
-}: Pick<ShippingRateInput, 'districtId' | 'cityId'>): string =>
-  districtId === null
-    ? 'by default'
-    : cityId === null
-      ? `for district ${districtId}`
-      : `for city ${cityId} of district ${districtId}`;
-
-const notFound = (
-  kind: 'shipping method' | 'shipping rate',
-  id: number,
-): NotFoundException =>
+const methodNotFound = (id: number): NotFoundException =>
   new NotFoundException({
-    message: `${kind[0].toUpperCase()}${kind.slice(1)} not found`,
-    errors: [`There is no ${kind} with id ${id}`],
+    message: 'Shipping method not found',
+    errors: [`There is no shipping method with id ${id}`],
   });
 
-const toMethodInput = (form: ShippingMethodFormDto): ShippingMethodInput => ({
+const toDetails = (form: ShippingMethodFormDto) => ({
   name: form.name,
   description: form.description || null,
   displayOrder: form.displayOrder ?? 0,
   active: form.active ?? true,
 });
 
-const toAdminMethodDto = (method: ShippingMethod): AdminShippingMethodDto => ({
+const toMethodDto = (
+  method: ShippingMethod,
+  districtCount: number,
+): AdminShippingMethodDto => ({
   shippingMethodId: method.shippingMethodId,
   name: method.name,
   description: method.description,
   displayOrder: method.displayOrder,
   active: method.active,
+  charge: method.charge,
+  priceVersion: method.priceVersion,
+  districtCount,
+  archived: method.archivedAt !== null,
+  archivedAt: method.archivedAt,
   createdAt: method.createdAt ?? null,
-});
-
-const toAdminRateDto = (rate: ShippingRate): AdminShippingRateDto => ({
-  shippingRateId: rate.shippingRateId,
-  shippingMethodId: rate.shippingMethodId,
-  districtId: rate.districtId,
-  cityId: rate.cityId,
-  rate: rate.rate,
-  createdAt: rate.createdAt ?? null,
 });

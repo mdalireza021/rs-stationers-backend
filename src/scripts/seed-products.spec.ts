@@ -9,7 +9,7 @@ import {
   products,
 } from '../database/schema/catalog.js';
 import { discounts } from '../database/schema/discount.js';
-import { shippingMethods, shippingRates } from '../database/schema/shipping.js';
+import { shippingMethods } from '../database/schema/shipping.js';
 import {
   createTestDatabase,
   type TestDatabase,
@@ -38,7 +38,6 @@ describe('applySeed', () => {
       (await db.select().from(products)).map((p) => p.productId).sort(),
     ).toEqual([1001, 1002, 1003]);
     expect((await db.select().from(shippingMethods)).length).toBe(2);
-    expect((await db.select().from(shippingRates)).length).toBe(3);
     expect((await db.select().from(discounts)).length).toBe(3);
     const sneaker = await new ProductRepository(db, ids).findById(1001);
     expect(sneaker?.combinations.length).toBeGreaterThan(0);
@@ -59,7 +58,7 @@ describe('applySeed', () => {
 
     await applySeed(db, ids, logger);
     expect((await db.select().from(products)).length).toBe(3);
-    expect((await db.select().from(shippingRates)).length).toBe(3);
+    expect((await db.select().from(shippingMethods)).length).toBe(2);
     expect(
       (await db.select().from(discounts).where(eq(discounts.discountId, 1)))[0]
         .usageCount,

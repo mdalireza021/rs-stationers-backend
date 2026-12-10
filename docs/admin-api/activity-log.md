@@ -4,9 +4,11 @@
 
 Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path                                            | What it does          | Permission          |
-| ------ | ----------------------------------------------- | --------------------- | ------------------- |
-| `GET`  | [`/admin/activity-log`](#get-adminactivity-log) | List the activity log | `ManageActivityLog` |
+| Method   | Path                                                                         | What it does              | Permission          |
+| -------- | ---------------------------------------------------------------------------- | ------------------------- | ------------------- |
+| `GET`    | [`/admin/activity-log`](#get-adminactivity-log)                              | List the activity log     | `ManageActivityLog` |
+| `DELETE` | [`/admin/activity-log`](#delete-adminactivity-log)                           | Clear the activity log    | `ManageActivityLog` |
+| `GET`    | [`/admin/activity-log/{activityLogId}`](#get-adminactivity-logactivitylogid) | Get an activity log entry | `ManageActivityLog` |
 
 ### GET /admin/activity-log
 
@@ -89,3 +91,117 @@ Every successful change made through the admin API, newest first: who made it, t
 - **400** The `deviceId` header is missing or invalid.
 - **401** The `Token` header is missing, invalid or expired.
 - **403** The customer's roles do not grant the `ManageActivityLog` permission.
+
+---
+
+### DELETE /admin/activity-log
+
+**Clear the activity log**
+
+Permission: `ManageActivityLog`.
+
+Permanently deletes every entry; it cannot be undone, so ask the administrator to confirm first. The request itself is then logged, so the log is never left without a trace of who cleared it.
+
+**Responses**
+
+- **200** Success
+
+```json
+{
+  "success": true,
+  "message": "Activity log cleared",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "deletedCount": 42
+  }
+}
+```
+
+<details><summary>Fields of <code>data</code></summary>
+
+| Field               | Type   | Rules | Description                    |
+| ------------------- | ------ | ----- | ------------------------------ |
+| `data.deletedCount` | number |       | How many entries were deleted. |
+
+</details>
+
+- **400** The `deviceId` header is missing or invalid.
+- **401** The `Token` header is missing, invalid or expired.
+- **403** The customer's roles do not grant the `ManageActivityLog` permission.
+
+---
+
+### GET /admin/activity-log/{activityLogId}
+
+**Get an activity log entry**
+
+Permission: `ManageActivityLog`.
+
+One entry with the administrator who made the change (`admin` is null if that account was deleted). Request bodies are never kept.
+
+**Parameters**
+
+| Name            | In   | Type    | Required | Rules                 | Description |
+| --------------- | ---- | ------- | -------- | --------------------- | ----------- |
+| `activityLogId` | path | integer | yes      | min 1; max 2147483647 |             |
+
+**Responses**
+
+- **200** Success
+
+```json
+{
+  "success": true,
+  "message": "Activity log entry",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "activityLogId": 31,
+    "customerId": 1,
+    "permission": "AccessAdminPanel",
+    "summary": "Ship an order",
+    "method": "POST",
+    "route": "/api/v1/admin/orders/:orderId/ship",
+    "params": {
+      "orderId": "7"
+    },
+    "query": {
+      "orderStatus": "Pending"
+    },
+    "ipAddress": "203.0.113.7",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "admin": {
+      "customerId": 1,
+      "email": "owner@example.com",
+      "firstName": "Rahim",
+      "lastName": "Uddin"
+    }
+  }
+}
+```
+
+<details><summary>Fields of <code>data</code></summary>
+
+| Field                   | Type               | Rules                                                                                                                                                                                                                                                                                                                                                                                                        | Description                                           |
+| ----------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| `data.activityLogId`    | number             |                                                                                                                                                                                                                                                                                                                                                                                                              |                                                       |
+| `data.customerId`       | number             |                                                                                                                                                                                                                                                                                                                                                                                                              | The administrator.                                    |
+| `data.permission`       | enum               | one of `AccessAdminPanel`, `ManageCatalog`, `ManageOrders`, `ManageCustomers`, `ManageDiscounts`, `ManageShipping`, `ManageSettings`, `ManageMessageQueue`, `ManageActivityLog`, `ManageDirectory`, `ManageCurrentCarts`, `ManageMaintenance`, `ViewReports`, `ManageContent`, `ManageMessageTemplates`, `ManageMobileApiConfiguration`, `ManageMobileDevices`, `ManageFirebaseServiceAccount`, `ManagePush` |                                                       |
+| `data.summary`          | string or null     |                                                                                                                                                                                                                                                                                                                                                                                                              |                                                       |
+| `data.method`           | string             |                                                                                                                                                                                                                                                                                                                                                                                                              |                                                       |
+| `data.route`            | string             |                                                                                                                                                                                                                                                                                                                                                                                                              |                                                       |
+| `data.params`           | object             |                                                                                                                                                                                                                                                                                                                                                                                                              |                                                       |
+| `data.query`            | object             |                                                                                                                                                                                                                                                                                                                                                                                                              | The query string of a logged read, such as an export. |
+| `data.ipAddress`        | string or null     |                                                                                                                                                                                                                                                                                                                                                                                                              |                                                       |
+| `data.createdAt`        | string (date-time) |                                                                                                                                                                                                                                                                                                                                                                                                              |                                                       |
+| `data.admin`            | object or null     |                                                                                                                                                                                                                                                                                                                                                                                                              | Null when the administrator no longer exists.         |
+| `data.admin.customerId` | number             |                                                                                                                                                                                                                                                                                                                                                                                                              |                                                       |
+| `data.admin.email`      | string or null     |                                                                                                                                                                                                                                                                                                                                                                                                              |                                                       |
+| `data.admin.firstName`  | string or null     |                                                                                                                                                                                                                                                                                                                                                                                                              |                                                       |
+| `data.admin.lastName`   | string or null     |                                                                                                                                                                                                                                                                                                                                                                                                              |                                                       |
+
+</details>
+
+- **400** The `deviceId` header is missing or invalid.
+- **401** The `Token` header is missing, invalid or expired.
+- **403** The customer's roles do not grant the `ManageActivityLog` permission.
+- **404** There is no such activity log entry, or it was deleted.

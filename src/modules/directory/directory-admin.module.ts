@@ -9,7 +9,7 @@ import { DirectoryModule } from './directory.module.js';
 
 /**
  * The directory admin routes. A module of its own because deleting a place
- * checks customers and shipping rates, whose modules import DirectoryModule.
+ * checks customers and shipping mappings, whose modules import DirectoryModule.
  */
 @Module({
   imports: [DirectoryModule, CustomerModule, ShippingModule, IdSequenceModule],

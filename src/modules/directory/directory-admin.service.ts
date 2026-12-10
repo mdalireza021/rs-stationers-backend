@@ -7,13 +7,14 @@ import {
 } from '@nestjs/common';
 import { csvExport } from '../../common/csv/csv-export.js';
 import { totalPages } from '../../common/paging.js';
+import { pgErrorCode } from '../../database/duplicate-key.js';
 import {
   ID_SEQUENCES,
   IdSequenceService,
 } from '../../database/id-sequence.service.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CustomerRepository } from '../customer/customer.repository.js';
-import { ShippingRateRepository } from '../shipping/shipping-rate.repository.js';
+import { ShippingMethodRepository } from '../shipping/shipping-method.repository.js';
 import {
   type ImportPlan,
   PLACE_COLUMNS,
@@ -38,6 +39,8 @@ import type {
 } from './dto/admin-directory.dto.js';
 import type { City } from './schemas/city.schema.js';
 import type { District } from './schemas/district.schema.js';
+
+const FOREIGN_KEY_VIOLATION = '23503';
 
 export const NAME_IN_USE_MESSAGE = 'Name is already in use';
 export const CANNOT_DELETE_MESSAGE = 'The place cannot be deleted';
@@ -67,13 +70,14 @@ const plural = (count: number, one: string, many = `${one}s`): string =>
  * Districts and cities for administrators, as nopCommerce's countries and
  * states. A place can only be deleted once nothing can choose it or uses it:
  * it must be unpublished first (so no new address or rate can pick it), and
- * no shipping rate, customer profile or address may refer to it.
+ * no shipping method (for a district), customer profile or address may refer
+ * to it.
  */
 @Injectable()
 export class DirectoryAdminService {
   constructor(
     private readonly directory: DirectoryRepository,
-    private readonly rates: ShippingRateRepository,
+    private readonly shipping: ShippingMethodRepository,
     private readonly customers: CustomerRepository,
     private readonly ids: IdSequenceService,
     private readonly transactions: TransactionRunner,
@@ -242,7 +246,7 @@ export class DirectoryAdminService {
   /**
    * @throws NotFoundException when there is no such district.
    * @throws ConflictException while it is published, has cities, or a
-   *   shipping rate or customer refers to it.
+   *   shipping method or customer refers to it.
    */
   async deleteDistrict(districtId: number): Promise<void> {
     const district = await this.directory.findDistrict(districtId);
@@ -255,8 +259,23 @@ export class DirectoryAdminService {
         `District ${districtId} has ${plural(cityCount, 'city', 'cities')}; delete them first`,
       );
     }
+    if (await this.shipping.findMapping(districtId)) {
+      throw cannotDelete(
+        `A shipping method delivers to district ${districtId}; remove that mapping first`,
+      );
+    }
     await this.assertUnused('district', districtId, { districtId });
-    if (!(await this.directory.deleteUnpublishedDistrict(districtId))) {
+    let deleted: boolean;
+    try {
+      deleted = await this.directory.deleteUnpublishedDistrict(districtId);
+    } catch (error) {
+      // A method was assigned to it since the check above.
+      if (pgErrorCode(error) !== FOREIGN_KEY_VIOLATION) throw error;
+      throw cannotDelete(
+        `A shipping method delivers to district ${districtId}`,
+      );
+    }
+    if (!deleted) {
       throw cannotDelete(
         `District ${districtId} was published again; unpublish it first`,
       );
@@ -315,8 +334,8 @@ export class DirectoryAdminService {
 
   /**
    * @throws NotFoundException when there is no such city.
-   * @throws ConflictException while it is published, or a shipping rate or
-   *   customer refers to it.
+   * @throws ConflictException while it is published, or a customer refers
+   *   to it.
    */
   async deleteCity(cityId: number): Promise<void> {
     const city = await this.directory.findCity(cityId);
@@ -340,23 +359,16 @@ export class DirectoryAdminService {
     };
   }
 
-  /** Refuses the delete while any shipping rate or customer uses the place. */
+  /** Refuses the delete while a customer uses the place. */
   private async assertUnused(
     kind: PlaceKind,
     id: number,
     place: { districtId: number } | { cityId: number },
   ): Promise<void> {
-    const [rates, customers] = await Promise.all([
-      this.rates.countForPlace(place),
-      this.customers.countUsingPlace(place),
-    ]);
-    const uses = [
-      rates > 0 ? plural(rates, 'shipping rate') : null,
-      customers > 0 ? plural(customers, 'customer') : null,
-    ].filter((use): use is string => use !== null);
-    if (uses.length > 0) {
+    const customers = await this.customers.countUsingPlace(place);
+    if (customers > 0) {
       throw cannotDelete(
-        `${uses.join(' and ')} use ${kind} ${id}; keep it unpublished instead`,
+        `${plural(customers, 'customer')} use ${kind} ${id}; keep it unpublished instead`,
       );
     }
   }

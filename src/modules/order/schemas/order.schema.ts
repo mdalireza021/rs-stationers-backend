@@ -93,6 +93,8 @@ export interface OrderNote {
 /** Fields orders placed before they existed lack. */
 type LegacyOptional =
   | 'requestHash'
+  | 'shippingPriceVersion'
+  | 'shippingBaseCharge'
   | 'orderSubTotalDiscount'
   | 'discounts'
   | 'confirmedAt'

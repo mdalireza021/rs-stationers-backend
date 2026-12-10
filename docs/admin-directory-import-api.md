@@ -69,8 +69,8 @@ can add rows to it and upload it again.
 1. Pick a CSV file.
 2. Call import with `dryRun=true` and show the counts, or the `errors`.
 3. On confirm, call import without `dryRun`.
-4. If `newDistricts` is not empty, remind the admin to check shipping rates: a method with no
-   default rate does not deliver to a district without its own rate.
+4. If `newDistricts` is not empty, remind the admin to assign them a shipping method: customers in a
+   district without one cannot check out.
 
 ## Effect on customers
 

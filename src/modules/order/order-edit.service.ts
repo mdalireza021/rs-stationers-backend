@@ -25,7 +25,8 @@ import type { CustomerAddressInput } from '../customer/schemas/customer-address.
 import { DirectoryService } from '../directory/directory.service.js';
 import { DiscountService } from '../discount/discount.service.js';
 import { rolesOf } from '../security/permissions.js';
-import { ShippingService } from '../shipping/shipping.service.js';
+import { qualifiesForFreeShipping } from '../shipping/shipping-rates.js';
+import { ShippingResolverService } from '../shipping/shipping-resolver.service.js';
 import { toCartItemDto } from '../shopping-cart/cart.mapper.js';
 import type {
   AdminOrderAddressesFormDto,
@@ -104,7 +105,7 @@ export class OrderEditService {
     private readonly variants: ProductVariantResolver,
     private readonly discounts: DiscountService,
     private readonly customers: CustomerRepository,
-    private readonly shipping: ShippingService,
+    private readonly shipping: ShippingResolverService,
     private readonly directory: DirectoryService,
     private readonly transactions: TransactionRunner,
     private readonly settings: SettingsService,
@@ -151,7 +152,7 @@ export class OrderEditService {
       order.shippingAddress,
       products,
     );
-    const totals = editedTotals(order, plan.items, shipping);
+    const totals = editedTotals(order, plan.items, shipping.orderShipping);
     const changes = [...plan.changes, ...shippingChange(order, shipping)];
 
     // Stock first, most likely to fail: taking it, then putting back, then
@@ -179,7 +180,7 @@ export class OrderEditService {
       const edited = await this.orders.applyEdit(
         orderId,
         form.updatedAt,
-        { items: plan.items, ...totalsFields(totals) },
+        { items: plan.items, ...totalsFields(totals), ...shipping.method },
         notes(form, editNote(changes, order.orderTotal, totals.total), now),
         session,
       );
@@ -243,7 +244,7 @@ export class OrderEditService {
       shippingAddress,
       products,
     );
-    const totals = editedTotals(order, order.items, shipping);
+    const totals = editedTotals(order, order.items, shipping.orderShipping);
     const changes = [
       ...(shippingInput
         ? [`delivery address now ${describe(shippingAddress)}`]
@@ -257,7 +258,12 @@ export class OrderEditService {
     const saved = await this.orders.applyEdit(
       orderId,
       form.updatedAt,
-      { shippingAddress, billingAddress, ...totalsFields(totals) },
+      {
+        shippingAddress,
+        billingAddress,
+        ...totalsFields(totals),
+        ...shipping.method,
+      },
       notes(form, editNote(changes, order.orderTotal, totals.total), now),
     );
     if (!saved) throw stale();
@@ -396,9 +402,9 @@ export class OrderEditService {
 
   /**
    * The order's shipping after the edit: as given, priced again for the
-   * address and items, or as it was.
-   * @throws BadRequestException when the order's shipping method does not
-   *   deliver to the address now.
+   * address and items, or as it was. Pricing again takes the method of the
+   * address's district today; nothing else changes an order's shipping.
+   * @throws ShippingException when the district cannot be delivered to.
    */
   private async shippingFor(
     order: Order,
@@ -406,32 +412,40 @@ export class OrderEditService {
     items: readonly OrderItem[],
     address: OrderAddress,
     products: ReadonlyMap<number, Product>,
-  ): Promise<number> {
-    if (form.orderShipping !== undefined) return roundMoney(form.orderShipping);
-    if (!form.recalculateShipping) return order.orderShipping;
+  ): Promise<EditedShipping> {
+    if (form.orderShipping !== undefined) {
+      return { orderShipping: roundMoney(form.orderShipping) };
+    }
+    if (!form.recalculateShipping) {
+      return { orderShipping: order.orderShipping };
+    }
 
     const { subTotal, subTotalDiscount } = editedTotals(
       order,
       items,
       order.orderShipping,
     );
-    const { options } = await this.shipping.getOptions({
-      items: items.map((item) => ({
+    const resolved = await this.shipping.resolve(
+      address.districtId,
+      address.cityId,
+    );
+    const { freeShippingOverAmount } = await this.settings.getStoreSettings();
+    const free = qualifiesForFreeShipping(
+      items.map((item) => ({
         isFreeShipping: products.get(item.productId)?.isFreeShipping ?? false,
       })),
-      subTotal: roundMoney(subTotal - subTotalDiscount),
-      districtId: address.districtId,
-      cityId: address.cityId,
-    });
-    const option = options.find(
-      (candidate) => candidate.shippingMethodId === order.shippingMethodId,
+      roundMoney(subTotal - subTotalDiscount),
+      freeShippingOverAmount,
     );
-    if (!option) {
-      throw invalid(
-        `${order.shippingMethodName} does not deliver to the address; set orderShipping instead`,
-      );
-    }
-    return option.rate;
+    return {
+      orderShipping: free ? 0 : resolved.charge,
+      method: {
+        shippingMethodId: resolved.shippingMethodId,
+        shippingMethodName: resolved.name,
+        shippingPriceVersion: resolved.priceVersion,
+        shippingBaseCharge: resolved.charge,
+      },
+    };
   }
 
   /** The address in the form, checked, or null when there is none. */
@@ -473,6 +487,17 @@ function notEnoughStock(
   });
 }
 
+/** An order's shipping after an edit; `method` only when priced again. */
+interface EditedShipping {
+  orderShipping: number;
+  method?: {
+    shippingMethodId: number;
+    shippingMethodName: string;
+    shippingPriceVersion: number;
+    shippingBaseCharge: number;
+  };
+}
+
 /** @throws BadRequestException for both ways of changing shipping at once. */
 function checkShippingChoice(form: EditForm): void {
   if (form.recalculateShipping && form.orderShipping !== undefined) {
@@ -480,12 +505,18 @@ function checkShippingChoice(form: EditForm): void {
   }
 }
 
-function shippingChange(order: Order, shipping: number): string[] {
-  return shipping === order.orderShipping
-    ? []
-    : [
-        `shipping ${formatPrice(order.orderShipping)} → ${formatPrice(shipping)}`,
-      ];
+function shippingChange(order: Order, shipping: EditedShipping): string[] {
+  const changes: string[] = [];
+  const name = shipping.method?.shippingMethodName;
+  if (name !== undefined && name !== order.shippingMethodName) {
+    changes.push(`shipping method ${order.shippingMethodName} → ${name}`);
+  }
+  if (shipping.orderShipping !== order.orderShipping) {
+    changes.push(
+      `shipping ${formatPrice(order.orderShipping)} → ${formatPrice(shipping.orderShipping)}`,
+    );
+  }
+  return changes;
 }
 
 /** An address in one line, for the order's history. */

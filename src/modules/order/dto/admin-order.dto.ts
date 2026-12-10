@@ -517,7 +517,7 @@ class AdminOrderEditFormDto {
   @ApiPropertyOptional({
     default: false,
     description:
-      "Price shipping again with the order's shipping method for the address and the edited items. Without it or `orderShipping`, shipping stays as it is.",
+      "Price shipping again for the address and the edited items: the order takes the method of the address's district and its charge today. Without it or `orderShipping`, shipping stays as it is.",
   })
   @IsOptional()
   @IsBoolean()

@@ -68,34 +68,34 @@ The app refuses to start when the environment is invalid or PostgreSQL is unreac
 All variables are validated at startup by [`src/config/validation.schema.ts`](src/config/validation.schema.ts).
 An invalid value stops the app with a message listing every problem.
 
-| Variable          | Required | Default         | Description                                                     |
-| ----------------- | -------- | --------------- | --------------------------------------------------------------- |
-| `DATABASE_URL`    | **yes**  | –               | `postgres://` or `postgresql://` connection string (on Vercel: Neon's pooled one) |
-| `DATABASE_URL_UNPOOLED` | no | _(DATABASE_URL)_ | Neon's direct connection string, used by `npm run db:migrate` and drizzle-kit |
-| `JWT_SECRET`      | **yes**  | –               | HS256 secret customer `Token` headers are signed with (as-is). At least 32 bytes: a shorter one logs a warning at startup, and production refuses the `.env.example` placeholder |
-| `NODE_ENV`        | no       | `development`   | `development`, `production` or `test`. Must be `production` when `VERCEL_ENV=production` |
-| `PORT`            | no       | `3000`          | HTTP port (Vercel sets this itself)                             |
-| `API_PREFIX`      | no       | `api/v1`        | Global route prefix                                             |
-| `API_VERSION`     | no       | `1`             | Current API version number                                      |
-| `APP_NAME`        | no       | `Rs Stationers` | Used in health output, logs and the connection's `application_name` |
-| `SWAGGER_ENABLED` | no       | `true`, or `false` in production | `true`/`false`. When `false` the docs routes are not registered. Unset, it is on except with `NODE_ENV=production` |
-| `SWAGGER_PATH`    | no       | `api/docs`      | Swagger UI path (JSON at `<path>-json`)                         |
-| `CORS_ORIGINS`    | no       | _(none)_        | Comma-separated allowed browser origins. Empty in production logs a warning at startup: browsers then cannot call the API |
-| `TRUST_PROXY_HOPS` | no      | `1`             | Proxies in front of the app that add to `X-Forwarded-For` (0-10), so the client's address (rate limits, activity log) is right. Vercel has one; `0` when clients connect directly |
-| `VERCEL_ENV`      | no       | _(set by Vercel)_ | `production`, `preview` or `development`. With `production`, `NODE_ENV` must be `production`, and the seed refuses to run |
-| `WEBSITE_URL`     | no       | _(none)_        | Public website URL: product `ShareUrl` and password recovery links. Without it `ShareUrl` is null and password recovery is off |
-| `RATE_LIMIT_ENABLED` | no    | `true`          | `false` turns every rate limit off (e.g. for load tests)        |
-| `SMTP_HOST`       | no       | _(none)_        | SMTP server. Unset: email is off, nothing is queued, password recovery answers 503 |
-| `SMTP_PORT`       | no       | `587`           | SMTP port                                                       |
-| `SMTP_SECURE`     | no       | `false`         | `true` for TLS from the start (port 465); otherwise STARTTLS, required when `SMTP_USER` is set |
-| `SMTP_USER`       | no       | _(none)_        | SMTP user name                                                  |
-| `SMTP_PASSWORD`   | no       | _(none)_        | SMTP password                                                   |
-| `EMAIL_FROM`      | with `SMTP_HOST` | –       | Sender, `no-reply@example.com` or `Rs Stationers <no-reply@example.com>` |
-| `STORE_OWNER_EMAIL` | no     | _(none)_        | Gets an email for every new order                               |
-| `CRON_SECRET`     | no       | _(none)_        | At least 16 characters. The send-emails job requires `Authorization: Bearer <CRON_SECRET>`; unset, the job refuses every call |
-| `CLOUDINARY_URL`  | no       | _(none)_        | `cloudinary://<api key>:<api secret>@<cloud name>` (Cloudinary console → API Keys). Unset: picture uploads answer 503 |
-| `CLOUDINARY_FOLDER` | no     | `rs-stationers` | Cloudinary folder for uploaded pictures                         |
-| `CREDENTIALS_ENCRYPTION_KEY` | no | _(none)_ | 32 bytes in base64 (`openssl rand -base64 32`). Encrypts the Firebase service account. Unset: its upload answers 503 |
+| Variable                     | Required         | Default                          | Description                                                                                                                                                                       |
+| ---------------------------- | ---------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`               | **yes**          | –                                | `postgres://` or `postgresql://` connection string (on Vercel: Neon's pooled one)                                                                                                 |
+| `DATABASE_URL_UNPOOLED`      | no               | _(DATABASE_URL)_                 | Neon's direct connection string, used by `npm run db:migrate` and drizzle-kit                                                                                                     |
+| `JWT_SECRET`                 | **yes**          | –                                | HS256 secret customer `Token` headers are signed with (as-is). At least 32 bytes: a shorter one logs a warning at startup, and production refuses the `.env.example` placeholder  |
+| `NODE_ENV`                   | no               | `development`                    | `development`, `production` or `test`. Must be `production` when `VERCEL_ENV=production`                                                                                          |
+| `PORT`                       | no               | `3000`                           | HTTP port (Vercel sets this itself)                                                                                                                                               |
+| `API_PREFIX`                 | no               | `api/v1`                         | Global route prefix                                                                                                                                                               |
+| `API_VERSION`                | no               | `1`                              | Current API version number                                                                                                                                                        |
+| `APP_NAME`                   | no               | `Rs Stationers`                  | Used in health output, logs and the connection's `application_name`                                                                                                               |
+| `SWAGGER_ENABLED`            | no               | `true`, or `false` in production | `true`/`false`. When `false` the docs routes are not registered. Unset, it is on except with `NODE_ENV=production`                                                                |
+| `SWAGGER_PATH`               | no               | `api/docs`                       | Swagger UI path (JSON at `<path>-json`)                                                                                                                                           |
+| `CORS_ORIGINS`               | no               | _(none)_                         | Comma-separated allowed browser origins. Empty in production logs a warning at startup: browsers then cannot call the API                                                         |
+| `TRUST_PROXY_HOPS`           | no               | `1`                              | Proxies in front of the app that add to `X-Forwarded-For` (0-10), so the client's address (rate limits, activity log) is right. Vercel has one; `0` when clients connect directly |
+| `VERCEL_ENV`                 | no               | _(set by Vercel)_                | `production`, `preview` or `development`. With `production`, `NODE_ENV` must be `production`, and the seed refuses to run                                                         |
+| `WEBSITE_URL`                | no               | _(none)_                         | Public website URL: product `ShareUrl` and password recovery links. Without it `ShareUrl` is null and password recovery is off                                                    |
+| `RATE_LIMIT_ENABLED`         | no               | `true`                           | `false` turns every rate limit off (e.g. for load tests)                                                                                                                          |
+| `SMTP_HOST`                  | no               | _(none)_                         | SMTP server. Unset: email is off, nothing is queued, password recovery answers 503                                                                                                |
+| `SMTP_PORT`                  | no               | `587`                            | SMTP port                                                                                                                                                                         |
+| `SMTP_SECURE`                | no               | `false`                          | `true` for TLS from the start (port 465); otherwise STARTTLS, required when `SMTP_USER` is set                                                                                    |
+| `SMTP_USER`                  | no               | _(none)_                         | SMTP user name                                                                                                                                                                    |
+| `SMTP_PASSWORD`              | no               | _(none)_                         | SMTP password                                                                                                                                                                     |
+| `EMAIL_FROM`                 | with `SMTP_HOST` | –                                | Sender, `no-reply@example.com` or `Rs Stationers <no-reply@example.com>`                                                                                                          |
+| `STORE_OWNER_EMAIL`          | no               | _(none)_                         | Gets an email for every new order                                                                                                                                                 |
+| `CRON_SECRET`                | no               | _(none)_                         | At least 16 characters. The send-emails job requires `Authorization: Bearer <CRON_SECRET>`; unset, the job refuses every call                                                     |
+| `CLOUDINARY_URL`             | no               | _(none)_                         | `cloudinary://<api key>:<api secret>@<cloud name>` (Cloudinary console → API Keys). Unset: picture uploads answer 503                                                             |
+| `CLOUDINARY_FOLDER`          | no               | `rs-stationers`                  | Cloudinary folder for uploaded pictures                                                                                                                                           |
+| `CREDENTIALS_ENCRYPTION_KEY` | no               | _(none)_                         | 32 bytes in base64 (`openssl rand -base64 32`). Encrypts the Firebase service account. Unset: its upload answers 503                                                              |
 
 `.env` is git-ignored. Never commit real credentials.
 
@@ -142,7 +142,7 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
 - Credentials are masked in every logged or thrown error.
 - Tables: `customers`, `counters`, `revoked_tokens`, `products`, `product_combinations`,
   `manufacturers`, `categories`, `shopping_cart_items` (cart and wishlist lines, told apart by
-  `shopping_cart_type`), `districts`, `cities`, `settings`, `shipping_methods`, `shipping_rates`,
+  `shopping_cart_type`), `districts`, `cities`, `settings`, `shipping_methods`, `district_shipping_methods`, `shipping_price_history`,
   `orders`, `discounts`, `discount_usage_history`, `cart_states` (the coupon codes applied to each
   cart), `queued_emails` (the email outbox), `rate_limits` (request counts), `activity_log` (admin
   changes), `topics` (content pages), `home_sliders` (the home page slides), `message_templates`
@@ -170,7 +170,7 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
   conditions of use) with `npm run build && npm run db:seed:topics`. It only adds the ones missing,
   matching system names without case, never changes a topic, and is safe to run against production.
   Edit their placeholder text through `/api/v1/admin/topics`.
-- Make the first administrator: register the customer through the API, then run
+- Make the first administrator in one step with `npm run build && npm run admin:create -- --email <email> --first <name> --last <name>` (it asks for the password in the terminal). Or register the customer through the API, then run
   `npm run build && npm run admin:grant -- --email <email>` (role `Administrators` by default; pass
   `--role <role>` for another; the customer keeps `Registered` too). It applies to the customer's
   next request, with the Token they have.
@@ -278,11 +278,11 @@ headers with `@ApiClientHeaders('optional' | 'required')`.
 
 Clients send these headers on every request:
 
-| Header         | Required                   | Purpose                                                                                     |
-| -------------- | -------------------------- | ------------------------------------------------------------------------------------------- |
-| `deviceId`     | **yes** (except `/health`) | Stable device id: 1-128 letters, digits, `.`, `_`, `:` or `-`. Missing or invalid is a 400. |
-| `Content-Type` | with a body                | `application/json`                                                                          |
-| `User-Agent`   | no                         | `rsstationers.flutter/v1` identifies the Flutter app (`isMobileApp`)                        |
+| Header         | Required                   | Purpose                                                                                                                                                                                     |
+| -------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deviceId`     | **yes** (except `/health`) | Stable device id: 1-128 letters, digits, `.`, `_`, `:` or `-`. Missing or invalid is a 400.                                                                                                 |
+| `Content-Type` | with a body                | `application/json`                                                                                                                                                                          |
+| `User-Agent`   | no                         | `rsstationers.flutter/v1` identifies the Flutter app (`isMobileApp`)                                                                                                                        |
 | `Token`        | when signed in             | Customer JWT (HS256 with `JWT_SECRET`; `CustomerId`, `iat`, `exp`, a random `jti` and the account's token version `pv` claims; a Token without `pv` counts as version 0). Invalid is a 401. |
 
 - `ClientHeadersGuard` (global) checks `deviceId`. Opt a route out with `@SkipDeviceId()`, for
@@ -308,85 +308,87 @@ Clients send these headers on every request:
   feature module. They use the standard `{ success, message, data }` envelope (camelCase) and need
   the `deviceId` header and an administrator's `Token`.
 
-| Route                       | Permission       | Purpose                                                               |
-| --------------------------- | ---------------- | --------------------------------------------------------------------- |
-| `GET /api/v1/admin/settings` | `ManageSettings` | Store settings: minimum order subtotal, free shipping threshold, guest checkout, COD fee |
-| `PUT /api/v1/admin/settings` | `ManageSettings` | Replace every store setting; applies to the next request everywhere   |
-| `GET\|PUT /api/v1/admin/settings/storefront` | `ManageSettings` | Storefront settings: cart and wishlist on or off, the product page return policy, store closed |
-| `GET\|PUT /api/v1/admin/settings/address` | `ManageSettings` | Address settings: email, phone and zip code shown and required, country shown, street required, addresses per customer |
-| `GET\|PUT /api/v1/admin/settings/app-landing` | `ManageMobileApiConfiguration` | What the app shows on launch: home page sections, the slider, app versions and forced updates, store links, logo |
-| `GET /api/v1/admin/mobile-devices[/:mobileDeviceId]` | `ManageMobileDevices` | Registered phones; see [Mobile API](#mobile-api) |
-| `GET\|PUT /api/v1/admin/firebase-service-account` | `ManageFirebaseServiceAccount` | Firebase key file status and upload; see [Mobile API](#mobile-api) |
-| `GET\|POST /api/v1/admin/categories` | `ManageCatalog` | List every category (published or not) / create one |
-| `GET\|PUT\|DELETE /api/v1/admin/categories/:categoryId` | `ManageCatalog` | Get, replace or delete a category |
-| `GET\|POST /api/v1/admin/manufacturers` | `ManageCatalog` | List every brand / create one |
-| `GET\|PUT\|DELETE /api/v1/admin/manufacturers/:manufacturerId` | `ManageCatalog` | Get, replace or delete a brand |
-| `GET /api/v1/admin/products` | `ManageCatalog` | Page of products, newest first; `q` (name, SKU, seName), `categoryId`, `manufacturerId`, `published` |
-| `GET /api/v1/admin/products/export` | `ManageCatalog` | The products that pass the list's filters as a CSV file (see _CSV exports_) |
-| `POST /api/v1/admin/products` | `ManageCatalog` | Create a product with its pictures, specifications, attributes and combinations |
-| `GET\|PUT\|DELETE /api/v1/admin/products/:productId` | `ManageCatalog` | Get, replace or delete a product |
-| `PUT /api/v1/admin/products/:productId/published` | `ManageCatalog` | Publish or hide a product (`{ "published": false }`) |
-| `PUT /api/v1/admin/products/:productId/stock` | `ManageCatalog` | Set the stock of a product, or of one combination (`attributes`) |
-| `GET /api/v1/admin/customers` | `ManageCustomers` | Page of customers, newest first; `q` (part of the email, name or phone, or a customer id; with an `@` after its first character, the start of the email, e.g. `jane@`, which the email index answers), `role`, `active`, `deleted` (`true` lists only deleted customers, which are otherwise left out) |
-| `GET /api/v1/admin/customers/export` | `ManageCustomers` | The customers that pass the list's filters as a CSV file, never passwords or addresses (see _CSV exports_) |
-| `POST /api/v1/admin/customers` | `ManageCustomers` | Create a customer: the profile (camelCase, the app's profile rules), optional `password`, `roles` (default `["Registered"]`) and `active` |
-| `GET /api/v1/admin/customers/:customerId` | `ManageCustomers` | Profile, roles, sign-in state and address book (never the password), also of a deleted customer |
-| `PUT /api/v1/admin/customers/:customerId` | `ManageCustomers` | Replace the profile; a new email drops a pending recovery link and tells the old address |
-| `DELETE /api/v1/admin/customers/:customerId` | `ManageCustomers` | Delete a customer (soft: the record stays for its orders) |
-| `PUT /api/v1/admin/customers/:customerId/password` | `ManageCustomers` | Set the password (`{ "password": "..." }`), signing the customer out everywhere |
-| `POST /api/v1/admin/customers/:customerId/password-recovery` | `ManageCustomers` | Email the customer a password recovery link; answers `{ "sentTo": "<email>" }` |
-| `GET\|POST /api/v1/admin/customers/:customerId/addresses` | `ManageCustomers` | The address book, or add an address (camelCase, the app's address rules) |
-| `GET\|PUT\|DELETE /api/v1/admin/customers/:customerId/addresses/:addressId` | `ManageCustomers` | One address of the address book |
-| `PUT /api/v1/admin/customers/:customerId/roles` | `ManageCustomers` | Replace the roles (`{ "roles": ["Registered", "Administrators"] }`); `Registered` must stay |
-| `PUT /api/v1/admin/customers/:customerId/active` | `ManageCustomers` | Deactivate (`{ "active": false }`) or reactivate a customer |
-| `POST /api/v1/admin/customers/:customerId/unlock` | `ManageCustomers` | Lift the sign-in lockout after too many wrong passwords |
-| `GET\|POST /api/v1/admin/shipping/methods` | `ManageShipping` | List every shipping method (active or not) in display order / create one |
-| `GET\|PUT\|DELETE /api/v1/admin/shipping/methods/:shippingMethodId` | `ManageShipping` | Get, replace or delete a method (deleting also deletes its rates) |
-| `GET\|POST /api/v1/admin/shipping/rates` | `ManageShipping` | Page of rates by method and place; `shippingMethodId`, `districtId` / create one |
-| `GET\|PUT\|DELETE /api/v1/admin/shipping/rates/:shippingRateId` | `ManageShipping` | Get, replace or delete a rate |
-| `GET /api/v1/admin/orders` | `ManageOrders` | Page of orders, newest first; `orderStatus`, `paymentStatus`, `shippingStatus`, `customerId`, `createdFrom`, `createdTo` (a date alone is that whole day, see _Dates_), `q` (order number, email or phone) |
-| `GET /api/v1/admin/orders/export` | `ManageOrders` | The orders that pass the list's filters as a CSV file, a line each with its items, totals and delivery address (see _CSV exports_) |
-| `GET /api/v1/admin/orders/:orderId` | `ManageOrders` | The whole order with every note |
-| `POST /api/v1/admin/orders/:orderId/{confirm,process,ship,deliver,markpaid,cancel,return}` | `ManageOrders` | Move the order on (see _Checkout and orders_); returns the order |
-| `POST /api/v1/admin/orders/:orderId/notes` | `ManageOrders` | Add a note (`{ "note": "...", "displayToCustomer": true }`, at most 2,000 characters); an order keeps at most 100 notes (409 after that) |
-| `PUT /api/v1/admin/orders/:orderId/items` | `ManageOrders` | Edit the items of an unshipped, unpaid order (see _Editing orders_) |
-| `PUT /api/v1/admin/orders/:orderId/addresses` | `ManageOrders` | Replace its delivery or billing address, or both |
-| `GET\|POST /api/v1/admin/discounts` | `ManageDiscounts` | Page of discounts, newest first, with `timesUsed`; `discountType`, `active`, `q` (name or coupon code) / create one |
-| `GET\|PUT\|DELETE /api/v1/admin/discounts/:discountId` | `ManageDiscounts` | Get, replace or delete a discount (see _Discounts and coupon codes_) |
-| `GET /api/v1/admin/discounts/:discountId/usage` | `ManageDiscounts` | Page of the orders that used the discount, newest first, with what it took off each |
-| `GET /api/v1/admin/emails` | `ManageMessageQueue` | Page of the email outbox, newest first, without bodies; `status` (`Queued`, `Sent`, `Failed`), `orderId`, `q` (recipient or subject) |
-| `GET /api/v1/admin/emails/:queuedEmailId` | `ManageMessageQueue` | One email with its HTML and text |
-| `POST /api/v1/admin/emails/:queuedEmailId/requeue` | `ManageMessageQueue` | Send it again: queues a copy, due now; the original keeps its history |
-| `GET /api/v1/admin/activity-log` | `ManageActivityLog` | Page of admin changes, newest first; `customerId`, `permission`, `createdFrom`, `createdTo` (see _Dates_), `q` (summary or route) |
-| `POST /api/v1/admin/pictures` | `ManageCatalog` | Upload a picture (multipart `file`) to Cloudinary; returns its URLs |
-| `GET\|POST /api/v1/admin/directory/districts` | `ManageDirectory` | Page of districts, published or not, with their number of cities; `q`, `published` / create one |
-| `GET\|PUT\|DELETE /api/v1/admin/directory/districts/:districtId` | `ManageDirectory` | Get (with every city), replace or delete a district |
-| `GET\|POST /api/v1/admin/directory/districts/:districtId/cities` | `ManageDirectory` | Every city of a district, published or not / create one |
-| `GET\|PUT\|DELETE /api/v1/admin/directory/cities/:cityId` | `ManageDirectory` | Get, replace or delete a city (it stays in its district) |
-| `POST /api/v1/admin/directory/import` | `ManageDirectory` | Add the districts and areas of a CSV file; `dryRun=true` only checks it |
-| `GET /api/v1/admin/directory/export` | `ManageDirectory` | Every district and area as that CSV file |
-| `GET /api/v1/admin/shopping-carts` | `ManageCurrentCarts` | Current carts or wishlists, one entry per customer or guest, most recently changed first, priced now; `shoppingCartType` (required), `ownerType`, `customerId`, `productId`, `updatedFrom`, `updatedTo` |
-| `GET /api/v1/admin/customers/:customerId/cart` | `ManageCustomers` | A customer's shopping cart, priced now |
-| `GET /api/v1/admin/customers/:customerId/wishlist` | `ManageCustomers` | A customer's wishlist, priced now |
-| `POST /api/v1/admin/maintenance/delete-guest-carts` | `ManageMaintenance` | Delete guests' cart or wishlist lines not changed for `olderThanDays` (1 to 30), with their coupon codes |
-| `GET /api/v1/admin/maintenance/system-info` | `ManageMaintenance` | Versions, uptime, server time in UTC and Dhaka, PostgreSQL version and table sizes, which features are set up |
-| `GET /api/v1/admin/reports/dashboard` | `ViewReports` | Today's orders, pending, unpaid and unshipped orders, accounts created today, low-stock count, the 5 latest orders |
-| `GET /api/v1/admin/reports/orders/by-status` | `ViewReports` | Count and total of each order status today, this week, this month, this year and ever, and of sales (every status but Cancelled) |
-| `GET /api/v1/admin/reports/orders/over-time` | `ViewReports` | Orders and their total per `period` (`day`, `week`, `month`, `year`), empty periods too; `createdFrom`, `createdTo`, `orderStatus`, `paymentStatus`, `shippingStatus` |
-| `GET /api/v1/admin/reports/orders/incomplete` | `ViewReports` | Unpaid, not yet shipped and pending orders with their totals |
-| `GET /api/v1/admin/reports/customers/over-time` | `ViewReports` | Accounts created per `period`; `createdFrom`, `createdTo` |
-| `GET /api/v1/admin/reports/bestsellers` | `ViewReports` | Page of products by quantity sold or amount (`orderBy=quantity\|amount`); the order filters |
-| `GET /api/v1/admin/reports/products/low-stock` | `ViewReports` | Page of products and combinations with at most `threshold` (default 5) in stock, fewest first |
-| `GET /api/v1/admin/reports/products/never-purchased` | `ViewReports` | Page of products on no order in the range; `createdFrom`, `createdTo` |
-| `GET /api/v1/admin/reports/sales-by-district` | `ViewReports` | Orders and their total per delivery district; the order filters |
-| `GET /api/v1/admin/reports/top-customers` | `ViewReports` | Page of customers by order total or number of orders (`orderBy=total\|count`); the order filters |
-| `GET\|POST /api/v1/admin/topics` | `ManageContent` | Page of topics without bodies (`q` on system name or title, `published`) / create one (see _Topics_) |
-| `GET\|PUT\|DELETE /api/v1/admin/topics/:topicId` | `ManageContent` | Get, replace or delete a topic; system topics cannot be deleted and keep their system name |
-| `GET\|POST /api/v1/admin/home-sliders` | `ManageContent` | Every slide of the home page slider, in display order / create one (see _Home page slider_) |
-| `GET\|PUT\|DELETE /api/v1/admin/home-sliders/:sliderId` | `ManageContent` | Get, replace or delete a slide |
-| `GET /api/v1/admin/message-templates` | `ManageMessageTemplates` | Every email the store sends, and whether a saved, active template words it (see _Message templates_) |
-| `GET\|PUT\|DELETE /api/v1/admin/message-templates/:name` | `ManageMessageTemplates` | Get an email's saved template, starter and tokens / save its template / revert to the coded email. `:name` is e.g. `OrderPlaced.CustomerNotification` |
-| `POST /api/v1/admin/message-templates/:name/preview` | `ManageMessageTemplates` | The email a template would make, with example values; saves nothing and is not logged |
+| Route                                                                                                                     | Permission                     | Purpose                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/v1/admin/settings`                                                                                              | `ManageSettings`               | Store settings: minimum order subtotal, free shipping threshold, guest checkout, COD fee                                                                                                                                                                                                               |
+| `PUT /api/v1/admin/settings`                                                                                              | `ManageSettings`               | Replace every store setting; applies to the next request everywhere                                                                                                                                                                                                                                    |
+| `GET\|PUT /api/v1/admin/settings/storefront`                                                                              | `ManageSettings`               | Storefront settings: cart and wishlist on or off, the product page return policy, store closed                                                                                                                                                                                                         |
+| `GET\|PUT /api/v1/admin/settings/address`                                                                                 | `ManageSettings`               | Address settings: email, phone and zip code shown and required, country shown, street required, addresses per customer                                                                                                                                                                                 |
+| `GET\|PUT /api/v1/admin/settings/app-landing`                                                                             | `ManageMobileApiConfiguration` | What the app shows on launch: home page sections, the slider, app versions and forced updates, store links, logo                                                                                                                                                                                       |
+| `GET /api/v1/admin/mobile-devices[/:mobileDeviceId]`                                                                      | `ManageMobileDevices`          | Registered phones; see [Mobile API](#mobile-api)                                                                                                                                                                                                                                                       |
+| `GET\|PUT /api/v1/admin/firebase-service-account`                                                                         | `ManageFirebaseServiceAccount` | Firebase key file status and upload; see [Mobile API](#mobile-api)                                                                                                                                                                                                                                     |
+| `GET\|POST /api/v1/admin/categories`                                                                                      | `ManageCatalog`                | List every category (published or not) / create one                                                                                                                                                                                                                                                    |
+| `GET\|PUT\|DELETE /api/v1/admin/categories/:categoryId`                                                                   | `ManageCatalog`                | Get, replace or delete a category                                                                                                                                                                                                                                                                      |
+| `GET\|POST /api/v1/admin/manufacturers`                                                                                   | `ManageCatalog`                | List every brand / create one                                                                                                                                                                                                                                                                          |
+| `GET\|PUT\|DELETE /api/v1/admin/manufacturers/:manufacturerId`                                                            | `ManageCatalog`                | Get, replace or delete a brand                                                                                                                                                                                                                                                                         |
+| `GET /api/v1/admin/products`                                                                                              | `ManageCatalog`                | Page of products, newest first; `q` (name, SKU, seName), `categoryId`, `manufacturerId`, `published`                                                                                                                                                                                                   |
+| `GET /api/v1/admin/products/export`                                                                                       | `ManageCatalog`                | The products that pass the list's filters as a CSV file (see _CSV exports_)                                                                                                                                                                                                                            |
+| `POST /api/v1/admin/products`                                                                                             | `ManageCatalog`                | Create a product with its pictures, specifications, attributes and combinations                                                                                                                                                                                                                        |
+| `GET\|PUT\|DELETE /api/v1/admin/products/:productId`                                                                      | `ManageCatalog`                | Get, replace or delete a product                                                                                                                                                                                                                                                                       |
+| `PUT /api/v1/admin/products/:productId/published`                                                                         | `ManageCatalog`                | Publish or hide a product (`{ "published": false }`)                                                                                                                                                                                                                                                   |
+| `PUT /api/v1/admin/products/:productId/stock`                                                                             | `ManageCatalog`                | Set the stock of a product, or of one combination (`attributes`)                                                                                                                                                                                                                                       |
+| `GET /api/v1/admin/customers`                                                                                             | `ManageCustomers`              | Page of customers, newest first; `q` (part of the email, name or phone, or a customer id; with an `@` after its first character, the start of the email, e.g. `jane@`, which the email index answers), `role`, `active`, `deleted` (`true` lists only deleted customers, which are otherwise left out) |
+| `GET /api/v1/admin/customers/export`                                                                                      | `ManageCustomers`              | The customers that pass the list's filters as a CSV file, never passwords or addresses (see _CSV exports_)                                                                                                                                                                                             |
+| `POST /api/v1/admin/customers`                                                                                            | `ManageCustomers`              | Create a customer: the profile (camelCase, the app's profile rules), optional `password`, `roles` (default `["Registered"]`) and `active`                                                                                                                                                              |
+| `GET /api/v1/admin/customers/:customerId`                                                                                 | `ManageCustomers`              | Profile, roles, sign-in state and address book (never the password), also of a deleted customer                                                                                                                                                                                                        |
+| `PUT /api/v1/admin/customers/:customerId`                                                                                 | `ManageCustomers`              | Replace the profile; a new email drops a pending recovery link and tells the old address                                                                                                                                                                                                               |
+| `DELETE /api/v1/admin/customers/:customerId`                                                                              | `ManageCustomers`              | Delete a customer (soft: the record stays for its orders)                                                                                                                                                                                                                                              |
+| `PUT /api/v1/admin/customers/:customerId/password`                                                                        | `ManageCustomers`              | Set the password (`{ "password": "..." }`), signing the customer out everywhere                                                                                                                                                                                                                        |
+| `POST /api/v1/admin/customers/:customerId/password-recovery`                                                              | `ManageCustomers`              | Email the customer a password recovery link; answers `{ "sentTo": "<email>" }`                                                                                                                                                                                                                         |
+| `GET\|POST /api/v1/admin/customers/:customerId/addresses`                                                                 | `ManageCustomers`              | The address book, or add an address (camelCase, the app's address rules)                                                                                                                                                                                                                               |
+| `GET\|PUT\|DELETE /api/v1/admin/customers/:customerId/addresses/:addressId`                                               | `ManageCustomers`              | One address of the address book                                                                                                                                                                                                                                                                        |
+| `PUT /api/v1/admin/customers/:customerId/roles`                                                                           | `ManageCustomers`              | Replace the roles (`{ "roles": ["Registered", "Administrators"] }`); `Registered` must stay                                                                                                                                                                                                            |
+| `PUT /api/v1/admin/customers/:customerId/active`                                                                          | `ManageCustomers`              | Deactivate (`{ "active": false }`) or reactivate a customer                                                                                                                                                                                                                                            |
+| `POST /api/v1/admin/customers/:customerId/unlock`                                                                         | `ManageCustomers`              | Lift the sign-in lockout after too many wrong passwords                                                                                                                                                                                                                                                |
+| `GET\|POST /api/v1/admin/shipping/methods`                                                                                | `ManageShipping`               | List shipping methods in display order (`includeArchived`) / create one with its charge                                                                                                                                                                                                                |
+| `GET\|PUT\|DELETE /api/v1/admin/shipping/methods/:shippingMethodId`                                                       | `ManageShipping`               | Get, edit or archive a method (archive is a 409 while it has districts)                                                                                                                                                                                                                                |
+| `PATCH .../methods/:shippingMethodId/status`, `PUT .../charge`, `GET .../price-history`                                   | `ManageShipping`               | Activate or deactivate; change the charge; past charges                                                                                                                                                                                                                                                |
+| `PUT .../methods/:shippingMethodId/districts`, `GET /api/v1/admin/shipping/districts`, `DELETE .../districts/:districtId` | `ManageShipping`               | Assign or move districts; every district with its method; unmap                                                                                                                                                                                                                                        |
+| `GET /api/v1/admin/orders`                                                                                                | `ManageOrders`                 | Page of orders, newest first; `orderStatus`, `paymentStatus`, `shippingStatus`, `customerId`, `createdFrom`, `createdTo` (a date alone is that whole day, see _Dates_), `q` (order number, email or phone)                                                                                             |
+| `GET /api/v1/admin/orders/export`                                                                                         | `ManageOrders`                 | The orders that pass the list's filters as a CSV file, a line each with its items, totals and delivery address (see _CSV exports_)                                                                                                                                                                     |
+| `GET /api/v1/admin/orders/:orderId`                                                                                       | `ManageOrders`                 | The whole order with every note                                                                                                                                                                                                                                                                        |
+| `POST /api/v1/admin/orders/:orderId/{confirm,process,ship,deliver,markpaid,cancel,return}`                                | `ManageOrders`                 | Move the order on (see _Checkout and orders_); returns the order                                                                                                                                                                                                                                       |
+| `POST /api/v1/admin/orders/:orderId/notes`                                                                                | `ManageOrders`                 | Add a note (`{ "note": "...", "displayToCustomer": true }`, at most 2,000 characters); an order keeps at most 100 notes (409 after that)                                                                                                                                                               |
+| `PUT /api/v1/admin/orders/:orderId/items`                                                                                 | `ManageOrders`                 | Edit the items of an unshipped, unpaid order (see _Editing orders_)                                                                                                                                                                                                                                    |
+| `PUT /api/v1/admin/orders/:orderId/addresses`                                                                             | `ManageOrders`                 | Replace its delivery or billing address, or both                                                                                                                                                                                                                                                       |
+| `GET\|POST /api/v1/admin/discounts`                                                                                       | `ManageDiscounts`              | Page of discounts, newest first, with `timesUsed`; `discountType`, `active`, `q` (name or coupon code) / create one                                                                                                                                                                                    |
+| `GET\|PUT\|DELETE /api/v1/admin/discounts/:discountId`                                                                    | `ManageDiscounts`              | Get, replace or delete a discount (see _Discounts and coupon codes_)                                                                                                                                                                                                                                   |
+| `GET /api/v1/admin/discounts/:discountId/usage`                                                                           | `ManageDiscounts`              | Page of the orders that used the discount, newest first, with what it took off each                                                                                                                                                                                                                    |
+| `GET /api/v1/admin/emails`                                                                                                | `ManageMessageQueue`           | Page of the email outbox, newest first, without bodies; `status` (`Queued`, `Sent`, `Failed`), `orderId`, `q` (recipient or subject)                                                                                                                                                                   |
+| `GET /api/v1/admin/emails/:queuedEmailId`                                                                                 | `ManageMessageQueue`           | One email with its HTML and text                                                                                                                                                                                                                                                                       |
+| `POST /api/v1/admin/emails/:queuedEmailId/requeue`                                                                        | `ManageMessageQueue`           | Send it again: queues a copy, due now; the original keeps its history                                                                                                                                                                                                                                  |
+| `GET /api/v1/admin/activity-log`                                                                                          | `ManageActivityLog`            | Page of admin changes, newest first; `customerId`, `permission`, `createdFrom`, `createdTo` (see _Dates_), `q` (summary or route)                                                                                                                                                                      |
+| `GET /api/v1/admin/activity-log/:activityLogId`                                                                           | `ManageActivityLog`            | One entry with the administrator (`admin` is null if the account is gone); 404 if missing                                                                                                                                                                                                              |
+| `DELETE /api/v1/admin/activity-log`                                                                                       | `ManageActivityLog`            | Deletes every entry, returns `deletedCount`; the clearing is then logged as the only entry                                                                                                                                                                                                             |
+| `POST /api/v1/admin/pictures`                                                                                             | `ManageCatalog`                | Upload a picture (multipart `file`) to Cloudinary; returns its URLs                                                                                                                                                                                                                                    |
+| `GET\|POST /api/v1/admin/directory/districts`                                                                             | `ManageDirectory`              | Page of districts, published or not, with their number of cities; `q`, `published` / create one                                                                                                                                                                                                        |
+| `GET\|PUT\|DELETE /api/v1/admin/directory/districts/:districtId`                                                          | `ManageDirectory`              | Get (with every city), replace or delete a district                                                                                                                                                                                                                                                    |
+| `GET\|POST /api/v1/admin/directory/districts/:districtId/cities`                                                          | `ManageDirectory`              | Every city of a district, published or not / create one                                                                                                                                                                                                                                                |
+| `GET\|PUT\|DELETE /api/v1/admin/directory/cities/:cityId`                                                                 | `ManageDirectory`              | Get, replace or delete a city (it stays in its district)                                                                                                                                                                                                                                               |
+| `POST /api/v1/admin/directory/import`                                                                                     | `ManageDirectory`              | Add the districts and areas of a CSV file; `dryRun=true` only checks it                                                                                                                                                                                                                                |
+| `GET /api/v1/admin/directory/export`                                                                                      | `ManageDirectory`              | Every district and area as that CSV file                                                                                                                                                                                                                                                               |
+| `GET /api/v1/admin/shopping-carts`                                                                                        | `ManageCurrentCarts`           | Current carts or wishlists, one entry per customer or guest, most recently changed first, priced now; `shoppingCartType` (required), `ownerType`, `customerId`, `productId`, `updatedFrom`, `updatedTo`                                                                                                |
+| `GET /api/v1/admin/customers/:customerId/cart`                                                                            | `ManageCustomers`              | A customer's shopping cart, priced now                                                                                                                                                                                                                                                                 |
+| `GET /api/v1/admin/customers/:customerId/wishlist`                                                                        | `ManageCustomers`              | A customer's wishlist, priced now                                                                                                                                                                                                                                                                      |
+| `POST /api/v1/admin/maintenance/delete-guest-carts`                                                                       | `ManageMaintenance`            | Delete guests' cart or wishlist lines not changed for `olderThanDays` (1 to 30), with their coupon codes                                                                                                                                                                                               |
+| `GET /api/v1/admin/maintenance/system-info`                                                                               | `ManageMaintenance`            | Versions, uptime, server time in UTC and Dhaka, PostgreSQL version and table sizes, which features are set up                                                                                                                                                                                          |
+| `GET /api/v1/admin/reports/dashboard`                                                                                     | `ViewReports`                  | Today's orders, pending, unpaid and unshipped orders, accounts created today, low-stock count, the 5 latest orders                                                                                                                                                                                     |
+| `GET /api/v1/admin/reports/orders/by-status`                                                                              | `ViewReports`                  | Count and total of each order status today, this week, this month, this year and ever, and of sales (every status but Cancelled)                                                                                                                                                                       |
+| `GET /api/v1/admin/reports/orders/over-time`                                                                              | `ViewReports`                  | Orders and their total per `period` (`day`, `week`, `month`, `year`), empty periods too; `createdFrom`, `createdTo`, `orderStatus`, `paymentStatus`, `shippingStatus`                                                                                                                                  |
+| `GET /api/v1/admin/reports/orders/incomplete`                                                                             | `ViewReports`                  | Unpaid, not yet shipped and pending orders with their totals                                                                                                                                                                                                                                           |
+| `GET /api/v1/admin/reports/customers/over-time`                                                                           | `ViewReports`                  | Accounts created per `period`; `createdFrom`, `createdTo`                                                                                                                                                                                                                                              |
+| `GET /api/v1/admin/reports/bestsellers`                                                                                   | `ViewReports`                  | Page of products by quantity sold or amount (`orderBy=quantity\|amount`); the order filters                                                                                                                                                                                                            |
+| `GET /api/v1/admin/reports/products/low-stock`                                                                            | `ViewReports`                  | Page of products and combinations with at most `threshold` (default 5) in stock, fewest first                                                                                                                                                                                                          |
+| `GET /api/v1/admin/reports/products/never-purchased`                                                                      | `ViewReports`                  | Page of products on no order in the range; `createdFrom`, `createdTo`                                                                                                                                                                                                                                  |
+| `GET /api/v1/admin/reports/sales-by-district`                                                                             | `ViewReports`                  | Orders and their total per delivery district; the order filters                                                                                                                                                                                                                                        |
+| `GET /api/v1/admin/reports/top-customers`                                                                                 | `ViewReports`                  | Page of customers by order total or number of orders (`orderBy=total\|count`); the order filters                                                                                                                                                                                                       |
+| `GET\|POST /api/v1/admin/topics`                                                                                          | `ManageContent`                | Page of topics without bodies (`q` on system name or title, `published`) / create one (see _Topics_)                                                                                                                                                                                                   |
+| `GET\|PUT\|DELETE /api/v1/admin/topics/:topicId`                                                                          | `ManageContent`                | Get, replace or delete a topic; system topics cannot be deleted and keep their system name                                                                                                                                                                                                             |
+| `GET\|POST /api/v1/admin/home-sliders`                                                                                    | `ManageContent`                | Every slide of the home page slider, in display order / create one (see _Home page slider_)                                                                                                                                                                                                            |
+| `GET\|PUT\|DELETE /api/v1/admin/home-sliders/:sliderId`                                                                   | `ManageContent`                | Get, replace or delete a slide                                                                                                                                                                                                                                                                         |
+| `GET /api/v1/admin/message-templates`                                                                                     | `ManageMessageTemplates`       | Every email the store sends, and whether a saved, active template words it (see _Message templates_)                                                                                                                                                                                                   |
+| `GET\|PUT\|DELETE /api/v1/admin/message-templates/:name`                                                                  | `ManageMessageTemplates`       | Get an email's saved template, starter and tokens / save its template / revert to the coded email. `:name` is e.g. `OrderPlaced.CustomerNotification`                                                                                                                                                  |
+| `POST /api/v1/admin/message-templates/:name/preview`                                                                      | `ManageMessageTemplates`       | The email a template would make, with example values; saves nothing and is not logged                                                                                                                                                                                                                  |
 
 Settings are read from the one `settings` document on every request that needs them (no in-memory
 cache), with defaults for any setting never saved. They come in four groups, as nopCommerce's
@@ -402,7 +404,7 @@ own group's settings, so groups never overwrite each other.
 - With `shoppingCartEnabled` off, nothing can be added to the cart or bought and product pages
   disable the buy button; with `wishlistEnabled` off, nothing can be added to the wishlist.
 - With `storeClosed` on, `POST /checkout/summary` and `/checkout/confirm` answer 503 `The store is
-  closed`. Browsing, the cart and the wishlist still work.
+closed`. Browsing, the cart and the wishlist still work.
 - `returnPolicy` is the short line on every product page; null hides it.
 
 Customer admin rules:
@@ -444,7 +446,7 @@ Catalog admin rules:
   made from the name that another item uses gets `-2`, `-3` and so on (a category `notebooks` and a
   product named Notebooks: `notebooks-2`); an item keeps its own numbered seName when saved again. A
   `seName` sent in the body is kept as it is, and is a 409 naming the item that uses it (`A
-  manufacturer uses the seName bata`). Two administrators saving the same new seName at the same
+manufacturer uses the seName bata`). Two administrators saving the same new seName at the same
   moment for items of different kinds can both get it.
 - A product `PUT` keeps what it leaves out of `seName`, `published` and stock (the product's, and each
   combination's, matched by its values). It saves only if the product is unchanged since it was
@@ -476,9 +478,9 @@ countries and states:
 
 - Names are unique among districts, and among the cities of a district, ignoring case (a unique
   index with a case-insensitive collation). A taken name is a 409.
-- Unpublishing hides a place from customers and from new addresses and shipping rates; saved
+- Unpublishing hides a place from customers, new addresses and checkout; saved
   addresses keep its id.
-- Only an unpublished place can be deleted, and only while no shipping rate, customer profile or
+- Only an unpublished place can be deleted, and only while no shipping method, customer profile or
   address book address uses it, and a district only once it has no cities. Otherwise the 409 says
   what uses it. Requiring unpublished first means nothing new can choose the place while it is
   being deleted, and the delete itself only matches an unpublished place. Orders keep the names
@@ -535,11 +537,11 @@ Content pages, as nopCommerce's topics: About us, the privacy notice, shipping i
 - The storefront routes are public (the `deviceId` header, no Token) and use the mobile envelope;
   unpublished topics are 404:
 
-| Route | Purpose |
-| ----- | ------- |
-| `GET /api/v1/topics` | The published topics in the footer or the top menu, in display order, without bodies |
-| `GET /api/v1/topics/sename/:seName` | A topic's page, for the site's `/page/<seName>` |
-| `GET /api/v1/topics/:systemName` | A topic's page by system name, in any case (`AboutUs`, `PrivacyInfo`, `ConditionsOfUse`, `ShippingInfo`, `ReturnPolicy`) |
+| Route                               | Purpose                                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/v1/topics`                | The published topics in the footer or the top menu, in display order, without bodies                                     |
+| `GET /api/v1/topics/sename/:seName` | A topic's page, for the site's `/page/<seName>`                                                                          |
+| `GET /api/v1/topics/:systemName`    | A topic's page by system name, in any case (`AboutUs`, `PrivacyInfo`, `ConditionsOfUse`, `ShippingInfo`, `ReturnPolicy`) |
 
 ### Message templates
 
@@ -579,7 +581,7 @@ it plays by itself and its seconds per slide are app landing settings (`showHome
 - `linkType` is `None`, `Product`, `Category`, `Manufacturer`, `Topic` (with `entityId`) or `Url`
   (with an http or https `url`). Saving checks the item exists, published or not (400 otherwise).
 - `GET /api/v1/home/sliders` (the mobile envelope, guests too) answers `{ IsEnabled, AutoPlay,
-  AutoPlayTimeout, Sliders }`: at most 20 published slides showing now, in display order, none while
+AutoPlayTimeout, Sliders }`: at most 20 published slides showing now, in display order, none while
   the slider is off. A slide whose product, category (or a parent), brand or topic customers cannot
   see is left out until it is visible again. Each slide has the item's `SeName` for the site; a
   topic's page is `/page/<SeName>`.
@@ -622,17 +624,18 @@ incomplete orders, bestsellers, low stock, products never purchased, and custome
   purchased. Registrations count accounts deleted since.
 - Reports read the orders, customers and products collections with aggregations; each query stops
   after 10 seconds, which answers 503 (narrow the date range or the filters).
+
 ### Customer account and address book
 
 Mobile app routes in the `Data` / `Message` / `ErrorList` envelope. They need the `deviceId` header
 and a signed-in customer's `Token`.
 
-| Route                                           | Purpose                                                                 |
-| ----------------------------------------------- | ----------------------------------------------------------------------- |
-| `GET\|POST /api/v1/customer/info`               | The customer's profile / save it (`Password` too when `Email` changes)  |
-| `POST /api/v1/customer/changepassword`          | `{ "Data": { "OldPassword", "NewPassword", "ConfirmNewPassword" } }`; returns a new `Token` |
-| `GET\|POST /api/v1/customer/addresses`          | The address book, oldest first / add an address (returns it with its `Id`) |
-| `GET\|PUT\|DELETE /api/v1/customer/addresses/:addressId` | Get, replace or delete an address                              |
+| Route                                                    | Purpose                                                                                     |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET\|POST /api/v1/customer/info`                        | The customer's profile / save it (`Password` too when `Email` changes)                      |
+| `POST /api/v1/customer/changepassword`                   | `{ "Data": { "OldPassword", "NewPassword", "ConfirmNewPassword" } }`; returns a new `Token` |
+| `GET\|POST /api/v1/customer/addresses`                   | The address book, oldest first / add an address (returns it with its `Id`)                  |
+| `GET\|PUT\|DELETE /api/v1/customer/addresses/:addressId` | Get, replace or delete an address                                                           |
 
 - Registering and saving the profile need `Email`, `FirstName`, `LastName` and `Phone`, as the
   form's `*Required` settings say; the street address, postcode and area are optional.
@@ -664,10 +667,10 @@ and a signed-in customer's `Token`.
 For customers who forgot their password, as nopCommerce's. The routes need the `deviceId` header and
 no `Token`, and answer in the `Data` / `Message` / `ErrorList` envelope.
 
-| Route | Purpose |
-| ----- | ------- |
-| `POST /api/v1/customer/passwordrecovery` | `{ "Data": { "Email" } }`: emails a link to set a new password |
-| `POST /api/v1/customer/passwordrecovery/check` | `{ "Data": { "Token" } }`: whether the link still works, and for which `Email` |
+| Route                                            | Purpose                                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `POST /api/v1/customer/passwordrecovery`         | `{ "Data": { "Email" } }`: emails a link to set a new password                        |
+| `POST /api/v1/customer/passwordrecovery/check`   | `{ "Data": { "Token" } }`: whether the link still works, and for which `Email`        |
 | `POST /api/v1/customer/passwordrecovery/confirm` | `{ "Data": { "Token", "NewPassword", "ConfirmNewPassword" } }`: sets the new password |
 
 - The email links to `<WEBSITE_URL>/passwordrecovery/confirm?token=<token>`. The website's page sends
@@ -689,15 +692,15 @@ Mobile app routes in the `Data` / `Message` / `ErrorList` envelope. Guests and s
 can call them (`deviceId` required, `Token` optional). Only published, not deleted categories, brands
 and products appear.
 
-| Route                                                  | Purpose                                                                  |
-| ------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `GET /api/v1/catalog/categories`                       | The category tree for the menu, in display order                         |
-| `GET /api/v1/catalog/category/:categoryId/products`    | Category page: breadcrumb, subcategories, products of the category and all its subcategories |
-| `GET /api/v1/catalog/manufacturers`                    | The brands, in display order                                             |
-| `GET /api/v1/catalog/manufacturer/:manufacturerId/products` | Brand page with its products                                        |
-| `GET /api/v1/catalog/search?q=`                        | Products matching the words in `q` (2-200 characters), best match first  |
-| `GET /api/v1/home/featuredproducts`                    | Products marked to show on the home page (at most 20)                    |
-| `GET /api/v1/home/sliders`                             | The home page slider: on or off, autoplay, and the slides showing now (see _Home page slider_) |
+| Route                                                       | Purpose                                                                                        |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `GET /api/v1/catalog/categories`                            | The category tree for the menu, in display order                                               |
+| `GET /api/v1/catalog/category/:categoryId/products`         | Category page: breadcrumb, subcategories, products of the category and all its subcategories   |
+| `GET /api/v1/catalog/manufacturers`                         | The brands, in display order                                                                   |
+| `GET /api/v1/catalog/manufacturer/:manufacturerId/products` | Brand page with its products                                                                   |
+| `GET /api/v1/catalog/search?q=`                             | Products matching the words in `q` (2-200 characters), best match first                        |
+| `GET /api/v1/home/featuredproducts`                         | Products marked to show on the home page (at most 20)                                          |
+| `GET /api/v1/home/sliders`                                  | The home page slider: on or off, autoplay, and the slides showing now (see _Home page slider_) |
 
 - Product lists take `PageNumber` (from 1), `PageSize` (1-100, default 20) and `OrderBy`, with
   nopCommerce's values: `0` position (relevance for a search), `5`/`6` name A-Z/Z-A, `10`/`11` price
@@ -717,17 +720,17 @@ and products appear.
 Mobile app routes in the `Data` / `Message` / `ErrorList` envelope. Guests and signed-in customers
 can call them (`deviceId` required, `Token` optional).
 
-| Route                                        | Purpose                                                                                     |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `GET /api/v1/product/:productId`             | The product page, priced for the pre-selected attribute values                              |
-| `POST /api/v1/product/:productId/attributechange` | Price, old price, discount, SKU, stock and picture for the selected values (may be partial) |
-| `POST /api/v1/shoppingcart/items`            | Adds the product with its selected values to the cart                                       |
-| `GET /api/v1/shoppingcart`                   | The cart: lines priced at today's prices less discounts, subtotal, subtotal discount, applied coupon codes, warnings, `IsCheckoutAllowed` |
-| `PUT /api/v1/shoppingcart/items/:itemId`     | Sets a line's quantity (`{ "Data": { "Quantity": 3 } }`) and returns the cart               |
-| `DELETE /api/v1/shoppingcart/items/:itemId`  | Removes a line and returns the cart                                                         |
-| `DELETE /api/v1/shoppingcart`                | Empties the cart                                                                            |
-| `POST /api/v1/shoppingcart/applycoupon`      | Applies a coupon code (`{ "Data": { "CouponCode": "WELCOME100" } }`) and returns the cart    |
-| `DELETE /api/v1/shoppingcart/coupon/:couponCode` | Removes an applied coupon code and returns the cart                                      |
+| Route                                             | Purpose                                                                                                                                   |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/product/:productId`                  | The product page, priced for the pre-selected attribute values                                                                            |
+| `POST /api/v1/product/:productId/attributechange` | Price, old price, discount, SKU, stock and picture for the selected values (may be partial)                                               |
+| `POST /api/v1/shoppingcart/items`                 | Adds the product with its selected values to the cart                                                                                     |
+| `GET /api/v1/shoppingcart`                        | The cart: lines priced at today's prices less discounts, subtotal, subtotal discount, applied coupon codes, warnings, `IsCheckoutAllowed` |
+| `PUT /api/v1/shoppingcart/items/:itemId`          | Sets a line's quantity (`{ "Data": { "Quantity": 3 } }`) and returns the cart                                                             |
+| `DELETE /api/v1/shoppingcart/items/:itemId`       | Removes a line and returns the cart                                                                                                       |
+| `DELETE /api/v1/shoppingcart`                     | Empties the cart                                                                                                                          |
+| `POST /api/v1/shoppingcart/applycoupon`           | Applies a coupon code (`{ "Data": { "CouponCode": "WELCOME100" } }`) and returns the cart                                                 |
+| `DELETE /api/v1/shoppingcart/coupon/:couponCode`  | Removes an applied coupon code and returns the cart                                                                                       |
 
 - Attributes are sent as `{ "AttributeId": 1, "ValueIds": [12] }`; only `Checkboxes` attributes take
   several values.
@@ -741,8 +744,8 @@ can call them (`deviceId` required, `Token` optional).
   and lines that take from the same stock count against it together: every line of a product without
   combinations, and lines of one combination that differ only in values outside it (e.g. a gift wrap
   option). Adding says how many the cart already holds (`Only 5 left in stock (3 already in your
-  cart)`); a line's warning, how many its other lines hold (`(3 more in your cart with other
-  options)`). Checkout checks the same.
+cart)`); a line's warning, how many its other lines hold (`(3 more in your cart with other
+options)`). Checkout checks the same.
 - `itemId` is the line's `Items[].Id` (24 hex characters). A line in another cart is a 404.
 - Cart lines store only the product and the selected values: prices, stock and limits are read from
   the product on every request. A line that can no longer be bought (product unpublished, options
@@ -760,12 +763,12 @@ can call them (`deviceId` required, `Token` optional).
 Same envelope, headers and owner as the cart: a signed-in customer's wishlist follows the account, a
 guest's belongs to the `deviceId` (and expires 30 days after its last change, like a guest cart).
 
-| Route                                              | Purpose                                                                      |
-| -------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `GET /api/v1/wishlist`                             | The wishlist: lines at today's prices, `InStock` and `Warnings` per line, item counts of the wishlist and the cart |
-| `POST /api/v1/wishlist/items`                      | Adds a product with its selected values (same body as adding to the cart)    |
-| `DELETE /api/v1/wishlist/items/:itemId`            | Removes a line and returns the wishlist                                      |
-| `POST /api/v1/wishlist/items/:itemId/movetocart`   | Adds the line to the cart with every cart check and removes it from the wishlist, in one transaction; a request racing another for the same line gets 404 |
+| Route                                            | Purpose                                                                                                                                                   |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/wishlist`                           | The wishlist: lines at today's prices, `InStock` and `Warnings` per line, item counts of the wishlist and the cart                                        |
+| `POST /api/v1/wishlist/items`                    | Adds a product with its selected values (same body as adding to the cart)                                                                                 |
+| `DELETE /api/v1/wishlist/items/:itemId`          | Removes a line and returns the wishlist                                                                                                                   |
+| `POST /api/v1/wishlist/items/:itemId/movetocart` | Adds the line to the cart with every cart check and removes it from the wishlist, in one transaction; a request racing another for the same line gets 404 |
 
 - Wishlist lines are stored with the cart lines (`shoppingCartType: Wishlist`), as nopCommerce does. A
   product can be in the cart and the wishlist at once.
@@ -780,12 +783,12 @@ guest's belongs to the `deviceId` (and expires 30 days after its last change, li
 
 Discounts (`discounts`) follow nopCommerce's. Each has a type, which says what it reduces:
 
-| Type | Reduces |
-| ---- | ------- |
+| Type                                                                | Reduces                                                                                                                                       |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers` | The unit price of the products it targets (`productIds`, `categoryIds`, `manufacturerIds`; a category's own products, not its subcategories') |
-| `AssignedToOrderSubTotal` | The subtotal |
-| `AssignedToShipping` | The shipping rate |
-| `AssignedToOrderTotal` | The order total |
+| `AssignedToOrderSubTotal`                                           | The subtotal                                                                                                                                  |
+| `AssignedToShipping`                                                | The shipping charge                                                                                                                           |
+| `AssignedToOrderTotal`                                              | The order total                                                                                                                               |
 
 - **Amount:** a percentage (`usePercentage`, `discountPercentage`, at most `maximumDiscountAmount`)
   or a fixed `discountAmount`, never more than what it reduces.
@@ -826,42 +829,40 @@ Discounts (`discounts`) follow nopCommerce's. Each has a type, which says what i
   list naming products, categories or brands that exist, and no other; known roles only. A coupon
   code another discount has is a 409.
 - Deleting a product, category or brand takes it off every discount's target list. A discount saved
-  before that, which still names a deleted one, saves without it; naming a deleted one anew is a
-  400.
+  before that, which still names a deleted one, saves without it; naming a deleted one anew is a 400.
 
 ### Shipping
 
-Shipping methods (`shipping_methods`) are priced by place with rates (`shipping_rates`), as
-nopCommerce's shipping by weight and place without the weight.
+Each shipping method (`shipping_methods`) has one fixed charge, and each district belongs to at most
+one method (`district_shipping_methods`). The delivery address's district decides both; nobody
+chooses a method. API details: [admin](docs/admin-shipping-api.md),
+[storefront](docs/storefront-mobile-shipping-api.md).
 
-- A rate belongs to one method and one place: a city of a district, a whole district (`cityId` null)
-  or anywhere (`districtId` and `cityId` null, the method's default). A method has at most one rate
-  per place (409 otherwise); districts and cities must be published.
-- `PUT /api/v1/admin/shipping/rates/districts` sets one rate for many districts of a method at once
-  (creating or replacing their district rates), optionally removing their city rates.
-- For an address, each active method costs its most specific rate: the city's, else the district's,
-  else the default. A method with none of these does not deliver there and is not offered.
+- A district with no method, or with an inactive one, cannot check out.
+- A charge change keeps the old charge in `shipping_price_history` and raises `priceVersion`.
+- A method is archived, never deleted, and only once it has no districts.
 - Shipping is free when every product in the cart ships free (`isFreeShipping`), or when the subtotal
-  after discounts (product and subtotal discounts) reaches the `freeShippingOverAmount` store setting
-  (off while null).
-- Checkout prices shipping for the delivery address and takes the shopper's shipping discounts off
-  the rate. `POST /api/v1/checkout/summary` shows the charge before the order is placed.
-- Deactivate a method to stop offering it for a while; deleting it deletes its rates too.
+  after discounts reaches the `freeShippingOverAmount` store setting (off while null). Shipping
+  discounts come off the charge.
+- Checkout gives a signed quote, valid 15 minutes, that confirm requires. A changed charge or method
+  is a 409, and the order is checked again inside its transaction.
+- Orders keep their own method name, charge, price version and address.
 
 ### Checkout and orders
 
 Checkout is stateless, as suits serverless and the app: the client sends the whole form each time,
 and nothing is kept between the summary and the order.
 
-| Route | Purpose |
-| ----- | ------- |
-| `POST /api/v1/checkout/summary` | Price the caller's cart for the form: lines, addresses, shipping, payment fee, discounts and total. Changes nothing |
-| `POST /api/v1/checkout/confirm` | Place the order (same body, plus the `Idempotency-Key` header); returns the order |
-| `GET /api/v1/order/history?PageNumber=1&PageSize=10` | The customer's orders, newest first |
-| `GET /api/v1/order/:orderId` | One of the customer's orders, with the notes the store wrote for them |
-| `GET /api/v1/order/:orderId/invoice` | The order's PDF invoice (a file, no envelope); 400 for a cancelled order. Administrators: `GET /api/v1/admin/orders/:orderId/invoice` |
-| `POST /api/v1/order/:orderId/cancel` | Cancel an order while it is still Pending (`IsCancellable`; always false for a guest's order, which has no account to cancel it from) |
-| `POST /api/v1/order/:orderId/reorder` | Add the order's products to the cart again, at today's prices |
+| Route                                                | Purpose                                                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/checkout/shipping-quote`               | The delivery charge of an address, with a quote                                                                                       |
+| `POST /api/v1/checkout/summary`                      | Price the caller's cart for the form: lines, addresses, shipping, payment fee, discounts and total. Changes nothing                   |
+| `POST /api/v1/checkout/confirm`                      | Place the order (same body, plus the `Idempotency-Key` header); returns the order                                                     |
+| `GET /api/v1/order/history?PageNumber=1&PageSize=10` | The customer's orders, newest first                                                                                                   |
+| `GET /api/v1/order/:orderId`                         | One of the customer's orders, with the notes the store wrote for them                                                                 |
+| `GET /api/v1/order/:orderId/invoice`                 | The order's PDF invoice (a file, no envelope); 400 for a cancelled order. Administrators: `GET /api/v1/admin/orders/:orderId/invoice` |
+| `POST /api/v1/order/:orderId/cancel`                 | Cancel an order while it is still Pending (`IsCancellable`; always false for a guest's order, which has no account to cancel it from) |
+| `POST /api/v1/order/:orderId/reorder`                | Add the order's products to the cart again, at today's prices                                                                         |
 
 The body of both checkout routes:
 
@@ -869,7 +870,7 @@ The body of both checkout routes:
 {
   "Data": {
     "ShippingAddressId": 1,
-    "ShippingMethodId": 1,
+    "ShippingQuote": "<from the summary; confirm only>",
     "PaymentMethod": "Payments.CashOnDelivery",
     "CustomerNote": "Please call before delivery",
     "ExpectedTotal": 3440
@@ -881,8 +882,8 @@ The body of both checkout routes:
   `anonymousCheckoutAllowed` store setting is on; guests then send a whole `ShippingAddress` (the
   fields of an address book entry). Order routes always need a `Token`.
 - `ShippingAddressId` or `ShippingAddress` is required; `BillingAddressId` / `BillingAddress`
-  default to the delivery address. `ShippingMethodId` may be left out: the first active method (by
-  display order) that delivers to the address is used.
+  default to the delivery address. The district of the
+  delivery address decides the shipping method; `ShippingQuote` is required to confirm.
 - The cart is checked as a whole: every line must be buyable as it is (no cart `Warnings`), and the
   subtotal must reach the `orderMinimumSubtotal` setting. Otherwise it is a 400 naming each problem.
 - **Payment:** cash on delivery only (`Payments.CashOnDelivery`), adding the `codAdditionalFee`
@@ -897,7 +898,7 @@ The body of both checkout routes:
   when the customer changes the form. Orders placed before this was kept match any body. 8 to 100
   letters, digits, `-`, `_`, `:` or `.`.
 - **ExpectedTotal** (optional): the `OrderTotal` the customer saw. When the total is different now
-  (a price, discount or shipping rate changed), confirm places nothing and answers 409 with the new
+  (a price, discount or shipping charge changed), confirm places nothing and answers 409 with the new
   summary in `Data`; show it and confirm again with its total.
 - `CustomerNote` is at most 1,000 characters.
 - Totals: `SubTotal` (the lines after product discounts) − `SubTotalDiscount` + `Shipping` (after
@@ -911,15 +912,15 @@ The body of both checkout routes:
 
 Orders follow nopCommerce's three statuses. An administrator moves them on:
 
-| Action | From | Result |
-| ------ | ---- | ------ |
-| `confirm` | Pending | Confirmed, `confirmedAt` set; the customer can no longer cancel |
-| `process` | Confirmed | Processing, `processingAt` set |
-| `ship` | Processing, not yet shipped | Shipped |
-| `deliver` | Shipped | Delivered; cash on delivery is Paid too |
-| `markpaid` | Payment pending | Paid (e.g. paid in advance) |
-| `cancel` | Not shipped and not paid | Cancelled, payment Voided, stock and discount uses put back |
-| `return` | Shipped, not delivered, payment pending | The customer refused the parcel: Cancelled, payment Voided, `returnedAt` set, stock and discount uses put back |
+| Action     | From                                    | Result                                                                                                         |
+| ---------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `confirm`  | Pending                                 | Confirmed, `confirmedAt` set; the customer can no longer cancel                                                |
+| `process`  | Confirmed                               | Processing, `processingAt` set                                                                                 |
+| `ship`     | Processing, not yet shipped             | Shipped                                                                                                        |
+| `deliver`  | Shipped                                 | Delivered; cash on delivery is Paid too                                                                        |
+| `markpaid` | Payment pending                         | Paid (e.g. paid in advance)                                                                                    |
+| `cancel`   | Not shipped and not paid                | Cancelled, payment Voided, stock and discount uses put back                                                    |
+| `return`   | Shipped, not delivered, payment pending | The customer refused the parcel: Cancelled, payment Voided, `returnedAt` set, stock and discount uses put back |
 
 A delivered and paid order is Complete. Complete and cancelled orders do not change. Every change is
 noted in the order's history; customers see only notes written with `displayToCustomer`. Changes are
@@ -940,7 +941,14 @@ Pending, Confirmed or Processing, not shipped and not paid (`editable` on the ad
 {
   "updatedAt": "2026-12-04T12:00:00.000Z",
   "items": [
-    { "productId": 1001, "attributes": [{ "attributeId": 1, "valueIds": [11] }, { "attributeId": 2, "valueIds": [21] }], "quantity": 3 },
+    {
+      "productId": 1001,
+      "attributes": [
+        { "attributeId": 1, "valueIds": [11] },
+        { "attributeId": 2, "valueIds": [21] }
+      ],
+      "quantity": 3
+    },
     { "productId": 1003, "quantity": 2, "unitPrice": 12 }
   ],
   "recalculateShipping": false,
@@ -957,7 +965,7 @@ Pending, Confirmed or Processing, not shipped and not paid (`editable` on the ad
   `unitPrice` sets a line's price after discounts instead; the line then has no discount.
 - The subtotal and order discounts the order was placed with are kept, never more than what they
   come off; the payment fee is kept. Shipping stays as it is unless `recalculateShipping` (the
-  order's shipping method priced for the address and items now) or `orderShipping` (an amount) says
+  method of the address's district, priced now) or `orderShipping` (an amount) says
   otherwise.
 - One PostgreSQL transaction takes the extra stock (409 naming a product without enough), puts back
   what lines lost, and saves the order. A cancel afterwards puts back the edited quantities.
@@ -972,16 +980,16 @@ Pending, Confirmed or Processing, not shipped and not paid (`editable` on the ad
 Emails go out through an outbox, as nopCommerce's queued emails. With `SMTP_HOST` unset, email is off
 and nothing is queued.
 
-| Template | Sent when | To |
-| -------- | --------- | -- |
-| `OrderPlaced.CustomerNotification` | An order is placed | The customer |
-| `OrderPlaced.StoreOwnerNotification` | An order is placed | `STORE_OWNER_EMAIL`, if set |
-| `ShipmentSent.CustomerNotification` | An admin ships the order (with the cash to have ready) | The customer |
-| `ShipmentDelivered.CustomerNotification` | An admin marks it delivered | The customer |
-| `OrderCancelled.CustomerNotification` | The customer or an admin cancels it | The customer |
-| `OrderReturned.CustomerNotification` | An admin records the parcel as returned | The customer (nothing is owed) |
-| `Customer.PasswordRecovery` | Password recovery is asked for | The customer (never stored, see _Password recovery_) |
-| `Customer.EmailChangedNotification` | The customer changes the account email | The old address |
+| Template                                 | Sent when                                              | To                                                   |
+| ---------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------- |
+| `OrderPlaced.CustomerNotification`       | An order is placed                                     | The customer                                         |
+| `OrderPlaced.StoreOwnerNotification`     | An order is placed                                     | `STORE_OWNER_EMAIL`, if set                          |
+| `ShipmentSent.CustomerNotification`      | An admin ships the order (with the cash to have ready) | The customer                                         |
+| `ShipmentDelivered.CustomerNotification` | An admin marks it delivered                            | The customer                                         |
+| `OrderCancelled.CustomerNotification`    | The customer or an admin cancels it                    | The customer                                         |
+| `OrderReturned.CustomerNotification`     | An admin records the parcel as returned                | The customer (nothing is owed)                       |
+| `Customer.PasswordRecovery`              | Password recovery is asked for                         | The customer (never stored, see _Password recovery_) |
+| `Customer.EmailChangedNotification`      | The customer changes the account email                 | The old address                                      |
 
 - Order emails are saved in the same transaction as the order change, so an email is never sent for
   an order that was not placed, and never lost for one that was. They go to the customer's account
@@ -1018,15 +1026,15 @@ Routes open to guessing or abuse are rate limited by an in-repo guard (`RateLimi
 `rate_limits` collection, never in memory, so every serverless instance counts against the same
 limit; records expire by themselves.
 
-| Route | Limit |
-| ----- | ----- |
-| `POST /customer/login` | 20 a minute per IP address (and 5 wrong passwords lock the account for 15 minutes, also a 429 with `Retry-After`) |
-| `POST /customer/register` | 10 in 10 minutes per IP address |
-| `POST /customer/passwordrecovery` | 5 in 15 minutes per IP address |
-| `POST /customer/passwordrecovery/{check,confirm}` | 10 in 15 minutes per IP address, each |
-| `POST /customer/changepassword` | 10 in 15 minutes per customer |
-| `POST /shoppingcart/applycoupon` | 10 a minute per customer, or per IP address for guests |
-| `POST /checkout/confirm` | 10 a minute per customer |
+| Route                                             | Limit                                                                                                             |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `POST /customer/login`                            | 20 a minute per IP address (and 5 wrong passwords lock the account for 15 minutes, also a 429 with `Retry-After`) |
+| `POST /customer/register`                         | 10 in 10 minutes per IP address                                                                                   |
+| `POST /customer/passwordrecovery`                 | 5 in 15 minutes per IP address                                                                                    |
+| `POST /customer/passwordrecovery/{check,confirm}` | 10 in 15 minutes per IP address, each                                                                             |
+| `POST /customer/changepassword`                   | 10 in 15 minutes per customer                                                                                     |
+| `POST /shoppingcart/applycoupon`                  | 10 a minute per customer, or per IP address for guests                                                            |
+| `POST /checkout/confirm`                          | 10 a minute per customer                                                                                          |
 
 Past the limit, the route answers 429 with a `Retry-After` header (seconds) until the window ends.
 Each route counts separately. Behind Vercel's proxy the client's address comes from
@@ -1043,7 +1051,9 @@ refused or failed changes are not recorded, except reads marked `@AuditRead()` (
 which are recorded with their query string (at most 20 plain keys, each value cut to 200
 characters). `@SkipActivityLog()` leaves out a `POST` that changes nothing, such as a preview. Both
 decorators are in `src/modules/activity-log/activity-log.decorators.ts`. Entries are removed after a
-year. List them with `GET /api/v1/admin/activity-log`.
+year. List them with `GET /api/v1/admin/activity-log`, open one with `GET /api/v1/admin/activity-log/:activityLogId`
+(it adds the administrator's name and email), and delete them all with `DELETE /api/v1/admin/activity-log`. The
+clearing itself is logged after the delete, so the log always shows who emptied it.
 
 ### CSV exports
 
@@ -1125,7 +1135,7 @@ src/
 │   ├── security/               # Roles, permissions, PermissionPolicy and @RequirePermission()
 │   ├── settings/               # /api/v1/admin/settings{,/storefront,/address,/app-landing}; settings collection
 │   ├── mobile-api/             # /api/v1/appstart, admin devices and Firebase service account
-│   ├── shipping/               # /api/v1/admin/shipping/{methods,rates}; shipping_methods + shipping_rates collections; ShippingService (options by place)
+│   ├── shipping/               # /api/v1/admin/shipping; methods, district mappings, price history, ShippingResolverService
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
 │   ├── rate-limit/             # @RateLimit() policies, RateLimitGuard and its PostgreSQL storage (rate_limits)
 │   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{applycoupon,coupon/:couponCode}, /api/v1/admin/shopping-carts, /api/v1/admin/customers/:id/{cart,wishlist}; shopping_cart_items collection (carts and wishlists)
@@ -1155,25 +1165,26 @@ test/
 
 ## Scripts
 
-| Script                | Purpose                                                   |
-| --------------------- | --------------------------------------------------------- |
-| `npm run start`       | Compile and run once                                      |
-| `npm run start:dev`   | Watch mode                                                |
-| `npm run start:debug` | Watch mode with the Node inspector                        |
-| `npm run build`       | Compile to `dist/`                                        |
-| `npm run start:prod`  | Run the compiled app (`node dist/main`)                   |
-| `npm run lint`        | ESLint with auto-fix (`lint:check` without fixing)        |
-| `npm run format`      | Prettier write (`format:check` to verify only)            |
-| `npm run test`        | Unit tests (Vitest, `src/**/*.spec.ts`)                   |
-| `npm run test:e2e`    | HTTP e2e tests (`test/*.e2e-spec.ts`); no database needed |
-| `npm run test:integration` | Integration tests (`test/integration/*.int-spec.ts`) against a real PostgreSQL server (`TEST_DATABASE_URL`) |
-| `npm run test:cov`    | Unit tests with coverage                                  |
-| `npm run db:generate` | Write a SQL migration from changes to `src/database/schema/` |
-| `npm run db:migrate`  | Apply the migrations that have not run yet (after `build`) |
-| `npm run db:seed`     | Load sample brands, categories, products and shipping methods (after `build`) |
-| `npm run db:seed:directory` | Insert missing districts and cities (after `build`) |
-| `npm run db:seed:topics` | Add the missing system topics (after `build`) |
-| `npm run admin:grant` | Give a customer a role: `-- --email <email> [--role <role>]` (after `build`) |
+| Script                      | Purpose                                                                                                     |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `npm run start`             | Compile and run once                                                                                        |
+| `npm run start:dev`         | Watch mode                                                                                                  |
+| `npm run start:debug`       | Watch mode with the Node inspector                                                                          |
+| `npm run build`             | Compile to `dist/`                                                                                          |
+| `npm run start:prod`        | Run the compiled app (`node dist/main`)                                                                     |
+| `npm run lint`              | ESLint with auto-fix (`lint:check` without fixing)                                                          |
+| `npm run format`            | Prettier write (`format:check` to verify only)                                                              |
+| `npm run test`              | Unit tests (Vitest, `src/**/*.spec.ts`)                                                                     |
+| `npm run test:e2e`          | HTTP e2e tests (`test/*.e2e-spec.ts`); no database needed                                                   |
+| `npm run test:integration`  | Integration tests (`test/integration/*.int-spec.ts`) against a real PostgreSQL server (`TEST_DATABASE_URL`) |
+| `npm run test:cov`          | Unit tests with coverage                                                                                    |
+| `npm run db:generate`       | Write a SQL migration from changes to `src/database/schema/`                                                |
+| `npm run db:migrate`        | Apply the migrations that have not run yet (after `build`)                                                  |
+| `npm run db:seed`           | Load sample brands, categories, products and shipping methods (after `build`)                               |
+| `npm run db:seed:shipping`  | Create Inside Dhaka and Outside Dhaka and map unmapped districts (after `build`)                            |
+| `npm run db:seed:directory` | Insert missing districts and cities (after `build`)                                                         |
+| `npm run db:seed:topics`    | Add the missing system topics (after `build`)                                                               |
+| `npm run admin:grant`       | Give a customer a role: `-- --email <email> [--role <role>]` (after `build`)                                |
 
 ## Deploying to Vercel
 

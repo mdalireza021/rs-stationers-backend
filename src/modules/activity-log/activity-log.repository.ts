@@ -39,6 +39,23 @@ export class ActivityLogRepository {
     await this.db.insert(activityLog).values(entry);
   }
 
+  /** The entry, or null when there is none with the id. */
+  async findById(activityLogId: number): Promise<ActivityLog | null> {
+    const [entry] = await this.db
+      .select()
+      .from(activityLog)
+      .where(eq(activityLog.activityLogId, activityLogId));
+    return entry ?? null;
+  }
+
+  /** Deletes every entry and returns how many there were. */
+  async deleteAll(): Promise<number> {
+    const removed = await this.db
+      .delete(activityLog)
+      .returning({ id: activityLog.activityLogId });
+    return removed.length;
+  }
+
   /** A page of entries, newest first. */
   async findPage(
     query: ActivityLogQuery,

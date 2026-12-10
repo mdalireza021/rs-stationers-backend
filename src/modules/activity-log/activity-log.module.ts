@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
+import { CustomerModule } from '../customer/customer.module.js';
 import { ActivityLogInterceptor } from './activity-log.interceptor.js';
 import { ActivityLogRepository } from './activity-log.repository.js';
 import { ActivityLogService } from './activity-log.service.js';
@@ -11,7 +12,8 @@ import { AdminActivityLogController } from './admin-activity-log.controller.js';
  * through any route that requires an admin permission.
  */
 @Module({
-  imports: [IdSequenceModule],
+  // The detail view names the administrator.
+  imports: [IdSequenceModule, CustomerModule],
   controllers: [AdminActivityLogController],
   providers: [
     ActivityLogService,

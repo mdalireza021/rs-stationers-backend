@@ -14,6 +14,7 @@ import {
   ApiBody,
   ApiConflictResponse,
   ApiHeader,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiServiceUnavailableResponse,
@@ -37,6 +38,8 @@ import {
   CheckoutConflictResponseDto,
   CheckoutRequestDto,
   CheckoutSummaryResponseDto,
+  ShippingQuoteRequestDto,
+  ShippingQuoteResponseDto,
 } from './dto/checkout.dto.js';
 import { OrderDetailsResponseDto } from './dto/order.dto.js';
 import { RATE_LIMITS, RateLimit } from '../rate-limit/rate-limit.decorator.js';
@@ -45,7 +48,7 @@ const CALLER_NOTE =
   "Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart.";
 
 const FORM_RULES =
-  "Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. Leave out `ShippingMethodId` to use the first active shipping method that delivers to the delivery address; the charge follows its district and area. Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum.";
+  "Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. The delivery address's district decides the shipping method and its charge; customers do not choose one (`ShippingMethodId` is ignored). Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum.";
 
 const CHECKOUT_EXAMPLE = {
   Data: {
@@ -94,6 +97,18 @@ const GUEST_DOCS = ApiUnauthorizedResponse({
   type: MobileErrorResponseDto,
 });
 
+const ADDRESS_NOT_FOUND_DOCS = ApiNotFoundResponse({
+  description:
+    '`ADDRESS_NOT_FOUND`. A guest sending an address id gets 403 `ADDRESS_ACCESS_DENIED`.',
+  type: MobileErrorResponseDto,
+});
+
+const SHIPPING_PLACE_DOCS = ApiUnprocessableEntityResponse({
+  description:
+    '`INVALID_DISTRICT_AREA`, `DISTRICT_INACTIVE`, `AREA_INACTIVE`, `SHIPPING_NOT_CONFIGURED` or `SHIPPING_METHOD_INACTIVE`.',
+  type: MobileErrorResponseDto,
+});
+
 @ApiTags(API_TAGS.CHECKOUT)
 // Guests may check out when the store allows it; a Token sent must be valid.
 @Authenticate({ optional: true })
@@ -105,6 +120,29 @@ const GUEST_DOCS = ApiUnauthorizedResponse({
 @Controller('checkout')
 export class CheckoutController {
   constructor(private readonly checkout: CheckoutService) {}
+
+  @Post('shipping-quote')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Shipping quote',
+    description: `${CALLER_NOTE.replace(" Checks out the caller's cart.", '')} How the delivery address would be delivered, at what charge, with a quote valid 15 minutes. Needs no cart.`,
+  })
+  @ApiBody({
+    type: ShippingQuoteRequestDto,
+    examples: { addressBook: { value: { Data: { ShippingAddressId: 1 } } } },
+  })
+  @ApiOkResponse({ type: ShippingQuoteResponseDto })
+  @BAD_REQUEST_DOCS
+  @GUEST_DOCS
+  @ADDRESS_NOT_FOUND_DOCS
+  @SHIPPING_PLACE_DOCS
+  shippingQuote(
+    @Body() request: ShippingQuoteRequestDto,
+    @CurrentSession() session: CustomerTokenClaims | null,
+    @Client() client: ClientInfo | undefined,
+  ): Promise<ShippingQuoteResponseDto> {
+    return this.checkout.shippingQuote({ session, client }, request);
+  }
 
   @Post('summary')
   @HttpCode(HttpStatus.OK)
@@ -119,6 +157,8 @@ export class CheckoutController {
   })
   @BAD_REQUEST_DOCS
   @GUEST_DOCS
+  @ADDRESS_NOT_FOUND_DOCS
+  @SHIPPING_PLACE_DOCS
   summary(
     @Body() request: CheckoutRequestDto,
     @CurrentSession() session: CustomerTokenClaims | null,
@@ -150,12 +190,13 @@ export class CheckoutController {
   @GUEST_DOCS
   @ApiConflictResponse({
     description:
-      'The total is not `ExpectedTotal` any more (`Data` holds the new summary), or stock ran out or the cart changed while the order was being placed. Nothing was ordered.',
+      'The shipping quote expired or the method or charge changed (`ErrorCode`), or the total is not `ExpectedTotal` any more (`Data` holds the new summary for both), or stock ran out or the cart changed while the order was being placed. Nothing was ordered.',
     type: CheckoutConflictResponseDto,
   })
+  @ADDRESS_NOT_FOUND_DOCS
   @ApiUnprocessableEntityResponse({
     description:
-      'The `Idempotency-Key` already placed an order with another body. Nothing was ordered.',
+      'The address cannot be delivered to (`ErrorCode`), or the `Idempotency-Key` already placed an order with another body. Nothing was ordered.',
     type: MobileErrorResponseDto,
   })
   @ApiServiceUnavailableResponse({

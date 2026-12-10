@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import { IdSequenceService } from '../../database/id-sequence.service.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CustomerRepository } from '../customer/customer.repository.js';
-import { ShippingRateRepository } from '../shipping/shipping-rate.repository.js';
+import { ShippingMethodRepository } from '../shipping/shipping-method.repository.js';
 import { DirectoryAdminService } from './directory-admin.service.js';
 import {
   DirectoryRepository,
@@ -42,7 +42,7 @@ describe('DirectoryAdminService', () => {
     updateCity: vi.fn(),
     deleteUnpublishedCity: vi.fn(),
   };
-  const rates = { countForPlace: vi.fn() };
+  const shipping = { findMapping: vi.fn() };
   const customers = { countUsingPlace: vi.fn() };
 
   beforeEach(async () => {
@@ -53,14 +53,14 @@ describe('DirectoryAdminService', () => {
     directory.countCitiesByDistrict.mockResolvedValue(new Map());
     directory.deleteUnpublishedDistrict.mockResolvedValue(true);
     directory.deleteUnpublishedCity.mockResolvedValue(true);
-    rates.countForPlace.mockResolvedValue(0);
+    shipping.findMapping.mockResolvedValue(null);
     customers.countUsingPlace.mockResolvedValue(0);
 
     const moduleRef = await Test.createTestingModule({
       providers: [
         DirectoryAdminService,
         { provide: DirectoryRepository, useValue: directory },
-        { provide: ShippingRateRepository, useValue: rates },
+        { provide: ShippingMethodRepository, useValue: shipping },
         { provide: CustomerRepository, useValue: customers },
         { provide: IdSequenceService, useValue: {} },
         { provide: TransactionRunner, useValue: {} },
@@ -165,7 +165,7 @@ describe('DirectoryAdminService', () => {
 
       await service.deleteDistrict(14);
 
-      expect(rates.countForPlace).toHaveBeenCalledWith({ districtId: 14 });
+      expect(shipping.findMapping).toHaveBeenCalledWith(14);
       expect(customers.countUsingPlace).toHaveBeenCalledWith({
         districtId: 14,
       });
@@ -195,18 +195,28 @@ describe('DirectoryAdminService', () => {
       });
     });
 
-    it('says how many rates and customers use it', async () => {
+    it('says how many customers use it', async () => {
       directory.findDistrict.mockResolvedValue(district({ published: false }));
-      rates.countForPlace.mockResolvedValue(3);
       customers.countUsingPlace.mockResolvedValue(1);
 
       await expect(service.deleteDistrict(14)).rejects.toMatchObject({
         status: 409,
         response: {
-          errors: [
-            '3 shipping rates and 1 customer use district 14; keep it unpublished instead',
-          ],
+          errors: ['1 customer use district 14; keep it unpublished instead'],
         },
+      });
+      expect(directory.deleteUnpublishedDistrict).not.toHaveBeenCalled();
+    });
+
+    it('refuses while a shipping method delivers to it', async () => {
+      directory.findDistrict.mockResolvedValue(district({ published: false }));
+      shipping.findMapping.mockResolvedValue({
+        districtId: 14,
+        shippingMethodId: 1,
+      });
+
+      await expect(service.deleteDistrict(14)).rejects.toMatchObject({
+        status: 409,
       });
       expect(directory.deleteUnpublishedDistrict).not.toHaveBeenCalled();
     });
@@ -227,7 +237,7 @@ describe('DirectoryAdminService', () => {
 
       await service.deleteCity(6);
 
-      expect(rates.countForPlace).toHaveBeenCalledWith({ cityId: 6 });
+      expect(customers.countUsingPlace).toHaveBeenCalledWith({ cityId: 6 });
       expect(directory.deleteUnpublishedCity).toHaveBeenCalledWith(6);
     });
 

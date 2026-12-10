@@ -23,6 +23,7 @@ import {
 import { CashOnDeliveryPaymentMethod } from '../payment/cash-on-delivery.payment-method.js';
 import { PaymentStatus } from '../payment/payment-status.js';
 import { PaymentService } from '../payment/payment.service.js';
+import { ShippingResolverService } from '../shipping/shipping-resolver.service.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import type { CheckoutPlan } from './checkout-plan.js';
 import {
@@ -45,6 +46,14 @@ const request = {
 const session = { id: 'session' } as unknown as Transaction;
 const owner = { key: 'customer:5', customerId: 5, deviceId: 'device-1' };
 
+const insideDhaka = {
+  shippingMethodId: 1,
+  name: 'Standard delivery',
+  description: null,
+  charge: 60,
+  priceVersion: 1,
+};
+
 const plan = (): CheckoutPlan => ({
   owner,
   customer: { customerId: 5, email: 'jane@example.com' } as Customer,
@@ -54,7 +63,7 @@ const plan = (): CheckoutPlan => ({
   ],
   shippingAddress: janeAddress(),
   billingAddress: janeAddress(),
-  shippingMethod: { shippingMethodId: 1, name: 'Standard delivery' },
+  shipping: { ...insideDhaka },
   freeShipping: false,
   paymentMethod: new CashOnDeliveryPaymentMethod(),
   totals: {
@@ -119,12 +128,14 @@ describe('OrderProcessingService', () => {
     sendQueuedSoon: vi.fn(),
   };
   const push = { notifyOrder: vi.fn() };
+  const shipping = { lock: vi.fn() };
   /** Email off: nothing is queued. */
   const emailOff = () => outbox.prepare.mockResolvedValue([]);
 
   beforeEach(async () => {
     vi.clearAllMocks();
     outbox.prepare.mockImplementation(prepareAll);
+    shipping.lock.mockResolvedValue({ ...insideDhaka });
     orders.nextOrderId.mockResolvedValue(7);
     orders.create.mockImplementation((order: object) =>
       Promise.resolve({ ...order, createdAt: now }),
@@ -132,9 +143,11 @@ describe('OrderProcessingService', () => {
     products.reserveStock.mockResolvedValue(true);
     cart.removeCheckedOutLines.mockResolvedValue(true);
     orders.findByIdempotencyKey.mockResolvedValue(null);
+    discounts.recordUses.mockReset();
     const moduleRef = await Test.createTestingModule({
       providers: [
         OrderProcessingService,
+        { provide: ShippingResolverService, useValue: shipping },
         { provide: OrderRepository, useValue: orders },
         { provide: ProductRepository, useValue: products },
         { provide: ShoppingCartRepository, useValue: cart },
@@ -182,7 +195,10 @@ describe('OrderProcessingService', () => {
       });
       expect(createdAt).toBeDefined();
       expect(updatedAt).toBeUndefined();
-      expect(orders.create).toHaveBeenCalledWith(input, session);
+      expect(orders.create).toHaveBeenCalledWith(
+        { ...input, shippingPriceVersion: 1, shippingBaseCharge: 60 },
+        session,
+      );
       expect(order).toMatchObject({
         orderId: 7,
         customOrderNumber: 'RS-000007',
@@ -639,6 +655,37 @@ describe('OrderProcessingService', () => {
       );
 
       expect(push.notifyOrder).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('shipping at the moment of placing', () => {
+    it.each([
+      [{ priceVersion: 2 }, 'SHIPPING_PRICE_CHANGED'],
+      [{ shippingMethodId: 2 }, 'SHIPPING_METHOD_CHANGED'],
+    ])('places nothing when shipping became %o', async (change, code) => {
+      shipping.lock.mockResolvedValue({ ...insideDhaka, ...change });
+
+      await expect(
+        service.placeOrder(plan(), request, now),
+      ).rejects.toMatchObject({ status: 409, response: { code } });
+      expect(products.reserveStock).not.toHaveBeenCalled();
+      expect(orders.create).not.toHaveBeenCalled();
+    });
+
+    it('locks the delivery district and saves the price snapshot', async () => {
+      await service.placeOrder(plan(), request, now);
+
+      expect(shipping.lock).toHaveBeenCalledWith(
+        janeAddress().districtId,
+        session,
+      );
+      expect(orders.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          shippingPriceVersion: 1,
+          shippingBaseCharge: 60,
+        }),
+        session,
+      );
     });
   });
 });

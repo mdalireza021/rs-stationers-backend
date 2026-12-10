@@ -1,255 +1,218 @@
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { DirectoryService } from '../directory/directory.service.js';
 import {
-  RATE_EXISTS_MESSAGE,
-  RATE_NOT_VALID_MESSAGE,
-  ShippingAdminService,
-} from './shipping-admin.service.js';
-import { ShippingMethodRepository } from './shipping-method.repository.js';
+  type Transaction,
+  TransactionRunner,
+} from '../../database/transaction-runner.js';
+import { DirectoryRepository } from '../directory/directory.repository.js';
+import { ShippingAdminService } from './shipping-admin.service.js';
 import {
-  DuplicateShippingRateError,
-  ShippingRateRepository,
-} from './shipping-rate.repository.js';
+  DuplicateShippingMethodNameError,
+  ShippingMethodRepository,
+} from './shipping-method.repository.js';
 
-const createdAt = new Date('2026-12-01T00:00:00Z');
-const standard = {
+const method = {
   shippingMethodId: 1,
-  name: 'Standard delivery',
+  name: 'Inside Dhaka',
   description: null,
   displayOrder: 0,
   active: true,
-  createdAt,
+  charge: 80,
+  priceVersion: 1,
+  archivedAt: null,
+  createdAt: new Date('2026-12-01T00:00:00Z'),
 };
-const dhakaRate = {
-  shippingRateId: 3,
-  shippingMethodId: 1,
-  districtId: 14,
-  cityId: null,
-  rate: 60,
-  createdAt,
-};
+const tx = {} as Transaction;
+const ADMIN = 9;
 
 describe('ShippingAdminService', () => {
   let service: ShippingAdminService;
   const methods = {
+    nextId: vi.fn(),
     findAll: vi.fn(),
     findById: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
-    delete: vi.fn(),
+    addPriceChange: vi.fn(),
+    findPriceHistory: vi.fn(),
+    findMappings: vi.fn(),
+    countMappings: vi.fn(),
+    assignDistricts: vi.fn(),
+    removeMapping: vi.fn(),
   };
-  const rates = {
-    findPage: vi.fn(),
-    findById: vi.fn(),
-    create: vi.fn(),
-    update: vi.fn(),
-    delete: vi.fn(),
-    deleteByMethod: vi.fn(),
-    upsertDistrictRates: vi.fn(),
-    deleteCityRates: vi.fn(),
-  };
-  const directory = { addressChoices: vi.fn() };
+  const directory = { findAllDistricts: vi.fn() };
 
   beforeEach(async () => {
     vi.resetAllMocks();
-    methods.findById.mockResolvedValue(standard);
-    rates.findById.mockResolvedValue(dhakaRate);
-    directory.addressChoices.mockResolvedValue({
-      districts: [{ id: 14, name: 'Dhaka' }],
-      cities: [{ id: 6, name: 'Mirpur' }],
-    });
+    methods.nextId.mockResolvedValue(1);
+    methods.findById.mockResolvedValue(method);
+    methods.create.mockResolvedValue(method);
+    methods.findAll.mockResolvedValue([method]);
+    methods.findMappings.mockResolvedValue([
+      { districtId: 14, shippingMethodId: 1 },
+    ]);
+    methods.countMappings.mockResolvedValue(0);
+    directory.findAllDistricts.mockResolvedValue([
+      { districtId: 10, name: 'Chattogram', published: false },
+      { districtId: 14, name: 'Dhaka', published: true },
+    ]);
 
     const moduleRef = await Test.createTestingModule({
       providers: [
         ShippingAdminService,
         { provide: ShippingMethodRepository, useValue: methods },
-        { provide: ShippingRateRepository, useValue: rates },
-        { provide: DirectoryService, useValue: directory },
+        { provide: DirectoryRepository, useValue: directory },
+        {
+          provide: TransactionRunner,
+          useValue: {
+            run: (work: (t: Transaction) => Promise<unknown>) => work(tx),
+          },
+        },
       ],
     }).compile();
     service = moduleRef.get(ShippingAdminService);
   });
 
-  it('creates a method with defaults for anything left out', async () => {
-    methods.create.mockResolvedValue(standard);
+  it('creates a method with the first entry of its price history', async () => {
+    await service.createMethod({ name: 'Inside Dhaka', charge: 80 }, ADMIN);
+
+    expect(methods.create).toHaveBeenCalledWith(
+      1,
+      {
+        name: 'Inside Dhaka',
+        description: null,
+        displayOrder: 0,
+        active: true,
+        charge: 80,
+      },
+      tx,
+    );
+    expect(methods.addPriceChange).toHaveBeenCalledWith(
+      {
+        shippingMethodId: 1,
+        priceVersion: 1,
+        previousCharge: null,
+        charge: 80,
+        changedByCustomerId: ADMIN,
+      },
+      tx,
+    );
+  });
+
+  it('reports a taken name with its code', async () => {
+    methods.create.mockRejectedValue(
+      new DuplicateShippingMethodNameError('Inside Dhaka'),
+    );
 
     await expect(
-      service.createMethod({ name: 'Standard delivery', description: '' }),
-    ).resolves.toEqual({ ...standard });
-    expect(methods.create).toHaveBeenCalledWith({
-      name: 'Standard delivery',
-      description: null,
-      displayOrder: 0,
-      active: true,
+      service.createMethod({ name: 'Inside Dhaka', charge: 80 }, ADMIN),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'SHIPPING_METHOD_NAME_IN_USE' },
     });
   });
 
-  it('deletes a method with its rates, or answers 404', async () => {
-    methods.delete.mockResolvedValue(true);
-    await service.deleteMethod(1);
-    expect(rates.deleteByMethod).toHaveBeenCalledWith(1);
+  it('keeps the old charge and raises the version, under a row lock', async () => {
+    await service.setCharge(1, { charge: 90 }, ADMIN);
 
-    methods.delete.mockResolvedValue(false);
-    await expect(service.deleteMethod(9)).rejects.toMatchObject({
-      response: {
-        message: 'Shipping method not found',
-        errors: ['There is no shipping method with id 9'],
+    expect(methods.findById).toHaveBeenCalledWith(1, tx, 'update');
+    expect(methods.update).toHaveBeenCalledWith(
+      1,
+      { charge: 90, priceVersion: 2 },
+      tx,
+    );
+    expect(methods.addPriceChange).toHaveBeenCalledWith(
+      {
+        shippingMethodId: 1,
+        priceVersion: 2,
+        previousCharge: 80,
+        charge: 90,
+        changedByCustomerId: ADMIN,
       },
-    });
+      tx,
+    );
   });
 
-  it('creates a rate for a district, a city or by default', async () => {
-    rates.create.mockResolvedValue(dhakaRate);
+  it('changes nothing for the same charge or an old version', async () => {
+    await service.setCharge(1, { charge: 80 }, ADMIN);
+    await expect(
+      service.setCharge(1, { charge: 90, expectedPriceVersion: 2 }, ADMIN),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'SHIPPING_PRICE_CHANGED' },
+    });
 
-    for (const place of [
-      { districtId: 14, cityId: null },
-      { districtId: 14, cityId: 6 },
-      { districtId: null, cityId: null },
+    expect(methods.update).not.toHaveBeenCalled();
+    expect(methods.addPriceChange).not.toHaveBeenCalled();
+  });
+
+  it('archives only a method without districts', async () => {
+    methods.countMappings.mockResolvedValueOnce(2);
+    await expect(service.archive(1)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'SHIPPING_METHOD_IN_USE' },
+    });
+    expect(methods.update).not.toHaveBeenCalled();
+
+    await service.archive(1);
+    expect(methods.update).toHaveBeenCalledWith(
+      1,
+      { active: false, archivedAt: expect.any(Date) as unknown },
+      tx,
+    );
+  });
+
+  it('refuses to change an archived method, and archives it only once', async () => {
+    methods.findById.mockResolvedValue({
+      ...method,
+      archivedAt: new Date(),
+    });
+
+    for (const change of [
+      service.setActive(1, true),
+      service.setCharge(1, { charge: 1 }, ADMIN),
+      service.updateMethod(1, { name: 'x' }),
+      service.assignDistricts(1, [14]),
     ]) {
-      await service.createRate({ shippingMethodId: 1, ...place, rate: 60 });
-      expect(rates.create).toHaveBeenLastCalledWith({
-        shippingMethodId: 1,
-        ...place,
-        rate: 60,
+      await expect(change).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'SHIPPING_METHOD_ARCHIVED' },
       });
     }
-    expect(directory.addressChoices).toHaveBeenCalledTimes(2);
+    await service.archive(1);
+    expect(methods.update).not.toHaveBeenCalled();
+    expect(methods.assignDistricts).not.toHaveBeenCalled();
   });
 
-  it('rejects a rate for an unknown method or a place customers cannot choose', async () => {
-    methods.findById.mockResolvedValue(null);
+  it('assigns nothing when a district is unknown', async () => {
+    await expect(service.assignDistricts(1, [14, 99])).rejects.toMatchObject({
+      status: 400,
+      response: { errors: ['There is no district with id 99'] },
+    });
+    expect(methods.assignDistricts).not.toHaveBeenCalled();
+  });
 
-    for (const [place, error] of [
-      [{ districtId: null, cityId: 6 }, 'cityId needs a districtId'],
-      [
-        { districtId: 99, cityId: null },
-        'districtId must be a published district',
-      ],
-      [
-        { districtId: 14, cityId: 4 },
-        'cityId must be a published city of the district',
-      ],
-    ] as const) {
-      const result = service.createRate({
-        shippingMethodId: 7,
-        ...place,
-        rate: 60,
-      });
-      await expect(result).rejects.toBeInstanceOf(BadRequestException);
-      await expect(result).rejects.toMatchObject({
-        response: {
-          message: RATE_NOT_VALID_MESSAGE,
-          errors: ['There is no shipping method with id 7', error],
-        },
-      });
+  it('lists every district with its method, and the unmapped ones', async () => {
+    await expect(service.listDistricts({})).resolves.toMatchObject([
+      { districtId: 10, published: false, shippingMethodId: null },
+      { districtId: 14, shippingMethodId: 1, charge: 80 },
+    ]);
+    await expect(
+      service.listDistricts({ unmapped: 'true' }),
+    ).resolves.toMatchObject([{ districtId: 10 }]);
+  });
+
+  it('answers 404 for a missing method or mapping', async () => {
+    methods.findById.mockResolvedValue(null);
+    methods.removeMapping.mockResolvedValue(false);
+
+    for (const missing of [
+      service.getMethod(9),
+      service.priceHistory(9),
+      service.archive(9),
+      service.setActive(9, false),
+      service.removeDistrict(10),
+    ]) {
+      await expect(missing).rejects.toMatchObject({ status: 404 });
     }
-    expect(rates.create).not.toHaveBeenCalled();
-  });
-
-  it('answers 409 when the method already has a rate for the place', async () => {
-    const input = { shippingMethodId: 1, districtId: 14, cityId: 6, rate: 50 };
-    rates.create.mockRejectedValue(new DuplicateShippingRateError(input));
-
-    const result = service.createRate(input);
-    await expect(result).rejects.toBeInstanceOf(ConflictException);
-    await expect(result).rejects.toMatchObject({
-      response: {
-        message: RATE_EXISTS_MESSAGE,
-        errors: [
-          'Shipping method 1 already has a rate for city 6 of district 14',
-        ],
-      },
-    });
-
-    rates.update.mockRejectedValue(
-      new DuplicateShippingRateError({
-        ...input,
-        districtId: null,
-        cityId: null,
-      }),
-    );
-    await expect(
-      service.updateRate(3, { ...input, districtId: null, cityId: null }),
-    ).rejects.toMatchObject({
-      response: { errors: ['Shipping method 1 already has a rate by default'] },
-    });
-  });
-
-  it('answers 404 for a rate that does not exist, before validating', async () => {
-    rates.findById.mockResolvedValue(null);
-
-    await expect(
-      service.updateRate(9, {
-        shippingMethodId: 1,
-        districtId: 99,
-        cityId: null,
-        rate: 1,
-      }),
-    ).rejects.toBeInstanceOf(NotFoundException);
-    await expect(service.getRate(9)).rejects.toBeInstanceOf(NotFoundException);
-    expect(directory.addressChoices).not.toHaveBeenCalled();
-  });
-
-  it('sets district rates, removing area rates only when asked', async () => {
-    rates.upsertDistrictRates.mockResolvedValue([dhakaRate]);
-    rates.deleteCityRates.mockResolvedValue(2);
-    const form = { shippingMethodId: 1, districtIds: [14], rate: 60 };
-
-    await expect(service.setDistrictRates(form)).resolves.toEqual({
-      rates: [dhakaRate],
-      removedAreaRates: 0,
-    });
-    expect(rates.upsertDistrictRates).toHaveBeenCalledWith(1, [14], 60);
-    expect(rates.deleteCityRates).not.toHaveBeenCalled();
-
-    await expect(
-      service.setDistrictRates({ ...form, removeAreaRates: true }),
-    ).resolves.toMatchObject({ removedAreaRates: 2 });
-    expect(rates.deleteCityRates).toHaveBeenCalledWith(1, [14]);
-  });
-
-  it('saves no district rate when the method or any district is invalid', async () => {
-    methods.findById.mockResolvedValue(null);
-
-    await expect(
-      service.setDistrictRates({
-        shippingMethodId: 7,
-        districtIds: [14, 98, 99],
-        rate: 60,
-      }),
-    ).rejects.toMatchObject({
-      response: {
-        message: RATE_NOT_VALID_MESSAGE,
-        errors: [
-          'There is no shipping method with id 7',
-          'District 98 is not a published district',
-          'District 99 is not a published district',
-        ],
-      },
-    });
-    expect(rates.upsertDistrictRates).not.toHaveBeenCalled();
-  });
-
-  it('lists a page of rates', async () => {
-    rates.findPage.mockResolvedValue({ items: [dhakaRate], totalCount: 21 });
-
-    await expect(
-      service.listRates({ pageNumber: 2, pageSize: 10, districtId: 14 }),
-    ).resolves.toEqual({
-      items: [dhakaRate],
-      pageNumber: 2,
-      pageSize: 10,
-      totalCount: 21,
-      totalPages: 3,
-    });
-    expect(rates.findPage).toHaveBeenCalledWith(
-      { shippingMethodId: undefined, districtId: 14 },
-      { pageNumber: 2, pageSize: 10 },
-    );
   });
 });

@@ -3,7 +3,7 @@
 # Storefront API reference
 
 For the storefront mobile app team. Every storefront endpoint with its HTTP method, path, parameters,
-request body and response JSON. 55 endpoints in 11 areas.
+request body and response JSON. 56 endpoints in 11 areas.
 
 Start with the [developer guide](developer-guide.md): the flows, the order to build the screens in
 and the rules that cause most bugs. This reference is the field-level detail.
@@ -40,7 +40,8 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 {
   "Data": null,
   "Message": "Validation failed",
-  "ErrorList": ["Data.Email must be an email"]
+  "ErrorList": ["Data.Email must be an email"],
+  "ErrorCode": "SHIPPING_NOT_CONFIGURED"
 }
 ```
 
@@ -74,7 +75,7 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 - [Topics](topics.md): 3 endpoints
 - [Product](product.md): 2 endpoints
 - [Wishlist](wishlist.md): 4 endpoints
-- [Checkout](checkout.md): 2 endpoints
+- [Checkout](checkout.md): 3 endpoints
 - [Order](order.md): 5 endpoints
 - [App start](app-start.md): 1 endpoints
 
@@ -129,6 +130,7 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 | `POST`   | [`/wishlist/items`](wishlist.md#post-wishlistitems)                                                           | Add a product to the wishlist                       | `optional` |
 | `DELETE` | [`/wishlist/items/{itemId}`](wishlist.md#delete-wishlistitemsitemid)                                          | Remove a wishlist line                              | `optional` |
 | `POST`   | [`/wishlist/items/{itemId}/movetocart`](wishlist.md#post-wishlistitemsitemidmovetocart)                       | Move a wishlist line to the cart                    | `optional` |
+| `POST`   | [`/checkout/shipping-quote`](checkout.md#post-checkoutshipping-quote)                                         | Shipping quote                                      | `optional` |
 | `POST`   | [`/checkout/summary`](checkout.md#post-checkoutsummary)                                                       | Checkout summary                                    | `optional` |
 | `POST`   | [`/checkout/confirm`](checkout.md#post-checkoutconfirm)                                                       | Place the order                                     | `optional` |
 | `GET`    | [`/order/history`](order.md#get-orderhistory)                                                                 | Order history                                       | `required` |

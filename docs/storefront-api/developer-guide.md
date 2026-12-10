@@ -159,15 +159,16 @@ checks stock; if it refuses the line stays in the wishlist and `ErrorList` says 
    `GET /district/getareasbydistrictid?districtId=14`. `AreaId` is required when the district has
    areas.
 2. **Summary**: `POST /checkout/summary` with the whole form (address, `PaymentMethod`,
-   `CustomerNote`). It changes nothing and returns the lines, the delivery charge for the district and
-   area (`Shipping`, `IsFreeShipping`), fees, discounts and `OrderTotal`. Call it again whenever the
-   form changes. You do not need to send `ShippingMethodId`: the store picks the method and returns
-   `ShippingMethodId` and `ShippingMethodName`. A 400 says when the store does not deliver there.
+   `CustomerNote`). It changes nothing and returns the lines, the delivery charge of the address's
+   district (`Shipping`, `IsFreeShipping`), fees, discounts, `OrderTotal` and a `ShippingQuote` valid
+   15 minutes. Call it again whenever the form or cart changes. There is no shipping method to choose.
+   Details: [district-based shipping](../storefront-mobile-shipping-api.md).
 3. **Place the order**: `POST /checkout/confirm`, same body plus:
+   - `ShippingQuote`: from the summary. Required.
    - `ExpectedTotal`: the `OrderTotal` the customer saw.
    - header `Idempotency-Key`: a new UUID **when the customer taps "Place order"**.
 4. **Idempotency key rules**: keep the key and the body for that order. On a timeout, a lost response
-   or a double tap, send the **same key and same body** again: the server returns the order it
+   or a double tap, send the **same key and same body** again (only `ShippingQuote` may be newer): the server returns the order it
    already placed instead of ordering twice. If the customer edits the form, make a **new key**.
    The same key with another body is a 422.
 5. **409 on confirm** means the total changed (price, discount or shipping) or stock ran out. For a
@@ -241,7 +242,7 @@ Placing an order (creates a real order, so use a test account only):
 ```bash
 curl -s -X POST "$BASE/checkout/confirm" -H "deviceId: <id>" -H "Token: <token>" \
   -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" \
-  -d '{"Data":{"ShippingAddressId":1,"ShippingMethodId":1,"PaymentMethod":"Payments.CashOnDelivery"}}'
+  -d '{"Data":{"ShippingAddressId":1,"PaymentMethod":"Payments.CashOnDelivery","ShippingQuote":"<from the summary>"}}'
 ```
 
 ## 8. Questions and changes

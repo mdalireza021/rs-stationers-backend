@@ -1,5 +1,6 @@
 import { ADDRESS_SETTINGS } from '../settings/setting-groups.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { DEFAULT_STORE_SETTINGS } from '../settings/store-settings.js';
 import {
   BadRequestException,
   ConflictException,
@@ -25,7 +26,7 @@ import { DirectoryService } from '../directory/directory.service.js';
 import { DiscountCalculator } from '../discount/discount-engine.js';
 import { DiscountService } from '../discount/discount.service.js';
 import { PaymentStatus } from '../payment/payment-status.js';
-import { ShippingService } from '../shipping/shipping.service.js';
+import { ShippingResolverService } from '../shipping/shipping-resolver.service.js';
 import {
   AdminOrderAddressesFormDto,
   AdminOrderItemsFormDto,
@@ -70,7 +71,7 @@ describe('OrderEditService', () => {
   };
   const discounts = { forOrderEdit: vi.fn() };
   const customers = { findByCustomerId: vi.fn() };
-  const shipping = { getOptions: vi.fn() };
+  const shipping = { resolve: vi.fn() };
   const directory = { names: vi.fn(), addressChoices: vi.fn() };
   const transactions = {
     run: vi.fn((work: (s: Transaction) => Promise<unknown>) => work(session)),
@@ -110,12 +111,14 @@ describe('OrderEditService', () => {
         { provide: ProductRepository, useValue: products },
         { provide: DiscountService, useValue: discounts },
         { provide: CustomerRepository, useValue: customers },
-        { provide: ShippingService, useValue: shipping },
+        { provide: ShippingResolverService, useValue: shipping },
         { provide: DirectoryService, useValue: directory },
         { provide: TransactionRunner, useValue: transactions },
         {
           provide: SettingsService,
           useValue: {
+            getStoreSettings: () =>
+              Promise.resolve({ ...DEFAULT_STORE_SETTINGS }),
             getAddressSettings: () =>
               Promise.resolve({ ...ADDRESS_SETTINGS.defaults }),
           },
@@ -310,10 +313,13 @@ describe('OrderEditService', () => {
       });
     });
 
-    it('prices shipping again only when asked, with the order method', async () => {
-      shipping.getOptions.mockResolvedValue({
-        options: [{ shippingMethodId: 1, name: 'Standard delivery', rate: 80 }],
-        freeShipping: false,
+    it("prices shipping again only when asked, with the district's method", async () => {
+      shipping.resolve.mockResolvedValue({
+        shippingMethodId: 2,
+        name: 'Outside Dhaka',
+        description: null,
+        charge: 80,
+        priceVersion: 3,
       });
       const items = [{ productId: 1003, quantity: 2 }];
 
@@ -322,15 +328,14 @@ describe('OrderEditService', () => {
         itemsForm({ items, recalculateShipping: true }),
         now,
       );
-      expect(shipping.getOptions).toHaveBeenCalledWith({
-        items: [{ isFreeShipping: false }],
-        subTotal: 30,
-        districtId: 14,
-        cityId: 6,
-      });
+      expect(shipping.resolve).toHaveBeenCalledWith(14, 6);
       expect(orders.applyEdit.mock.calls[0][2]).toMatchObject({
         orderShipping: 80,
         orderTotal: 110,
+        shippingMethodId: 2,
+        shippingMethodName: 'Outside Dhaka',
+        shippingPriceVersion: 3,
+        shippingBaseCharge: 80,
       });
 
       await service.editItems(7, itemsForm({ items, orderShipping: 0 }), now);
@@ -338,6 +343,9 @@ describe('OrderEditService', () => {
         orderShipping: 0,
         orderTotal: 30,
       });
+      expect(orders.applyEdit.mock.calls[1][2]).not.toHaveProperty(
+        'shippingMethodId',
+      );
 
       await expect(
         service.editItems(
@@ -346,24 +354,6 @@ describe('OrderEditService', () => {
           now,
         ),
       ).rejects.toThrow(BadRequestException);
-
-      shipping.getOptions.mockResolvedValue({
-        options: [],
-        freeShipping: false,
-      });
-      await expect(
-        service.editItems(
-          7,
-          itemsForm({ items, recalculateShipping: true }),
-          now,
-        ),
-      ).rejects.toMatchObject({
-        response: {
-          errors: [
-            'Standard delivery does not deliver to the address; set orderShipping instead',
-          ],
-        },
-      });
     });
   });
 

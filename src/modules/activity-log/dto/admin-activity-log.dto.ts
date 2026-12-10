@@ -115,6 +115,51 @@ export class AdminActivityLogEntryDto {
   createdAt: Date;
 }
 
+export class AdminActivityLogAdminDto {
+  @ApiProperty({ example: 1 })
+  customerId: number;
+
+  @ApiProperty({ type: String, nullable: true, example: 'owner@example.com' })
+  email: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Rahim' })
+  firstName: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Uddin' })
+  lastName: string | null;
+}
+
+/** One entry with the administrator who made the change. */
+export class AdminActivityLogDetailDto extends AdminActivityLogEntryDto {
+  @ApiProperty({
+    type: () => AdminActivityLogAdminDto,
+    nullable: true,
+    description: 'Null when the administrator no longer exists.',
+  })
+  admin: AdminActivityLogAdminDto | null;
+}
+
+export class AdminActivityLogDetailResponseDto extends ApiSuccessResponseDto<AdminActivityLogDetailDto> {
+  @ApiProperty({ example: 'Activity log entry' })
+  declare message: string;
+
+  @ApiProperty({ type: () => AdminActivityLogDetailDto })
+  data: AdminActivityLogDetailDto;
+}
+
+export class AdminActivityLogClearedDto {
+  @ApiProperty({ example: 42, description: 'How many entries were deleted.' })
+  deletedCount: number;
+}
+
+export class AdminActivityLogClearedResponseDto extends ApiSuccessResponseDto<AdminActivityLogClearedDto> {
+  @ApiProperty({ example: 'Activity log cleared' })
+  declare message: string;
+
+  @ApiProperty({ type: () => AdminActivityLogClearedDto })
+  data: AdminActivityLogClearedDto;
+}
+
 export class AdminActivityLogPageDto {
   @ApiProperty({ type: () => [AdminActivityLogEntryDto] })
   items: AdminActivityLogEntryDto[];

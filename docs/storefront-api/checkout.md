@@ -4,10 +4,86 @@
 
 Back to the [storefront API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path                                         | What it does     | Token      |
-| ------ | -------------------------------------------- | ---------------- | ---------- |
-| `POST` | [`/checkout/summary`](#post-checkoutsummary) | Checkout summary | `optional` |
-| `POST` | [`/checkout/confirm`](#post-checkoutconfirm) | Place the order  | `optional` |
+| Method | Path                                                       | What it does     | Token      |
+| ------ | ---------------------------------------------------------- | ---------------- | ---------- |
+| `POST` | [`/checkout/shipping-quote`](#post-checkoutshipping-quote) | Shipping quote   | `optional` |
+| `POST` | [`/checkout/summary`](#post-checkoutsummary)               | Checkout summary | `optional` |
+| `POST` | [`/checkout/confirm`](#post-checkoutconfirm)               | Place the order  | `optional` |
+
+### POST /checkout/shipping-quote
+
+**Shipping quote**
+
+Token: optional (guest or signed-in customer; one that is sent must be valid).
+
+Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. How the delivery address would be delivered, at what charge, with a quote valid 15 minutes. Needs no cart.
+
+**Request body** (`application/json`, required)
+
+| Field                                   | Type            | Required | Rules                 | Description                                                                                                  |
+| --------------------------------------- | --------------- | -------- | --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `Data`                                  | object          | yes      |                       |                                                                                                              |
+| `Data.ShippingAddressId`                | number or null  | no       | min 1; max 2147483647 | From the address book. Send this or `ShippingAddress`.                                                       |
+| `Data.ShippingAddress`                  | object or null  | no       |                       | The whole address, instead of `ShippingAddressId`.                                                           |
+| `Data.ShippingAddress.IsDefaultAddress` | boolean or null | no       |                       | True makes this the default address. False or left out keeps the default as it is.                           |
+| `Data.ShippingAddress.AddressType`      | enum or null    | no       | one of `1`, `2`, `3`  | 1 Home (when left out), 2 Office, 3 Other.                                                                   |
+| `Data.ShippingAddress.FullName`         | string or null  | no       |                       |                                                                                                              |
+| `Data.ShippingAddress.Email`            | string or null  | no       |                       |                                                                                                              |
+| `Data.ShippingAddress.Phone`            | string or null  | no       |                       | The delivery contact: 7 to 15 digits, optionally starting with +. Spaces, `-`, `(`, `)` and `.` are removed. |
+| `Data.ShippingAddress.CountryId`        | number or null  | no       |                       | `19` (Bangladesh), or left out.                                                                              |
+| `Data.ShippingAddress.DistrictId`       | number or null  | no       |                       | A district of `AvailableDistricts`.                                                                          |
+| `Data.ShippingAddress.AreaId`           | number or null  | no       |                       | An area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas.        |
+| `Data.ShippingAddress.StreetAddress`    | string or null  | no       |                       |                                                                                                              |
+| `Data.ShippingAddress.ZipPostalCode`    | string or null  | no       |                       |                                                                                                              |
+
+Example:
+
+```json
+{
+  "Data": {
+    "ShippingAddressId": 1,
+    "ShippingAddress": {
+      "IsDefaultAddress": false,
+      "AddressType": 1,
+      "FullName": "Jane Doe",
+      "Email": "jane@example.com",
+      "Phone": "+8801700000000",
+      "CountryId": 19,
+      "DistrictId": 14,
+      "AreaId": 6,
+      "StreetAddress": "House 12, Road 5",
+      "ZipPostalCode": "1216"
+    }
+  }
+}
+```
+
+**Responses**
+
+- **200** Success
+
+```json
+{
+  "Data": {
+    "ShippingQuote": "string",
+    "ExpiresAt": "2026-01-01T00:00:00.000Z",
+    "ShippingMethodId": 1,
+    "ShippingMethodName": "Inside Dhaka",
+    "Description": "1 to 2 days",
+    "ShippingCharge": 80,
+    "FormattedShippingCharge": "Tk 80.00"
+  },
+  "Message": "",
+  "ErrorList": [""]
+}
+```
+
+- **400** The headers or the form are invalid, the cart is empty, or a cart line cannot be bought as it is. `ErrorList` names each problem.
+- **401** No `Token` while guest checkout is off, or the `Token` is not valid.
+- **404** `ADDRESS_NOT_FOUND`. A guest sending an address id gets 403 `ADDRESS_ACCESS_DENIED`.
+- **422** `INVALID_DISTRICT_AREA`, `DISTRICT_INACTIVE`, `AREA_INACTIVE`, `SHIPPING_NOT_CONFIGURED` or `SHIPPING_METHOD_INACTIVE`.
+
+---
 
 ### POST /checkout/summary
 
@@ -15,7 +91,7 @@ Back to the [storefront API overview](README.md). Base URL `https://rs-stationer
 
 Token: optional (guest or signed-in customer; one that is sent must be valid).
 
-Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart. Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. Leave out `ShippingMethodId` to use the first active shipping method that delivers to the delivery address; the charge follows its district and area. Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum. Returns what confirming this form would order now: the items at today's prices, the addresses, shipping, the payment method's fee and the total. Changes nothing.
+Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart. Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. The delivery address's district decides the shipping method and its charge; customers do not choose one (`ShippingMethodId` is ignored). Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum. Returns what confirming this form would order now: the items at today's prices, the addresses, shipping, the payment method's fee and the total. Changes nothing.
 
 **Request body** (`application/json`, required)
 
@@ -46,7 +122,8 @@ Requires the `deviceId` header and a customer `Token`; guests (no Token) may che
 | `Data.BillingAddress.AreaId`            | number or null  | no       |                                  | An area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas.                                                                                                                                                        |
 | `Data.BillingAddress.StreetAddress`     | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
 | `Data.BillingAddress.ZipPostalCode`     | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingMethodId`                 | number or null  | no       | min 1; max 2147483647            | Leave out to use the first active shipping method (by display order) that delivers to the address.                                                                                                                                                           |
+| `Data.ShippingMethodId`                 | number or null  | no       | min 1; max 2147483647            | Ignored: the delivery address's district decides the shipping method.                                                                                                                                                                                        |
+| `Data.ShippingQuote`                    | string or null  | no       |                                  | **Required to confirm** (ignored by the summary): the `ShippingQuote` of the last summary or shipping quote. Valid 15 minutes.                                                                                                                               |
 | `Data.PaymentMethod`                    | enum            | yes      | one of `Payments.CashOnDelivery` |                                                                                                                                                                                                                                                              |
 | `Data.CustomerNote`                     | string or null  | no       | max length 1000                  |                                                                                                                                                                                                                                                              |
 | `Data.ExpectedTotal`                    | number or null  | no       | min 0                            | Confirm only: the `OrderTotal` the customer saw in the summary. If the total is now different (a price, a discount or the shipping changed), nothing is placed and the answer is a 409 with the new summary in `Data`. Leave it out to accept today's total. |
@@ -83,6 +160,7 @@ Example:
       "ZipPostalCode": "1216"
     },
     "ShippingMethodId": 1,
+    "ShippingQuote": "string",
     "PaymentMethod": "Payments.CashOnDelivery",
     "CustomerNote": "Please call before delivery",
     "ExpectedTotal": 3320
@@ -173,7 +251,9 @@ Example:
     "IsFreeShipping": false,
     "PaymentMethod": "Payments.CashOnDelivery",
     "PaymentMethodName": "Cash on delivery",
-    "CustomerNote": null
+    "CustomerNote": null,
+    "ShippingQuote": "string",
+    "ShippingQuoteExpiresAt": "2026-01-01T00:00:00.000Z"
   },
   "Message": "",
   "ErrorList": [""]
@@ -182,6 +262,8 @@ Example:
 
 - **400** The headers or the form are invalid, the cart is empty, or a cart line cannot be bought as it is. `ErrorList` names each problem.
 - **401** No `Token` while guest checkout is off, or the `Token` is not valid.
+- **404** `ADDRESS_NOT_FOUND`. A guest sending an address id gets 403 `ADDRESS_ACCESS_DENIED`.
+- **422** `INVALID_DISTRICT_AREA`, `DISTRICT_INACTIVE`, `AREA_INACTIVE`, `SHIPPING_NOT_CONFIGURED` or `SHIPPING_METHOD_INACTIVE`.
 
 ---
 
@@ -191,7 +273,7 @@ Example:
 
 Token: optional (guest or signed-in customer; one that is sent must be valid).
 
-Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart. Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. Leave out `ShippingMethodId` to use the first active shipping method that delivers to the delivery address; the charge follows its district and area. Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum. Places the order the summary shows: takes the stock, empties the purchased lines from the cart and saves the order, all or nothing. Cash on delivery: the payment stays Pending until delivery. Send a new `Idempotency-Key` for each order and the same one, with the same body, when retrying: a retry returns the order already placed instead of placing another. Send `ExpectedTotal` (the summary's `OrderTotal`) to place it only at that total.
+Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart. Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. The delivery address's district decides the shipping method and its charge; customers do not choose one (`ShippingMethodId` is ignored). Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum. Places the order the summary shows: takes the stock, empties the purchased lines from the cart and saves the order, all or nothing. Cash on delivery: the payment stays Pending until delivery. Send a new `Idempotency-Key` for each order and the same one, with the same body, when retrying: a retry returns the order already placed instead of placing another. Send `ExpectedTotal` (the summary's `OrderTotal`) to place it only at that total.
 
 **Parameters**
 
@@ -228,7 +310,8 @@ Requires the `deviceId` header and a customer `Token`; guests (no Token) may che
 | `Data.BillingAddress.AreaId`            | number or null  | no       |                                  | An area of the district (`GET /district/getareasbydistrictid`). Required when the district has areas.                                                                                                                                                        |
 | `Data.BillingAddress.StreetAddress`     | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
 | `Data.BillingAddress.ZipPostalCode`     | string or null  | no       |                                  |                                                                                                                                                                                                                                                              |
-| `Data.ShippingMethodId`                 | number or null  | no       | min 1; max 2147483647            | Leave out to use the first active shipping method (by display order) that delivers to the address.                                                                                                                                                           |
+| `Data.ShippingMethodId`                 | number or null  | no       | min 1; max 2147483647            | Ignored: the delivery address's district decides the shipping method.                                                                                                                                                                                        |
+| `Data.ShippingQuote`                    | string or null  | no       |                                  | **Required to confirm** (ignored by the summary): the `ShippingQuote` of the last summary or shipping quote. Valid 15 minutes.                                                                                                                               |
 | `Data.PaymentMethod`                    | enum            | yes      | one of `Payments.CashOnDelivery` |                                                                                                                                                                                                                                                              |
 | `Data.CustomerNote`                     | string or null  | no       | max length 1000                  |                                                                                                                                                                                                                                                              |
 | `Data.ExpectedTotal`                    | number or null  | no       | min 0                            | Confirm only: the `OrderTotal` the customer saw in the summary. If the total is now different (a price, a discount or the shipping changed), nothing is placed and the answer is a 409 with the new summary in `Data`. Leave it out to accept today's total. |
@@ -265,6 +348,7 @@ Example:
       "ZipPostalCode": "1216"
     },
     "ShippingMethodId": 1,
+    "ShippingQuote": "string",
     "PaymentMethod": "Payments.CashOnDelivery",
     "CustomerNote": "Please call before delivery",
     "ExpectedTotal": 3320
@@ -386,7 +470,8 @@ Example:
 
 - **400** The headers or the form are invalid, the cart is empty, or a cart line cannot be bought as it is. `ErrorList` names each problem.
 - **401** No `Token` while guest checkout is off, or the `Token` is not valid.
-- **409** The total is not `ExpectedTotal` any more (`Data` holds the new summary), or stock ran out or the cart changed while the order was being placed. Nothing was ordered.
-- **422** The `Idempotency-Key` already placed an order with another body. Nothing was ordered.
+- **404** `ADDRESS_NOT_FOUND`. A guest sending an address id gets 403 `ADDRESS_ACCESS_DENIED`.
+- **409** The shipping quote expired or the method or charge changed (`ErrorCode`), or the total is not `ExpectedTotal` any more (`Data` holds the new summary for both), or stock ran out or the cart changed while the order was being placed. Nothing was ordered.
+- **422** The address cannot be delivered to (`ErrorCode`), or the `Idempotency-Key` already placed an order with another body. Nothing was ordered.
 - **429** Too many requests. At most 10 requests a minute per customer; wait `Retry-After` seconds.
 - **503** The database cannot take orders right now, or the order kept conflicting with others placed at the same moment ("The store is busy right now", with Retry-After): send it again with the same Idempotency-Key.

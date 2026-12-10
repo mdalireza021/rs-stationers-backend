@@ -45,6 +45,9 @@ export class ApiErrorResponseDto implements ApiErrorResponse {
     example: ['name should not be empty'],
   })
   errors?: string[];
+
+  @ApiPropertyOptional({ example: 'SHIPPING_METHOD_IN_USE' })
+  code?: string;
 }
 
 /** Swagger shape of an error on the mobile app's routes. */
@@ -67,6 +70,12 @@ export class MobileErrorResponseDto implements MobileErrorResponse {
     description: 'Field-level details, or the message when there are none.',
   })
   ErrorList: string[];
+
+  @ApiPropertyOptional({
+    example: 'SHIPPING_NOT_CONFIGURED',
+    description: 'Only on failures the app branches on, such as shipping.',
+  })
+  ErrorCode?: string;
 }
 
 /** Body of an admin route that returns nothing, such as a delete. */

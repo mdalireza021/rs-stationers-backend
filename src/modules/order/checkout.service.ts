@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -42,7 +43,12 @@ import type { AddressSettings } from '../settings/setting-groups.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { StorefrontSettings } from '../settings/setting-groups.js';
 import type { StoreSettings } from '../settings/store-settings.js';
-import { ShippingService } from '../shipping/shipping.service.js';
+import { qualifiesForFreeShipping } from '../shipping/shipping-rates.js';
+import { ShippingResolverService } from '../shipping/shipping-resolver.service.js';
+import {
+  ShippingErrorCode,
+  ShippingException,
+} from '../shipping/shipping.errors.js';
 import { cartOwner, type CartOwner } from '../shopping-cart/cart-owner.js';
 import { otherLines, stockedLine } from '../shopping-cart/cart-warnings.js';
 import {
@@ -56,6 +62,8 @@ import type {
   CheckoutFormDto,
   CheckoutRequestDto,
   CheckoutSummaryResponseDto,
+  ShippingQuoteRequestDto,
+  ShippingQuoteResponseDto,
 } from './dto/checkout.dto.js';
 import type { OrderDetailsResponseDto } from './dto/order.dto.js';
 import {
@@ -71,6 +79,7 @@ import {
 } from './order.mapper.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { OrderRepository } from './order.repository.js';
+import { ShippingQuoteService } from './shipping-quote.service.js';
 
 export const SIGN_IN_TO_CHECK_OUT_MESSAGE = 'Please sign in to check out';
 export const CART_EMPTY_MESSAGE = 'Your shopping cart is empty';
@@ -145,7 +154,8 @@ export class CheckoutService {
     private readonly products: ProductRepository,
     private readonly variants: ProductVariantResolver,
     private readonly directory: DirectoryService,
-    private readonly shipping: ShippingService,
+    private readonly shipping: ShippingResolverService,
+    private readonly quotes: ShippingQuoteService,
     private readonly payments: PaymentService,
     private readonly discounts: DiscountService,
     private readonly orders: OrderRepository,
@@ -167,7 +177,61 @@ export class CheckoutService {
       await this.checkout(caller, now),
       request.Data,
     );
-    return { Data: toCheckoutSummaryDto(plan), Message: '', ErrorList: [''] };
+    return { Data: this.summaryOf(plan, now), Message: '', ErrorList: [''] };
+  }
+
+  /**
+   * How the address would be delivered and at what charge, with a quote to
+   * place the order with. Needs no cart.
+   * @throws as `summary`, for the caller and the address.
+   */
+  async shippingQuote(
+    caller: CheckoutCaller,
+    { Data: form }: ShippingQuoteRequestDto,
+    now: Date = new Date(),
+  ): Promise<ShippingQuoteResponseDto> {
+    const { customer, owner } = await this.checkout(caller, now);
+    const errors: string[] = [];
+    const address = await this.address(
+      customer,
+      form.ShippingAddressId,
+      form.ShippingAddress,
+      'Shipping',
+      await this.settings.getAddressSettings(),
+      errors,
+    );
+    if (!address) throw invalid(...errors);
+    const shipping = await this.shipping.resolve(
+      address.districtId,
+      address.cityId,
+    );
+    const quote = this.quotes.sign(owner.key, shipping, now);
+    return {
+      Data: {
+        ShippingQuote: quote.token,
+        ExpiresAt: quote.expiresAt,
+        ShippingMethodId: shipping.shippingMethodId,
+        ShippingMethodName: shipping.name,
+        Description: shipping.description,
+        ShippingCharge: shipping.charge,
+        FormattedShippingCharge: formatPrice(shipping.charge),
+      },
+      Message: '',
+      ErrorList: [''],
+    };
+  }
+
+  /** The summary of a plan, with a fresh quote for its shipping. */
+  private summaryOf(
+    plan: CheckoutPlan,
+    now: Date,
+  ): CheckoutSummaryResponseDto['Data'] {
+    const quote = this.quotes.sign(plan.owner.key, plan.shipping, now);
+    return {
+      ...toCheckoutSummaryDto(plan),
+      ShippingQuote: quote.token,
+      ShippingQuoteExpiresAt: quote.expiresAt,
+    };
   }
 
   /**
@@ -187,7 +251,11 @@ export class CheckoutService {
   ): Promise<OrderDetailsResponseDto> {
     const idempotent: IdempotentRequest = {
       idempotencyKey: parseIdempotencyKey(idempotencyKeyHeader),
-      requestHash: requestHashOf(request.Data),
+      // A retry may carry a newer quote and is still the same order.
+      requestHash: requestHashOf({
+        ...request.Data,
+        ShippingQuote: undefined,
+      }),
     };
     const checkout = await this.checkout(caller, now);
     const order =
@@ -224,12 +292,19 @@ export class CheckoutService {
     } catch (error) {
       // An attempt running at the same time may have placed the order since
       // the lookup, emptying the cart: answer with that order.
-      if (error instanceof BadRequestException) {
+      if (error instanceof HttpException) {
         const placed = await this.placedBefore(checkout, idempotent);
         if (placed) return placed;
       }
       throw error;
     }
+    this.quotes.verify(
+      form.ShippingQuote,
+      plan.owner.key,
+      plan.shipping,
+      now,
+      this.summaryOf(plan, now),
+    );
     if (
       form.ExpectedTotal !== null &&
       form.ExpectedTotal !== undefined &&
@@ -240,7 +315,7 @@ export class CheckoutService {
         errors: [
           `The total is now ${formatPrice(plan.totals.total)}; review the order and confirm it again`,
         ],
-        data: toCheckoutSummaryDto(plan),
+        data: this.summaryOf(plan, now),
       });
     }
     return this.processing.placeOrder(plan, idempotent, now);
@@ -406,34 +481,22 @@ export class CheckoutService {
       });
     }
 
-    // Then shipping, which depends on the address and the cart.
-    const shipping = await this.shipping.getOptions({
-      items: lines.map((line) => ({
+    // Then shipping: the district decides the method and its charge.
+    const shipping = await this.shipping.resolve(
+      shippingAddress.districtId,
+      shippingAddress.cityId,
+    );
+    const freeShipping = qualifiesForFreeShipping(
+      lines.map((line) => ({
         isFreeShipping: line.product.isFreeShipping,
       })),
-      subTotal: discountedSubTotal(discounts, subTotal),
-      districtId: shippingAddress.districtId,
-      cityId: shippingAddress.cityId,
-    });
-    // Without a choice, the first method that delivers, in display order.
-    const chosen = form.ShippingMethodId ?? null;
-    const option =
-      chosen === null
-        ? shipping.options.at(0)
-        : shipping.options.find(
-            (candidate) => candidate.shippingMethodId === chosen,
-          );
-    if (!option) {
-      throw invalid(
-        chosen === null
-          ? 'No shipping method delivers to the address'
-          : 'Data.ShippingMethodId must be a shipping method that delivers to the address',
-      );
-    }
+      discountedSubTotal(discounts, subTotal),
+      settings.freeShippingOverAmount,
+    );
 
     const totals = discountedTotals(discounts, {
       subTotal,
-      shippingRate: option.rate,
+      shippingRate: freeShipping ? 0 : shipping.charge,
       paymentFee: paymentMethod.additionalFee(settings),
     });
 
@@ -448,11 +511,8 @@ export class CheckoutService {
       lines: lines.map(({ cartLineId, item }) => ({ cartLineId, item })),
       shippingAddress: toOrderAddress(shippingAddress, names),
       billingAddress: toOrderAddress(billing, names),
-      shippingMethod: {
-        shippingMethodId: option.shippingMethodId,
-        name: option.name,
-      },
-      freeShipping: shipping.freeShipping,
+      shipping,
+      freeShipping,
       paymentMethod,
       totals: totals.totals,
       discounts: toOrderDiscounts([...applied, ...totals.applied]),
@@ -484,18 +544,21 @@ export class CheckoutService {
     }
     if (hasId) {
       if (!customer) {
-        errors.push(`${idField} needs a signed-in customer; send ${formField}`);
-        return null;
+        throw new ShippingException(
+          ShippingErrorCode.AddressAccessDenied,
+          `${idField} needs a signed-in customer; send ${formField}`,
+        );
       }
       const saved = customer.addresses?.find((a) => a.addressId === addressId);
       if (!saved) {
-        errors.push(
+        throw new ShippingException(
+          ShippingErrorCode.AddressNotFound,
           `${idField}: there is no address ${addressId} in your address book`,
         );
-        return null;
       }
       // The directory or the settings may have changed since it was saved.
       const input = normalizeAddress(addressValues(saved));
+      await this.assertDeliveryPlace(kind, input.districtId, input.cityId);
       const check = checkCustomerAddress(
         input,
         await this.directory.addressChoices(input.districtId),
@@ -511,6 +574,7 @@ export class CheckoutService {
     }
     if (hasForm) {
       const draft = toAddressDraft(form);
+      await this.assertDeliveryPlace(kind, draft.districtId, draft.cityId);
       const check = checkCustomerAddress(
         draft,
         await this.directory.addressChoices(draft.districtId),
@@ -530,5 +594,19 @@ export class CheckoutService {
       errors.push(`${idField} or ${formField} is required`);
     }
     return null;
+  }
+
+  /**
+   * Names what is wrong with a delivery address's district and area with a
+   * code, before the address rules report it as a form error.
+   */
+  private async assertDeliveryPlace(
+    kind: 'Shipping' | 'Billing',
+    districtId: number | null,
+    cityId: number | null,
+  ): Promise<void> {
+    if (kind === 'Shipping' && districtId !== null) {
+      await this.shipping.assertPlace(districtId, cityId);
+    }
   }
 }

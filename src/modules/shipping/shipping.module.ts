@@ -1,34 +1,31 @@
 import { Module } from '@nestjs/common';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
+import { TransactionRunner } from '../../database/transaction-runner.js';
 import { DirectoryModule } from '../directory/directory.module.js';
-import { SettingsModule } from '../settings/settings.module.js';
 import { AdminShippingController } from './admin-shipping.controller.js';
 import { ShippingAdminService } from './shipping-admin.service.js';
 import { ShippingMethodRepository } from './shipping-method.repository.js';
-import { ShippingRateRepository } from './shipping-rate.repository.js';
-import { ShippingService } from './shipping.service.js';
+import { ShippingResolverService } from './shipping-resolver.service.js';
 
 /**
- * Shipping methods and their rates by district and city, as nopCommerce's
- * shipping methods with a rate-by-place provider, and their admin routes.
+ * Shipping methods with one charge each, the districts they deliver to, and
+ * their admin routes.
  */
 @Module({
   imports: [
     IdSequenceModule,
-    // Places must be published districts and cities.
+    // Districts and areas.
     DirectoryModule,
-    // For the free-shipping amount.
-    SettingsModule,
   ],
   controllers: [AdminShippingController],
   providers: [
-    ShippingService,
+    ShippingResolverService,
     ShippingAdminService,
     ShippingMethodRepository,
-    ShippingRateRepository,
+    TransactionRunner,
   ],
-  // Checkout prices shipping. The directory admin counts rates for a place
-  // before deleting it.
-  exports: [ShippingService, ShippingRateRepository],
+  // Checkout and order editing resolve shipping. The directory admin checks
+  // for a district's method before deleting it.
+  exports: [ShippingResolverService, ShippingMethodRepository],
 })
 export class ShippingModule {}

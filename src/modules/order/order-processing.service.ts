@@ -9,6 +9,14 @@ import { EmailOutbox } from '../email/email-outbox.service.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { eventOfAction, OrderPushEvent } from '../push/order-push.js';
 import { PushService } from '../push/push.service.js';
+import {
+  type ResolvedShipping,
+  ShippingResolverService,
+} from '../shipping/shipping-resolver.service.js';
+import {
+  ShippingErrorCode,
+  ShippingException,
+} from '../shipping/shipping.errors.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import type { CheckoutPlan, PlannedLine } from './checkout-plan.js';
 import { orderActionEmails, orderPlacedEmails } from './order-emails.js';
@@ -36,6 +44,28 @@ class OutOfStockError extends Error {
 class CartChangedError extends Error {}
 
 /**
+ * @throws ShippingException when the method or its charge is no longer the
+ *   one the plan was priced with.
+ */
+function assertSameShipping(
+  planned: ResolvedShipping,
+  current: ResolvedShipping,
+): void {
+  if (current.shippingMethodId !== planned.shippingMethodId) {
+    throw new ShippingException(
+      ShippingErrorCode.MethodChanged,
+      'Delivery to your district has changed; review the order again',
+    );
+  }
+  if (current.priceVersion !== planned.priceVersion) {
+    throw new ShippingException(
+      ShippingErrorCode.PriceChanged,
+      'The shipping charge changed; review the order again',
+    );
+  }
+}
+
+/**
  * Places orders and moves them through their life, as nopCommerce's order
  * processing service. Writes that must happen together run in one PostgreSQL
  * transaction. Each change then pushes to the customer's phone, after the
@@ -52,6 +82,7 @@ export class OrderProcessingService {
     private readonly outbox: EmailOutbox,
     private readonly transactions: TransactionRunner,
     private readonly push: PushService,
+    private readonly shipping: ShippingResolverService,
   ) {}
 
   /**
@@ -94,6 +125,12 @@ export class OrderProcessingService {
 
     try {
       const placed = await this.transactions.run(async (session) => {
+        // Held until commit: the order is saved with a charge that applies.
+        const current = await this.shipping.lock(
+          plan.shippingAddress.districtId,
+          session,
+        );
+        assertSameShipping(plan.shipping, current);
         for (const line of plan.lines) {
           const { productId, stockKey, quantity } = line.item;
           if (
@@ -141,7 +178,8 @@ export class OrderProcessingService {
         error instanceof DuplicateOrderError ||
         error instanceof OutOfStockError ||
         error instanceof CartChangedError ||
-        error instanceof DiscountUnavailableError
+        error instanceof DiscountUnavailableError ||
+        error instanceof ShippingException
       ) {
         // A concurrent request with the same key (a double tap) may have
         // placed the order while this one ran, taking its cart lines and

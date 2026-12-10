@@ -16,7 +16,6 @@ export const ID_SEQUENCES = {
   MANUFACTURER: 'manufacturerId',
   PRODUCT: 'productId',
   SHIPPING_METHOD: 'shippingMethodId',
-  SHIPPING_RATE: 'shippingRateId',
   ORDER: 'orderId',
   DISCOUNT: 'discountId',
   QUEUED_EMAIL: 'queuedEmailId',

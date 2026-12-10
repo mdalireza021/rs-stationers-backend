@@ -3638,9 +3638,100 @@
         ]
       }
     },
+    "/api/v1/checkout/shipping-quote": {
+      "post": {
+        "description": "Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. How the delivery address would be delivered, at what charge, with a quote valid 15 minutes. Needs no cart.",
+        "operationId": "CheckoutController_shippingQuote",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShippingQuoteRequestDto"
+              },
+              "examples": {
+                "addressBook": {
+                  "value": {
+                    "Data": {
+                      "ShippingAddressId": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShippingQuoteResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The headers or the form are invalid, the cart is empty, or a cart line cannot be bought as it is. `ErrorList` names each problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No `Token` while guest checkout is off, or the `Token` is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`ADDRESS_NOT_FOUND`. A guest sending an address id gets 403 `ADDRESS_ACCESS_DENIED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`INVALID_DISTRICT_AREA`, `DISTRICT_INACTIVE`, `AREA_INACTIVE`, `SHIPPING_NOT_CONFIGURED` or `SHIPPING_METHOD_INACTIVE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Shipping quote",
+        "tags": [
+          "Checkout"
+        ]
+      }
+    },
     "/api/v1/checkout/summary": {
       "post": {
-        "description": "Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart. Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. Leave out `ShippingMethodId` to use the first active shipping method that delivers to the delivery address; the charge follows its district and area. Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum. Returns what confirming this form would order now: the items at today's prices, the addresses, shipping, the payment method's fee and the total. Changes nothing.",
+        "description": "Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart. Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. The delivery address's district decides the shipping method and its charge; customers do not choose one (`ShippingMethodId` is ignored). Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum. Returns what confirming this form would order now: the items at today's prices, the addresses, shipping, the payment method's fee and the total. Changes nothing.",
         "operationId": "CheckoutController_summary",
         "parameters": [],
         "requestBody": {
@@ -3713,6 +3804,26 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "`ADDRESS_NOT_FOUND`. A guest sending an address id gets 403 `ADDRESS_ACCESS_DENIED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`INVALID_DISTRICT_AREA`, `DISTRICT_INACTIVE`, `AREA_INACTIVE`, `SHIPPING_NOT_CONFIGURED` or `SHIPPING_METHOD_INACTIVE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3732,7 +3843,7 @@
     },
     "/api/v1/checkout/confirm": {
       "post": {
-        "description": "Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart. Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. Leave out `ShippingMethodId` to use the first active shipping method that delivers to the delivery address; the charge follows its district and area. Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum. Places the order the summary shows: takes the stock, empties the purchased lines from the cart and saves the order, all or nothing. Cash on delivery: the payment stays Pending until delivery. Send a new `Idempotency-Key` for each order and the same one, with the same body, when retrying: a retry returns the order already placed instead of placing another. Send `ExpectedTotal` (the summary's `OrderTotal`) to place it only at that total.",
+        "description": "Requires the `deviceId` header and a customer `Token`; guests (no Token) may check out only while the store's `anonymousCheckoutAllowed` setting is on, and must send whole addresses. Checks out the caller's cart. Send `ShippingAddressId` (from the address book) or a whole `ShippingAddress`; billing defaults to the delivery address. The delivery address's district decides the shipping method and its charge; customers do not choose one (`ShippingMethodId` is ignored). Every cart line must be buyable as it is (no cart `Warnings`), and the subtotal must reach the store's minimum. Places the order the summary shows: takes the stock, empties the purchased lines from the cart and saves the order, all or nothing. Cash on delivery: the payment stays Pending until delivery. Send a new `Idempotency-Key` for each order and the same one, with the same body, when retrying: a retry returns the order already placed instead of placing another. Send `ExpectedTotal` (the summary's `OrderTotal`) to place it only at that total.",
         "operationId": "CheckoutController_confirm",
         "parameters": [
           {
@@ -3817,8 +3928,18 @@
               }
             }
           },
+          "404": {
+            "description": "`ADDRESS_NOT_FOUND`. A guest sending an address id gets 403 `ADDRESS_ACCESS_DENIED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
           "409": {
-            "description": "The total is not `ExpectedTotal` any more (`Data` holds the new summary), or stock ran out or the cart changed while the order was being placed. Nothing was ordered.",
+            "description": "The shipping quote expired or the method or charge changed (`ErrorCode`), or the total is not `ExpectedTotal` any more (`Data` holds the new summary for both), or stock ran out or the cart changed while the order was being placed. Nothing was ordered.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3828,7 +3949,7 @@
             }
           },
           "422": {
-            "description": "The `Idempotency-Key` already placed an order with another body. Nothing was ordered.",
+            "description": "The address cannot be delivered to (`ErrorCode`), or the `Idempotency-Key` already placed an order with another body. Nothing was ordered.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5796,7 +5917,13 @@
             "minimum": 1,
             "maximum": 2147483647,
             "example": 1,
-            "description": "Leave out to use the first active shipping method (by display order) that delivers to the address."
+            "deprecated": true,
+            "description": "Ignored: the delivery address's district decides the shipping method."
+          },
+          "ShippingQuote": {
+            "type": "string",
+            "nullable": true,
+            "description": "**Required to confirm** (ignored by the summary): the `ShippingQuote` of the last summary or shipping quote. Valid 15 minutes."
           },
           "PaymentMethod": {
             "type": "string",
@@ -5935,6 +6062,14 @@
             "type": "string",
             "nullable": true,
             "example": null
+          },
+          "ShippingQuote": {
+            "type": "string",
+            "description": "Send it back to confirm."
+          },
+          "ShippingQuoteExpiresAt": {
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
@@ -5959,7 +6094,9 @@
           "IsFreeShipping",
           "PaymentMethod",
           "PaymentMethodName",
-          "CustomerNote"
+          "CustomerNote",
+          "ShippingQuote",
+          "ShippingQuoteExpiresAt"
         ]
       },
       "CheckoutSummaryResponseDto": {
@@ -7843,6 +7980,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "ErrorCode": {
+            "type": "string",
+            "example": "SHIPPING_NOT_CONFIGURED",
+            "description": "Only on failures the app branches on, such as shipping."
           }
         },
         "required": [
@@ -9486,6 +9628,110 @@
           "Quantity",
           "RedirectToProductDetails",
           "TotalShoppingCartProducts"
+        ]
+      },
+      "ShippingQuoteDto": {
+        "type": "object",
+        "properties": {
+          "ShippingQuote": {
+            "type": "string",
+            "description": "Send it as `Data.ShippingQuote` to confirm."
+          },
+          "ExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ShippingMethodId": {
+            "type": "number",
+            "example": 1
+          },
+          "ShippingMethodName": {
+            "type": "string",
+            "example": "Inside Dhaka"
+          },
+          "Description": {
+            "type": "string",
+            "nullable": true,
+            "example": "1 to 2 days"
+          },
+          "ShippingCharge": {
+            "type": "number",
+            "example": 80,
+            "description": "The method's charge, before free delivery and shipping discounts; the summary's `Shipping` is what the order pays."
+          },
+          "FormattedShippingCharge": {
+            "type": "string",
+            "example": "Tk 80.00"
+          }
+        },
+        "required": [
+          "ShippingQuote",
+          "ExpiresAt",
+          "ShippingMethodId",
+          "ShippingMethodName",
+          "Description",
+          "ShippingCharge",
+          "FormattedShippingCharge"
+        ]
+      },
+      "ShippingQuoteFormDto": {
+        "type": "object",
+        "properties": {
+          "ShippingAddressId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 1,
+            "description": "From the address book. Send this or `ShippingAddress`."
+          },
+          "ShippingAddress": {
+            "nullable": true,
+            "description": "The whole address, instead of `ShippingAddressId`.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerAddressFormDto"
+              }
+            ]
+          }
+        }
+      },
+      "ShippingQuoteRequestDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/ShippingQuoteFormDto"
+          }
+        },
+        "required": [
+          "Data"
+        ]
+      },
+      "ShippingQuoteResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/ShippingQuoteDto"
+          },
+          "Message": {
+            "type": "string",
+            "example": ""
+          },
+          "ErrorList": {
+            "example": [
+              ""
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
         ]
       },
       "ShippingStatus": {

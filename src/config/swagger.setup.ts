@@ -112,7 +112,7 @@ export function setupSwagger(app: INestApplication, path: string): void {
   );
   builder.addTag(
     API_TAGS.ADMIN_SHIPPING,
-    'Shipping methods and their rates by district and city. Requires the ManageShipping permission.',
+    'Shipping methods, their fixed charges and the districts they deliver to. Requires the ManageShipping permission.',
   );
   builder.addTag(
     API_TAGS.ADMIN_ORDERS,

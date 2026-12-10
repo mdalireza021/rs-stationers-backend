@@ -147,18 +147,18 @@ import {
 } from '../src/modules/discount/discount.repository.js';
 import { DiscountUsage } from '../src/modules/discount/schemas/discount-usage.schema.js';
 import { Discount } from '../src/modules/discount/schemas/discount.schema.js';
-import { ShippingMethod } from '../src/modules/shipping/schemas/shipping-method.schema.js';
-import { ShippingRate } from '../src/modules/shipping/schemas/shipping-rate.schema.js';
+import type {
+  DistrictMapping,
+  ShippingMethod,
+  ShippingPriceChange,
+} from '../src/modules/shipping/schemas/shipping-method.schema.js';
 import {
-  ShippingMethodRepository,
+  DuplicateShippingMethodNameError,
+  type NewPriceChange,
+  type ShippingMethodChange,
   type ShippingMethodInput,
+  ShippingMethodRepository,
 } from '../src/modules/shipping/shipping-method.repository.js';
-import {
-  DuplicateShippingRateError,
-  ShippingRateRepository,
-  type ShippingRateInput,
-  type ShippingRateQuery,
-} from '../src/modules/shipping/shipping-rate.repository.js';
 import {
   bata,
   categories,
@@ -1821,28 +1821,46 @@ class InMemorySettingsRepository implements PublicApi<SettingsRepository> {
   }
 }
 
-/** Stands in for the `shipping_methods` collection. */
+/** Stands in for the shipping tables. */
 class InMemoryShippingMethodRepository implements PublicApi<ShippingMethodRepository> {
   private methods: ShippingMethod[] = [];
+  private mappings = new Map<number, number>();
+  private history: ShippingPriceChange[] = [];
   private lastId = 0;
 
   clear(): void {
     this.methods = [];
+    this.mappings.clear();
+    this.history = [];
     this.lastId = 0;
   }
 
-  private sorted(methods: ShippingMethod[]): ShippingMethod[] {
-    return structuredClone(methods).sort(
-      (a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name),
+  /** A method with these districts. */
+  async seed(
+    charge: number,
+    districtIds: readonly number[],
+    name = 'Standard delivery',
+  ): Promise<ShippingMethod> {
+    const method = await this.create(await this.nextId(), {
+      name,
+      description: null,
+      displayOrder: 0,
+      active: true,
+      charge,
+    });
+    await this.assignDistricts(method.shippingMethodId, districtIds);
+    return method;
+  }
+
+  findAll(includeArchived = false): Promise<ShippingMethod[]> {
+    return Promise.resolve(
+      structuredClone(
+        this.methods.filter((m) => includeArchived || !m.archivedAt),
+      ).sort(
+        (a, b) =>
+          a.displayOrder - b.displayOrder || a.name.localeCompare(b.name),
+      ),
     );
-  }
-
-  findActive(): Promise<ShippingMethod[]> {
-    return Promise.resolve(this.sorted(this.methods.filter((m) => m.active)));
-  }
-
-  findAll(): Promise<ShippingMethod[]> {
-    return Promise.resolve(this.sorted(this.methods));
   }
 
   findById(shippingMethodId: number): Promise<ShippingMethod | null> {
@@ -1852,11 +1870,21 @@ class InMemoryShippingMethodRepository implements PublicApi<ShippingMethodReposi
     return Promise.resolve(method ? structuredClone(method) : null);
   }
 
-  create(input: ShippingMethodInput): Promise<ShippingMethod> {
+  nextId(): Promise<number> {
+    return Promise.resolve(++this.lastId);
+  }
+
+  create(
+    shippingMethodId: number,
+    input: ShippingMethodInput,
+  ): Promise<ShippingMethod> {
+    this.assertNameFree(input.name, shippingMethodId);
     const now = new Date();
     const method = {
       ...input,
-      shippingMethodId: ++this.lastId,
+      shippingMethodId,
+      priceVersion: 1,
+      archivedAt: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -1866,178 +1894,76 @@ class InMemoryShippingMethodRepository implements PublicApi<ShippingMethodReposi
 
   update(
     shippingMethodId: number,
-    input: ShippingMethodInput,
+    change: ShippingMethodChange,
   ): Promise<ShippingMethod | null> {
     const method = this.methods.find(
       (m) => m.shippingMethodId === shippingMethodId,
     );
-    if (method) Object.assign(method, input, { updatedAt: new Date() });
+    if (change.name !== undefined) {
+      this.assertNameFree(change.name, shippingMethodId);
+    }
+    if (method) Object.assign(method, change, { updatedAt: new Date() });
     return this.findById(shippingMethodId);
   }
 
-  delete(shippingMethodId: number): Promise<boolean> {
-    const before = this.methods.length;
-    this.methods = this.methods.filter(
-      (m) => m.shippingMethodId !== shippingMethodId,
-    );
-    return Promise.resolve(this.methods.length < before);
-  }
-}
-
-/** Stands in for the `shipping_rates` collection and its unique place index. */
-class InMemoryShippingRateRepository implements PublicApi<ShippingRateRepository> {
-  private rates: ShippingRate[] = [];
-  private lastId = 0;
-
-  clear(): void {
-    this.rates = [];
-    this.lastId = 0;
+  addPriceChange(change: NewPriceChange): Promise<void> {
+    this.history.push({ ...change, createdAt: new Date() });
+    return Promise.resolve();
   }
 
-  countForPlace(
-    place: { districtId: number } | { cityId: number },
-  ): Promise<number> {
-    return Promise.resolve(
-      this.rates.filter((r) =>
-        'districtId' in place
-          ? r.districtId === place.districtId
-          : r.cityId === place.cityId,
-      ).length,
-    );
-  }
-
-  findForAddress(
-    shippingMethodIds: readonly number[],
-    districtId: number,
-    cityId: number | null,
-  ): Promise<ShippingRate[]> {
+  findPriceHistory(shippingMethodId: number): Promise<ShippingPriceChange[]> {
     return Promise.resolve(
       structuredClone(
-        this.rates.filter(
-          (r) =>
-            shippingMethodIds.includes(r.shippingMethodId) &&
-            ((r.districtId === districtId &&
-              (r.cityId === null || r.cityId === cityId)) ||
-              (r.districtId === null && r.cityId === null)),
-        ),
-      ),
+        this.history.filter((h) => h.shippingMethodId === shippingMethodId),
+      ).sort((a, b) => b.priceVersion - a.priceVersion),
     );
   }
 
-  findPage(
-    query: ShippingRateQuery,
-    page: PageRequest,
-  ): Promise<Page<ShippingRate>> {
-    const order = (value: number | null) => value ?? -1;
-    const matches = this.rates
-      .filter(
-        (r) =>
-          (query.shippingMethodId === undefined ||
-            r.shippingMethodId === query.shippingMethodId) &&
-          (query.districtId === undefined || r.districtId === query.districtId),
-      )
-      .sort(
-        (a, b) =>
-          a.shippingMethodId - b.shippingMethodId ||
-          order(a.districtId) - order(b.districtId) ||
-          order(a.cityId) - order(b.cityId),
-      );
-    return Promise.resolve({
-      items: structuredClone(
-        matches.slice(skipOf(page), skipOf(page) + page.pageSize),
-      ),
-      totalCount: matches.length,
-    });
+  findMappings(): Promise<DistrictMapping[]> {
+    return Promise.resolve(
+      [...this.mappings]
+        .sort(([a], [b]) => a - b)
+        .map(([districtId, shippingMethodId]) => ({
+          districtId,
+          shippingMethodId,
+        })),
+    );
   }
 
-  findById(shippingRateId: number): Promise<ShippingRate | null> {
-    const rate = this.rates.find((r) => r.shippingRateId === shippingRateId);
-    return Promise.resolve(rate ? structuredClone(rate) : null);
+  findMapping(districtId: number): Promise<DistrictMapping | null> {
+    const shippingMethodId = this.mappings.get(districtId);
+    return Promise.resolve(
+      shippingMethodId === undefined ? null : { districtId, shippingMethodId },
+    );
   }
 
-  create(input: ShippingRateInput): Promise<ShippingRate> {
-    this.assertPlaceFree(input);
-    const now = new Date();
-    const rate = {
-      ...input,
-      shippingRateId: ++this.lastId,
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.rates.push(rate);
-    return Promise.resolve(structuredClone(rate));
+  countMappings(shippingMethodId: number): Promise<number> {
+    return Promise.resolve(
+      [...this.mappings.values()].filter((id) => id === shippingMethodId)
+        .length,
+    );
   }
 
-  update(
-    shippingRateId: number,
-    input: ShippingRateInput,
-  ): Promise<ShippingRate | null> {
-    const rate = this.rates.find((r) => r.shippingRateId === shippingRateId);
-    if (!rate) return Promise.resolve(null);
-    this.assertPlaceFree(input, shippingRateId);
-    Object.assign(rate, input, { updatedAt: new Date() });
-    return this.findById(shippingRateId);
-  }
-
-  delete(shippingRateId: number): Promise<boolean> {
-    const before = this.rates.length;
-    this.rates = this.rates.filter((r) => r.shippingRateId !== shippingRateId);
-    return Promise.resolve(this.rates.length < before);
-  }
-
-  async upsertDistrictRates(
+  assignDistricts(
     shippingMethodId: number,
     districtIds: readonly number[],
-    rate: number,
-  ): Promise<ShippingRate[]> {
-    const saved: ShippingRate[] = [];
-    for (const districtId of districtIds) {
-      const input = { shippingMethodId, districtId, cityId: null, rate };
-      const existing = this.rates.find(
-        (r) =>
-          r.shippingMethodId === shippingMethodId &&
-          r.districtId === districtId &&
-          r.cityId === null,
-      );
-      if (existing) Object.assign(existing, { rate, updatedAt: new Date() });
-      saved.push(
-        existing ? structuredClone(existing) : await this.create(input),
-      );
-    }
-    return saved;
+  ): Promise<void> {
+    for (const id of districtIds) this.mappings.set(id, shippingMethodId);
+    return Promise.resolve();
   }
 
-  deleteCityRates(
-    shippingMethodId: number,
-    districtIds: readonly number[],
-  ): Promise<number> {
-    const before = this.rates.length;
-    this.rates = this.rates.filter(
-      (r) =>
-        r.shippingMethodId !== shippingMethodId ||
-        r.cityId === null ||
-        !districtIds.includes(r.districtId!),
-    );
-    return Promise.resolve(before - this.rates.length);
+  removeMapping(districtId: number): Promise<boolean> {
+    return Promise.resolve(this.mappings.delete(districtId));
   }
 
-  deleteByMethod(shippingMethodId: number): Promise<number> {
-    const before = this.rates.length;
-    this.rates = this.rates.filter(
-      (r) => r.shippingMethodId !== shippingMethodId,
+  private assertNameFree(name: string, shippingMethodId: number): void {
+    const taken = this.methods.some(
+      (m) =>
+        m.shippingMethodId !== shippingMethodId &&
+        !m.archivedAt &&
+        m.name.toLowerCase() === name.toLowerCase(),
     );
-    return Promise.resolve(before - this.rates.length);
-  }
-
-  private assertPlaceFree(input: ShippingRateInput, exceptId?: number): void {
-    const taken = this.rates.some(
-      (r) =>
-        r.shippingRateId !== exceptId &&
-        r.shippingMethodId === input.shippingMethodId &&
-        r.districtId === input.districtId &&
-        r.cityId === input.cityId,
-    );
-    if (taken) throw new DuplicateShippingRateError(input);
+    if (taken) throw new DuplicateShippingMethodNameError(name);
   }
 }
 
@@ -2676,6 +2602,19 @@ class InMemoryActivityLogRepository implements PublicApi<ActivityLogRepository> 
     return Promise.resolve();
   }
 
+  findById(activityLogId: number): Promise<ActivityLog | null> {
+    return Promise.resolve(
+      this.entries.find((entry) => entry.activityLogId === activityLogId) ??
+        null,
+    );
+  }
+
+  deleteAll(): Promise<number> {
+    const count = this.entries.length;
+    this.entries.length = 0;
+    return Promise.resolve(count);
+  }
+
   findPage(
     query: ActivityLogQuery,
     page: PageRequest,
@@ -2766,7 +2705,6 @@ const shoppingCartRepository = new InMemoryShoppingCartRepository();
 const settingsRepository = new InMemorySettingsRepository();
 const directoryRepository = new InMemoryDirectoryRepository();
 const shippingMethodRepository = new InMemoryShippingMethodRepository();
-const shippingRateRepository = new InMemoryShippingRateRepository();
 const orderRepository = new InMemoryOrderRepository();
 const discountRepository = new InMemoryDiscountRepository();
 const discountUsageRepository = new InMemoryDiscountUsageRepository();
@@ -2899,8 +2837,6 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue(settingsRepository)
       .overrideProvider(ShippingMethodRepository)
       .useValue(shippingMethodRepository)
-      .overrideProvider(ShippingRateRepository)
-      .useValue(shippingRateRepository)
       .overrideProvider(OrderRepository)
       .useValue(orderRepository)
       .overrideProvider(DiscountRepository)
@@ -2975,7 +2911,6 @@ describe('Rs Stationers API (e2e)', () => {
     settingsRepository.clear();
     directoryRepository.clear();
     shippingMethodRepository.clear();
-    shippingRateRepository.clear();
     orderRepository.clear();
     discountRepository.clear();
     discountUsageRepository.clear();
@@ -6209,19 +6144,6 @@ describe('Rs Stationers API (e2e)', () => {
 
     it('deletes a place only once it is unpublished and unused', async () => {
       const token = await adminToken();
-      const { shippingMethodId } = await shippingMethodRepository.create({
-        name: 'Standard delivery',
-        description: null,
-        displayOrder: 0,
-        active: true,
-      });
-      const rate = await shippingRateRepository.create({
-        shippingMethodId,
-        districtId: 14,
-        cityId: 4,
-        rate: 60,
-      });
-
       const published = await call('delete', '/cities/4', token).expect(409);
       expect(published.body).toMatchObject({
         message: 'The place cannot be deleted',
@@ -6229,12 +6151,6 @@ describe('Rs Stationers API (e2e)', () => {
       await call('put', '/cities/4', token)
         .send({ name: 'Gulshan', published: false })
         .expect(200);
-      const used = await call('delete', '/cities/4', token).expect(409);
-      expect((used.body as { errors: string[] }).errors).toEqual([
-        '1 shipping rate use city 4; keep it unpublished instead',
-      ]);
-
-      await shippingRateRepository.delete(rate.shippingRateId);
       const deleted = await call('delete', '/cities/4', token).expect(200);
       expect(deleted.body).toMatchObject({
         message: 'City deleted',
@@ -7992,7 +7908,7 @@ describe('Rs Stationers API (e2e)', () => {
 
   describe('/api/v1/admin/shipping', () => {
     const shippingAdmin = (
-      method: 'get' | 'post' | 'put' | 'delete',
+      method: 'get' | 'post' | 'put' | 'patch' | 'delete',
       path: string,
       token?: string,
       body?: object,
@@ -8017,20 +7933,18 @@ describe('Rs Stationers API (e2e)', () => {
       const token = await registerCustomer();
 
       await shippingAdmin('get', '/methods', token).expect(403);
-      await shippingAdmin('post', '/rates', token, {
-        shippingMethodId: 1,
-        districtId: null,
-        cityId: null,
-        rate: 0,
+      await shippingAdmin('put', '/methods/1/charge', token, {
+        charge: 0,
       }).expect(403);
     });
 
-    it('creates, lists, edits and deletes shipping methods', async () => {
+    it('creates, edits, deactivates and archives shipping methods', async () => {
       const token = await adminToken();
 
       let res = await shippingAdmin('post', '/methods', token, {
-        name: ' Standard delivery ',
-        description: '2 to 4 days',
+        name: ' Inside Dhaka ',
+        description: '1 to 2 days',
+        charge: 80,
       }).expect(201);
       expect(res.body).toMatchObject({
         success: true,
@@ -8038,113 +7952,86 @@ describe('Rs Stationers API (e2e)', () => {
       });
       expect(data(res)).toStrictEqual({
         shippingMethodId: 1,
-        name: 'Standard delivery',
-        description: '2 to 4 days',
+        name: 'Inside Dhaka',
+        description: '1 to 2 days',
         displayOrder: 0,
         active: true,
+        charge: 80,
+        priceVersion: 1,
+        districtCount: 0,
+        archived: false,
+        archivedAt: null,
         createdAt: anyDate,
+        districtIds: [],
       });
+
+      for (const body of [
+        { name: 'Free', charge: -1 },
+        { name: 'Free', charge: 1.005 },
+        { name: 'Free' },
+        { name: '', charge: 0 },
+      ]) {
+        res = await shippingAdmin('post', '/methods', token, body).expect(400);
+        expect(res.body).toMatchObject({ success: false, statusCode: 400 });
+      }
       await shippingAdmin('post', '/methods', token, {
-        name: 'Express delivery',
-        displayOrder: -1,
+        name: 'Free',
+        charge: 0,
       }).expect(201);
+      res = await shippingAdmin('post', '/methods', token, {
+        name: 'inside dhaka',
+        charge: 1,
+      }).expect(409);
+      expect(res.body).toMatchObject({ code: 'SHIPPING_METHOD_NAME_IN_USE' });
+      // The charge has a route of its own.
+      await shippingAdmin('put', '/methods/1', token, {
+        name: 'Inside Dhaka',
+        charge: 5,
+      }).expect(400);
 
-      res = await shippingAdmin('get', '/methods', token).expect(200);
-      expect(
-        (data(res) as { name: string }[]).map((method) => method.name),
-      ).toEqual(['Express delivery', 'Standard delivery']);
-
-      res = await shippingAdmin('put', '/methods/1', token, {
-        name: 'Standard',
+      res = await shippingAdmin('patch', '/methods/1/status', token, {
         active: false,
       }).expect(200);
-      expect(data(res)).toMatchObject({
-        name: 'Standard',
-        description: null,
-        active: false,
-      });
+      expect(data(res)).toMatchObject({ active: false, charge: 80 });
 
-      await shippingAdmin('post', '/rates', token, {
-        shippingMethodId: 2,
-        districtId: null,
-        cityId: null,
-        rate: 200,
-      }).expect(201);
-      res = await shippingAdmin('delete', '/methods/2', token).expect(200);
+      await shippingAdmin('put', '/methods/1/districts', token, {
+        districtIds: [14],
+      }).expect(200);
+      res = await shippingAdmin('delete', '/methods/1', token).expect(409);
+      expect(res.body).toMatchObject({ code: 'SHIPPING_METHOD_IN_USE' });
+      await shippingAdmin('delete', '/districts/14', token).expect(200);
+      await shippingAdmin('delete', '/districts/14', token).expect(404);
+      res = await shippingAdmin('delete', '/methods/1', token).expect(200);
       expect(res.body).toMatchObject({
-        message: 'Shipping method deleted',
+        message: 'Shipping method archived',
         data: null,
       });
-      await shippingAdmin('get', '/methods/2', token).expect(404);
-      res = await shippingAdmin('get', '/rates', token).expect(200);
-      expect(data(res)).toMatchObject({ items: [], totalCount: 0 });
 
-      res = await shippingAdmin('post', '/methods', token, { name: '' }).expect(
-        400,
-      );
-      expect(res.body).toMatchObject({ success: false, statusCode: 400 });
+      res = await shippingAdmin('get', '/methods', token).expect(200);
+      expect(data(res)).toMatchObject([{ name: 'Free' }]);
+      res = await shippingAdmin(
+        'get',
+        '/methods?includeArchived=true',
+        token,
+      ).expect(200);
+      expect(data(res)).toHaveLength(2);
+      res = await shippingAdmin('patch', '/methods/1/status', token, {
+        active: true,
+      }).expect(409);
+      expect(res.body).toMatchObject({ code: 'SHIPPING_METHOD_ARCHIVED' });
+      await shippingAdmin('get', '/methods/9', token).expect(404);
     });
 
-    it('sets rates by default, district and city, one per method and place, used by checkout', async () => {
+    it('assigns districts and changes charges, as checkout then shows', async () => {
       const token = await adminToken();
       await shippingAdmin('post', '/methods', token, {
-        name: 'Standard delivery',
-        description: '2 to 4 days',
+        name: 'Inside Dhaka',
+        charge: 80,
       }).expect(201);
-      const rate = (
-        districtId: number | null,
-        cityId: number | null,
-        amount: number,
-      ) =>
-        shippingAdmin('post', '/rates', token, {
-          shippingMethodId: 1,
-          districtId,
-          cityId,
-          rate: amount,
-        });
-
-      let res = await rate(null, null, 120).expect(201);
-      expect(res.body).toMatchObject({ message: 'Shipping rate created' });
-      expect(data(res)).toStrictEqual({
-        shippingRateId: 1,
-        shippingMethodId: 1,
-        districtId: null,
-        cityId: null,
-        rate: 120,
-        createdAt: anyDate,
-      });
-      await rate(14, null, 60).expect(201);
-      await rate(14, 6, 40).expect(201);
-
-      res = await rate(14, null, 70).expect(409);
-      expect(res.body).toMatchObject({
-        message: 'The place already has a rate',
-        errors: ['Shipping method 1 already has a rate for district 14'],
-      });
-      res = await shippingAdmin('post', '/rates', token, {
-        shippingMethodId: 9,
-        districtId: null,
-        cityId: 6,
-        rate: 10,
-      }).expect(400);
-      expect(res.body).toMatchObject({
-        message: 'The shipping rate is not valid',
-        errors: [
-          'There is no shipping method with id 9',
-          'cityId needs a districtId',
-        ],
-      });
-      await rate(14, 11, 10).expect(400);
-      await rate(14, null, 10.555).expect(400);
-
-      res = await shippingAdmin('get', '/rates?districtId=14', token).expect(
-        200,
-      );
-      expect(data(res)).toMatchObject({
-        totalCount: 2,
-        items: [{ cityId: null }, { cityId: 6 }],
-      });
-
+      await shippingAdmin('post', '/methods', token, {
+        name: 'Outside Dhaka',
+        charge: 150,
+      }).expect(201);
       await addToCart(
         {
           ProductId: 1002,
@@ -8153,44 +8040,86 @@ describe('Rs Stationers API (e2e)', () => {
         },
         { token },
       ).expect(200);
-      const charged = async () =>
-        (
-          (
-            await request(http)
-              .post('/api/v1/checkout/summary')
-              .set('deviceId', DEVICE_ID)
-              .set('Token', token)
-              .send({
-                Data: {
-                  ShippingAddress: {
-                    FullName: 'Jane Doe',
-                    Phone: '+8801700000000',
-                    DistrictId: 14,
-                    AreaId: 6,
-                    StreetAddress: 'House 12, Road 5',
-                    ZipPostalCode: '1216',
-                  },
-                  PaymentMethod: 'Payments.CashOnDelivery',
-                },
-              })
-              .expect(200)
-          ).body as { Data: { Shipping: number } }
-        ).Data.Shipping;
-      expect(await charged()).toBe(40);
+      const summary = () =>
+        request(http)
+          .post('/api/v1/checkout/summary')
+          .set('deviceId', DEVICE_ID)
+          .set('Token', token)
+          .send({
+            Data: {
+              ShippingAddress: {
+                FullName: 'Jane Doe',
+                Phone: '+8801700000000',
+                DistrictId: 14,
+                AreaId: 6,
+                StreetAddress: 'House 12, Road 5',
+                ZipPostalCode: '1216',
+              },
+              PaymentMethod: 'Payments.CashOnDelivery',
+            },
+          });
 
-      res = await shippingAdmin('put', '/rates/3', token, {
-        shippingMethodId: 1,
-        districtId: 14,
-        cityId: 6,
-        rate: 35,
+      let res = await summary().expect(422);
+      expect(res.body).toMatchObject({
+        Data: null,
+        ErrorCode: 'SHIPPING_NOT_CONFIGURED',
+      });
+
+      await shippingAdmin('put', '/methods/2/districts', token, {
+        districtIds: [14, 10],
       }).expect(200);
-      expect(data(res)).toMatchObject({ shippingRateId: 3, rate: 35 });
-      expect(await charged()).toBe(35);
+      res = await shippingAdmin('put', '/methods/1/districts', token, {
+        districtIds: [14],
+      }).expect(200);
+      expect(data(res)).toMatchObject({ districtIds: [14] });
+      await shippingAdmin('put', '/methods/1/districts', token, {
+        districtIds: [999],
+      }).expect(400);
 
-      await shippingAdmin('delete', '/rates/3', token).expect(200);
-      expect(await charged()).toBe(60);
-      await shippingAdmin('delete', '/rates/3', token).expect(404);
-      await shippingAdmin('get', '/rates/3', token).expect(404);
+      res = await shippingAdmin('get', '/districts', token).expect(200);
+      expect(data(res)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ districtId: 10, shippingMethodId: 2 }),
+          expect.objectContaining({ districtId: 14, charge: 80 }),
+        ]),
+      );
+      res = await summary().expect(200);
+      expect(res.body).toMatchObject({
+        Data: { ShippingMethodName: 'Inside Dhaka', Shipping: 80 },
+      });
+
+      await shippingAdmin('put', '/methods/1/charge', token, {
+        charge: -5,
+      }).expect(400);
+      res = await shippingAdmin('put', '/methods/1/charge', token, {
+        charge: 90,
+        expectedPriceVersion: 1,
+      }).expect(200);
+      expect(data(res)).toMatchObject({ charge: 90, priceVersion: 2 });
+      res = await shippingAdmin('put', '/methods/1/charge', token, {
+        charge: 95,
+        expectedPriceVersion: 1,
+      }).expect(409);
+      expect(res.body).toMatchObject({ code: 'SHIPPING_PRICE_CHANGED' });
+      res = await shippingAdmin(
+        'get',
+        '/methods/1/price-history',
+        token,
+      ).expect(200);
+      expect(data(res)).toMatchObject([
+        { priceVersion: 2, previousCharge: 80, charge: 90 },
+        { priceVersion: 1, previousCharge: null, charge: 80 },
+      ]);
+      res = await summary().expect(200);
+      expect(res.body).toMatchObject({ Data: { Shipping: 90 } });
+
+      await shippingAdmin('patch', '/methods/1/status', token, {
+        active: false,
+      }).expect(200);
+      res = await summary().expect(422);
+      expect(res.body).toMatchObject({
+        ErrorCode: 'SHIPPING_METHOD_INACTIVE',
+      });
     });
   });
 
@@ -8222,8 +8151,8 @@ describe('Rs Stationers API (e2e)', () => {
       PaymentMethod: 'Payments.CashOnDelivery',
       ...change,
     });
-    const checkout = (
-      step: 'summary' | 'confirm',
+    const post = (
+      step: 'summary' | 'confirm' | 'shipping-quote',
       data: object,
       { token, key }: { token?: string; key?: string } = {},
     ) => {
@@ -8234,6 +8163,33 @@ describe('Rs Stationers API (e2e)', () => {
       if (key) req.set('Idempotency-Key', key);
       return req.send({ Data: data });
     };
+    /** As the app does: a confirmation carries a quote for its address. */
+    const withQuote = async (data: object, token?: string) => {
+      if ('ShippingQuote' in data) return data;
+      const { ShippingAddressId, ShippingAddress } = data as Record<
+        string,
+        unknown
+      >;
+      const res = await post(
+        'shipping-quote',
+        { ShippingAddressId, ShippingAddress },
+        { token },
+      );
+      const quote = (res.body as { Data: { ShippingQuote?: string } | null })
+        .Data?.ShippingQuote;
+      return quote ? { ...data, ShippingQuote: quote } : data;
+    };
+    const checkout = (
+      step: 'summary' | 'confirm',
+      data: object,
+      options: { token?: string; key?: string } = {},
+    ) => ({
+      async expect(status: number) {
+        const body =
+          step === 'confirm' ? await withQuote(data, options.token) : data;
+        return post(step, body, options).expect(status);
+      },
+    });
     const orders = (method: 'get' | 'post', path: string, token?: string) => {
       const req = request(http)
         [method](`/api/v1/order${path}`)
@@ -8257,25 +8213,10 @@ describe('Rs Stationers API (e2e)', () => {
     const data = (res: { body: unknown }) =>
       (res.body as { Data: Record<string, unknown> }).Data;
 
-    /** Standard delivery: tk 60 in Dhaka, tk 120 elsewhere. */
+    /** Dhaka at tk 60, Chattogram at tk 120. */
     const seedShipping = async () => {
-      const { shippingMethodId } = await shippingMethodRepository.create({
-        name: 'Standard delivery',
-        description: null,
-        displayOrder: 0,
-        active: true,
-      });
-      for (const [districtId, rate] of [
-        [null, 120],
-        [14, 60],
-      ] as const) {
-        await shippingRateRepository.create({
-          shippingMethodId,
-          districtId,
-          cityId: null,
-          rate,
-        });
-      }
+      await shippingMethodRepository.seed(60, [14]);
+      await shippingMethodRepository.seed(120, [10], 'Outside Dhaka');
     };
     /** Jane, signed in, with her Mirpur address (id 1), sneakers and notebooks in her cart. */
     const janeWithCart = async () => {
@@ -8292,21 +8233,65 @@ describe('Rs Stationers API (e2e)', () => {
       return token;
     };
 
-    it('picks the shipping method when the app sends none', async () => {
+    it("takes the shipping method from the address's district", async () => {
       const token = await janeWithCart();
-      const chosenByStore = form({ ShippingMethodId: undefined });
+      const ignored = form({ ShippingMethodId: 2 });
 
-      let res = await checkout('summary', chosenByStore, { token }).expect(200);
+      let res = await checkout('summary', ignored, { token }).expect(200);
       expect(data(res)).toMatchObject({
         ShippingMethodId: 1,
         ShippingMethodName: 'Standard delivery',
         Shipping: 60,
       });
-      res = await checkout('confirm', chosenByStore, {
+      res = await checkout('confirm', ignored, { token, key: KEY }).expect(200);
+      expect(data(res)).toMatchObject({ Shipping: 60 });
+    });
+
+    it('needs a current quote to place an order', async () => {
+      const token = await janeWithCart();
+
+      let res = await checkout('confirm', form({ ShippingQuote: null }), {
         token,
         key: KEY,
-      }).expect(200);
-      expect(data(res)).toMatchObject({ Shipping: 60 });
+      }).expect(400);
+      expect(res.body).toMatchObject({ ErrorCode: 'SHIPPING_QUOTE_REQUIRED' });
+      res = await post(
+        'shipping-quote',
+        { ShippingAddressId: 1 },
+        { token },
+      ).expect(200);
+      const { ShippingQuote } = data(res);
+      expect(data(res)).toMatchObject({ ShippingCharge: 60 });
+
+      await shippingMethodRepository.update(1, { charge: 70, priceVersion: 2 });
+      res = await checkout('confirm', form({ ShippingQuote }), {
+        token,
+        key: KEY,
+      }).expect(409);
+      expect(res.body).toMatchObject({
+        ErrorCode: 'SHIPPING_PRICE_CHANGED',
+        Data: { Shipping: 70 },
+      });
+      expect(orderRepository.all()).toEqual([]);
+      expect((await cartOf(token)).Items).toHaveLength(2);
+
+      await checkout('confirm', form({ ShippingQuote: data(res).Data }), {
+        token,
+        key: KEY,
+      }).expect(400);
+      await checkout(
+        'confirm',
+        form({
+          ShippingQuote: (res.body as { Data: { ShippingQuote: string } }).Data
+            .ShippingQuote,
+        }),
+        { token, key: KEY },
+      ).expect(200);
+      expect(orderRepository.all()[0]).toMatchObject({
+        orderShipping: 70,
+        shippingBaseCharge: 70,
+        shippingPriceVersion: 2,
+      });
     });
 
     it('no longer offers a shipping estimate', async () => {
@@ -8466,10 +8451,8 @@ describe('Rs Stationers API (e2e)', () => {
         ...DEFAULT_STORE_SETTINGS,
         anonymousCheckoutAllowed: true,
       });
-      res = await checkout('summary', form()).expect(400);
-      expectAppError(res.body, 'Validation failed', [
-        'Data.ShippingAddressId needs a signed-in customer; send Data.ShippingAddress',
-      ]);
+      res = await checkout('summary', form()).expect(403);
+      expect(res.body).toMatchObject({ ErrorCode: 'ADDRESS_ACCESS_DENIED' });
       res = await checkout(
         'confirm',
         form({
@@ -8522,22 +8505,10 @@ describe('Rs Stationers API (e2e)', () => {
     it('refuses an order the cart or the form cannot make', async () => {
       const token = await janeWithCart();
 
-      let res = await checkout(
-        'summary',
-        form({ ShippingAddressId: 9, ShippingMethodId: 1 }),
-        {
-          token,
-        },
-      ).expect(400);
-      expectAppError(res.body, 'Validation failed', [
-        'Data.ShippingAddressId: there is no address 9 in your address book',
-      ]);
-      res = await checkout('summary', form({ ShippingMethodId: 9 }), {
+      let res = await checkout('summary', form({ ShippingAddressId: 9 }), {
         token,
-      }).expect(400);
-      expectAppError(res.body, 'Validation failed', [
-        'Data.ShippingMethodId must be a shipping method that delivers to the address',
-      ]);
+      }).expect(404);
+      expect(res.body).toMatchObject({ ErrorCode: 'ADDRESS_NOT_FOUND' });
 
       await productRepository.setStock(1001, '1:11|2:21', 1);
       res = await checkout('confirm', form(), { token, key: KEY }).expect(400);
@@ -9430,6 +9401,55 @@ describe('Rs Stationers API (e2e)', () => {
         // Only for customers with the ManageActivityLog permission.
         customerRepository.setRoles(1, ['Registered']);
         await activityLog('', token).expect(403);
+      });
+
+      it('shows one activity log entry with its administrator, and clears the log', async () => {
+        const call = (
+          method: 'get' | 'delete',
+          path: string,
+          token?: string,
+        ) => {
+          const req = request(http)
+            [method](`/api/v1/admin/activity-log${path}`)
+            .set('deviceId', DEVICE_ID);
+          return token ? req.set('Token', token) : req;
+        };
+        await call('get', '/1').expect(401);
+        await call('delete', '').expect(401);
+        const token = await placed();
+        await prepare(token);
+        await admin('post', '/1/ship', token).expect(200);
+
+        let res = await call('get', '/3', token).expect(200);
+        expect(res.body).toMatchObject({
+          message: 'Activity log entry',
+          data: {
+            activityLogId: 3,
+            customerId: 1,
+            route: '/api/v1/admin/orders/:orderId/ship',
+            params: { orderId: '1' },
+            admin: { customerId: 1, email: expect.any(String) as unknown },
+          },
+        });
+        await call('get', '/99', token).expect(404);
+        await call('get', '/abc', token).expect(400);
+
+        res = await call('delete', '', token).expect(200);
+        expect(res.body).toMatchObject({
+          message: 'Activity log cleared',
+          data: { deletedCount: 3 },
+        });
+        // Only the clearing itself is left, so the log shows who cleared it.
+        res = await call('get', '', token).expect(200);
+        expect(res.body).toMatchObject({
+          data: {
+            totalCount: 1,
+            items: [{ method: 'DELETE', summary: 'Clear the activity log' }],
+          },
+        });
+
+        customerRepository.setRoles(1, ['Registered']);
+        await call('delete', '', token).expect(403);
       });
 
       it('cancels an order before it ships, putting the stock back', async () => {
@@ -11759,12 +11779,18 @@ describe('Rs Stationers API (e2e)', () => {
           '/api/v1/admin/shipping/methods/{shippingMethodId}',
           ['delete', 'get', 'put'],
         ],
-        ['/api/v1/admin/shipping/rates', ['get', 'post']],
-        ['/api/v1/admin/shipping/rates/districts', ['put']],
+        ['/api/v1/admin/shipping/methods/{shippingMethodId}/status', ['patch']],
+        ['/api/v1/admin/shipping/methods/{shippingMethodId}/charge', ['put']],
         [
-          '/api/v1/admin/shipping/rates/{shippingRateId}',
-          ['delete', 'get', 'put'],
+          '/api/v1/admin/shipping/methods/{shippingMethodId}/price-history',
+          ['get'],
         ],
+        [
+          '/api/v1/admin/shipping/methods/{shippingMethodId}/districts',
+          ['put'],
+        ],
+        ['/api/v1/admin/shipping/districts', ['get']],
+        ['/api/v1/admin/shipping/districts/{districtId}', ['delete']],
       ] as const) {
         expect(Object.keys(document.paths[path]).sort()).toEqual(methods);
         for (const method of methods) {
@@ -11775,15 +11801,15 @@ describe('Rs Stationers API (e2e)', () => {
           });
         }
       }
-      expect(document.paths['/api/v1/admin/shipping/rates'].post).toMatchObject(
-        {
-          requestBody: jsonRef('ShippingRateFormDto'),
-          responses: {
-            201: jsonRef('AdminShippingRateResponseDto'),
-            409: expect.anything() as unknown,
-          },
+      expect(
+        document.paths['/api/v1/admin/shipping/methods'].post,
+      ).toMatchObject({
+        requestBody: jsonRef('ShippingMethodCreateDto'),
+        responses: {
+          201: jsonRef('AdminShippingMethodResponseDto'),
+          409: expect.anything() as unknown,
         },
-      );
+      });
     });
 
     it('documents the checkout, order and admin order routes', async () => {

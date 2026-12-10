@@ -6,14 +6,14 @@ account identifiers are written here; env vars are named, never valued. Read
 
 ## What is live
 
-| Part       | Where                                                                                                                                   | Notes                                                                                                                 |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| API        | Vercel project `rs-stationers-api`, production alias **https://rs-stationers-api.vercel.app**                                           | One Fluid-compute function, Node 22, region near Mumbai                                                               |
-| Swagger UI | `/api/docs` (JSON `/api/docs-json`)                                                                                                     | Public, because `SWAGGER_ENABLED=true`                                                                                |
-| Health     | `/api/v1/health`                                                                                                                        | 200 with `database: "connected"`                                                                                      |
-| Database   | PostgreSQL 17 on **Neon**, one project with a `production` branch (and a `dev` branch for testing)                                      | Vercel connects through Neon's pooled (`-pooler`) host; migrations use the direct host. Neon accepts connections from anywhere (TLS) |
-| Jobs       | Vercel Cron: email job daily at 02:00 UTC and the expiry purge daily at 03:00 UTC (`vercel.json`) and an optional GitHub Actions run every 5 minutes (`.github/workflows/send-emails.yml`) | No-op until SMTP is configured                                                                                        |
-| Source     | GitHub repository, branch `feat/admin-nop-parity` (not merged to `main` yet)                                                            | The deployed code was uploaded with the Vercel CLI, not built from GitHub                                             |
+| Part       | Where                                                                                                                                                                                      | Notes                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| API        | Vercel project `rs-stationers-api`, production alias **https://rs-stationers-api.vercel.app**                                                                                              | One Fluid-compute function, Node 22, region near Mumbai                                                                              |
+| Swagger UI | `/api/docs` (JSON `/api/docs-json`)                                                                                                                                                        | Public, because `SWAGGER_ENABLED=true`                                                                                               |
+| Health     | `/api/v1/health`                                                                                                                                                                           | 200 with `database: "connected"`                                                                                                     |
+| Database   | PostgreSQL 17 on **Neon**, one project with a `production` branch (and a `dev` branch for testing)                                                                                         | Vercel connects through Neon's pooled (`-pooler`) host; migrations use the direct host. Neon accepts connections from anywhere (TLS) |
+| Jobs       | Vercel Cron: email job daily at 02:00 UTC and the expiry purge daily at 03:00 UTC (`vercel.json`) and an optional GitHub Actions run every 5 minutes (`.github/workflows/send-emails.yml`) | No-op until SMTP is configured                                                                                                       |
+| Source     | GitHub repository, branch `feat/admin-nop-parity` (not merged to `main` yet)                                                                                                               | The deployed code was uploaded with the Vercel CLI, not built from GitHub                                                            |
 
 The production alias is public. The per-deployment URLs (`rs-stationers-<hash>-....vercel.app`) sit
 behind Vercel Authentication and answer with a login redirect; always test the alias.
@@ -115,6 +115,16 @@ delete or edit it through the admin API before real trading.
 
 ### Make an administrator
 
+On a new database there is no customer yet. Create the first administrator in one step; the password
+is typed (hidden, twice) in your terminal:
+
+```bash
+npm run build && node --env-file=.env.production.local dist/scripts/create-admin.js \
+  --email <email> --first <first name> --last <last name> --phone <phone>
+```
+
+To promote someone who already registered:
+
 Register the person (`POST /api/v1/customer/register`), then:
 
 ```bash
@@ -162,6 +172,24 @@ To change the database password: Neon console → the project's Roles → reset 
   branch or `pg_dump` (direct host) before destructive work.
 - **Starting over:** the migration from MongoDB loaded no data. A new database needs
   `db:migrate`, the three seeds above as needed, and `admin:grant` for the first administrator.
+
+## Releasing district-based shipping
+
+Not deployed yet. Release together with new admin and storefront app builds: from this deployment on,
+older storefront builds cannot place orders (the shipping quote is required) and the admin app's old
+charge screens get 404.
+
+1. Check no two shipping methods share a name, ignoring case (the migration would fail):
+   `select lower(name) from shipping_methods group by 1 having count(*) > 1;`
+2. `db:migrate` (adds columns and tables; nothing is dropped).
+3. `npm run build && NODE_ENV=production npm run db:seed:shipping` with the production
+   `DATABASE_URL`: creates Inside Dhaka (80) and Outside Dhaka (150) and maps unmapped districts.
+4. Deploy.
+5. Archive the old methods that have no districts, and place one test order.
+
+Between steps 2 and 4 do not change shipping settings. Rolling back the code works with the new
+schema (old rates are kept), but reactivate any method archived since, and note the old code charges
+by `shipping_rates`, which does not know the new methods.
 
 ## Scheduled email job
 

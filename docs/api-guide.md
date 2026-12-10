@@ -137,7 +137,7 @@ generation). The table below is only the short map.
 | Pictures              | `POST /pictures`                                                                                                                                                                                                                                                 | `ManageCatalog`                | [Pictures](../README.md#pictures)                                           |
 | Customers             | `GET\|POST /customers`, `/customers/export`, `GET\|PUT\|DELETE /customers/:id`, `PUT /customers/:id/{password,roles,active}`, `POST /customers/:id/{password-recovery,unlock}`, addresses under `/customers/:id/addresses`, `GET /customers/:id/{cart,wishlist}` | `ManageCustomers`              | [Customer account](../README.md#customer-account-and-address-book)          |
 | Discounts             | `GET\|POST /discounts`, `GET\|PUT\|DELETE /discounts/:id`, `GET /discounts/:id/usage`                                                                                                                                                                            | `ManageDiscounts`              | [Discounts](../README.md#discounts-and-coupon-codes)                        |
-| Shipping              | `/shipping/methods[/:id]`, `/shipping/rates[/:id]` (GET, POST, PUT, DELETE), `PUT /shipping/rates/districts` ([district prices](#district-delivery-charges))                                                                                                     | `ManageShipping`               | [Shipping](../README.md#shipping)                                           |
+| Shipping              | `/shipping/methods[/:id]` (GET, POST, PUT, DELETE = archive), `.../status`, `.../charge`, `.../price-history`, `.../districts`; `GET /shipping/districts`, `DELETE /shipping/districts/:districtId` ([admin-shipping-api.md](admin-shipping-api.md))             | `ManageShipping`               | [Shipping](../README.md#shipping)                                           |
 | Districts and cities  | `/directory/districts[/:id]`, `/directory/districts/:id/cities`, `/directory/cities/:id`, `POST /directory/import`, `GET /directory/export` ([bulk upload](admin-directory-import-api.md))                                                                       | `ManageDirectory`              | [Directory](../README.md#directory)                                         |
 | Settings              | `GET\|PUT /settings`, `/settings/storefront`, `/settings/address`                                                                                                                                                                                                | `ManageSettings`               | [Roles table](../README.md#roles-permissions-and-the-admin-api)             |
 | App configuration     | `GET\|PUT /settings/app-landing`                                                                                                                                                                                                                                 | `ManageMobileApiConfiguration` | [Mobile API](../README.md#mobile-api)                                       |
@@ -147,7 +147,7 @@ generation). The table below is only the short map.
 | Home slider           | `/home-sliders[/:sliderId]` (GET, POST, PUT, DELETE)                                                                                                                                                                                                             | `ManageContent`                | [Home page slider](../README.md#home-page-slider)                           |
 | Email queue           | `GET /emails`, `GET /emails/:id`, `POST /emails/:id/requeue`                                                                                                                                                                                                     | `ManageMessageQueue`           | [Email](../README.md#email)                                                 |
 | Message templates     | `GET /message-templates`, `GET\|PUT\|DELETE /message-templates/:name`, `POST .../:name/preview`                                                                                                                                                                  | `ManageMessageTemplates`       | [Message templates](../README.md#message-templates)                         |
-| Activity log          | `GET /activity-log` (`customerId`, `permission`, `createdFrom`, `createdTo`, `q`)                                                                                                                                                                                | `ManageActivityLog`            | [Activity log](../README.md#activity-log)                                   |
+| Activity log          | `GET /activity-log` (`customerId`, `permission`, `createdFrom`, `createdTo`, `q`), `GET /activity-log/{id}`, `DELETE /activity-log` (clear all)                                                                                                                  | `ManageActivityLog`            | [Activity log](admin-activity-log-api.md)                                   |
 | Current carts         | `GET /shopping-carts` (`shoppingCartType` required)                                                                                                                                                                                                              | `ManageCurrentCarts`           | [Current carts and maintenance](../README.md#current-carts-and-maintenance) |
 | Maintenance           | `POST /maintenance/delete-guest-carts`, `GET /maintenance/system-info`                                                                                                                                                                                           | `ManageMaintenance`            | [Current carts and maintenance](../README.md#current-carts-and-maintenance) |
 
@@ -157,21 +157,9 @@ not allow the move. Show only the actions the order's state allows.
 
 ### District delivery charges
 
-To charge, say, 80 tk everywhere in Dhaka and 150 tk everywhere in Bogura:
-
-1. Create a shipping method once (`POST /admin/shipping/methods`).
-2. List the districts (`GET /admin/directory/districts`).
-3. Send one request per price with every district that has it:
-
-   ```json
-   PUT /api/v1/admin/shipping/rates/districts
-   { "shippingMethodId": 1, "districtIds": [10, 11, 12], "rate": 150 }
-   ```
-
-It creates the missing district rates and replaces the others, so the same call also changes a price.
-Area rates still apply before the district rate; send `"removeAreaRates": true` to delete them in
-those districts. A district with no rate uses the method's default rate (`POST /admin/shipping/rates`
-with `districtId` and `cityId` null), and without one the method is not offered there.
+Each method has one charge and each district one method. See
+[admin-shipping-api.md](admin-shipping-api.md) and, for checkout,
+[storefront-mobile-shipping-api.md](storefront-mobile-shipping-api.md).
 
 ## 7. Tips for the admin app
 

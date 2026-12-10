@@ -68,7 +68,7 @@ const NOT_FOUND_DOCS = ApiNotFoundResponse({
 });
 
 const EDIT_RULES =
-  "Only while the order is Pending, Confirmed or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.";
+  "Only while the order is Pending, Confirmed or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the method of the address's district now, at its charge) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.";
 
 const EDIT_CONFLICT_DOCS = ApiConflictResponse({
   description:

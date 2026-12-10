@@ -44,6 +44,9 @@ export const orders = pgTable(
     paymentMethodName: text('payment_method_name').notNull(),
     shippingMethodId: integer('shipping_method_id').notNull(),
     shippingMethodName: text('shipping_method_name').notNull(),
+    /** The method's price version and charge when the order was placed. */
+    shippingPriceVersion: integer('shipping_price_version'),
+    shippingBaseCharge: money('shipping_base_charge'),
     shippingAddress: jsonb('shipping_address').$type<OrderAddress>().notNull(),
     billingAddress: jsonb('billing_address').$type<OrderAddress>().notNull(),
     items: jsonb('items').$type<OrderItem[]>().notNull().default([]),

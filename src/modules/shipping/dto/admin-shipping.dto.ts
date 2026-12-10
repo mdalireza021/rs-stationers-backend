@@ -6,6 +6,7 @@ import {
   ArrayUnique,
   IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -16,27 +17,28 @@ import {
   Min,
 } from 'class-validator';
 import { ApiSuccessResponseDto } from '../../../common/dto/api-response.dto.js';
-import {
-  DEFAULT_PAGE_SIZE,
-  MAX_PAGE_NUMBER,
-  MAX_PAGE_SIZE,
-} from '../../../common/paging.js';
 import { MAX_ID } from '../../../common/pipes/parse-positive-int.pipe.js';
-import { unlessNull } from '../../../common/validators/nullable.validator.js';
 
-/** Largest rate accepted, in Taka. */
-const MAX_RATE = 1_000_000;
+/** Largest charge accepted, in Taka. */
+const MAX_CHARGE = 1_000_000;
 const AMOUNT = { allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 };
 const MAX_DISPLAY_ORDER = 1_000_000;
-/** Most districts one bulk request prices; Bangladesh has 64. */
+/** Most districts one request assigns; Bangladesh has 64. */
 const MAX_BULK_DISTRICTS = 500;
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
-/** Body of `POST` and `PUT /admin/shipping/methods[/:shippingMethodId]`. */
+const CHARGE_DOCS = {
+  minimum: 0,
+  maximum: MAX_CHARGE,
+  example: 80,
+  description: 'In Taka, at most 2 decimals; 0 delivers free.',
+};
+
+/** Body of `PUT /admin/shipping/methods/:shippingMethodId`. */
 export class ShippingMethodFormDto {
-  @ApiProperty({ example: 'Standard delivery', maxLength: 200 })
+  @ApiProperty({ example: 'Inside Dhaka', maxLength: 200 })
   @Transform(trim)
   @IsString()
   @IsNotEmpty()
@@ -46,7 +48,7 @@ export class ShippingMethodFormDto {
   @ApiPropertyOptional({
     type: String,
     nullable: true,
-    example: '2 to 4 days',
+    example: '1 to 2 days',
     maxLength: 1000,
   })
   @IsOptional()
@@ -64,21 +66,103 @@ export class ShippingMethodFormDto {
 
   @ApiPropertyOptional({
     default: true,
-    description: 'Inactive methods are not offered to customers.',
+    description: 'Districts of an inactive method cannot check out.',
   })
   @IsOptional()
   @IsBoolean()
   active?: boolean;
 }
 
+/** Body of `POST /admin/shipping/methods`. */
+export class ShippingMethodCreateDto extends ShippingMethodFormDto {
+  @ApiProperty(CHARGE_DOCS)
+  @IsNumber(AMOUNT)
+  @Min(0)
+  @Max(MAX_CHARGE)
+  charge: number;
+}
+
+/** Body of `PATCH /admin/shipping/methods/:shippingMethodId/status`. */
+export class ShippingStatusFormDto {
+  @ApiProperty({ example: false })
+  @IsBoolean()
+  active: boolean;
+}
+
+/** Body of `PUT /admin/shipping/methods/:shippingMethodId/charge`. */
+export class ShippingChargeFormDto {
+  @ApiProperty(CHARGE_DOCS)
+  @IsNumber(AMOUNT)
+  @Min(0)
+  @Max(MAX_CHARGE)
+  charge: number;
+
+  @ApiPropertyOptional({
+    example: 1,
+    description:
+      'The `priceVersion` the screen showed. If the charge changed since, nothing is saved (409).',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
+  expectedPriceVersion?: number;
+}
+
+/** Body of `PUT /admin/shipping/methods/:shippingMethodId/districts`. */
+export class AssignDistrictsFormDto {
+  @ApiProperty({
+    type: [Number],
+    example: [14, 19],
+    minItems: 1,
+    maxItems: MAX_BULK_DISTRICTS,
+    uniqueItems: true,
+  })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(MAX_BULK_DISTRICTS)
+  @ArrayUnique()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(MAX_ID, { each: true })
+  districtIds: number[];
+}
+
+/** Query of `GET /admin/shipping/methods`. */
+export class AdminShippingMethodListQueryDto {
+  @ApiPropertyOptional({ enum: ['true', 'false'], default: 'false' })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  includeArchived?: 'true' | 'false';
+}
+
+/** Query of `GET /admin/shipping/districts`. */
+export class AdminShippingDistrictListQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: MAX_ID, example: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
+  shippingMethodId?: number;
+
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    description: '`true` lists only districts without a method.',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  unmapped?: 'true' | 'false';
+}
+
 export class AdminShippingMethodDto {
   @ApiProperty({ example: 1 })
   shippingMethodId: number;
 
-  @ApiProperty({ example: 'Standard delivery' })
+  @ApiProperty({ example: 'Inside Dhaka' })
   name: string;
 
-  @ApiProperty({ type: String, nullable: true, example: '2 to 4 days' })
+  @ApiProperty({ type: String, nullable: true, example: '1 to 2 days' })
   description: string | null;
 
   @ApiProperty({ example: 0 })
@@ -87,16 +171,73 @@ export class AdminShippingMethodDto {
   @ApiProperty({ example: true })
   active: boolean;
 
+  @ApiProperty({ example: 80 })
+  charge: number;
+
+  @ApiProperty({ example: 1 })
+  priceVersion: number;
+
+  @ApiProperty({ example: 1 })
+  districtCount: number;
+
+  @ApiProperty({ example: false })
+  archived: boolean;
+
+  @ApiProperty({ type: Date, nullable: true })
+  archivedAt: Date | null;
+
   @ApiProperty({ type: Date, nullable: true })
   createdAt: Date | null;
 }
 
-export class AdminShippingMethodResponseDto extends ApiSuccessResponseDto<AdminShippingMethodDto> {
+export class AdminShippingMethodDetailsDto extends AdminShippingMethodDto {
+  @ApiProperty({ type: [Number], example: [14] })
+  districtIds: number[];
+}
+
+export class AdminShippingPriceDto {
+  @ApiProperty({ example: 2 })
+  priceVersion: number;
+
+  @ApiProperty({ type: Number, nullable: true, example: 80 })
+  previousCharge: number | null;
+
+  @ApiProperty({ example: 90 })
+  charge: number;
+
+  @ApiProperty({ type: Number, nullable: true, example: 1 })
+  changedByCustomerId: number | null;
+
+  @ApiProperty({ type: Date })
+  createdAt: Date;
+}
+
+export class AdminShippingDistrictDto {
+  @ApiProperty({ example: 14 })
+  districtId: number;
+
+  @ApiProperty({ example: 'Dhaka' })
+  name: string;
+
+  @ApiProperty({ example: true })
+  published: boolean;
+
+  @ApiProperty({ type: Number, nullable: true, example: 1 })
+  shippingMethodId: number | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Inside Dhaka' })
+  shippingMethodName: string | null;
+
+  @ApiProperty({ type: Number, nullable: true, example: 80 })
+  charge: number | null;
+}
+
+export class AdminShippingMethodResponseDto extends ApiSuccessResponseDto<AdminShippingMethodDetailsDto> {
   @ApiProperty({ example: 'Shipping method' })
   declare message: string;
 
-  @ApiProperty({ type: () => AdminShippingMethodDto })
-  data: AdminShippingMethodDto;
+  @ApiProperty({ type: () => AdminShippingMethodDetailsDto })
+  data: AdminShippingMethodDetailsDto;
 }
 
 export class AdminShippingMethodListResponseDto extends ApiSuccessResponseDto<
@@ -109,205 +250,22 @@ export class AdminShippingMethodListResponseDto extends ApiSuccessResponseDto<
   data: AdminShippingMethodDto[];
 }
 
-/** Body of `POST` and `PUT /admin/shipping/rates[/:shippingRateId]`. */
-export class ShippingRateFormDto {
-  @ApiProperty({ minimum: 1, maximum: MAX_ID, example: 1 })
-  @IsInt()
-  @Min(1)
-  @Max(MAX_ID)
-  shippingMethodId: number;
-
-  @ApiProperty({
-    type: Number,
-    nullable: true,
-    example: 14,
-    description:
-      'A published district; null for the default rate of the method, which applies wherever no district or city rate does.',
-  })
-  @unlessNull()
-  @IsInt()
-  @Min(1)
-  @Max(MAX_ID)
-  districtId: number | null;
-
-  @ApiProperty({
-    type: Number,
-    nullable: true,
-    example: null,
-    description:
-      'A published city of the district, for a rate of that city only; null for the whole district.',
-  })
-  @unlessNull()
-  @IsInt()
-  @Min(1)
-  @Max(MAX_ID)
-  cityId: number | null;
-
-  @ApiProperty({
-    minimum: 0,
-    maximum: MAX_RATE,
-    example: 60,
-    description: 'In Taka.',
-  })
-  @IsNumber(AMOUNT)
-  @Min(0)
-  @Max(MAX_RATE)
-  rate: number;
-}
-
-export class AdminShippingRateDto {
-  @ApiProperty({ example: 1 })
-  shippingRateId: number;
-
-  @ApiProperty({ example: 1 })
-  shippingMethodId: number;
-
-  @ApiProperty({ type: Number, nullable: true, example: 14 })
-  districtId: number | null;
-
-  @ApiProperty({ type: Number, nullable: true, example: null })
-  cityId: number | null;
-
-  @ApiProperty({ example: 60 })
-  rate: number;
-
-  @ApiProperty({ type: Date, nullable: true })
-  createdAt: Date | null;
-}
-
-export class AdminShippingRateResponseDto extends ApiSuccessResponseDto<AdminShippingRateDto> {
-  @ApiProperty({ example: 'Shipping rate' })
+export class AdminShippingPriceListResponseDto extends ApiSuccessResponseDto<
+  AdminShippingPriceDto[]
+> {
+  @ApiProperty({ example: 'Price history' })
   declare message: string;
 
-  @ApiProperty({ type: () => AdminShippingRateDto })
-  data: AdminShippingRateDto;
+  @ApiProperty({ type: () => [AdminShippingPriceDto] })
+  data: AdminShippingPriceDto[];
 }
 
-export class AdminShippingRatePageDto {
-  @ApiProperty({ type: () => [AdminShippingRateDto] })
-  items: AdminShippingRateDto[];
-
-  @ApiProperty({ example: 1 })
-  pageNumber: number;
-
-  @ApiProperty({ example: 20 })
-  pageSize: number;
-
-  @ApiProperty({ example: 42 })
-  totalCount: number;
-
-  @ApiProperty({ example: 3 })
-  totalPages: number;
-}
-
-export class AdminShippingRatePageResponseDto extends ApiSuccessResponseDto<AdminShippingRatePageDto> {
-  @ApiProperty({ example: 'Shipping rates' })
+export class AdminShippingDistrictListResponseDto extends ApiSuccessResponseDto<
+  AdminShippingDistrictDto[]
+> {
+  @ApiProperty({ example: 'Districts' })
   declare message: string;
 
-  @ApiProperty({ type: () => AdminShippingRatePageDto })
-  data: AdminShippingRatePageDto;
-}
-
-/** Body of `PUT /admin/shipping/rates/districts`. */
-export class DistrictRatesFormDto {
-  @ApiProperty({ minimum: 1, maximum: MAX_ID, example: 1 })
-  @IsInt()
-  @Min(1)
-  @Max(MAX_ID)
-  shippingMethodId: number;
-
-  @ApiProperty({
-    type: [Number],
-    example: [10, 14],
-    minItems: 1,
-    maxItems: MAX_BULK_DISTRICTS,
-    uniqueItems: true,
-    description: 'Published districts that get this rate.',
-  })
-  @IsArray()
-  @ArrayNotEmpty()
-  @ArrayMaxSize(MAX_BULK_DISTRICTS)
-  @ArrayUnique()
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  @Max(MAX_ID, { each: true })
-  districtIds: number[];
-
-  @ApiProperty({
-    minimum: 0,
-    maximum: MAX_RATE,
-    example: 150,
-    description: 'In Taka.',
-  })
-  @IsNumber(AMOUNT)
-  @Min(0)
-  @Max(MAX_RATE)
-  rate: number;
-
-  @ApiPropertyOptional({
-    default: false,
-    description:
-      'Also delete the area (city) rates of the method in these districts, so every area charges `rate`. Otherwise they stay and apply before the district rate.',
-  })
-  @IsOptional()
-  @IsBoolean()
-  removeAreaRates?: boolean;
-}
-
-export class AdminDistrictRatesDto {
-  @ApiProperty({
-    type: () => [AdminShippingRateDto],
-    description: 'The district rates of the districts sent.',
-  })
-  rates: AdminShippingRateDto[];
-
-  @ApiProperty({ example: 0 })
-  removedAreaRates: number;
-}
-
-export class AdminDistrictRatesResponseDto extends ApiSuccessResponseDto<AdminDistrictRatesDto> {
-  @ApiProperty({ example: 'District rates saved' })
-  declare message: string;
-
-  @ApiProperty({ type: () => AdminDistrictRatesDto })
-  data: AdminDistrictRatesDto;
-}
-
-/** Query of `GET /admin/shipping/rates`. */
-export class AdminShippingRateListQueryDto {
-  @ApiPropertyOptional({ minimum: 1, maximum: MAX_PAGE_NUMBER, default: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_PAGE_NUMBER)
-  pageNumber: number = 1;
-
-  @ApiPropertyOptional({
-    minimum: 1,
-    maximum: MAX_PAGE_SIZE,
-    default: DEFAULT_PAGE_SIZE,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_PAGE_SIZE)
-  pageSize: number = DEFAULT_PAGE_SIZE;
-
-  @ApiPropertyOptional({ minimum: 1, maximum: MAX_ID, example: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_ID)
-  shippingMethodId?: number;
-
-  @ApiPropertyOptional({ minimum: 1, maximum: MAX_ID, example: 14 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_ID)
-  districtId?: number;
+  @ApiProperty({ type: () => [AdminShippingDistrictDto] })
+  data: AdminShippingDistrictDto[];
 }

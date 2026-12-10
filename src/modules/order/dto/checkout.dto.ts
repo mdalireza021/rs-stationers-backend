@@ -82,14 +82,26 @@ export class CheckoutFormDto {
     minimum: 1,
     maximum: MAX_ID,
     example: 1,
+    deprecated: true,
     description:
-      'Leave out to use the first active shipping method (by display order) that delivers to the address.',
+      "Ignored: the delivery address's district decides the shipping method.",
   })
   @IsOptional()
   @IsInt()
   @Min(1)
   @Max(MAX_ID)
   ShippingMethodId?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      '**Required to confirm** (ignored by the summary): the `ShippingQuote` of the last summary or shipping quote. Valid 15 minutes.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  ShippingQuote?: string | null;
 
   @ApiProperty({ enum: [CASH_ON_DELIVERY], example: CASH_ON_DELIVERY })
   @IsString()
@@ -162,6 +174,12 @@ export class CheckoutSummaryDto extends OrderTotalsDto {
 
   @ApiProperty({ type: String, nullable: true, example: null })
   CustomerNote: string | null;
+
+  @ApiProperty({ description: 'Send it back to confirm.' })
+  ShippingQuote: string;
+
+  @ApiProperty({ type: Date })
+  ShippingQuoteExpiresAt: Date;
 }
 
 export class CheckoutSummaryResponseDto {
@@ -194,5 +212,80 @@ export class CheckoutConflictResponseDto {
       'The total is now Tk 3,420.00; review the order and confirm it again',
     ],
   })
+  ErrorList: string[];
+}
+
+/** The delivery address a shipping quote is for. */
+export class ShippingQuoteFormDto {
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 1,
+    maximum: MAX_ID,
+    example: 1,
+    description: 'From the address book. Send this or `ShippingAddress`.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
+  ShippingAddressId?: number | null;
+
+  @ApiPropertyOptional({
+    type: () => CustomerAddressFormDto,
+    nullable: true,
+    description: 'The whole address, instead of `ShippingAddressId`.',
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CustomerAddressFormDto)
+  ShippingAddress?: CustomerAddressFormDto | null;
+}
+
+/** Body of `POST /checkout/shipping-quote`. */
+export class ShippingQuoteRequestDto {
+  @ApiProperty({ type: () => ShippingQuoteFormDto })
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ShippingQuoteFormDto)
+  Data: ShippingQuoteFormDto;
+}
+
+export class ShippingQuoteDto {
+  @ApiProperty({ description: 'Send it as `Data.ShippingQuote` to confirm.' })
+  ShippingQuote: string;
+
+  @ApiProperty({ type: Date })
+  ExpiresAt: Date;
+
+  @ApiProperty({ example: 1 })
+  ShippingMethodId: number;
+
+  @ApiProperty({ example: 'Inside Dhaka' })
+  ShippingMethodName: string;
+
+  @ApiProperty({ type: String, nullable: true, example: '1 to 2 days' })
+  Description: string | null;
+
+  @ApiProperty({
+    example: 80,
+    description:
+      "The method's charge, before free delivery and shipping discounts; the summary's `Shipping` is what the order pays.",
+  })
+  ShippingCharge: number;
+
+  @ApiProperty({ example: 'Tk 80.00' })
+  FormattedShippingCharge: string;
+}
+
+export class ShippingQuoteResponseDto {
+  @ApiProperty({ type: () => ShippingQuoteDto })
+  Data: ShippingQuoteDto;
+
+  @ApiProperty({ example: '' })
+  Message: string;
+
+  @ApiProperty({ type: String, isArray: true, example: [''] })
   ErrorList: string[];
 }

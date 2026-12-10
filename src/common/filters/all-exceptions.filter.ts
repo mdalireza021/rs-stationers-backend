@@ -24,6 +24,8 @@ export interface ErrorDetails {
   statusCode: number;
   message: string;
   errors?: string[];
+  /** A stable code clients branch on, from the exception's `code`. */
+  code?: string;
   /**
    * What the client needs to recover, from the exception's `data`; only the
    * mobile envelope shows it (as `Data`).
@@ -53,6 +55,7 @@ export const mobileErrorBody = (
   Data: details.data ?? null,
   Message: details.message,
   ErrorList: details.errors?.length ? details.errors : [details.message],
+  ...(details.code ? { ErrorCode: details.code } : {}),
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -129,6 +132,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: details.statusCode,
       timestamp: new Date().toISOString(),
       path,
+      ...(details.code ? { code: details.code } : {}),
       ...(details.errors?.length ? { errors: details.errors } : {}),
     };
     return body;
@@ -162,7 +166,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     if (isRecord(response)) {
-      const { message, errors, data } = response;
+      const { message, errors, data, code } = response;
 
       // ValidationPipe reports one message per failed constraint.
       if (isStringArray(message)) {
@@ -181,6 +185,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
             : exception.message || DEFAULT_ERROR_MESSAGE,
         errors: isStringArray(errors) ? errors : undefined,
         ...(isRecord(data) ? { data } : {}),
+        ...(typeof code === 'string' ? { code } : {}),
       };
     }
 

@@ -97,8 +97,10 @@ export function toOrderInput(
     shippingStatus: ShippingStatus.NotYetShipped,
     paymentMethodSystemName: plan.paymentMethod.systemName,
     paymentMethodName: plan.paymentMethod.name,
-    shippingMethodId: plan.shippingMethod.shippingMethodId,
-    shippingMethodName: plan.shippingMethod.name,
+    shippingMethodId: plan.shipping.shippingMethodId,
+    shippingMethodName: plan.shipping.name,
+    shippingPriceVersion: plan.shipping.priceVersion,
+    shippingBaseCharge: plan.shipping.charge,
     shippingAddress: plan.shippingAddress,
     billingAddress: plan.billingAddress,
     items: plan.lines.map((line) => line.item),
@@ -218,13 +220,15 @@ const totalsOf = (order: Order): OrderTotals => ({
 const itemCount = (order: Order): number =>
   order.items.reduce((count, item) => count + item.quantity, 0);
 
-export function toCheckoutSummaryDto(plan: CheckoutPlan): CheckoutSummaryDto {
+export function toCheckoutSummaryDto(
+  plan: CheckoutPlan,
+): Omit<CheckoutSummaryDto, 'ShippingQuote' | 'ShippingQuoteExpiresAt'> {
   return {
     Items: plan.lines.map((line) => toOrderItemDto(line.item)),
     ShippingAddress: toOrderAddressDto(plan.shippingAddress),
     BillingAddress: toOrderAddressDto(plan.billingAddress),
-    ShippingMethodId: plan.shippingMethod.shippingMethodId,
-    ShippingMethodName: plan.shippingMethod.name,
+    ShippingMethodId: plan.shipping.shippingMethodId,
+    ShippingMethodName: plan.shipping.name,
     IsFreeShipping: plan.freeShipping,
     PaymentMethod: plan.paymentMethod.systemName,
     PaymentMethodName: plan.paymentMethod.name,

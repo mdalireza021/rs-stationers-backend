@@ -4704,6 +4704,144 @@
         "tags": [
           "Admin - Activity log"
         ]
+      },
+      "delete": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageActivityLog` permission. Permanently deletes every entry; it cannot be undone, so ask the administrator to confirm first. The request itself is then logged, so the log is never left without a trace of who cleared it.",
+        "operationId": "AdminActivityLogController_clear",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminActivityLogClearedResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageActivityLog` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Clear the activity log",
+        "tags": [
+          "Admin - Activity log"
+        ]
+      }
+    },
+    "/api/v1/admin/activity-log/{activityLogId}": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageActivityLog` permission. One entry with the administrator who made the change (`admin` is null if that account was deleted). Request bodies are never kept.",
+        "operationId": "AdminActivityLogController_get",
+        "parameters": [
+          {
+            "name": "activityLogId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 31
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminActivityLogDetailResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageActivityLog` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such activity log entry, or it was deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get an activity log entry",
+        "tags": [
+          "Admin - Activity log"
+        ]
       }
     },
     "/api/v1/admin/home-sliders": {
@@ -5843,9 +5981,23 @@
     },
     "/api/v1/admin/shipping/methods": {
       "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. Every method, active or not, in display order.",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. In display order. Archived methods only with `includeArchived=true`.",
         "operationId": "AdminShippingController_listMethods",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "includeArchived",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "false",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -5900,7 +6052,7 @@
         ]
       },
       "post": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. A new method delivers nowhere until it has rates.",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. A new method delivers nowhere until districts are assigned to it.",
         "operationId": "AdminShippingController_createMethod",
         "parameters": [],
         "requestBody": {
@@ -5908,7 +6060,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ShippingMethodFormDto"
+                "$ref": "#/components/schemas/ShippingMethodCreateDto"
               }
             }
           }
@@ -5925,7 +6077,7 @@
             }
           },
           "400": {
-            "description": "The headers or the body are invalid, or the item breaks a rule. `errors` lists every problem.",
+            "description": "The headers or the body are invalid. `errors` lists every problem.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5946,6 +6098,16 @@
           },
           "403": {
             "description": "The customer's roles do not grant the `ManageShipping` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`SHIPPING_METHOD_NAME_IN_USE`, or `SHIPPING_METHOD_ARCHIVED`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6048,7 +6210,7 @@
         ]
       },
       "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. Anything left out takes its default. Deactivate a method to stop offering it.",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. Name, description, display order and active flag; anything left out takes its default. The charge has its own route.",
         "operationId": "AdminShippingController_updateMethod",
         "parameters": [
           {
@@ -6085,7 +6247,7 @@
             }
           },
           "400": {
-            "description": "The headers or the body are invalid, or the item breaks a rule. `errors` lists every problem.",
+            "description": "The headers or the body are invalid. `errors` lists every problem.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6116,6 +6278,16 @@
           },
           "404": {
             "description": "There is no such shipping method.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`SHIPPING_METHOD_NAME_IN_USE`, or `SHIPPING_METHOD_ARCHIVED`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6137,8 +6309,8 @@
         ]
       },
       "delete": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. Deletes the method and all its rates.",
-        "operationId": "AdminShippingController_deleteMethod",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. For good: it is never offered again and cannot change. Its districts must be removed or moved first. Orders and price history are kept.",
+        "operationId": "AdminShippingController_archiveMethod",
         "parameters": [
           {
             "name": "shippingMethodId",
@@ -6202,6 +6374,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "`SHIPPING_METHOD_IN_USE`: it still has districts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6210,39 +6392,401 @@
             "token": []
           }
         ],
-        "summary": "Delete a shipping method",
+        "summary": "Archive a shipping method",
         "tags": [
           "Admin - Shipping"
         ]
       }
     },
-    "/api/v1/admin/shipping/rates": {
-      "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. A page of rates, by method and then place. Filter by method or district.",
-        "operationId": "AdminShippingController_listRates",
+    "/api/v1/admin/shipping/methods/{shippingMethodId}/status": {
+      "patch": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. While inactive, customers in its districts cannot check out.",
+        "operationId": "AdminShippingController_setStatus",
         "parameters": [
           {
-            "name": "pageNumber",
-            "required": false,
-            "in": "query",
+            "name": "shippingMethodId",
+            "required": true,
+            "in": "path",
             "schema": {
+              "type": "integer",
               "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShippingStatusFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminShippingMethodResponseDto"
+                }
+              }
             }
           },
+          "400": {
+            "description": "The headers or the body are invalid. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageShipping` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such shipping method.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`SHIPPING_METHOD_ARCHIVED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
           {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Activate or deactivate a shipping method",
+        "tags": [
+          "Admin - Shipping"
+        ]
+      }
+    },
+    "/api/v1/admin/shipping/methods/{shippingMethodId}/charge": {
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. Keeps the previous charge in the price history and raises `priceVersion`; the same charge changes nothing. Placed orders keep their charge.",
+        "operationId": "AdminShippingController_setCharge",
+        "parameters": [
+          {
+            "name": "shippingMethodId",
+            "required": true,
+            "in": "path",
             "schema": {
+              "type": "integer",
               "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShippingChargeFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminShippingMethodResponseDto"
+                }
+              }
             }
           },
+          "400": {
+            "description": "The headers or the body are invalid. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageShipping` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such shipping method.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`SHIPPING_PRICE_CHANGED` (`expectedPriceVersion` is old), or `SHIPPING_METHOD_ARCHIVED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Change the shipping charge",
+        "tags": [
+          "Admin - Shipping"
+        ]
+      }
+    },
+    "/api/v1/admin/shipping/methods/{shippingMethodId}/price-history": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. Newest first.",
+        "operationId": "AdminShippingController_priceHistory",
+        "parameters": [
+          {
+            "name": "shippingMethodId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminShippingPriceListResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageShipping` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such shipping method.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Price history of a shipping method",
+        "tags": [
+          "Admin - Shipping"
+        ]
+      }
+    },
+    "/api/v1/admin/shipping/methods/{shippingMethodId}/districts": {
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. Adds these districts to the method; one already on another method moves here. The method's other districts stay. Nothing is saved when a district is unknown. Safe to repeat.",
+        "operationId": "AdminShippingController_assignDistricts",
+        "parameters": [
+          {
+            "name": "shippingMethodId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignDistrictsFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminShippingMethodResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The headers or the body are invalid. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageShipping` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such shipping method.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`SHIPPING_METHOD_ARCHIVED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Assign districts to a shipping method",
+        "tags": [
+          "Admin - Shipping"
+        ]
+      }
+    },
+    "/api/v1/admin/shipping/districts": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. Every district, published or not. Filter by method, or `unmapped=true`.",
+        "operationId": "AdminShippingController_listDistricts",
+        "parameters": [
           {
             "name": "shippingMethodId",
             "required": false,
@@ -6255,14 +6799,16 @@
             }
           },
           {
-            "name": "districtId",
+            "name": "unmapped",
             "required": false,
             "in": "query",
+            "description": "`true` lists only districts without a method.",
             "schema": {
-              "minimum": 1,
-              "maximum": 2147483647,
-              "example": 14,
-              "type": "number"
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
             }
           }
         ],
@@ -6272,7 +6818,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminShippingRatePageResponseDto"
+                  "$ref": "#/components/schemas/AdminShippingDistrictListResponseDto"
                 }
               }
             }
@@ -6314,274 +6860,19 @@
             "token": []
           }
         ],
-        "summary": "List shipping rates",
-        "tags": [
-          "Admin - Shipping"
-        ]
-      },
-      "post": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. The method must exist. `districtId` null makes the default rate of the method; otherwise it must be a published district, and `cityId` (null for the whole district) a published city of it. A method has at most one rate per place. Customers get the most specific rate for their address: the city, else the district, else the default; without one, the method does not deliver there.",
-        "operationId": "AdminShippingController_createRate",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ShippingRateFormDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminShippingRateResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The headers or the body are invalid, or the item breaks a rule. `errors` lists every problem.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageShipping` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The method already has a rate for the place.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Create a shipping rate",
+        "summary": "Districts and their shipping method",
         "tags": [
           "Admin - Shipping"
         ]
       }
     },
-    "/api/v1/admin/shipping/rates/{shippingRateId}": {
-      "get": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission.",
-        "operationId": "AdminShippingController_getRate",
-        "parameters": [
-          {
-            "name": "shippingRateId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 2147483647,
-              "example": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminShippingRateResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The `deviceId` header is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageShipping` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "There is no such shipping rate.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Get a shipping rate",
-        "tags": [
-          "Admin - Shipping"
-        ]
-      },
-      "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. The method must exist. `districtId` null makes the default rate of the method; otherwise it must be a published district, and `cityId` (null for the whole district) a published city of it. A method has at most one rate per place. Customers get the most specific rate for their address: the city, else the district, else the default; without one, the method does not deliver there.",
-        "operationId": "AdminShippingController_updateRate",
-        "parameters": [
-          {
-            "name": "shippingRateId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 2147483647,
-              "example": 1
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ShippingRateFormDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminShippingRateResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The headers or the body are invalid, or the item breaks a rule. `errors` lists every problem.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageShipping` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "There is no such shipping rate.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The method already has a rate for the place.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Replace a shipping rate",
-        "tags": [
-          "Admin - Shipping"
-        ]
-      },
+    "/api/v1/admin/shipping/districts/{districtId}": {
       "delete": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission.",
-        "operationId": "AdminShippingController_deleteRate",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. Customers in the district cannot check out until it has one again.",
+        "operationId": "AdminShippingController_removeDistrict",
         "parameters": [
           {
-            "name": "shippingRateId",
+            "name": "districtId",
             "required": true,
             "in": "path",
             "schema": {
@@ -6634,7 +6925,7 @@
             }
           },
           "404": {
-            "description": "There is no such shipping rate.",
+            "description": "There is no such mapping.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6650,76 +6941,7 @@
             "token": []
           }
         ],
-        "summary": "Delete a shipping rate",
-        "tags": [
-          "Admin - Shipping"
-        ]
-      }
-    },
-    "/api/v1/admin/shipping/rates/districts": {
-      "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageShipping` permission. Creates or replaces the district rate (`cityId` null) of the method in every district sent; other districts and the default rate are untouched. Area rates keep applying before the district rate unless `removeAreaRates` is true. Nothing is saved when the method or any district is invalid. Repeating the request is safe.",
-        "operationId": "AdminShippingController_setDistrictRates",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DistrictRatesFormDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminDistrictRatesResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The headers or the body are invalid, or the item breaks a rule. `errors` lists every problem.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The `Token` header is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The customer's roles do not grant the `ManageShipping` permission.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "deviceId": [],
-            "token": []
-          }
-        ],
-        "summary": "Set one rate for many districts",
+        "summary": "Remove a district's shipping method",
         "tags": [
           "Admin - Shipping"
         ]
@@ -7918,7 +8140,7 @@
     },
     "/api/v1/admin/orders/{orderId}/items": {
       "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageOrders` permission. Replaces the items with `items`. A line with the product and attribute values of an item keeps that item at the new quantity, with its unit price and discount per unit; items left out are removed. Other lines are new, priced now with the customer's product discounts (coupon codes and limited discounts do not apply); `unitPrice` sets a line's price instead. More stock is taken and less put back in the same transaction. Only while the order is Pending, Confirmed or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageOrders` permission. Replaces the items with `items`. A line with the product and attribute values of an item keeps that item at the new quantity, with its unit price and discount per unit; items left out are removed. Other lines are new, priced now with the customer's product discounts (coupon codes and limited discounts do not apply); `unitPrice` sets a line's price instead. More stock is taken and less put back in the same transaction. Only while the order is Pending, Confirmed or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the method of the address's district now, at its charge) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.",
         "operationId": "AdminOrderController_editItems",
         "parameters": [
           {
@@ -8019,7 +8241,7 @@
     },
     "/api/v1/admin/orders/{orderId}/addresses": {
       "put": {
-        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageOrders` permission. Replaces the delivery address, the billing address or both, with the address book's rules (published district and city). Only while the order is Pending, Confirmed or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the order's shipping method, priced for the address and items now) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.",
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageOrders` permission. Replaces the delivery address, the billing address or both, with the address book's rules (published district and city). Only while the order is Pending, Confirmed or Processing, not shipped and not paid (`editable`). Send the order's `updatedAt` as read: if anyone changed the order since, nothing is saved (409). The placed subtotal and order discounts are kept, never more than what they come off. Shipping stays as it is unless `recalculateShipping` (the method of the address's district now, at its charge) or `orderShipping` says otherwise. A note says what changed; `note` adds one of the administrator's. The customer is not emailed.",
         "operationId": "AdminOrderController_editAddresses",
         "parameters": [
           {
@@ -12572,6 +12794,186 @@
           "data"
         ]
       },
+      "AdminActivityLogAdminDto": {
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "number",
+            "example": 1
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "owner@example.com"
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Rahim"
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Uddin"
+          }
+        },
+        "required": [
+          "customerId",
+          "email",
+          "firstName",
+          "lastName"
+        ]
+      },
+      "AdminActivityLogClearedDto": {
+        "type": "object",
+        "properties": {
+          "deletedCount": {
+            "type": "number",
+            "example": 42,
+            "description": "How many entries were deleted."
+          }
+        },
+        "required": [
+          "deletedCount"
+        ]
+      },
+      "AdminActivityLogClearedResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Activity log cleared"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminActivityLogClearedDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "AdminActivityLogDetailDto": {
+        "type": "object",
+        "properties": {
+          "activityLogId": {
+            "type": "number",
+            "example": 31
+          },
+          "customerId": {
+            "type": "number",
+            "example": 1,
+            "description": "The administrator."
+          },
+          "permission": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Permission"
+              }
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "nullable": true,
+            "example": "Ship an order"
+          },
+          "method": {
+            "type": "string",
+            "example": "POST"
+          },
+          "route": {
+            "type": "string",
+            "example": "/api/v1/admin/orders/:orderId/ship"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "example": {
+              "orderId": "7"
+            }
+          },
+          "query": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "example": {
+              "orderStatus": "Pending"
+            },
+            "description": "The query string of a logged read, such as an export."
+          },
+          "ipAddress": {
+            "type": "string",
+            "nullable": true,
+            "example": "203.0.113.7"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "admin": {
+            "nullable": true,
+            "description": "Null when the administrator no longer exists.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminActivityLogAdminDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "activityLogId",
+          "customerId",
+          "permission",
+          "summary",
+          "method",
+          "route",
+          "params",
+          "query",
+          "ipAddress",
+          "createdAt",
+          "admin"
+        ]
+      },
+      "AdminActivityLogDetailResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Activity log entry"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminActivityLogDetailDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
       "AdminActivityLogEntryDto": {
         "type": "object",
         "properties": {
@@ -14702,52 +15104,6 @@
           "data"
         ]
       },
-      "AdminDistrictRatesDto": {
-        "type": "object",
-        "properties": {
-          "rates": {
-            "description": "The district rates of the districts sent.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminShippingRateDto"
-            }
-          },
-          "removedAreaRates": {
-            "type": "number",
-            "example": 0
-          }
-        },
-        "required": [
-          "rates",
-          "removedAreaRates"
-        ]
-      },
-      "AdminDistrictRatesResponseDto": {
-        "type": "object",
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "example": true
-          },
-          "message": {
-            "type": "string",
-            "example": "District rates saved"
-          },
-          "timestamp": {
-            "type": "string",
-            "example": "2026-01-01T00:00:00.000Z"
-          },
-          "data": {
-            "$ref": "#/components/schemas/AdminDistrictRatesDto"
-          }
-        },
-        "required": [
-          "success",
-          "message",
-          "timestamp",
-          "data"
-        ]
-      },
       "AdminDistrictResponseDto": {
         "type": "object",
         "properties": {
@@ -16041,7 +16397,7 @@
           "recalculateShipping": {
             "type": "boolean",
             "default": false,
-            "description": "Price shipping again with the order's shipping method for the address and the edited items. Without it or `orderShipping`, shipping stays as it is."
+            "description": "Price shipping again for the address and the edited items: the order takes the method of the address's district and its charge today. Without it or `orderShipping`, shipping stays as it is."
           },
           "orderShipping": {
             "type": "number",
@@ -16430,7 +16786,7 @@
           "recalculateShipping": {
             "type": "boolean",
             "default": false,
-            "description": "Price shipping again with the order's shipping method for the address and the edited items. Without it or `orderShipping`, shipping stays as it is."
+            "description": "Price shipping again for the address and the edited items: the order takes the method of the address's district and its charge today. Without it or `orderShipping`, shipping stays as it is."
           },
           "orderShipping": {
             "type": "number",
@@ -17453,6 +17809,150 @@
           "allTime"
         ]
       },
+      "AdminShippingDistrictDto": {
+        "type": "object",
+        "properties": {
+          "districtId": {
+            "type": "number",
+            "example": 14
+          },
+          "name": {
+            "type": "string",
+            "example": "Dhaka"
+          },
+          "published": {
+            "type": "boolean",
+            "example": true
+          },
+          "shippingMethodId": {
+            "type": "number",
+            "nullable": true,
+            "example": 1
+          },
+          "shippingMethodName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Inside Dhaka"
+          },
+          "charge": {
+            "type": "number",
+            "nullable": true,
+            "example": 80
+          }
+        },
+        "required": [
+          "districtId",
+          "name",
+          "published",
+          "shippingMethodId",
+          "shippingMethodName",
+          "charge"
+        ]
+      },
+      "AdminShippingDistrictListResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Districts"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminShippingDistrictDto"
+            }
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "AdminShippingMethodDetailsDto": {
+        "type": "object",
+        "properties": {
+          "shippingMethodId": {
+            "type": "number",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "Inside Dhaka"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "example": "1 to 2 days"
+          },
+          "displayOrder": {
+            "type": "number",
+            "example": 0
+          },
+          "active": {
+            "type": "boolean",
+            "example": true
+          },
+          "charge": {
+            "type": "number",
+            "example": 80
+          },
+          "priceVersion": {
+            "type": "number",
+            "example": 1
+          },
+          "districtCount": {
+            "type": "number",
+            "example": 1
+          },
+          "archived": {
+            "type": "boolean",
+            "example": false
+          },
+          "archivedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "districtIds": {
+            "example": [
+              14
+            ],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "shippingMethodId",
+          "name",
+          "description",
+          "displayOrder",
+          "active",
+          "charge",
+          "priceVersion",
+          "districtCount",
+          "archived",
+          "archivedAt",
+          "createdAt",
+          "districtIds"
+        ]
+      },
       "AdminShippingMethodDto": {
         "type": "object",
         "properties": {
@@ -17462,12 +17962,12 @@
           },
           "name": {
             "type": "string",
-            "example": "Standard delivery"
+            "example": "Inside Dhaka"
           },
           "description": {
             "type": "string",
             "nullable": true,
-            "example": "2 to 4 days"
+            "example": "1 to 2 days"
           },
           "displayOrder": {
             "type": "number",
@@ -17476,6 +17976,27 @@
           "active": {
             "type": "boolean",
             "example": true
+          },
+          "charge": {
+            "type": "number",
+            "example": 80
+          },
+          "priceVersion": {
+            "type": "number",
+            "example": 1
+          },
+          "districtCount": {
+            "type": "number",
+            "example": 1
+          },
+          "archived": {
+            "type": "boolean",
+            "example": false
+          },
+          "archivedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
           },
           "createdAt": {
             "format": "date-time",
@@ -17489,6 +18010,11 @@
           "description",
           "displayOrder",
           "active",
+          "charge",
+          "priceVersion",
+          "districtCount",
+          "archived",
+          "archivedAt",
           "createdAt"
         ]
       },
@@ -17537,7 +18063,7 @@
             "example": "2026-01-01T00:00:00.000Z"
           },
           "data": {
-            "$ref": "#/components/schemas/AdminShippingMethodDto"
+            "$ref": "#/components/schemas/AdminShippingMethodDetailsDto"
           }
         },
         "required": [
@@ -17547,123 +18073,60 @@
           "data"
         ]
       },
-      "AdminShippingRateDto": {
+      "AdminShippingPriceDto": {
         "type": "object",
         "properties": {
-          "shippingRateId": {
+          "priceVersion": {
             "type": "number",
-            "example": 1
+            "example": 2
           },
-          "shippingMethodId": {
-            "type": "number",
-            "example": 1
-          },
-          "districtId": {
+          "previousCharge": {
             "type": "number",
             "nullable": true,
-            "example": 14
+            "example": 80
           },
-          "cityId": {
+          "charge": {
+            "type": "number",
+            "example": 90
+          },
+          "changedByCustomerId": {
             "type": "number",
             "nullable": true,
-            "example": null
-          },
-          "rate": {
-            "type": "number",
-            "example": 60
+            "example": 1
           },
           "createdAt": {
             "format": "date-time",
-            "type": "string",
-            "nullable": true
+            "type": "string"
           }
         },
         "required": [
-          "shippingRateId",
-          "shippingMethodId",
-          "districtId",
-          "cityId",
-          "rate",
+          "priceVersion",
+          "previousCharge",
+          "charge",
+          "changedByCustomerId",
           "createdAt"
         ]
       },
-      "AdminShippingRatePageDto": {
+      "AdminShippingPriceListResponseDto": {
         "type": "object",
         "properties": {
-          "items": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Price history"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AdminShippingRateDto"
+              "$ref": "#/components/schemas/AdminShippingPriceDto"
             }
-          },
-          "pageNumber": {
-            "type": "number",
-            "example": 1
-          },
-          "pageSize": {
-            "type": "number",
-            "example": 20
-          },
-          "totalCount": {
-            "type": "number",
-            "example": 42
-          },
-          "totalPages": {
-            "type": "number",
-            "example": 3
-          }
-        },
-        "required": [
-          "items",
-          "pageNumber",
-          "pageSize",
-          "totalCount",
-          "totalPages"
-        ]
-      },
-      "AdminShippingRatePageResponseDto": {
-        "type": "object",
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "example": true
-          },
-          "message": {
-            "type": "string",
-            "example": "Shipping rates"
-          },
-          "timestamp": {
-            "type": "string",
-            "example": "2026-01-01T00:00:00.000Z"
-          },
-          "data": {
-            "$ref": "#/components/schemas/AdminShippingRatePageDto"
-          }
-        },
-        "required": [
-          "success",
-          "message",
-          "timestamp",
-          "data"
-        ]
-      },
-      "AdminShippingRateResponseDto": {
-        "type": "object",
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "example": true
-          },
-          "message": {
-            "type": "string",
-            "example": "Shipping rate"
-          },
-          "timestamp": {
-            "type": "string",
-            "example": "2026-01-01T00:00:00.000Z"
-          },
-          "data": {
-            "$ref": "#/components/schemas/AdminShippingRateDto"
           }
         },
         "required": [
@@ -18035,6 +18498,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "code": {
+            "type": "string",
+            "example": "SHIPPING_METHOD_IN_USE"
           }
         },
         "required": [
@@ -18043,6 +18510,27 @@
           "statusCode",
           "timestamp",
           "path"
+        ]
+      },
+      "AssignDistrictsFormDto": {
+        "type": "object",
+        "properties": {
+          "districtIds": {
+            "example": [
+              14,
+              19
+            ],
+            "minItems": 1,
+            "maxItems": 500,
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "districtIds"
         ]
       },
       "CampaignTarget": {
@@ -18454,48 +18942,6 @@
           "AssignedToManufacturers",
           "AssignedToShipping",
           "AssignedToOrderSubTotal"
-        ]
-      },
-      "DistrictRatesFormDto": {
-        "type": "object",
-        "properties": {
-          "shippingMethodId": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 2147483647,
-            "example": 1
-          },
-          "districtIds": {
-            "example": [
-              10,
-              14
-            ],
-            "minItems": 1,
-            "maxItems": 500,
-            "uniqueItems": true,
-            "description": "Published districts that get this rate.",
-            "type": "array",
-            "items": {
-              "type": "number"
-            }
-          },
-          "rate": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1000000,
-            "example": 150,
-            "description": "In Taka."
-          },
-          "removeAreaRates": {
-            "type": "boolean",
-            "default": false,
-            "description": "Also delete the area (city) rates of the method in these districts, so every area charges `rate`. Otherwise they stay and apply before the district rate."
-          }
-        },
-        "required": [
-          "shippingMethodId",
-          "districtIds",
-          "rate"
         ]
       },
       "EmailTemplate": {
@@ -20142,18 +20588,38 @@
           "target"
         ]
       },
-      "ShippingMethodFormDto": {
+      "ShippingChargeFormDto": {
+        "type": "object",
+        "properties": {
+          "charge": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "example": 80,
+            "description": "In Taka, at most 2 decimals; 0 delivers free."
+          },
+          "expectedPriceVersion": {
+            "type": "number",
+            "example": 1,
+            "description": "The `priceVersion` the screen showed. If the charge changed since, nothing is saved (409)."
+          }
+        },
+        "required": [
+          "charge"
+        ]
+      },
+      "ShippingMethodCreateDto": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "example": "Standard delivery",
+            "example": "Inside Dhaka",
             "maxLength": 200
           },
           "description": {
             "type": "string",
             "nullable": true,
-            "example": "2 to 4 days",
+            "example": "1 to 2 days",
             "maxLength": 1000
           },
           "displayOrder": {
@@ -20163,47 +20629,47 @@
           "active": {
             "type": "boolean",
             "default": true,
-            "description": "Inactive methods are not offered to customers."
+            "description": "Districts of an inactive method cannot check out."
+          },
+          "charge": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "example": 80,
+            "description": "In Taka, at most 2 decimals; 0 delivers free."
+          }
+        },
+        "required": [
+          "name",
+          "charge"
+        ]
+      },
+      "ShippingMethodFormDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Inside Dhaka",
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "example": "1 to 2 days",
+            "maxLength": 1000
+          },
+          "displayOrder": {
+            "type": "number",
+            "default": 0
+          },
+          "active": {
+            "type": "boolean",
+            "default": true,
+            "description": "Districts of an inactive method cannot check out."
           }
         },
         "required": [
           "name"
-        ]
-      },
-      "ShippingRateFormDto": {
-        "type": "object",
-        "properties": {
-          "shippingMethodId": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 2147483647,
-            "example": 1
-          },
-          "districtId": {
-            "type": "number",
-            "nullable": true,
-            "example": 14,
-            "description": "A published district; null for the default rate of the method, which applies wherever no district or city rate does."
-          },
-          "cityId": {
-            "type": "number",
-            "nullable": true,
-            "example": null,
-            "description": "A published city of the district, for a rate of that city only; null for the whole district."
-          },
-          "rate": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1000000,
-            "example": 60,
-            "description": "In Taka."
-          }
-        },
-        "required": [
-          "shippingMethodId",
-          "districtId",
-          "cityId",
-          "rate"
         ]
       },
       "ShippingStatus": {
@@ -20212,6 +20678,18 @@
           "NotYetShipped",
           "Shipped",
           "Delivered"
+        ]
+      },
+      "ShippingStatusFormDto": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "required": [
+          "active"
         ]
       },
       "StoreSettingsDto": {

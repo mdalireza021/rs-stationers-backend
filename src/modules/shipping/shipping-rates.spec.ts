@@ -1,30 +1,4 @@
-import { qualifiesForFreeShipping, rateFor } from './shipping-rates.js';
-
-const rates = [
-  { districtId: null, cityId: null, rate: 120 },
-  { districtId: 14, cityId: null, rate: 60 },
-  { districtId: 14, cityId: 6, rate: 40.005 },
-];
-
-describe('rateFor', () => {
-  it("prefers the city's rate, then the district's, then the default", () => {
-    expect(rateFor(rates, 14, 6)).toBe(40.01);
-    expect(rateFor(rates, 14, 4)).toBe(60);
-    expect(rateFor(rates, 14, null)).toBe(60);
-    expect(rateFor(rates, 10, null)).toBe(120);
-  });
-
-  it('is null when no rate applies: the method does not deliver there', () => {
-    expect(rateFor(rates.slice(1), 10, 3)).toBeNull();
-    expect(rateFor([], 14, 6)).toBeNull();
-  });
-
-  it("never uses another city's rate for the district", () => {
-    expect(
-      rateFor([{ districtId: 14, cityId: 6, rate: 40 }], 14, 4),
-    ).toBeNull();
-  });
-});
+import { qualifiesForFreeShipping } from './shipping-rates.js';
 
 describe('qualifiesForFreeShipping', () => {
   const free = { isFreeShipping: true };

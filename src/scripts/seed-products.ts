@@ -2,7 +2,7 @@ import { pathToFileURL } from 'node:url';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { and, count, eq, isNull, ne } from 'drizzle-orm';
+import { and, count, eq, ne } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { AppConfig } from '../config/configuration.js';
 import { DATABASE } from '../database/database.constants.js';
@@ -19,7 +19,7 @@ import {
 } from '../database/schema/catalog.js';
 import { discounts } from '../database/schema/discount.js';
 import { orders } from '../database/schema/order.js';
-import { shippingMethods, shippingRates } from '../database/schema/shipping.js';
+import { applyShippingSeed } from './shipping-seed.js';
 import { attributeValueKey } from '../modules/catalog/attribute-key.js';
 import { productIntegrityErrors } from '../modules/catalog/product-integrity.js';
 import { Category } from '../modules/catalog/schemas/category.schema.js';
@@ -34,8 +34,6 @@ import {
   DiscountType,
 } from '../modules/discount/discount-type.js';
 import { Discount } from '../modules/discount/schemas/discount.schema.js';
-import { ShippingMethod } from '../modules/shipping/schemas/shipping-method.schema.js';
-import { ShippingRate } from '../modules/shipping/schemas/shipping-rate.schema.js';
 import { seedRefusal } from './seed-guard.js';
 
 type SeedManufacturer = Pick<
@@ -284,60 +282,6 @@ const PRODUCTS: SeedProduct[] = [
   },
 ];
 
-type SeedShippingMethod = Pick<
-  ShippingMethod,
-  'shippingMethodId' | 'name' | 'description' | 'displayOrder' | 'active'
->;
-type SeedShippingRate = Pick<
-  ShippingRate,
-  'shippingRateId' | 'shippingMethodId' | 'districtId' | 'cityId' | 'rate'
->;
-
-/** Dhaka is district 14 in the directory seed (`npm run db:seed:directory`). */
-const DHAKA = 14;
-
-const SHIPPING_METHODS: SeedShippingMethod[] = [
-  {
-    shippingMethodId: 1,
-    name: 'Standard delivery',
-    description: '2 to 4 days',
-    displayOrder: 0,
-    active: true,
-  },
-  {
-    shippingMethodId: 2,
-    name: 'Express delivery',
-    description: 'Next day, inside Dhaka only',
-    displayOrder: 1,
-    active: true,
-  },
-];
-
-/** Standard: 60 inside Dhaka, 120 elsewhere. Express: 150, Dhaka only. */
-const SHIPPING_RATES: SeedShippingRate[] = [
-  {
-    shippingRateId: 1,
-    shippingMethodId: 1,
-    districtId: null,
-    cityId: null,
-    rate: 120,
-  },
-  {
-    shippingRateId: 2,
-    shippingMethodId: 1,
-    districtId: DHAKA,
-    cityId: null,
-    rate: 60,
-  },
-  {
-    shippingRateId: 3,
-    shippingMethodId: 2,
-    districtId: DHAKA,
-    cityId: null,
-    rate: 150,
-  },
-];
-
 /** Seed discounts may leave out anything the schema has a default for. */
 type SeedDiscount = Partial<Discount> &
   Pick<Discount, 'discountId' | 'name' | 'discountType'>;
@@ -483,35 +427,6 @@ async function withFreeCouponCodes(
   return free;
 }
 
-/**
- * A method has one rate per place (a unique constraint), so a rate an
- * administrator added for a seeded place would block the seeded one: remove
- * it first.
- */
-async function clearSeededPlaces(db: Database): Promise<void> {
-  for (const {
-    shippingRateId,
-    shippingMethodId,
-    districtId,
-    cityId,
-  } of SHIPPING_RATES) {
-    await db
-      .delete(shippingRates)
-      .where(
-        and(
-          eq(shippingRates.shippingMethodId, shippingMethodId),
-          districtId === null
-            ? isNull(shippingRates.districtId)
-            : eq(shippingRates.districtId, districtId),
-          cityId === null
-            ? isNull(shippingRates.cityId)
-            : eq(shippingRates.cityId, cityId),
-          ne(shippingRates.shippingRateId, shippingRateId),
-        ),
-      );
-  }
-}
-
 /** Writes the seed data. Exported for the tests; run it through `npm run db:seed`. */
 export async function applySeed(
   db: Database,
@@ -533,21 +448,7 @@ export async function applySeed(
     MANUFACTURERS,
   );
   await upsertProducts(db);
-  await upsertAll(
-    db,
-    shippingMethods,
-    shippingMethods.shippingMethodId,
-    'shippingMethodId',
-    SHIPPING_METHODS,
-  );
-  await clearSeededPlaces(db);
-  await upsertAll(
-    db,
-    shippingRates,
-    shippingRates.shippingRateId,
-    'shippingRateId',
-    SHIPPING_RATES,
-  );
+  await applyShippingSeed(db, ids);
   const freeDiscounts = await withFreeCouponCodes(db, logger);
   // Uses of a seeded discount stay counted across re-runs.
   await upsertAll(
@@ -574,32 +475,24 @@ export async function applySeed(
     highest(PRODUCTS.map((product) => product.productId)),
   );
   await ids.ensureAtLeast(
-    ID_SEQUENCES.SHIPPING_METHOD,
-    highest(SHIPPING_METHODS.map((method) => method.shippingMethodId)),
-  );
-  await ids.ensureAtLeast(
-    ID_SEQUENCES.SHIPPING_RATE,
-    highest(SHIPPING_RATES.map((rate) => rate.shippingRateId)),
-  );
-  await ids.ensureAtLeast(
     ID_SEQUENCES.DISCOUNT,
     highest(DISCOUNTS.map((discount) => discount.discountId)),
   );
 
   logger.log(
-    `Seeded ${CATEGORIES.length} categories, ${MANUFACTURERS.length} manufacturers, ${PRODUCTS.length} products (${PRODUCTS.map((product) => product.productId).join(', ')}), ${SHIPPING_METHODS.length} shipping methods, ${SHIPPING_RATES.length} shipping rates and ${freeDiscounts.length} discounts (coupon codes ${freeDiscounts.flatMap((discount) => discount.couponCode ?? []).join(', ')})`,
+    `Seeded ${CATEGORIES.length} categories, ${MANUFACTURERS.length} manufacturers, ${PRODUCTS.length} products (${PRODUCTS.map((product) => product.productId).join(', ')}), the starter shipping methods and ${freeDiscounts.length} discounts (coupon codes ${freeDiscounts.flatMap((discount) => discount.couponCode ?? []).join(', ')})`,
   );
 }
 
 /**
  * Loads sample categories, brands, products, shipping and discounts for
  * development: a sneaker with sizes, colors and per-combination stock, a
- * notebook without combinations, an eraser without attributes, standard and
- * express delivery with Dhaka rates, and the discounts in `DISCOUNTS`. Safe
+ * notebook without combinations, an eraser without attributes, the Inside and
+ * Outside Dhaka shipping methods (see `applyShippingSeed`), and the discounts in `DISCOUNTS`. Safe
  * to re-run: rows are matched by id and replaced field by field, and the id
  * sequences are moved past the seeded ids. It would overwrite products
- * 1001-1003, categories 1-4, brands 1-2, shipping methods 1-2 and their
- * rates, and discounts 1-3, so it refuses (see `seedRefusal`) a database
+ * 1001-1003, categories 1-4, brands 1-2 and
+ * discounts 1-3, so it refuses (see `seedRefusal`) a database
  * with orders, always; a production one (NODE_ENV or VERCEL_ENV) unless run
  * with `--force`; and a PostgreSQL on another machine unless run with
  * `--allow-remote`. Run migrations first (`npm run db:migrate`), then
