@@ -86,7 +86,7 @@ export class DefaultVariantDto extends VariantDetailsDto {
 }
 
 /** Body of `PUT /admin/catalog/products/:productId`; replaces the product. */
-export class ProductFormDto extends NamedFormDto {
+export class CatalogProductFormDto extends NamedFormDto {
   @ApiPropertyOptional({ enum: PRODUCT_TYPES, default: 'SIMPLE' })
   @IsOptional()
   @IsIn(PRODUCT_TYPES)
@@ -155,7 +155,7 @@ export class ProductFormDto extends NamedFormDto {
 }
 
 /** Body of `POST /admin/catalog/products`. New products are drafts. */
-export class ProductCreateDto extends ProductFormDto {
+export class ProductCreateDto extends CatalogProductFormDto {
   @ApiPropertyOptional({
     type: () => DefaultVariantDto,
     description: 'Required for `SIMPLE`, not allowed for `VARIABLE`.',

@@ -45,7 +45,7 @@ export class BrandFormDto extends ImageUrlFieldDto {
   status?: CatalogStatus;
 }
 
-export class CategoryFormDto extends BrandFormDto {
+export class CatalogCategoryFormDto extends BrandFormDto {
   @ApiPropertyOptional({
     type: Number,
     nullable: true,

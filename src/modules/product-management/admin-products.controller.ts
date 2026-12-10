@@ -32,7 +32,7 @@ import { RequirePermission } from '../security/require-permission.decorator.js';
 import {
   ProductCreateDto,
   ProductDto,
-  ProductFormDto,
+  CatalogProductFormDto,
   ProductListItemDto,
   ProductPageResponseDto,
   ProductQueryDto,
@@ -94,7 +94,7 @@ export class AdminProductsController {
   )
   update(
     @Param(ID, ParsePositiveIntPipe) id: number,
-    @Body() form: ProductFormDto,
+    @Body() form: CatalogProductFormDto,
   ): Promise<ProductDto> {
     return this.products.update(id, form);
   }

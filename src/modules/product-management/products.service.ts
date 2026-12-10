@@ -34,7 +34,7 @@ import {
 import type {
   ProductCreateDto,
   ProductDto,
-  ProductFormDto,
+  CatalogProductFormDto,
   ProductListItemDto,
   ProductQueryDto,
 } from './dto/product.dto.js';
@@ -44,7 +44,7 @@ import { checkSlug, slugFromName } from './slug.js';
 const invalid = (...problems: string[]) =>
   new CatalogException(CatalogErrorCode.Invalid, ...problems);
 
-const columns = (form: ProductFormDto) => ({
+const columns = (form: CatalogProductFormDto) => ({
   name: form.name,
   shortDescription: form.shortDescription?.trim() || null,
   description: form.description ? sanitizeContentHtml(form.description) : null,
@@ -210,7 +210,7 @@ export class ProductsService {
   }
 
   /** Replaces the product. Its status changes only with `setStatus`. */
-  async update(code: number, form: ProductFormDto): Promise<ProductDto> {
+  async update(code: number, form: CatalogProductFormDto): Promise<ProductDto> {
     await this.write(async (tx) => {
       const product = await this.require(code, tx, true);
       const productType = form.productType ?? product.productType;

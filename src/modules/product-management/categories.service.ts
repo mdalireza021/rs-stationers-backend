@@ -31,7 +31,7 @@ import {
 } from './catalog.errors.js';
 import type {
   CategoryDto,
-  CategoryFormDto,
+  CatalogCategoryFormDto,
   CategoryQueryDto,
 } from './dto/taxonomy.dto.js';
 import { checkSlug, slugFromName } from './slug.js';
@@ -40,7 +40,7 @@ type CategoryRow = typeof categories.$inferSelect;
 
 const parents = alias(categories, 'parents');
 
-const columns = (form: CategoryFormDto) => ({
+const columns = (form: CatalogCategoryFormDto) => ({
   name: form.name,
   description: form.description ? sanitizeContentHtml(form.description) : null,
   imageUrl: form.imageUrl || null,
@@ -122,7 +122,7 @@ export class CategoriesService {
     return toDto(found.row, found.parentCode);
   }
 
-  async create(form: CategoryFormDto): Promise<CategoryDto> {
+  async create(form: CatalogCategoryFormDto): Promise<CategoryDto> {
     const code = await this.ids.next(ID_SEQUENCES.CATALOG_CATEGORY);
     const slug = form.slug
       ? checkSlug(form.slug)
@@ -141,7 +141,10 @@ export class CategoriesService {
     return this.get(code);
   }
 
-  async update(code: number, form: CategoryFormDto): Promise<CategoryDto> {
+  async update(
+    code: number,
+    form: CatalogCategoryFormDto,
+  ): Promise<CategoryDto> {
     await translatingCatalogConstraints(() =>
       this.transactions.run(async (tx) => {
         const category = await this.lock(code, tx);

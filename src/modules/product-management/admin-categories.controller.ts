@@ -31,7 +31,7 @@ import { Permission } from '../security/permissions.js';
 import { RequirePermission } from '../security/require-permission.decorator.js';
 import {
   CategoryDto,
-  CategoryFormDto,
+  CatalogCategoryFormDto,
   CategoryPageResponseDto,
   CategoryQueryDto,
   CategoryResponseDto,
@@ -73,7 +73,7 @@ export class AdminCategoriesController {
   @ApiCreatedResponse({ type: CategoryResponseDto })
   @badRequestDocs
   @conflictDocs('`SLUG_IN_USE`.')
-  create(@Body() form: CategoryFormDto): Promise<CategoryDto> {
+  create(@Body() form: CatalogCategoryFormDto): Promise<CategoryDto> {
     return this.categories.create(form);
   }
 
@@ -90,7 +90,7 @@ export class AdminCategoriesController {
   @conflictDocs('`SLUG_IN_USE` or `CATEGORY_LOOP`.')
   update(
     @Param(ID, ParsePositiveIntPipe) id: number,
-    @Body() form: CategoryFormDto,
+    @Body() form: CatalogCategoryFormDto,
   ): Promise<CategoryDto> {
     return this.categories.update(id, form);
   }
