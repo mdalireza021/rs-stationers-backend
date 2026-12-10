@@ -3,8 +3,7 @@
 For the admin app team. It covers every shipping endpoint, the screens needed and the old screens to
 remove. The examples are responses from this code, run on a scratch database.
 
-> **Not live yet.** It goes live with a backend deployment that must be released together with the
-> new app version (see [deployment.md](deployment.md#releasing-district-based-shipping)).
+> **Live since 2026-12-10** ([deployment log](deployment-log.md)).
 
 ## 1. What changes for the app
 
@@ -267,7 +266,6 @@ Also changed: deleting a **district** in the directory is refused while it has a
 ## 10. First setup after release
 
 `Inside Dhaka` (tk 80) and `Outside Dhaka` (tk 150) are created with the release and cover every
-district. Methods that existed before stay, with charge 0 and no districts: check them and archive
-the ones not needed.
+district.
 
 Full field lists: [admin-api/shipping.md](admin-api/shipping.md).

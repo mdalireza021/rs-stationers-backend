@@ -4,8 +4,7 @@ For the storefront (customer) app team. It covers districts and areas, saved add
 quote, the checkout summary and placing the order. The examples are responses from this code, run on
 a scratch database; lists and tokens are shortened.
 
-> **Not live yet.** It goes live with a backend deployment that must be released together with the
-> new app version (see [deployment.md](deployment.md#releasing-district-based-shipping)).
+> **Live since 2026-12-10** ([deployment log](deployment-log.md)).
 
 ## 1. What changes for the app
 

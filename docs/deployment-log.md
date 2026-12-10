@@ -22,6 +22,27 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Result: succeeded, failed or rolled back, with follow-ups
 ```
 
+## 2026-12-10: district-based shipping
+
+- Tag / commit: `deploy-2026-12-10` (`fb80957`), branch `feat/postgres-neon`
+- Previous: `deploy-2026-12-09-2` (`db4178a`)
+- Changes: one charge per shipping method and one method per district; signed shipping quote;
+  price history; reading one activity log entry and clearing the log
+- Client impact: **breaking**: `POST /checkout/confirm` requires `ShippingQuote`
+  ([storefront guide](storefront-mobile-shipping-api.md)); `/admin/shipping/rates` is removed
+  ([admin guide](admin-shipping-api.md)). The new app builds were not released with it
+- Environment: none changed
+- Database: migration `0004_district_shipping` applied with `db:migrate`, then `db:seed:shipping`
+  (created Inside Dhaka tk 80 and Outside Dhaka tk 150, mapped 64 districts). Before it production
+  had no shipping methods, rates or orders
+- Checks: format, lint, unit (1223), e2e (298), integration (145, local PostgreSQL), build, boot with
+  `--no-experimental-require-module` passed. Live: health 200 with the database connected, the new
+  routes in the live OpenAPI, admin shipping routes 401 without a token, the old rates route 404, the
+  quote route 401 for a guest
+- Not verified: a signed-in quote and a test order, and the admin routes with a token (no production
+  account was used)
+- Result: succeeded. Follow-ups: place a test order; release the app builds
+
 ## 2026-12-09: Android push notifications
 
 - Tag / commit: `deploy-2026-12-09-2` (`db4178a`), branch `feat/postgres-neon`

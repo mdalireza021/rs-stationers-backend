@@ -175,21 +175,12 @@ To change the database password: Neon console → the project's Roles → reset 
 
 ## Releasing district-based shipping
 
-Not deployed yet. Release together with new admin and storefront app builds: from this deployment on,
-older storefront builds cannot place orders (the shipping quote is required) and the admin app's old
-charge screens get 404.
+The backend was deployed on 2026-12-10 ([log](deployment-log.md)). Still to do: release the new admin
+and storefront app builds (older storefront builds cannot place orders, and the old charge screens get
+404), and place one test order.
 
-1. Check no two shipping methods share a name, ignoring case (the migration would fail):
-   `select lower(name) from shipping_methods group by 1 having count(*) > 1;`
-2. `db:migrate` (adds columns and tables; nothing is dropped).
-3. `npm run build && NODE_ENV=production npm run db:seed:shipping` with the production
-   `DATABASE_URL`: creates Inside Dhaka (80) and Outside Dhaka (150) and maps unmapped districts.
-4. Deploy.
-5. Archive the old methods that have no districts, and place one test order.
-
-Between steps 2 and 4 do not change shipping settings. Rolling back the code works with the new
-schema (old rates are kept), but reactivate any method archived since, and note the old code charges
-by `shipping_rates`, which does not know the new methods.
+Rolling back the code works with the new schema, but the old code charges by `shipping_rates`, which
+is empty in production and does not know the new methods.
 
 ## Scheduled email job
 
