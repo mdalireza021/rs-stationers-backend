@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
+import { CatalogLinesModule } from '../catalog-lines/catalog-lines.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import { InventoryModule } from '../inventory/inventory.module.js';
 import { CustomerModule } from '../customer/customer.module.js';
 import { DirectoryModule } from '../directory/directory.module.js';
 import { DiscountDataModule } from '../discount/discount-data.module.js';
@@ -29,6 +31,9 @@ import { ShippingQuoteService } from './shipping-quote.service.js';
     IdSequenceModule,
     // Products, prices and stock.
     CatalogModule,
+    // The new catalog's variants and the stock of their order lines.
+    CatalogLinesModule,
+    InventoryModule,
     // The cart, its lines and adding to it (reorder).
     ShoppingCartModule,
     // CustomerSessionService and the address book.

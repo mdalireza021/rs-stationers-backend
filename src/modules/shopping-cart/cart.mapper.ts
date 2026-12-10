@@ -1,3 +1,9 @@
+import {
+  type CatalogLine,
+  catalogLineProblems,
+  lineAttributeInfo,
+  linePrice,
+} from '../catalog-lines/catalog-line.js';
 import { byDisplayOrder } from '../catalog/display-order.js';
 import { formatPrice, roundMoney } from '../catalog/price.formatter.js';
 import type {
@@ -17,7 +23,7 @@ import {
   isProductDiscountType,
 } from '../discount/discount-type.js';
 import type { AppliedCoupon } from '../discount/discount.service.js';
-import { orderSubTotal } from '../pricing/order-totals.js';
+import { lineSubTotal, orderSubTotal } from '../pricing/order-totals.js';
 import { toPictureModel } from '../product/product.mapper.js';
 import { qualifiesForFreeShipping } from '../shipping/shipping-rates.js';
 import { type CartQuantities, cartLineWarnings } from './cart-warnings.js';
@@ -33,6 +39,8 @@ export interface CartContext {
   freeShippingOverAmount: number | null;
   /** The products in the cart that always ship free. */
   freeShippingProductIds: ReadonlySet<number>;
+  /** The same for the cart's variant lines, by `VariantId`. */
+  freeShippingVariantIds?: ReadonlySet<number>;
 }
 
 /** The shopper's discounts, and the products in the cart they may target. */
@@ -147,6 +155,57 @@ export function toCartItemDto(
 }
 
 /**
+ * A cart line of a new-catalog variant, priced and checked against what the
+ * database says now. `variant` is undefined when it is gone. `ProductId`, the
+ * old catalog's id, is 0.
+ */
+export function toVariantCartItemDto(
+  line: StoredCartLine,
+  variant: CatalogLine | undefined,
+  at: Date = new Date(),
+  warnings: string[] = catalogLineProblems(variant, line.quantity),
+): CartItemDto {
+  const unitPrice = variant?.onSale
+    ? (linePrice(variant, at)?.unitPrice ?? null)
+    : null;
+  const subTotal =
+    unitPrice === null ? null : lineSubTotal(unitPrice, line.quantity);
+  const picture = variant?.picture;
+  return {
+    Id: line.id,
+    ProductId: 0,
+    VariantId: variant?.variantId ?? 0,
+    CatalogProductId: variant?.productId ?? 0,
+    VariantTitle: variant?.title ?? null,
+    ProductName: variant?.productName ?? null,
+    ProductSeName: variant?.productSlug ?? null,
+    Sku: variant?.sku ?? null,
+    Picture: picture
+      ? {
+          Id: picture.id,
+          ImageUrl: picture.url,
+          ThumbImageUrl: picture.thumbUrl ?? picture.url,
+          FullSizeImageUrl: picture.fullSizeUrl ?? picture.url,
+          Title: picture.title,
+          AlternateText: picture.altText,
+        }
+      : null,
+    AttributeInfo: variant ? lineAttributeInfo(variant.attributes) : '',
+    Attributes: [],
+    UnitPrice: unitPrice,
+    FormattedUnitPrice: unitPrice === null ? null : formatPrice(unitPrice),
+    SubTotal: subTotal,
+    FormattedSubTotal: subTotal === null ? null : formatPrice(subTotal),
+    Discount: 0,
+    FormattedDiscount: null,
+    Quantity: line.quantity,
+    OrderMinimumQuantity: variant?.minQuantity ?? null,
+    OrderMaximumQuantity: variant?.maxQuantity ?? null,
+    Warnings: warnings,
+  };
+}
+
+/**
  * An applied coupon code, and whether its discount counts for this cart. A
  * shipping or order total discount checks its minimum against the subtotal
  * less `subTotalDiscount`, as checkout does; the others against `subTotal`.
@@ -206,7 +265,10 @@ export function toCartDto(
     items
       .filter((item) => item.SubTotal !== null)
       .map((item) => ({
-        isFreeShipping: context.freeShippingProductIds.has(item.ProductId),
+        isFreeShipping:
+          item.VariantId === undefined
+            ? context.freeShippingProductIds.has(item.ProductId)
+            : (context.freeShippingVariantIds?.has(item.VariantId) ?? false),
       })),
     total,
     threshold,

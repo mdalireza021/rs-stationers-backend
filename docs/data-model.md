@@ -66,6 +66,71 @@ in the Drizzle table definitions (`src/database/schema/*.ts`), which are the sou
 `report` reads `orders`, `customers` and `products` and owns nothing. Indexes that sort `DESC` are
 declared `NULLS FIRST` to match PostgreSQL's default ([gotchas.md](gotchas.md)).
 
+## The `catalog` schema (new product management)
+
+Defined in `src/database/schema/product-catalog.ts` (migrations `0005` to `0014`, and `0015` for cart lines;
+relations in `product-catalog.relations.ts`). It replaces the
+`public` catalog tables (`categories`, `manufacturers`, `products`, `product_combinations`) module by
+module; until then those stay in use. Old data was removed once ([catalog-reset.md](catalog-reset.md)).
+
+**Cart and orders use both catalogs.** A `shopping_cart_items` row has either `product_id` (old) or
+`product_variant_id` (new), never both (`shopping_cart_items_product_check`). An order line in
+`orders.items` is a copy of what was bought; a variant line has `variantId` and `productId` `0`.
+A placed order holds its variant stock in one reservation, `order:<orderId>`: `CONFIRMED` when
+placed, `CONSUMED` when shipped (`FULFILL`), `RELEASED` when cancelled (`RELEASE`) or returned
+(`RETURN`). All of it changes in the order's own transaction (`OrderStockService`).
+
+- Primary keys are UUIDs. Categories, brands, products, variants, attributes and options also have a
+  unique numeric `code`, the public id for carts, orders and the apps.
+- Every purchasable item is a variant with its own SKU (unique ignoring case, never reused), price
+  (`variant_prices`) and stock (`inventory_levels`). Money is `numeric(12,2)` read as a string.
+- A product's variant axes are in `product_variant_axes`, and each variant's options in
+  `variant_attribute_values`. `combination_key` is those pairs sorted by attribute id, unique per
+  product among variants that are not deleted. Variants also carry an optional barcode (unique among
+  live ones), weight, dimensions and `ACTIVE`/`INACTIVE`
+  ([admin-catalog-variants-api.md](admin-catalog-variants-api.md)).
+- Deferred triggers check at commit: a `SIMPLE` product has no axes and at most one variant; a
+  `VARIABLE` product's variants have exactly one option per axis; a product with variants has a
+  default; an `ACTIVE` product has an active variant, and each active one has a price. A draft's
+  variants need none, and a draft may have no variant. The triggers lock the product row, so a
+  transaction that changes variants can wait for another one on the same product.
+- A variant's price (`variant_prices`) has `regular_price`, an optional `sale_price` (never above it)
+  with an optional sale window, an optional private `cost_price`, and a `currency` (`BDT`). The
+  selling price is computed, never stored
+  ([admin-catalog-pricing-api.md](admin-catalog-pricing-api.md)). Public code reads prices through
+  `PricingService`, which does not select the cost.
+- Stock is per variant and location (`inventory_locations`; one default, `MAIN`, is used).
+  `available_qty` is generated as on hand − reserved − safety stock, and is negative when backordered.
+  No row means no stock. Every change writes a row to `inventory_movements`, which a trigger keeps
+  append-only. Holds are `stock_reservations` with `stock_reservation_items`; a variant with reserved
+  units cannot be deleted ([admin-catalog-inventory-api.md](admin-catalog-inventory-api.md)).
+- Products are `SIMPLE` or `VARIABLE`, and `DRAFT`, `ACTIVE` (needs `published_at`, the first
+  publication) or `ARCHIVED`. Categories and brands are `ACTIVE` or `INACTIVE`.
+- Products, categories and brands are soft deleted (`deleted_at`); their slugs stay reserved. Media
+  and category links are deleted outright.
+- A category cannot sit below itself. A product has any number of categories and at most one primary
+  one, and at most one primary picture of its own and one per variant.
+- An attribute's type (`TEXT`, `NUMBER`, `BOOLEAN`, `SELECT`, `MULTI_SELECT`) and scope
+  (`PRODUCT_SPECIFICATION` or `VARIANT_OPTION`) are fixed. Composite foreign keys keep variant options
+  out of specifications and the reverse; each value is in the column of its type
+  ([admin-catalog-attributes-api.md](admin-catalog-attributes-api.md)).
+
+| Table                                                                  | Holds                                                 |
+| ---------------------------------------------------------------------- | ----------------------------------------------------- |
+| `categories`, `brands`                                                 | Category tree and brands, with slugs and SEO fields   |
+| `products`, `product_categories`, `product_slug_history`               | Product, its categories (one primary), former slugs   |
+| `attribute_definitions`, `attribute_options`, `category_attributes`    | Typed attribute definitions and which a category uses |
+| `product_attribute_values`                                             | Specifications                                        |
+| `product_variant_axes`, `product_variants`, `variant_attribute_values` | Variant axes, variants, their options                 |
+| `variant_prices`                                                       | Prices                                                |
+| `inventory_locations`, `inventory_levels`, `inventory_movements`       | Warehouses, stock and its history                     |
+| `stock_reservations`, `stock_reservation_items`                        | Stock held for checkouts and orders                   |
+| `product_media`                                                        | Gallery; a `variant_id` marks a variant's picture     |
+
+Brands, categories, products and product pictures are written by `src/modules/product-management`
+([admin-catalog-api.md](admin-catalog-api.md)). Deletes are soft, so slugs and SKUs stay reserved;
+product pictures are removed outright.
+
 ## Migrations
 
 The schema is SQL in `drizzle/`, generated by drizzle-kit from `src/database/schema/`:
@@ -107,5 +172,4 @@ guarded `UPDATE ... RETURNING` statement, so racing requests cannot oversell.
 | `npm run db:seed:topics`                    | the 5 system topics                                                                                                       | yes, inserts only what is missing                                                  |
 | `npm run db:seed -- --force --allow-remote` | demo brands, categories, products 1001-1003, shipping methods and districts, discounts (coupons `WELCOME100`, `FREESHIP`) | only on an empty store; it overwrites those ids. It refuses a database with orders |
 
-The live database currently holds this demo catalog. Replace it with the real catalog through the
-admin API (see [status-and-roadmap.md](status-and-roadmap.md)).
+The live catalog was emptied on 2026-12-10 ([catalog-reset.md](catalog-reset.md)); do not seed it again.

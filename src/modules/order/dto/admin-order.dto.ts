@@ -20,6 +20,7 @@ import {
   MaxLength,
   Min,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
 import { ApiSuccessResponseDto } from '../../../common/dto/api-response.dto.js';
 import { AdminPageQueryDto } from '../../../common/dto/admin-page-query.dto.js';
@@ -81,6 +82,15 @@ export class AdminOrderItemAttributeDto {
 }
 
 export class AdminOrderItemDto {
+  @ApiPropertyOptional({
+    example: 5001,
+    description: 'Only on a variant line; `productId` is then 0.',
+  })
+  variantId?: number;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Red / A4' })
+  variantTitle?: string | null;
+
   @ApiProperty({ example: 1001 })
   productId: number;
 
@@ -463,11 +473,33 @@ export class AdminOrderLineAttributeFormDto {
 
 /** A line of the edited order. */
 export class AdminOrderLineFormDto {
-  @ApiProperty({ minimum: 1, maximum: MAX_ID, example: 1002 })
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: MAX_ID,
+    example: 1002,
+    description: 'Required without `variantId`.',
+  })
+  @ValidateIf(
+    (line: AdminOrderLineFormDto) =>
+      line.variantId === undefined || line.productId !== undefined,
+  )
   @IsInt()
   @Min(1)
   @Max(MAX_ID)
-  productId: number;
+  productId?: number;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: MAX_ID,
+    example: 5001,
+    description:
+      'A new-catalog variant; then leave out `productId` and `attributes`.',
+  })
+  @ValidateIf((line: AdminOrderLineFormDto) => line.variantId !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
+  variantId?: number;
 
   @ApiPropertyOptional({
     type: () => [AdminOrderLineAttributeFormDto],

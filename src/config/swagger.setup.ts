@@ -115,6 +115,38 @@ export function setupSwagger(app: INestApplication, path: string): void {
     'Shipping methods, their fixed charges and the districts they deliver to. Requires the ManageShipping permission.',
   );
   builder.addTag(
+    API_TAGS.ADMIN_ATTRIBUTES,
+    'Product attributes, their options, category assignments and specifications. Requires the ManageCatalog permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_VARIANTS,
+    'Variant axes, the variant generator, variants and their images. Requires the ManageCatalog permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_VARIANT_PRICES,
+    'Regular, sale and cost price of each variant. Requires the ManageCatalog permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_INVENTORY,
+    'Stock, adjustments, movement history and reservations. Requires the ManageCatalog permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_BRANDS,
+    'Brands of the new catalog. Requires the ManageCatalog permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_CATALOG_CATEGORIES,
+    'Categories of the new catalog. Requires the ManageCatalog permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_CATALOG_PRODUCTS,
+    'Products of the new catalog, their status and images. Requires the ManageCatalog permission.',
+  );
+  builder.addTag(
+    API_TAGS.STOREFRONT,
+    'Products, categories and brands of the new catalog, for the customer apps.',
+  );
+  builder.addTag(
     API_TAGS.ADMIN_ORDERS,
     'Orders: find them, process, ship, deliver, mark paid, cancel and add notes. Requires the ManageOrders permission.',
   );

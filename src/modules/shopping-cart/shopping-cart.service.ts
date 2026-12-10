@@ -4,6 +4,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Transaction } from '../../database/transaction-runner.js';
+import {
+  type CatalogLine,
+  catalogLineProblems,
+} from '../catalog-lines/catalog-line.js';
+import { CatalogLineRepository } from '../catalog-lines/catalog-line.repository.js';
 import { PRODUCT_NOT_FOUND_MESSAGE } from '../catalog/catalog.constants.js';
 import { toAttributeSelections } from '../catalog/dto/selected-attribute.dto.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
@@ -29,6 +34,7 @@ import {
   type CartDiscounts,
   toCartDto,
   toCartItemDto,
+  toVariantCartItemDto,
 } from './cart.mapper.js';
 import type {
   CartDto,
@@ -66,6 +72,8 @@ interface PricedCart {
   lines: PricedLine[];
   /** The published products of the lines. */
   products: Product[];
+  /** The variants of the variant lines. */
+  variants: CatalogLine[];
   discounts: CartDiscounts;
 }
 
@@ -75,6 +83,7 @@ export const SELECT_ATTRIBUTES_MESSAGE = 'Please choose the product options';
 export const CART_UPDATED_MESSAGE = 'The shopping cart has been updated';
 export const CART_ITEM_REMOVED_MESSAGE =
   'The product has been removed from your shopping cart';
+export const VARIANT_NOT_FOUND_MESSAGE = 'Variant not found';
 export const CART_CLEARED_MESSAGE = 'Your shopping cart is empty';
 export const CART_ITEM_NOT_FOUND_MESSAGE = 'Cart item not found';
 export const CANNOT_ADD_TO_CART_MESSAGE =
@@ -101,6 +110,7 @@ export class ShoppingCartService {
     private readonly cart: ShoppingCartRepository,
     private readonly settings: SettingsService,
     private readonly discounts: DiscountService,
+    private readonly catalog: CatalogLineRepository,
   ) {}
 
   /** The shopper's cart, priced with their discounts against today's products. */
@@ -157,6 +167,27 @@ export class ShoppingCartService {
     const line = await this.cart.findLine(owner, CART, itemId);
     if (!line) throw cartItemNotFound(itemId);
 
+    const problems = line.variantRowId
+      ? catalogLineProblems(
+          (await this.catalog.byRowIds([line.variantRowId]))[0],
+          Quantity,
+        )
+      : await this.productLineProblems(owner, line, Quantity);
+    if (problems.length > 0) throw this.cannotUpdate(...problems);
+
+    // Removed by a concurrent request since it was read.
+    if (!(await this.cart.setQuantity(owner, CART, itemId, Quantity, now))) {
+      throw cartItemNotFound(itemId);
+    }
+    return this.respond(await this.buildCart(shopper), CART_UPDATED_MESSAGE);
+  }
+
+  /** Why an old-catalog line cannot have this quantity. */
+  private async productLineProblems(
+    owner: CartOwner,
+    line: StoredCartLine,
+    quantity: number,
+  ): Promise<string[]> {
     const product = await this.products.findPublished(line.productId);
     const resolution = product
       ? this.variants.resolve(product, line.attributes)
@@ -167,17 +198,10 @@ export class ShoppingCartService {
             owner,
             product,
             resolution.variant.stockKey,
-            itemId,
+            line.id,
           )
         : undefined;
-    const problems = cartLineWarnings(product, resolution, Quantity, besides);
-    if (problems.length > 0) throw this.cannotUpdate(...problems);
-
-    // Removed by a concurrent request since it was read.
-    if (!(await this.cart.setQuantity(owner, CART, itemId, Quantity, now))) {
-      throw cartItemNotFound(itemId);
-    }
-    return this.respond(await this.buildCart(shopper), CART_UPDATED_MESSAGE);
+    return cartLineWarnings(product, resolution, quantity, besides);
   }
 
   /**
@@ -212,13 +236,15 @@ export class ShoppingCartService {
     owner: CartOwner,
   ): Promise<CartProductsResponseDto> {
     const lines = await this.cart.findByOwner(owner, CART);
+    // Variant lines have no product card of the old catalog.
+    const productLines = lines.filter((line) => !line.variantRowId);
     const products = await this.products.findPublishedByIds(
-      lines.map((line) => line.productId),
+      productLines.map((line) => line.productId),
     );
     const byId = new Map(products.map((p) => [p.productId, p]));
 
     const items = new Map<number, CartProductDto>();
-    for (const line of lines) {
+    for (const line of productLines) {
       const held = items.get(line.productId);
       const redirect = this.needsDetailsPage(byId.get(line.productId) ?? null, [
         line,
@@ -301,9 +327,26 @@ export class ShoppingCartService {
     request: AddToCartRequestDto,
     now: Date = new Date(),
   ): Promise<AddToCartResponseDto> {
-    const { ProductId, Quantity, Attributes } = request.Data;
+    const { ProductId, VariantId, Quantity, Attributes } = request.Data;
+    if (
+      VariantId !== undefined &&
+      (ProductId !== undefined || (Attributes?.length ?? 0) > 0)
+    ) {
+      throw cannotAddToCart(
+        'Send Data.VariantId without Data.ProductId and Data.Attributes',
+      );
+    }
 
     await this.assertCartEnabled();
+    if (VariantId !== undefined) {
+      return {
+        Data: await this.addVariant(owner, VariantId, Quantity, now),
+        Message: PRODUCT_ADDED_TO_CART_MESSAGE,
+        ErrorList: [''],
+      };
+    }
+    // The form requires it without a VariantId.
+    if (ProductId === undefined) throw cannotAddToCart('ProductId is required');
     const product = await this.products.findPublished(ProductId);
     if (!product) throw this.productNotFound(ProductId);
 
@@ -407,6 +450,69 @@ export class ShoppingCartService {
   }
 
   /**
+   * Adds `quantity` of a new-catalog variant to the owner's cart, checking
+   * that it is on sale and that the cart's total of it respects its limits
+   * and stock. Nothing is held until checkout. With `session` its writes are
+   * part of that transaction.
+   * @throws NotFoundException when there is no such variant on sale.
+   * @throws BadRequestException for the first limit or stock problem.
+   */
+  async addVariant(
+    owner: CartOwner,
+    variantId: number,
+    quantity: number,
+    now: Date = new Date(),
+    session?: Transaction,
+  ): Promise<AddToCartResultDto> {
+    const [variant] = await this.catalog.byCodes([variantId], session);
+    if (!variant?.onSale) {
+      throw new NotFoundException({
+        message: VARIANT_NOT_FOUND_MESSAGE,
+        errors: [`There is no variant with id ${variantId} on sale`],
+      });
+    }
+    const line = {
+      productId: 0,
+      variantRowId: variant.variantRowId,
+      attributes: [],
+      attributesKey: '',
+    };
+    const inCart = await this.cart.findLineQuantity(owner, CART, line, session);
+    const [problem] = catalogLineProblems(variant, quantity, inCart);
+    if (problem) throw cannotAddToCart(problem);
+
+    let lineQuantity: number;
+    try {
+      lineQuantity = await this.cart.addQuantity(
+        owner,
+        CART,
+        line,
+        quantity,
+        variant.maxQuantity,
+        now,
+        session,
+      );
+    } catch (error) {
+      if (error instanceof CartLineLimitError) {
+        throw cannotAddToCart(
+          `You can buy at most ${error.maxQuantity} of this product`,
+        );
+      }
+      throw error;
+    }
+    return {
+      ProductId: 0,
+      VariantId: variant.variantId,
+      Quantity: lineQuantity,
+      TotalShoppingCartProducts: await this.cart.countProducts(
+        owner,
+        CART,
+        session,
+      ),
+    };
+  }
+
+  /**
    * Whether the product's quantity cannot be set from a card: it has
    * attributes to choose, or the cart holds it with chosen options.
    */
@@ -455,7 +561,7 @@ export class ShoppingCartService {
    * be bought stays, with warnings, until the customer removes it.
    */
   private async buildCart(shopper: Shopper): Promise<CartDto> {
-    const [{ lines, products, discounts }, { store, storefront }] =
+    const [{ lines, products, variants, discounts }, { store, storefront }] =
       await Promise.all([this.priceCart(shopper), this.settings.getSettings()]);
     return toCartDto(
       lines.map((line) => line.item),
@@ -467,6 +573,11 @@ export class ShoppingCartService {
           products
             .filter((product) => product.isFreeShipping)
             .map((product) => product.productId),
+        ),
+        freeShippingVariantIds: new Set(
+          variants
+            .filter((variant) => variant.isFreeShipping)
+            .map((variant) => variant.variantId),
         ),
       },
       discounts,
@@ -482,6 +593,11 @@ export class ShoppingCartService {
       lines.map((line) => line.productId),
     );
     const byId = new Map(products.map((p) => [p.productId, p]));
+    const variants = await this.catalog.byRowIds(
+      lines.flatMap((line) => line.variantRowId ?? []),
+    );
+    const byRowId = new Map(variants.map((v) => [v.variantRowId, v]));
+    const at = new Date();
     const resolved = lines.map((line) => {
       const product = byId.get(line.productId) ?? null;
       const resolution = product
@@ -497,12 +613,15 @@ export class ShoppingCartService {
 
     return {
       lines: resolved.map(({ line, product, resolution }, index) => ({
-        item: toCartItemDto(line, product, resolution, {
-          discounts: calculator,
-          otherLines: besides[index],
-        }),
+        item: line.variantRowId
+          ? toVariantCartItemDto(line, byRowId.get(line.variantRowId), at)
+          : toCartItemDto(line, product, resolution, {
+              discounts: calculator,
+              otherLines: besides[index],
+            }),
       })),
       products,
+      variants,
       discounts: { calculator, coupons, products },
     };
   }

@@ -37,7 +37,17 @@ export interface OrderItemAttribute {
 
 /** A product as it was bought: name, SKU, values and price are copies. */
 export interface OrderItem {
+  /** The old catalog's product id; 0 on a variant line. */
   productId: number;
+
+  /** The new catalog's `VariantId`; only on a variant line, as the next four. */
+  variantId?: number;
+  catalogProductId?: number;
+  variantTitle?: string | null;
+  /** The variant's option names and values. */
+  selectedAttributes?: { name: string; value: string }[];
+  /** The unit price before a sale. */
+  regularPrice?: number;
   productName: string;
   productSeName: string;
   sku: string | null;

@@ -35,6 +35,7 @@ import { OrderEditService } from './order-edit.service.js';
 import { ShippingStatus } from './order-status.js';
 import { OrderRepository } from './order.repository.js';
 import type { Order } from './schemas/order.schema.js';
+import { noVariants } from '../../../test/fixtures/catalog-line.fixtures.js';
 
 const now = new Date('2026-12-05T10:00:00Z');
 const read = new Date('2026-12-04T12:00:00Z');
@@ -105,6 +106,7 @@ describe('OrderEditService', () => {
 
     const moduleRef = await Test.createTestingModule({
       providers: [
+        ...noVariants,
         OrderEditService,
         ProductVariantResolver,
         { provide: OrderRepository, useValue: orders },

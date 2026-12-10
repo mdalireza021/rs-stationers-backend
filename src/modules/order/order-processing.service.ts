@@ -1,11 +1,20 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { TransactionRunner } from '../../database/transaction-runner.js';
+import {
+  type Transaction,
+  TransactionRunner,
+} from '../../database/transaction-runner.js';
+import { linePrice } from '../catalog-lines/catalog-line.js';
+import { CatalogLineRepository } from '../catalog-lines/catalog-line.repository.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import {
   DiscountService,
   DiscountUnavailableError,
 } from '../discount/discount.service.js';
 import { EmailOutbox } from '../email/email-outbox.service.js';
+import {
+  OrderStockService,
+  OrderStockShortError,
+} from '../inventory/order-stock.service.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { eventOfAction, OrderPushEvent } from '../push/order-push.js';
 import { PushService } from '../push/push.service.js';
@@ -23,8 +32,9 @@ import { orderActionEmails, orderPlacedEmails } from './order-emails.js';
 import { stateOf, toCustomOrderNumber, toOrderInput } from './order.mapper.js';
 import { type IdempotentRequest, retriedOrder } from './idempotency.js';
 import { DuplicateOrderError, OrderRepository } from './order.repository.js';
-import { ACTION_DONE, type OrderAction, transition } from './order-state.js';
-import type { Order } from './schemas/order.schema.js';
+import { ACTION_DONE, OrderAction, transition } from './order-state.js';
+import type { Order, OrderItem } from './schemas/order.schema.js';
+import { variantLinesOf } from './variant-order-item.js';
 
 export const ORDER_NOT_PLACED_MESSAGE = 'Your order could not be placed';
 export const ORDER_CHANGED_MESSAGE = 'The order has changed';
@@ -37,6 +47,13 @@ export const DISCOUNT_UNAVAILABLE_ERROR =
 class OutOfStockError extends Error {
   constructor(readonly line: PlannedLine) {
     super(`Not enough stock of product ${line.item.productId}`);
+  }
+}
+
+/** A variant's price or status changed while its order was being placed. */
+class CatalogChangedError extends Error {
+  constructor(readonly productName: string) {
+    super(`${productName} changed during checkout`);
   }
 }
 
@@ -83,6 +100,8 @@ export class OrderProcessingService {
     private readonly transactions: TransactionRunner,
     private readonly push: PushService,
     private readonly shipping: ShippingResolverService,
+    private readonly catalog: CatalogLineRepository,
+    private readonly stock: OrderStockService,
   ) {}
 
   /**
@@ -105,6 +124,9 @@ export class OrderProcessingService {
     now: Date = new Date(),
   ): Promise<Order> {
     const orderId = await this.orders.nextOrderId();
+    const variantLines = variantLinesOf(plan.lines.map((line) => line.item));
+    const reservationCode =
+      variantLines.length > 0 ? await this.stock.newReservationCode() : 0;
     // Collected before the order is saved, as nopCommerce does. Cash on
     // delivery collects nothing; a gateway would void it if placing fails.
     const { paymentStatus } = await plan.paymentMethod.processPayment({
@@ -132,7 +154,8 @@ export class OrderProcessingService {
         );
         assertSameShipping(plan.shipping, current);
         for (const line of plan.lines) {
-          const { productId, stockKey, quantity } = line.item;
+          const { productId, variantId, stockKey, quantity } = line.item;
+          if (variantId !== undefined) continue;
           if (
             !(await this.products.reserveStock(
               productId,
@@ -168,7 +191,19 @@ export class OrderProcessingService {
         );
         await this.discounts.clearCoupons(plan.owner, session);
         await this.outbox.save(emails, session);
-        return this.orders.create(order, session);
+        const saved = await this.orders.create(order, session);
+        // After the order: its reservation and movements refer to it.
+        if (variantLines.length > 0) {
+          await this.assertSameVariants(plan.lines, now, session);
+          await this.stock.hold(
+            orderId,
+            variantLines,
+            order.customerId,
+            reservationCode,
+            session,
+          );
+        }
+        return saved;
       });
       if (emails.length > 0) this.outbox.sendQueuedSoon();
       this.push.notifyOrder(placed, OrderPushEvent.Placed);
@@ -178,6 +213,8 @@ export class OrderProcessingService {
         error instanceof DuplicateOrderError ||
         error instanceof OutOfStockError ||
         error instanceof CartChangedError ||
+        error instanceof CatalogChangedError ||
+        error instanceof OrderStockShortError ||
         error instanceof DiscountUnavailableError ||
         error instanceof ShippingException
       ) {
@@ -195,6 +232,27 @@ export class OrderProcessingService {
           message: ORDER_NOT_PLACED_MESSAGE,
           errors: [
             `${error.line.item.productName}: there is no longer enough in stock`,
+          ],
+        });
+      }
+      if (error instanceof OrderStockShortError) {
+        throw new ConflictException({
+          message: ORDER_NOT_PLACED_MESSAGE,
+          errors: plan.lines
+            .filter(({ item }) =>
+              error.variantIds.includes(item.variantId ?? 0),
+            )
+            .map(
+              ({ item }) =>
+                `${item.productName}: there is no longer enough in stock`,
+            ),
+        });
+      }
+      if (error instanceof CatalogChangedError) {
+        throw new ConflictException({
+          message: ORDER_NOT_PLACED_MESSAGE,
+          errors: [
+            `${error.productName}: it changed during checkout; review the order again`,
           ],
         });
       }
@@ -219,8 +277,67 @@ export class OrderProcessingService {
   }
 
   /**
+   * Locks the ordered variants and reads them again.
+   * @throws CatalogChangedError when one is no longer on sale at the price
+   *   the order was planned with.
+   */
+  private async assertSameVariants(
+    lines: readonly PlannedLine[],
+    now: Date,
+    session: Transaction,
+  ): Promise<void> {
+    const items = lines.map((line) => line.item);
+    const current = await this.catalog.lockByCodes(
+      variantLinesOf(items).map((line) => line.variantId),
+      session,
+    );
+    for (const item of items) {
+      if (item.variantId === undefined) continue;
+      const variant = current.find((v) => v.variantId === item.variantId);
+      if (
+        !variant?.onSale ||
+        linePrice(variant, now)?.unitPrice !== item.unitPrice
+      ) {
+        throw new CatalogChangedError(item.productName);
+      }
+    }
+  }
+
+  /** What a status change does to the stock of the order's lines. */
+  private async moveStock(
+    action: OrderAction,
+    releasesStock: boolean,
+    orderId: number,
+    items: readonly OrderItem[],
+    actorCustomerId: number | null,
+    session: Transaction,
+  ): Promise<void> {
+    const hasVariants = variantLinesOf(items).length > 0;
+    if (releasesStock) {
+      for (const item of items) {
+        if (item.variantId !== undefined) continue;
+        await this.products.releaseStock(
+          item.productId,
+          item.stockKey,
+          item.quantity,
+          session,
+        );
+      }
+    }
+    if (!hasVariants) return;
+    if (action === OrderAction.Ship) {
+      await this.stock.consume(orderId, actorCustomerId, session);
+    } else if (action === OrderAction.Cancel) {
+      await this.stock.release(orderId, actorCustomerId, session);
+    } else if (action === OrderAction.Return) {
+      await this.stock.takeBack(orderId, actorCustomerId, session);
+    }
+  }
+
+  /**
    * Applies an action to an order, if its rules allow it now, and returns
-   * the changed order. Cancelling also puts the stock back and gives the
+   * the changed order. Shipping takes the held units of variant lines off
+   * the shelf. Cancelling also puts the stock back and gives the
    * discount uses back, and shipping, delivering and cancelling queue an
    * email to the customer, in the same transaction as the status change, so
    * each happens exactly once.
@@ -258,8 +375,12 @@ export class OrderProcessingService {
       orderActionEmails(order, action, this.outbox.store),
       now,
     );
+    // Only variant lines move stock when an order ships.
+    const movesStock =
+      change.releasesStock ||
+      (action === OrderAction.Ship && variantLinesOf(order.items).length > 0);
     const updated =
-      change.releasesStock || emails.length > 0
+      movesStock || emails.length > 0
         ? await this.transactions.run(async (session) => {
             const saved = await this.orders.transition(
               order.orderId,
@@ -268,22 +389,35 @@ export class OrderProcessingService {
               note,
               session,
             );
-            if (saved && change.releasesStock) {
+            if (saved && movesStock) {
               // The items as saved: an edit since `order` was read changed them.
-              for (const item of saved.items) {
-                await this.products.releaseStock(
-                  item.productId,
-                  item.stockKey,
-                  item.quantity,
-                  session,
-                );
-              }
+              await this.moveStock(
+                action,
+                change.releasesStock,
+                order.orderId,
+                saved.items,
+                options.byCustomer ? order.customerId : null,
+                session,
+              );
+            }
+            if (saved && change.releasesStock) {
               await this.discounts.giveBackUses(order.orderId, session);
             }
             if (saved) await this.outbox.save(emails, session);
             return saved;
           })
         : await this.orders.transition(order.orderId, from, change, note);
+    // An edit that added the first variant line since `order` was read.
+    if (
+      !movesStock &&
+      action === OrderAction.Ship &&
+      updated &&
+      variantLinesOf(updated.items ?? []).length > 0
+    ) {
+      await this.transactions.run((session) =>
+        this.stock.consume(order.orderId, null, session),
+      );
+    }
 
     if (!updated) {
       throw new ConflictException({

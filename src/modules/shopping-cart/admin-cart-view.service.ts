@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { totalPages } from '../../common/paging.js';
 import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
+import { CatalogLineRepository } from '../catalog-lines/catalog-line.repository.js';
 import { roundMoney } from '../catalog/price.formatter.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
@@ -9,7 +10,7 @@ import {
   type CustomerContact,
   CustomerRepository,
 } from '../customer/customer.repository.js';
-import { toCartItemDto } from './cart.mapper.js';
+import { toCartItemDto, toVariantCartItemDto } from './cart.mapper.js';
 import type {
   AdminCartLineDto,
   AdminCartListQueryDto,
@@ -47,6 +48,7 @@ export class AdminCartViewService {
     private readonly products: ProductRepository,
     private readonly variants: ProductVariantResolver,
     private readonly customers: CustomerRepository,
+    private readonly catalog: CatalogLineRepository,
   ) {}
 
   /**
@@ -122,6 +124,14 @@ export class AdminCartViewService {
     ]);
     const productById = new Map(products.map((p) => [p.productId, p]));
     const contactById = new Map(contacts.map((c) => [c.customerId, c]));
+    const variants = await this.catalog.byRowIds([
+      ...new Set(
+        lists.flatMap((l) =>
+          l.lines.flatMap((line) => line.variantRowId ?? []),
+        ),
+      ),
+    ]);
+    const variantById = new Map(variants.map((v) => [v.variantRowId, v]));
 
     return lists.map((list) => {
       const lines = list.lines.map((line): AdminCartLineDto => {
@@ -129,10 +139,13 @@ export class AdminCartViewService {
         const resolution = product
           ? this.variants.resolve(product, line.attributes)
           : null;
-        const item = toCartItemDto(line, product, resolution);
+        const item = line.variantRowId
+          ? toVariantCartItemDto(line, variantById.get(line.variantRowId))
+          : toCartItemDto(line, product, resolution);
         return {
           lineId: line.id,
           productId: line.productId,
+          ...(line.variantRowId ? { variantId: item.VariantId } : {}),
           productName: item.ProductName,
           sku: item.Sku,
           attributeInfo: item.AttributeInfo,

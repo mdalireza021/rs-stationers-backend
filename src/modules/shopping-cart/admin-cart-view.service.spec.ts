@@ -12,6 +12,7 @@ import {
   type CartOwnerList,
   ShoppingCartRepository,
 } from './shopping-cart.repository.js';
+import { noVariants } from '../../../test/fixtures/catalog-line.fixtures.js';
 
 const at = new Date('2026-12-04T10:00:00Z');
 const line = (productId: number, quantity: number) => ({
@@ -65,6 +66,7 @@ describe('AdminCartViewService', () => {
     ]);
     const moduleRef = await Test.createTestingModule({
       providers: [
+        ...noVariants,
         AdminCartViewService,
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: ProductRepository, useValue: products },

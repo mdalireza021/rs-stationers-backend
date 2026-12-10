@@ -157,6 +157,26 @@ export class OrderService {
     const warnings: string[] = [];
 
     for (const item of order.items) {
+      if (item.variantId !== undefined) {
+        try {
+          await this.shoppingCart.addVariant(
+            owner,
+            item.variantId,
+            item.quantity,
+            now,
+          );
+          added += 1;
+        } catch (error) {
+          if (
+            !(error instanceof BadRequestException) &&
+            !(error instanceof NotFoundException)
+          ) {
+            throw error;
+          }
+          warnings.push(`${item.productName}: ${errorsOf(error).join('; ')}`);
+        }
+        continue;
+      }
       const product = await this.products.findPublished(item.productId);
       if (!product) {
         warnings.push(`${item.productName}: ${PRODUCT_UNAVAILABLE_WARNING}`);

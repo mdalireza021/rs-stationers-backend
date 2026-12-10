@@ -1,0 +1,6 @@
+ALTER TABLE "shopping_cart_items" ALTER COLUMN "product_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "shopping_cart_items" ADD COLUMN "product_variant_id" uuid;--> statement-breakpoint
+ALTER TABLE "shopping_cart_items" ADD CONSTRAINT "shopping_cart_items_product_variant_id_product_variants_id_fk" FOREIGN KEY ("product_variant_id") REFERENCES "catalog"."product_variants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "shopping_cart_items_variant_uq" ON "shopping_cart_items" USING btree ("owner","shopping_cart_type","product_variant_id") WHERE "shopping_cart_items"."product_variant_id" is not null;--> statement-breakpoint
+CREATE INDEX "shopping_cart_items_variant_idx" ON "shopping_cart_items" USING btree ("product_variant_id");--> statement-breakpoint
+ALTER TABLE "shopping_cart_items" ADD CONSTRAINT "shopping_cart_items_product_check" CHECK (num_nonnulls("shopping_cart_items"."product_id", "shopping_cart_items"."product_variant_id") = 1);

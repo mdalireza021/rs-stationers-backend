@@ -32,9 +32,13 @@ type Executor = Database | Transaction;
 /** How long an untouched guest cart or wishlist is kept. */
 export const GUEST_CART_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** What to add: a product with a resolved attribute selection. */
+/**
+ * What to add: an old-catalog product with a resolved attribute selection, or
+ * a new-catalog variant (`variantRowId`, with `productId` 0).
+ */
 export interface CartLineInput {
   productId: number;
+  variantRowId?: string | null;
   attributes: AttributeSelection[];
   attributesKey: string;
 }
@@ -81,6 +85,28 @@ export interface CartOwnerList {
   lines: DatedCartLine[];
 }
 
+/** What tells one line of a list from another. */
+type LineIdentity = Pick<
+  CartLineInput,
+  'productId' | 'attributesKey' | 'variantRowId'
+>;
+
+/** The unique index an upsert of this line runs into. */
+const lineConflict = (line: LineIdentity) =>
+  line.variantRowId
+    ? {
+        target: [items.owner, items.shoppingCartType, items.productVariantId],
+        targetWhere: sql`${items.productVariantId} is not null`,
+      }
+    : {
+        target: [
+          items.owner,
+          items.shoppingCartType,
+          items.productId,
+          items.attributesKey,
+        ],
+      };
+
 /** Adding would take the line above the quantity allowed for one line. */
 export class CartLineLimitError extends Error {
   constructor(readonly maxQuantity: number) {
@@ -91,11 +117,17 @@ export class CartLineLimitError extends Error {
 const toStoredLine = (
   item: Pick<
     ShoppingCartItem,
-    'id' | 'productId' | 'attributes' | 'attributesKey' | 'quantity'
+    | 'id'
+    | 'productId'
+    | 'productVariantId'
+    | 'attributes'
+    | 'attributesKey'
+    | 'quantity'
   >,
 ): StoredCartLine => ({
   id: item.id,
-  productId: item.productId,
+  productId: item.productId ?? 0,
+  ...(item.productVariantId ? { variantRowId: item.productVariantId } : {}),
   attributes: item.attributes.map(({ attributeId, valueIds }) => ({
     attributeId,
     valueIds: [...valueIds],
@@ -119,7 +151,7 @@ export class ShoppingCartRepository {
   async findLineQuantity(
     owner: CartOwner,
     type: ShoppingCartType,
-    line: Pick<CartLineInput, 'productId' | 'attributesKey'>,
+    line: LineIdentity,
     executor: Executor = this.db,
   ): Promise<number> {
     const [item] = await executor
@@ -155,12 +187,7 @@ export class ShoppingCartRepository {
       .insert(items)
       .values(this.newLine(owner, type, line, quantity, expiresAt))
       .onConflictDoUpdate({
-        target: [
-          items.owner,
-          items.shoppingCartType,
-          items.productId,
-          items.attributesKey,
-        ],
+        ...lineConflict(line),
         set: {
           quantity: sql`${items.quantity} + ${quantity}`,
           expiresAt,
@@ -204,12 +231,7 @@ export class ShoppingCartRepository {
         ),
       )
       .onConflictDoUpdate({
-        target: [
-          items.owner,
-          items.shoppingCartType,
-          items.productId,
-          items.attributesKey,
-        ],
+        ...lineConflict(line),
         set: {
           quantity: sql`greatest(${items.quantity}, least(${items.quantity} + ${quantity}, ${maxLineQuantity}))`,
           expiresAt,
@@ -588,12 +610,16 @@ export class ShoppingCartRepository {
   private lineFilter(
     owner: CartOwner,
     type: ShoppingCartType,
-    line: Pick<CartLineInput, 'productId' | 'attributesKey'>,
+    line: LineIdentity,
   ): SQL {
     return and(
       this.listFilter(owner, type),
-      eq(items.productId, line.productId),
-      eq(items.attributesKey, line.attributesKey),
+      line.variantRowId
+        ? eq(items.productVariantId, line.variantRowId)
+        : and(
+            eq(items.productId, line.productId),
+            eq(items.attributesKey, line.attributesKey),
+          ),
     ) as SQL;
   }
 
@@ -610,7 +636,8 @@ export class ShoppingCartRepository {
       shoppingCartType: type,
       customerId: owner.customerId,
       deviceId: owner.deviceId,
-      productId: line.productId,
+      productId: line.variantRowId ? null : line.productId,
+      productVariantId: line.variantRowId ?? null,
       attributes: line.attributes,
       attributesKey: line.attributesKey,
       quantity,

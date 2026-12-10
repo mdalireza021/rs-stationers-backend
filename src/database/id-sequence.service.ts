@@ -25,6 +25,14 @@ export const ID_SEQUENCES = {
   MOBILE_DEVICE: 'mobileDeviceId',
   PUSH_TEMPLATE: 'pushTemplateId',
   PUSH_NOTIFICATION: 'pushNotificationId',
+  CATALOG_ATTRIBUTE: 'catalogAttributeId',
+  CATALOG_ATTRIBUTE_OPTION: 'catalogAttributeOptionId',
+  CATALOG_VARIANT: 'catalogVariantId',
+  CATALOG_MEDIA: 'catalogMediaId',
+  CATALOG_RESERVATION: 'catalogReservationId',
+  CATALOG_BRAND: 'catalogBrandId',
+  CATALOG_CATEGORY: 'catalogCategoryId',
+  CATALOG_PRODUCT: 'catalogProductId',
 } as const;
 
 export type IdSequenceName = (typeof ID_SEQUENCES)[keyof typeof ID_SEQUENCES];

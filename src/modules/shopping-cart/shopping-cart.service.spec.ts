@@ -37,6 +37,7 @@ import {
   ShoppingCartService,
 } from './shopping-cart.service.js';
 import { ShoppingCartType } from './shopping-cart-type.js';
+import { noVariants } from '../../../test/fixtures/catalog-line.fixtures.js';
 
 const CART = ShoppingCartType.ShoppingCart;
 
@@ -168,6 +169,7 @@ describe('ShoppingCartService', () => {
 
     const moduleRef = await Test.createTestingModule({
       providers: [
+        ...noVariants,
         ShoppingCartService,
         ProductVariantResolver,
         { provide: ProductRepository, useValue: products },

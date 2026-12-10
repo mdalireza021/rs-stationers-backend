@@ -118,12 +118,17 @@ export class TestApp {
       do $$
       declare t text;
       begin
-        for t in select tablename from pg_tables
-          where schemaname = 'public'
+        for t in select format('%I.%I', schemaname, tablename) from pg_tables
+          where schemaname in ('public', 'catalog')
         loop
-          execute format('truncate table %I restart identity cascade', t);
+          execute format('truncate table %s restart identity cascade', t);
         end loop;
       end $$;
+    `);
+    // Seeded by a migration, so every database has it.
+    await this.db.execute(sql`
+      insert into catalog.inventory_locations (key, name, is_default)
+      values ('MAIN', 'Main store', true)
     `);
     this.emails.sent.length = 0;
     this.background.clear();

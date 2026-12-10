@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsObject, Max, Min, ValidateNested } from 'class-validator';
 import { SelectedAttributeDto } from '../../catalog/dto/selected-attribute.dto.js';
@@ -14,8 +14,31 @@ export class CartItemDto {
   })
   Id: number;
 
-  @ApiProperty({ example: 1001 })
+  @ApiProperty({
+    example: 1001,
+    description: '0 on a line of a variant (`VariantId`).',
+  })
   ProductId: number;
+
+  @ApiPropertyOptional({
+    example: 5001,
+    description:
+      'Only on a line of a new-catalog variant, with `CatalogProductId` and `VariantTitle`.',
+  })
+  VariantId?: number;
+
+  @ApiPropertyOptional({
+    example: 2001,
+    description: "The variant's product in the new catalog.",
+  })
+  CatalogProductId?: number;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'Red / A4',
+  })
+  VariantTitle?: string | null;
 
   @ApiProperty({
     type: String,

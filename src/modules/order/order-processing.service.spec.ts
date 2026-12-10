@@ -37,6 +37,7 @@ import { OrderPushEvent } from '../push/order-push.js';
 import { PushService } from '../push/push.service.js';
 import { OrderAction } from './order-state.js';
 import { OrderStatus, ShippingStatus } from './order-status.js';
+import { noVariants } from '../../../test/fixtures/catalog-line.fixtures.js';
 
 const now = new Date('2026-12-04T12:00:00Z');
 const request = {
@@ -146,6 +147,7 @@ describe('OrderProcessingService', () => {
     discounts.recordUses.mockReset();
     const moduleRef = await Test.createTestingModule({
       providers: [
+        ...noVariants,
         OrderProcessingService,
         { provide: ShippingResolverService, useValue: shipping },
         { provide: OrderRepository, useValue: orders },

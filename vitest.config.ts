@@ -11,5 +11,8 @@ export default defineConfig({
     // classes without Nest need it too.
     setupFiles: ['reflect-metadata'],
     include: ['**/*.spec.ts'],
+    // Repository specs build an in-process PostgreSQL and apply every migration
+    // first, which passes 10 s when many files do it at once.
+    hookTimeout: 60_000,
   },
 });

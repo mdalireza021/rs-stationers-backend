@@ -9,6 +9,12 @@ import { validateEnvironment } from './config/validation.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ActivityLogModule } from './modules/activity-log/activity-log.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { AttributesModule } from './modules/attributes/attributes.module.js';
+import { VariantsModule } from './modules/variants/variants.module.js';
+import { VariantPricingModule } from './modules/variant-pricing/variant-pricing.module.js';
+import { InventoryModule } from './modules/inventory/inventory.module.js';
+import { ProductManagementModule } from './modules/product-management/product-management.module.js';
+import { StorefrontModule } from './modules/storefront/storefront.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CustomerModule } from './modules/customer/customer.module.js';
 import { DirectoryAdminModule } from './modules/directory/directory-admin.module.js';
@@ -53,6 +59,12 @@ import { TopicModule } from './modules/topic/topic.module.js';
     DirectoryModule,
     CustomerModule,
     CatalogModule,
+    AttributesModule,
+    VariantsModule,
+    VariantPricingModule,
+    InventoryModule,
+    ProductManagementModule,
+    StorefrontModule,
     ProductModule,
     ShoppingCartModule,
     WishlistModule,

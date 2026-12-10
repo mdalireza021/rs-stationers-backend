@@ -78,6 +78,13 @@ export class AdminCartListQueryDto extends AdminPageQueryDto {
 
 /** A line of a cart or wishlist, priced as it would be now. */
 export class AdminCartLineDto {
+  @ApiPropertyOptional({
+    example: 5001,
+    description:
+      'Only on a line of a new-catalog variant; `productId` is then 0.',
+  })
+  variantId?: number;
+
   @ApiProperty({ example: 42 })
   lineId: number;
 

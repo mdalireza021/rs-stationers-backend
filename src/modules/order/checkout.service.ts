@@ -6,13 +6,14 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { catalogLineProblems } from '../catalog-lines/catalog-line.js';
+import { CatalogLineRepository } from '../catalog-lines/catalog-line.repository.js';
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
 import { formatPrice, roundMoney } from '../catalog/price.formatter.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
-import type { Product } from '../catalog/schemas/product.schema.js';
 import {
   addressValues,
   normalizeAddress,
@@ -25,6 +26,7 @@ import type { CustomerAddressFormDto } from '../customer/dto/customer-address.dt
 import type { CustomerAddressInput } from '../customer/schemas/customer-address.schema.js';
 import type { Customer } from '../customer/schemas/customer.schema.js';
 import { DirectoryService } from '../directory/directory.service.js';
+import { OrderStockService } from '../inventory/order-stock.service.js';
 import {
   type AppliedDiscount,
   type DiscountCalculator,
@@ -55,7 +57,10 @@ import {
   CART_DISABLED_WARNING,
   toCartItemDto,
 } from '../shopping-cart/cart.mapper.js';
-import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
+import {
+  ShoppingCartRepository,
+  type StoredCartLine,
+} from '../shopping-cart/shopping-cart.repository.js';
 import { ShoppingCartType } from '../shopping-cart/shopping-cart-type.js';
 import type { CheckoutPlan, PlannedLine } from './checkout-plan.js';
 import type {
@@ -77,6 +82,7 @@ import {
   toOrderAddress,
   toOrderDetailsDto,
 } from './order.mapper.js';
+import { variantOrderItem } from './variant-order-item.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { OrderRepository } from './order.repository.js';
 import { ShippingQuoteService } from './shipping-quote.service.js';
@@ -160,6 +166,8 @@ export class CheckoutService {
     private readonly discounts: DiscountService,
     private readonly orders: OrderRepository,
     private readonly processing: OrderProcessingService,
+    private readonly catalog: CatalogLineRepository,
+    private readonly stock: OrderStockService,
   ) {}
 
   /**
@@ -176,6 +184,7 @@ export class CheckoutService {
     const plan = await this.plan(
       await this.checkout(caller, now),
       request.Data,
+      now,
     );
     return { Data: this.summaryOf(plan, now), Message: '', ErrorList: [''] };
   }
@@ -288,7 +297,7 @@ export class CheckoutService {
   ): Promise<Order> {
     let plan: CheckoutPlan;
     try {
-      plan = await this.plan(checkout, form);
+      plan = await this.plan(checkout, form, now);
     } catch (error) {
       // An attempt running at the same time may have placed the order since
       // the lookup, emptying the cart: answer with that order.
@@ -319,6 +328,21 @@ export class CheckoutService {
       });
     }
     return this.processing.placeOrder(plan, idempotent, now);
+  }
+
+  /**
+   * The variants of the cart's variant lines, by row id, as the database has
+   * them now, overdue checkout holds freed first.
+   */
+  private async cartVariants(cartLines: readonly StoredCartLine[], now: Date) {
+    const rowIds = cartLines.flatMap((line) => line.variantRowId ?? []);
+    let variants = await this.catalog.byRowIds(rowIds);
+    const freed = await this.stock.expireOverdue(
+      variants.map((variant) => variant.variantId),
+      now,
+    );
+    if (freed > 0) variants = await this.catalog.byRowIds(rowIds);
+    return new Map(variants.map((v) => [v.variantRowId, v]));
   }
 
   /**
@@ -358,6 +382,7 @@ export class CheckoutService {
   private async plan(
     { customer, owner, settings, storefront, discounts }: Checkout,
     form: CheckoutFormDto,
+    now: Date,
   ): Promise<CheckoutPlan> {
     const cartLines = await this.cart.findByOwner(
       owner,
@@ -410,7 +435,8 @@ export class CheckoutService {
     const problems: string[] = storefront.shoppingCartEnabled
       ? []
       : [CART_DISABLED_WARNING];
-    const lines: (PlannedLine & { product: Product })[] = [];
+    const lines: (PlannedLine & { isFreeShipping: boolean })[] = [];
+    const variants = await this.cartVariants(cartLines, now);
     const applied: AppliedDiscount[] = [];
     const resolved = cartLines.map((line) => {
       const product = products.get(line.productId) ?? null;
@@ -426,6 +452,25 @@ export class CheckoutService {
       ),
     );
     for (const [index, { line, product, resolution }] of resolved.entries()) {
+      if (line.variantRowId) {
+        const variant = variants.get(line.variantRowId);
+        const warnings = catalogLineProblems(variant, line.quantity);
+        const item =
+          variant && warnings.length === 0
+            ? variantOrderItem(variant, line.quantity, now)
+            : null;
+        if (!variant || !item) {
+          const name = variant?.productName ?? 'A product in your cart';
+          problems.push(...warnings.map((warning) => `${name}: ${warning}`));
+          continue;
+        }
+        lines.push({
+          cartLineId: line.id,
+          isFreeShipping: variant.isFreeShipping,
+          item,
+        });
+        continue;
+      }
       const priced = toCartItemDto(line, product, resolution, {
         otherLines: besides[index],
       });
@@ -451,7 +496,7 @@ export class CheckoutService {
       applied.push(...discounted.applied);
       lines.push({
         cartLineId: line.id,
-        product,
+        isFreeShipping: product.isFreeShipping,
         item: {
           productId: product.productId,
           productName: product.name,
@@ -487,9 +532,7 @@ export class CheckoutService {
       shippingAddress.cityId,
     );
     const freeShipping = qualifiesForFreeShipping(
-      lines.map((line) => ({
-        isFreeShipping: line.product.isFreeShipping,
-      })),
+      lines,
       discountedSubTotal(discounts, subTotal),
       settings.freeShippingOverAmount,
     );

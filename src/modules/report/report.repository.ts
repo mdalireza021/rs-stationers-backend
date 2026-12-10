@@ -88,7 +88,9 @@ export interface IncompleteOrders {
 export type BestsellerOrder = 'quantity' | 'amount';
 
 export interface BestsellerRow {
+  /** 0 for a new-catalog product, named by `catalogProductId`. */
   productId: number;
+  catalogProductId?: number;
   /** The name on the latest order. */
   productName: string;
   quantity: number;
@@ -362,16 +364,17 @@ export class ReportRepository {
     return this.timed(async (db) => {
       const groups = sql`
         select (item->>'productId')::int as "productId",
+               (item->>'catalogProductId')::int as "catalogProductId",
                ${latest(sql`item->>'productName'`)} as "productName",
                coalesce(sum((item->>'quantity')::int), 0)::int as "quantity",
                coalesce(sum((item->>'subTotal')::numeric), 0)::float8 as "amount"
         from ${ORDER_LINES}
         where ${orderReportFilter(filter)}
-        group by 1`;
+        group by 1, 2`;
       const order =
         orderBy === 'quantity'
-          ? sql`"quantity" desc, "amount" desc, "productId"`
-          : sql`"amount" desc, "quantity" desc, "productId"`;
+          ? sql`"quantity" desc, "amount" desc, "productId", "catalogProductId"`
+          : sql`"amount" desc, "quantity" desc, "productId", "catalogProductId"`;
       const [items, total] = await Promise.all([
         db.execute(
           sql`select * from (${groups}) g order by ${order} limit ${page.pageSize} offset ${skipOf(page)}`,
@@ -379,7 +382,12 @@ export class ReportRepository {
         db.execute(sql`select count(*)::int as "count" from (${groups}) g`),
       ]);
       return {
-        items: rowsOf<BestsellerRow>(items),
+        items: rowsOf<BestsellerRow>(items).map(
+          ({ catalogProductId, ...row }) => ({
+            ...row,
+            ...(catalogProductId ? { catalogProductId } : {}),
+          }),
+        ),
         totalCount: rowsOf<{ count: number }>(total)[0]?.count ?? 0,
       };
     });

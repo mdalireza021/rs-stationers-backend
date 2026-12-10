@@ -12,7 +12,7 @@ account identifiers are written here; env vars are named, never valued. Read
 | Swagger UI | `/api/docs` (JSON `/api/docs-json`)                                                                                                                                                        | Public, because `SWAGGER_ENABLED=true`                                                                                               |
 | Health     | `/api/v1/health`                                                                                                                                                                           | 200 with `database: "connected"`                                                                                                     |
 | Database   | PostgreSQL 17 on **Neon**, one project with a `production` branch (and a `dev` branch for testing)                                                                                         | Vercel connects through Neon's pooled (`-pooler`) host; migrations use the direct host. Neon accepts connections from anywhere (TLS) |
-| Jobs       | Vercel Cron: email job daily at 02:00 UTC and the expiry purge daily at 03:00 UTC (`vercel.json`) and an optional GitHub Actions run every 5 minutes (`.github/workflows/send-emails.yml`) | No-op until SMTP is configured                                                                                                       |
+| Jobs       | Vercel Cron: email job daily at 02:00 UTC and the expiry purge daily at 03:00 UTC and reservation expiry daily at 04:00 UTC (`vercel.json`) and an optional GitHub Actions run every 5 minutes (`.github/workflows/send-emails.yml`) | No-op until SMTP is configured                                                                                                       |
 | Source     | GitHub repository, branch `feat/admin-nop-parity` (not merged to `main` yet)                                                                                                               | The deployed code was uploaded with the Vercel CLI, not built from GitHub                                                            |
 
 The production alias is public. The per-deployment URLs (`rs-stationers-<hash>-....vercel.app`) sit
@@ -110,8 +110,8 @@ NODE_ENV=production npm run db:seed:topics                        # system conte
 NODE_ENV=production npm run db:seed -- --force --allow-remote     # DEMO catalog: only on an empty store
 ```
 
-The demo seed refuses a database that already has orders. The live database holds the demo catalog;
-delete or edit it through the admin API before real trading.
+The demo seed refuses a database that already has orders. The live catalog was emptied on 2026-12-10
+([catalog-reset.md](catalog-reset.md)); do not seed it again.
 
 ### Make an administrator
 
@@ -188,6 +188,13 @@ is empty in production and does not know the new methods.
 sends it itself once a day. For every 5 minutes use the GitHub Actions workflow (set the repository
 secret `CRON_SECRET` and variable `API_BASE_URL`) or any external scheduler. See
 [README: Sending emails on a schedule](../README.md#sending-emails-on-a-schedule).
+
+## Reservation expiry job
+
+`GET|POST /api/v1/internal/jobs/expire-reservations`, with the same `CRON_SECRET`. Vercel Cron calls
+it daily (`vercel.json`) and `.github/workflows/expire-reservations.yml` every 5 minutes. Reserving
+also expires overdue holds on the items asked for. Both schedules start only once this code is
+deployed and the workflow is on the default branch.
 
 ## What is not configured yet
 

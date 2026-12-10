@@ -7,6 +7,10 @@ in. Envelope: `{ Data, Message, ErrorList }`. Amounts are in Taka.
 
 Nothing existing changes: current app builds keep working.
 
+> **Variant lines:** the cart can also hold new-catalog variants. Their lines have `VariantId` and
+> `ProductId` `0`; see [Buying a variant](storefront-catalog-api.md#buying-a-variant). "Move to
+> wishlist" does not apply to them.
+
 ## What to build
 
 | #   | Cart page change                  | Server work     |

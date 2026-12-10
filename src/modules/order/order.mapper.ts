@@ -161,6 +161,18 @@ export function toOrderAddressDto(address: OrderAddress): OrderAddressDto {
 export function toOrderItemDto(item: OrderItem): OrderItemDto {
   return {
     ProductId: item.productId,
+    ...(item.variantId === undefined
+      ? {}
+      : {
+          VariantId: item.variantId,
+          CatalogProductId: item.catalogProductId,
+          VariantTitle: item.variantTitle ?? null,
+          SelectedAttributes: (item.selectedAttributes ?? []).map((a) => ({
+            Name: a.name,
+            Value: a.value,
+          })),
+          RegularPrice: item.regularPrice,
+        }),
     ProductName: item.productName,
     ProductSeName: item.productSeName,
     Sku: item.sku,
@@ -319,6 +331,12 @@ export function toAdminOrderDto(order: Order): AdminOrderDto {
     billingAddress: toAdminAddressDto(order.billingAddress),
     items: order.items.map((item) => ({
       productId: item.productId,
+      ...(item.variantId === undefined
+        ? {}
+        : {
+            variantId: item.variantId,
+            variantTitle: item.variantTitle ?? null,
+          }),
       productName: item.productName,
       sku: item.sku,
       attributeInfo: item.attributeInfo,

@@ -348,6 +348,12 @@ class AdminReportPagingDto {
 }
 
 export class AdminBestsellerDto {
+  @ApiPropertyOptional({
+    example: 2001,
+    description: 'Only for a new-catalog product; `productId` is then 0.',
+  })
+  catalogProductId?: number;
+
   @ApiProperty({ example: 1003 })
   productId: number;
 

@@ -20,7 +20,10 @@ import type {
 
 /** A line of the edited order, as the administrator asked for it. */
 export interface EditLineRequest {
+  /** 0 for a variant line. */
   productId: number;
+  /** A new-catalog variant, in place of a product and its values. */
+  variantId?: number;
   attributes: readonly OrderItemAttribute[];
   quantity: number;
   /** Replaces the unit price (after discounts); the line then has no discount. */
@@ -49,18 +52,26 @@ export interface ItemsEdit {
 export function lineKey(
   productId: number,
   attributes: readonly OrderItemAttribute[],
+  variantId?: number,
 ): string {
+  if (variantId !== undefined) return `variant:${variantId}`;
   const pairs = attributes.flatMap(({ attributeId, valueIds }) =>
     valueIds.map((valueId) => ({ attributeId, valueId })),
   );
   return `${productId}#${attributeValueKey(pairs)}`;
 }
 
+const keyOf = (line: {
+  productId: number;
+  attributes: readonly OrderItemAttribute[];
+  variantId?: number;
+}): string => lineKey(line.productId, line.attributes, line.variantId);
+
 /** Errors for lines that repeat an earlier line's product and attributes. */
 export function repeatedLines(requests: readonly EditLineRequest[]): string[] {
   const first = new Map<string, number>();
   return requests.flatMap((request, index) => {
-    const key = lineKey(request.productId, request.attributes);
+    const key = keyOf(request);
     const earlier = first.get(key);
     if (earlier === undefined) {
       first.set(key, index);
@@ -121,13 +132,13 @@ export function planItems(
 ): ItemsEdit {
   const currentByKey = new Map<string, OrderItem>();
   for (const item of current) {
-    const key = lineKey(item.productId, item.attributes);
+    const key = keyOf(item);
     if (!currentByKey.has(key)) currentByKey.set(key, item);
   }
 
   const changes: string[] = [];
   const items = requests.map((request) => {
-    const key = lineKey(request.productId, request.attributes);
+    const key = keyOf(request);
     const kept = currentByKey.get(key);
     if (kept) {
       const item = resized(kept, request.quantity, request.unitPrice);
@@ -152,11 +163,9 @@ export function planItems(
     return item;
   });
 
-  const kept = new Set(
-    requests.map((request) => lineKey(request.productId, request.attributes)),
-  );
+  const kept = new Set(requests.map(keyOf));
   for (const item of current) {
-    if (!kept.has(lineKey(item.productId, item.attributes))) {
+    if (!kept.has(keyOf(item))) {
       changes.push(`${itemLabel(item)}: removed ${item.quantity}`);
     }
   }
@@ -171,6 +180,8 @@ function stockChanges(
 ): StockChange[] {
   const changes = new Map<string, StockChange>();
   const add = (item: OrderItem, sign: 1 | -1) => {
+    // A variant line's stock is its order reservation's.
+    if (item.variantId !== undefined) return;
     const key = `${item.productId}|${item.stockKey ?? ''}`;
     const change = changes.get(key) ?? {
       productId: item.productId,

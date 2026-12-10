@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { TransactionRunner } from '../../database/transaction-runner.js';
+import { CatalogLineRepository } from '../catalog-lines/catalog-line.repository.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import { DiscountService } from '../discount/discount.service.js';
 import type { CartOwner } from './cart-owner.js';
@@ -17,6 +18,7 @@ export class CartMigrationService {
     private readonly products: ProductRepository,
     private readonly discounts: DiscountService,
     private readonly transactions: TransactionRunner,
+    private readonly catalog: CatalogLineRepository,
   ) {}
 
   /**
@@ -61,19 +63,34 @@ export class CartMigrationService {
       ).map((product) => [product.productId, product]),
     );
 
+    const variants = new Map(
+      (
+        await this.catalog.byRowIds(
+          lines.flatMap((line) => line.variantRowId ?? []),
+        )
+      ).map((variant) => [variant.variantRowId, variant]),
+    );
+
     let moved = 0;
     for (const line of lines) {
-      const product = products.get(line.productId);
+      const variant = line.variantRowId
+        ? variants.get(line.variantRowId)
+        : undefined;
+      const maximum = line.variantRowId
+        ? variant?.onSale
+          ? variant.maxQuantity
+          : undefined
+        : products.get(line.productId)?.orderMaximumQuantity;
       const merged = await this.transactions.run(async (session) => {
         // Null when a concurrent sign-in took the line first.
         const taken = await this.cart.takeLine(guest, type, line.id, session);
-        if (!taken || !product) return false;
+        if (!taken || maximum === undefined) return false;
         await this.cart.mergeLine(
           customer,
           type,
           taken,
           taken.quantity,
-          product.orderMaximumQuantity,
+          maximum,
           now,
           session,
         );

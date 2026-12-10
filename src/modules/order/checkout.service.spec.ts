@@ -48,6 +48,7 @@ import type { CheckoutFormDto } from './dto/checkout.dto.js';
 import { requestHashOf } from './idempotency.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { OrderRepository } from './order.repository.js';
+import { noVariants } from '../../../test/fixtures/catalog-line.fixtures.js';
 
 const now = new Date('2026-12-04T12:00:00Z');
 const signedIn: CheckoutCaller = {
@@ -187,6 +188,7 @@ describe('CheckoutService', () => {
     });
     const moduleRef = await Test.createTestingModule({
       providers: [
+        ...noVariants,
         CheckoutService,
         ProductVariantResolver,
         { provide: CustomerSessionService, useValue: sessions },

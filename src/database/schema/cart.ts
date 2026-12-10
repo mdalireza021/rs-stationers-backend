@@ -1,13 +1,17 @@
 import {
   index,
+  check,
   integer,
   jsonb,
   pgTable,
   serial,
   text,
   uniqueIndex,
+  uuid,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { timestamps, tstz } from './common.js';
+import { catalogProductVariants } from './product-catalog.js';
 
 /** The owner's coupon codes; guest rows expire (`expires_at`), see the purge job. */
 export const cartStates = pgTable(
@@ -38,7 +42,13 @@ export const shoppingCartItems = pgTable(
       .default('ShoppingCart'),
     customerId: integer('customer_id'),
     deviceId: text('device_id'),
-    productId: integer('product_id').notNull(),
+    /** An old-catalog product; null on a variant line. */
+    productId: integer('product_id'),
+    /** A variant of the new catalog; null on an old-catalog line. */
+    productVariantId: uuid('product_variant_id').references(
+      () => catalogProductVariants.id,
+      { onDelete: 'cascade' },
+    ),
     attributes: jsonb('attributes')
       .$type<{ attributeId: number; valueIds: number[] }[]>()
       .notNull()
@@ -54,6 +64,14 @@ export const shoppingCartItems = pgTable(
       t.shoppingCartType,
       t.productId,
       t.attributesKey,
+    ),
+    uniqueIndex('shopping_cart_items_variant_uq')
+      .on(t.owner, t.shoppingCartType, t.productVariantId)
+      .where(sql`${t.productVariantId} is not null`),
+    index('shopping_cart_items_variant_idx').on(t.productVariantId),
+    check(
+      'shopping_cart_items_product_check',
+      sql`num_nonnulls(${t.productId}, ${t.productVariantId}) = 1`,
     ),
     index('shopping_cart_items_type_updated_idx').on(
       t.shoppingCartType,

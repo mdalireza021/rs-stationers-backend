@@ -10,3 +10,5 @@ export * from './email.js';
 export * from './order.js';
 export * from './shipping.js';
 export * from './system.js';
+export * from './product-catalog.js';
+export * from './product-catalog.relations.js';

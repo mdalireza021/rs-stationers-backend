@@ -10,6 +10,7 @@ import {
   type StoredCartLine,
 } from './shopping-cart.repository.js';
 import { ShoppingCartType } from './shopping-cart-type.js';
+import { noVariants } from '../../../test/fixtures/catalog-line.fixtures.js';
 
 const CART = ShoppingCartType.ShoppingCart;
 const WISHLIST = ShoppingCartType.Wishlist;
@@ -81,6 +82,7 @@ describe('CartMigrationService', () => {
 
     const moduleRef = await Test.createTestingModule({
       providers: [
+        ...noVariants,
         CartMigrationService,
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: ProductRepository, useValue: products },

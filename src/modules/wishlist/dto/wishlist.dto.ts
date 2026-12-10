@@ -1,9 +1,17 @@
 import { ApiProperty, OmitType } from '@nestjs/swagger';
-import { AddToCartRequestDto } from '../../shopping-cart/dto/add-to-cart.dto.js';
+import { Type } from 'class-transformer';
+import { IsObject, ValidateNested } from 'class-validator';
+import { ProductSelectionFormDto } from '../../shopping-cart/dto/add-to-cart.dto.js';
 import { CartItemDto } from '../../shopping-cart/dto/cart.dto.js';
 
-/** Body of `POST /wishlist/items`: the same as adding to the cart. */
-export class AddToWishlistRequestDto extends AddToCartRequestDto {}
+/** Body of `POST /wishlist/items`: old-catalog products only. */
+export class AddToWishlistRequestDto {
+  @ApiProperty({ type: () => ProductSelectionFormDto })
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ProductSelectionFormDto)
+  Data: ProductSelectionFormDto;
+}
 
 /** The wishlist line after adding. */
 export class AddToWishlistResultDto {

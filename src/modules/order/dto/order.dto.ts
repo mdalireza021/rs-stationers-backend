@@ -51,7 +51,37 @@ export class OrderAddressDto {
 }
 
 /** A product of the order, at the price it was bought for. */
+export class OrderItemAttributeValueDto {
+  @ApiProperty({ example: 'Color' })
+  Name: string;
+
+  @ApiProperty({ example: 'Red' })
+  Value: string;
+}
+
 export class OrderItemDto {
+  @ApiPropertyOptional({
+    example: 5001,
+    description:
+      'Only on a line of a new-catalog variant, with the four below; `ProductId` is then 0.',
+  })
+  VariantId?: number;
+
+  @ApiPropertyOptional({ example: 2001 })
+  CatalogProductId?: number;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Red / A4' })
+  VariantTitle?: string | null;
+
+  @ApiPropertyOptional({ type: () => [OrderItemAttributeValueDto] })
+  SelectedAttributes?: OrderItemAttributeValueDto[];
+
+  @ApiPropertyOptional({
+    example: 120,
+    description: 'The unit price before any sale.',
+  })
+  RegularPrice?: number;
+
   @ApiProperty({ example: 1001 })
   ProductId: number;
 
