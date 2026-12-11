@@ -773,7 +773,8 @@ guest's belongs to the `deviceId` (and expires 30 days after its last change, li
 
 Signed-in customers can send a coupon code at checkout (`CouponCode`); the order keeps a copy of it,
 and paying or cancelling the order spends or frees the use ([data model](docs/data-model.md#coupons)).
-There is no admin API for coupons yet.
+Admins create and manage them under `/api/v1/admin/coupons` (permission `ManageCoupons`;
+[admin app guide](docs/admin-coupon-api.md)).
 
 ### Shipping
 

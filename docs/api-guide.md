@@ -120,6 +120,9 @@ Send the total as `ExpectedTotal` when confirming. A refusal has its `COUPON_*` 
 ([the codes](data-model.md#applying-a-coupon-srcmodulescoupon)); drop the code and ask for the
 summary again. Coupons need a signed-in customer, and take only new-catalog variants.
 
+Admins manage coupons under `/admin/coupons` (permission `ManageCoupons`):
+[admin-coupon-api.md](admin-coupon-api.md).
+
 ## 5. Roles and permissions
 
 `Administrators` hold every permission; `Registered` holds none. Each admin route needs one

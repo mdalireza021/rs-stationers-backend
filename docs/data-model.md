@@ -132,8 +132,8 @@ product pictures are removed outright.
 ## Coupons
 
 Defined in `src/database/schema/coupon.ts` (migrations `0017` and `0018`; relations in
-`coupon.relations.ts`). Checkout applies them; there is no admin API for them yet, so coupons are
-added directly in the database. Money is `numeric(12,2)`.
+`coupon.relations.ts`). Checkout applies them and admins manage them under `/admin/coupons`
+([admin app](admin-coupon-api.md)). Money is `numeric(12,2)`.
 
 | Table                     | Holds                                                  | Notable keys                                                                               |
 | ------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
