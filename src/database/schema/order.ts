@@ -14,6 +14,7 @@ import type {
 import type { PaymentStatus } from '../../modules/payment/payment-status.js';
 import type {
   OrderAddress,
+  OrderCoupon,
   OrderDiscount,
   OrderItem,
   OrderNote,
@@ -65,6 +66,8 @@ export const orders = pgTable(
       .notNull()
       .default([]),
     customerNote: text('customer_note'),
+    /** The coupon used, copied; null without one. */
+    coupon: jsonb('coupon').$type<OrderCoupon>(),
     notes: jsonb('notes').$type<OrderNote[]>().notNull().default([]),
     confirmedAt: tstz('confirmed_at'),
     processingAt: tstz('processing_at'),

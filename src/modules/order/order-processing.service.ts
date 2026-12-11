@@ -1,3 +1,5 @@
+import { CouponRedemptionService } from '../coupon/coupon-redemption.service.js';
+import { CouponException } from '../coupon/coupon.errors.js';
 import { ConflictException, Injectable } from '@nestjs/common';
 import {
   type Transaction,
@@ -95,6 +97,7 @@ export class OrderProcessingService {
     private readonly shipping: ShippingResolverService,
     private readonly catalog: CatalogLineRepository,
     private readonly stock: OrderStockService,
+    private readonly coupons: CouponRedemptionService,
   ) {}
 
   /**
@@ -181,6 +184,16 @@ export class OrderProcessingService {
             session,
           );
         }
+        // Last, so the coupon is locked only briefly.
+        if (plan.coupon && saved.customerId !== null) {
+          await this.coupons.reserve(session, {
+            coupon: plan.coupon,
+            orderId,
+            customerId: saved.customerId,
+            idempotencyKey,
+            now,
+          });
+        }
         return saved;
       });
       if (emails.length > 0) this.outbox.sendQueuedSoon();
@@ -192,6 +205,7 @@ export class OrderProcessingService {
         error instanceof OutOfStockError ||
         error instanceof CartChangedError ||
         error instanceof CatalogChangedError ||
+        error instanceof CouponException ||
         error instanceof OrderStockShortError ||
         error instanceof ShippingException
       ) {

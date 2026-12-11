@@ -8,6 +8,10 @@ import {
 } from '@nestjs/common';
 import { catalogLineProblems } from '../catalog-lines/catalog-line.js';
 import { CatalogLineRepository } from '../catalog-lines/catalog-line.repository.js';
+import {
+  type CouponPreview,
+  CouponValidationService,
+} from '../coupon/coupon-validation.service.js';
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
@@ -64,13 +68,13 @@ import {
   requestHashOf,
   retriedOrder,
 } from './idempotency.js';
-import type { Order } from './schemas/order.schema.js';
+import type { Order, OrderItem } from './schemas/order.schema.js';
 import {
   toCheckoutSummaryDto,
   toOrderAddress,
   toOrderDetailsDto,
 } from './order.mapper.js';
-import { variantOrderItem } from './variant-order-item.js';
+import { variantLinesOf, variantOrderItem } from './variant-order-item.js';
 import { OrderProcessingService } from './order-processing.service.js';
 import { OrderRepository } from './order.repository.js';
 import { ShippingQuoteService } from './shipping-quote.service.js';
@@ -142,6 +146,7 @@ export class CheckoutService {
     private readonly processing: OrderProcessingService,
     private readonly catalog: CatalogLineRepository,
     private readonly stock: OrderStockService,
+    private readonly coupons: CouponValidationService,
   ) {}
 
   /**
@@ -499,10 +504,23 @@ export class CheckoutService {
       settings.freeShippingOverAmount,
     );
 
+    // The store's free delivery first; a coupon takes from what is left.
+    const delivery = freeShipping ? 0 : shipping.charge;
+    const coupon = await this.coupon(
+      form.CouponCode,
+      customer,
+      lines.map((line) => line.item),
+      subTotal,
+      delivery,
+      now,
+    );
+    const discount = Number(coupon?.discountAmount ?? 0);
+    const shippingDiscount = Number(coupon?.shippingDiscountAmount ?? 0);
+
     const totals = orderTotals({
       subTotal,
-      subTotalDiscount: 0,
-      shipping: freeShipping ? 0 : shipping.charge,
+      subTotalDiscount: discount,
+      shipping: delivery - shippingDiscount,
       paymentFee: paymentMethod.additionalFee(settings),
       discount: 0,
     });
@@ -522,9 +540,51 @@ export class CheckoutService {
       freeShipping,
       paymentMethod,
       totals,
-      discounts: [],
+      discounts: coupon
+        ? [
+            {
+              name: coupon.name,
+              couponCode: coupon.code,
+              amount: roundMoney(discount + shippingDiscount),
+            },
+          ]
+        : [],
       customerNote: text(form.CustomerNote),
+      coupon,
     };
+  }
+
+  /**
+   * What the form's coupon takes off these lines; null without a code.
+   * @throws CouponException when it does not apply.
+   * @throws ConflictException when a price changed while this was worked out.
+   */
+  private async coupon(
+    code: string | null | undefined,
+    customer: Customer | null,
+    items: readonly OrderItem[],
+    subTotal: number,
+    delivery: number,
+    now: Date,
+  ): Promise<CouponPreview | null> {
+    if (!code?.trim()) return null;
+    const variants = variantLinesOf(items);
+    const coupon = await this.coupons.preview({
+      codes: [code],
+      customerId: customer?.customerId ?? null,
+      lines: variants,
+      hasUnsupportedLines: variants.length !== items.length,
+      shippingCharge: delivery,
+      now,
+    });
+    // The discount must be of the very prices the order shows.
+    if (Number(coupon.subtotal) !== subTotal) {
+      throw new ConflictException({
+        message: TOTAL_CHANGED_MESSAGE,
+        errors: ['A price changed; review the order again'],
+      });
+    }
+    return coupon;
   }
 
   /**

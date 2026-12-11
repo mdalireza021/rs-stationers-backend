@@ -120,6 +120,19 @@ export class CheckoutFormDto {
   CustomerNote?: string | null;
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'EID25',
+    maxLength: 50,
+    description:
+      'A coupon to apply, for signed-in customers; leave it out to remove it. A refusal answers with its `COUPON_*` code in `ErrorCode`.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  CouponCode?: string | null;
+
+  @ApiPropertyOptional({
     type: Number,
     nullable: true,
     minimum: 0,

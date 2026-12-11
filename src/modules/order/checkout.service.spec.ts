@@ -1,3 +1,4 @@
+import { CouponValidationService } from '../coupon/coupon-validation.service.js';
 import {
   BadRequestException,
   ConflictException,
@@ -204,6 +205,7 @@ describe('CheckoutService', () => {
         },
         { provide: OrderRepository, useValue: orders },
         { provide: OrderProcessingService, useValue: processing },
+        { provide: CouponValidationService, useValue: { preview: vi.fn() } },
       ],
     }).compile();
     service = moduleRef.get(CheckoutService);

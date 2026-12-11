@@ -1,3 +1,4 @@
+import type { CouponDiscountType } from '../../../database/schema/coupon.js';
 import type { orders } from '../../../database/schema/order.js';
 import type { WithOptionalTimestamps } from '../../../database/schema/common.js';
 import type { AddressType } from '../../directory/address.constants.js';
@@ -85,6 +86,28 @@ export interface OrderDiscount {
   amount: number;
 }
 
+/** The coupon an order used, as it was when the order was placed. */
+export interface OrderCoupon {
+  couponId: string;
+  code: string;
+  name: string;
+  discountType: CouponDiscountType;
+  discountValue: number;
+  /** Off the items; the order's `orderSubTotalDiscount`. */
+  discountAmount: number;
+  /** Off the delivery charge; `orderShipping` is what was left to pay. */
+  shippingDiscountAmount: number;
+  /** The lines it covered; `lineNumber` is the index in `items`. */
+  items: {
+    lineNumber: number;
+    productId: number;
+    variantId: number;
+    quantity: number;
+    lineSubtotal: number;
+    discountAmount: number;
+  }[];
+}
+
 /** A line in the order's history, as nopCommerce's order notes. */
 export interface OrderNote {
   note: string;
@@ -101,6 +124,7 @@ type LegacyOptional =
   | 'shippingBaseCharge'
   | 'orderSubTotalDiscount'
   | 'discounts'
+  | 'coupon'
   | 'confirmedAt'
   | 'processingAt'
   | 'returnedAt';

@@ -28,6 +28,7 @@ import {
 } from './order-processing.service.js';
 import { DuplicateOrderError, OrderRepository } from './order.repository.js';
 import { OrderPushEvent } from '../push/order-push.js';
+import { CouponRedemptionService } from '../coupon/coupon-redemption.service.js';
 import { PushService } from '../push/push.service.js';
 import { OrderAction } from './order-state.js';
 import { OrderStatus, ShippingStatus } from './order-status.js';
@@ -71,6 +72,7 @@ const plan = (): CheckoutPlan => ({
   },
   discounts: [],
   customerNote: 'Please call first',
+  coupon: null,
 });
 
 const conflictOf = async (promise: Promise<unknown>) => {
@@ -103,6 +105,7 @@ describe('OrderProcessingService', () => {
     sendQueuedSoon: vi.fn(),
   };
   const push = { notifyOrder: vi.fn() };
+  const coupons = { reserve: vi.fn(), redeem: vi.fn(), release: vi.fn() };
   const shipping = { lock: vi.fn() };
   /** Email off: nothing is queued. */
   const emailOff = () => outbox.prepare.mockResolvedValue([]);
@@ -133,6 +136,7 @@ describe('OrderProcessingService', () => {
         { provide: EmailOutbox, useValue: outbox },
         { provide: TransactionRunner, useValue: transactions },
         { provide: PushService, useValue: push },
+        { provide: CouponRedemptionService, useValue: coupons },
       ],
     }).compile();
     service = moduleRef.get(OrderProcessingService);
@@ -170,7 +174,12 @@ describe('OrderProcessingService', () => {
       expect(createdAt).toBeDefined();
       expect(updatedAt).toBeUndefined();
       expect(orders.create).toHaveBeenCalledWith(
-        { ...input, shippingPriceVersion: 1, shippingBaseCharge: 60 },
+        {
+          ...input,
+          shippingPriceVersion: 1,
+          shippingBaseCharge: 60,
+          coupon: null,
+        },
         session,
       );
       expect(order).toMatchObject({

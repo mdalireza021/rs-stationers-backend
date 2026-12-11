@@ -1,3 +1,4 @@
+import type { CouponPreview } from '../coupon/coupon-validation.service.js';
 import type { Customer } from '../customer/schemas/customer.schema.js';
 import type { PaymentMethod } from '../payment/payment-method.js';
 import type { OrderTotals } from '../pricing/order-totals.js';
@@ -35,4 +36,6 @@ export interface CheckoutPlan {
   /** The discounts in `totals` and the lines, and what each took off. */
   discounts: OrderDiscount[];
   customerNote: string | null;
+  /** The coupon in `totals`; null without one. */
+  coupon: CouponPreview | null;
 }

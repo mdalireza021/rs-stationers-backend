@@ -134,6 +134,13 @@
       "when": 1797004966853,
       "tag": "0018_coupon_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797008095294,
+      "tag": "0019_order_coupon",
+      "breakpoints": true
     }
   ]
 }
