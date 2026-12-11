@@ -32,6 +32,8 @@ the standard envelope. Request and response fields are in the
   `SPECIFIC_CATEGORIES` (with `categoryIds`; subcategories count).
 - `customerEligibility`: `ALL_CUSTOMERS` or `SPECIFIC_CUSTOMERS` (with `customerIds`).
 - `firstOrderOnly`; `isStackable` only `false`.
+- `isPublic` (default `false`): list the coupon in the storefront apps. A coupon that is not public
+  still works when its code is typed.
 - `status` on create: `DRAFT` (default), `ACTIVE` or `INACTIVE`. Only `ACTIVE` coupons work.
 
 ## Listing

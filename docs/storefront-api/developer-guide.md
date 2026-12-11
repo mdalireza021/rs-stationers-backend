@@ -133,13 +133,13 @@ cart" while a required option is missing or the stock is 0.
 
 ### 5.4 Cart
 
-| Action          | Call                                                                          |
-| --------------- | ----------------------------------------------------------------------------- |
-| Add             | `POST /shoppingcart/items` (product and selected values)                      |
-| Show            | `GET /shoppingcart`                                                           |
-| Change quantity | `PUT /shoppingcart/items/{itemId}` with `{ "Data": { "Quantity": 3 } }`       |
-| Remove / empty  | `DELETE /shoppingcart/items/{itemId}` / `DELETE /shoppingcart`                |
-| Coupon          | `POST /shoppingcart/applycoupon` / `DELETE /shoppingcart/coupon/{couponCode}` |
+| Action          | Call                                                                    |
+| --------------- | ----------------------------------------------------------------------- |
+| Add             | `POST /shoppingcart/items` (product and selected values)                |
+| Show            | `GET /shoppingcart`                                                     |
+| Change quantity | `PUT /shoppingcart/items/{itemId}` with `{ "Data": { "Quantity": 3 } }` |
+| Remove / empty  | `DELETE /shoppingcart/items/{itemId}` / `DELETE /shoppingcart`          |
+| Coupon          | See [coupons](#55-coupons) below                                        |
 
 Every cart change returns the whole updated cart: replace the screen state with it. Adding the same
 product and options again raises the existing line. The badge count comes from the cart (and the
@@ -153,6 +153,38 @@ Product cards (the **+** and **−** quantity control) use `GET /shoppingcart/pr
 `GET /wishlist`, `POST /wishlist/items` (same body as add to cart), `DELETE /wishlist/items/{itemId}`,
 `POST /wishlist/items/{itemId}/movetocart`. A wishlist keeps out-of-stock products. "Move to cart"
 checks stock; if it refuses the line stays in the wishlist and `ErrorList` says why.
+
+### 5.5 Coupons
+
+Signed-in customers only (a guest gets 401). All under `/storefront`; every amount comes from the
+server, so send only the code.
+
+| Action                       | Call                                                                          |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| Show offers                  | `GET /coupons/available`: public coupons this customer can use, at most 50    |
+| Try a code, change nothing   | `POST /checkout/validate-coupon` with `{ "Data": { "CouponCode": "EID25" } }` |
+| Apply a code                 | `POST /checkout/apply-coupon`, same body; the server keeps it with the cart   |
+| Check the applied code again | `GET /checkout/coupon`                                                        |
+| Remove it                    | `DELETE /checkout/coupon`                                                     |
+
+Validate, apply, check and remove answer with the same breakdown: `SubTotal`, `EligibleSubTotal`,
+`DiscountAmount`, `ShippingDiscount`, `ShippingCharge` (after discounts), `TaxAmount` (always 0),
+`PaymentFee`, `PayableAmount`, and per cart line `VariantId`, `ProductId`, `Quantity`,
+`LineSubTotal`, `DiscountAmount`, `Eligible`. Optional `ShippingAddressId` (body or query) says which
+address to price delivery for; the default address is used otherwise, and with none `ShippingPending`
+is true and the total leaves delivery out.
+
+- **After any change** to the cart, its quantities or the address, call `GET /checkout/coupon`. A
+  coupon that no longer works stays applied but comes back `Applied: false` with `CouponError`
+  (`Code`, `Message`): show it and offer to remove it. The checkout summary and confirm refuse with
+  that same `ErrorCode` until it is removed, so the total never changes without the customer seeing.
+- The checkout summary and confirm use the applied code when `Data.CouponCode` is left out; `""`
+  means none for that request. Placing the order uses it up.
+- Refusals carry `ErrorCode`: `COUPON_NOT_FOUND` (404), `COUPON_INACTIVE`, `COUPON_NOT_STARTED`,
+  `COUPON_EXPIRED`, `COUPON_MINIMUM_ORDER_NOT_MET`, `COUPON_CUSTOMER_NOT_ELIGIBLE`,
+  `COUPON_PRODUCT_NOT_ELIGIBLE`, `COUPON_NOT_APPLICABLE` (422) and `COUPON_USAGE_LIMIT_REACHED`,
+  `COUPON_ALREADY_USED`, `COUPON_CUSTOMER_USAGE_LIMIT_REACHED` (409). Apply and validate are limited
+  to 20 a minute per customer.
 
 ### 5.6 Shipping, checkout and placing the order
 

@@ -3,7 +3,7 @@
 # Storefront API reference
 
 For the storefront mobile app team. Every storefront endpoint with its HTTP method, path, parameters,
-request body and response JSON. 66 endpoints in 12 areas.
+request body and response JSON. 71 endpoints in 12 areas.
 
 Start with the [developer guide](developer-guide.md): the flows, the order to build the screens in
 and the rules that cause most bugs. This reference is the field-level detail.
@@ -73,7 +73,7 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 - [Catalog](catalog.md): 5 endpoints
 - [Shopping cart](shopping-cart.md): 8 endpoints
 - [Topics](topics.md): 3 endpoints
-- [Storefront](storefront.md): 12 endpoints
+- [Storefront](storefront.md): 17 endpoints
 - [Product](product.md): 2 endpoints
 - [Wishlist](wishlist.md): 4 endpoints
 - [Checkout](checkout.md): 3 endpoints
@@ -135,6 +135,11 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 | `GET`    | [`/storefront/categories/{slug}/products`](storefront.md#get-storefrontcategoriesslugproducts)                | Products of a category and its subcategories        | `optional` |
 | `GET`    | [`/storefront/brands`](storefront.md#get-storefrontbrands)                                                    | Brands                                              | `optional` |
 | `GET`    | [`/storefront/filters`](storefront.md#get-storefrontfilters)                                                  | Filter choices                                      | `optional` |
+| `POST`   | [`/storefront/checkout/apply-coupon`](storefront.md#post-storefrontcheckoutapply-coupon)                      | Apply a coupon                                      | `optional` |
+| `POST`   | [`/storefront/checkout/validate-coupon`](storefront.md#post-storefrontcheckoutvalidate-coupon)                | Check a coupon against the cart                     | `optional` |
+| `GET`    | [`/storefront/checkout/coupon`](storefront.md#get-storefrontcheckoutcoupon)                                   | The applied coupon, checked again                   | `optional` |
+| `DELETE` | [`/storefront/checkout/coupon`](storefront.md#delete-storefrontcheckoutcoupon)                                | Remove the applied coupon                           | `optional` |
+| `GET`    | [`/storefront/coupons/available`](storefront.md#get-storefrontcouponsavailable)                               | Coupons available to the customer                   | `optional` |
 | `GET`    | [`/product/{productId}`](product.md#get-productproductid)                                                     | Get product details                                 | `optional` |
 | `POST`   | [`/product/{productId}/attributechange`](product.md#post-productproductidattributechange)                     | Recalculate the product for the selected attributes | `optional` |
 | `GET`    | [`/wishlist`](wishlist.md#get-wishlist)                                                                       | Get the wishlist                                    | `optional` |

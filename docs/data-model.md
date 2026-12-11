@@ -131,18 +131,18 @@ product pictures are removed outright.
 
 ## Coupons
 
-Defined in `src/database/schema/coupon.ts` (migrations `0017` and `0018`; relations in
+Defined in `src/database/schema/coupon.ts` (migrations `0017`, `0018` and `0020`; relations in
 `coupon.relations.ts`). Checkout applies them and admins manage them under `/admin/coupons`
 ([admin app](admin-coupon-api.md)). Money is `numeric(12,2)`.
 
-| Table                     | Holds                                                  | Notable keys                                                                               |
-| ------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `coupons`                 | Code, discount, minimum order, limits, dates, scope    | unique `normalized_code`, also for archived and deleted coupons                            |
-| `coupon_products`         | Products of a `SPECIFIC_PRODUCTS` coupon (new catalog) | primary key `(coupon_id, product_id)`                                                      |
-| `coupon_categories`       | Categories of a `SPECIFIC_CATEGORIES` coupon           | primary key `(coupon_id, category_id)`                                                     |
-| `coupon_customers`        | The only customers who may use it; no rows means all   | primary key `(coupon_id, customer_id)`                                                     |
-| `coupon_redemptions`      | One coupon on one order, with the amounts taken off    | unique `(coupon_id, order_id)`, `(customer_id, idempotency_key)`; one active row per order |
-| `coupon_redemption_items` | What came off each order line                          | unique `(redemption_id, line_number)`                                                      |
+| Table                     | Holds                                                                                 | Notable keys                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `coupons`                 | Code, discount, minimum order, limits, dates, scope, `is_public` (listed in the apps) | unique `normalized_code`, also for archived and deleted coupons                            |
+| `coupon_products`         | Products of a `SPECIFIC_PRODUCTS` coupon (new catalog)                                | primary key `(coupon_id, product_id)`                                                      |
+| `coupon_categories`       | Categories of a `SPECIFIC_CATEGORIES` coupon                                          | primary key `(coupon_id, category_id)`                                                     |
+| `coupon_customers`        | The only customers who may use it; no rows means all                                  | primary key `(coupon_id, customer_id)`                                                     |
+| `coupon_redemptions`      | One coupon on one order, with the amounts taken off                                   | unique `(coupon_id, order_id)`, `(customer_id, idempotency_key)`; one active row per order |
+| `coupon_redemption_items` | What came off each order line                                                         | unique `(redemption_id, line_number)`                                                      |
 
 - **Limits** are enforced by a trigger on `coupon_redemptions`: it locks the coupon's row, then
   counts the uses that are `REDEEMED`, or `RESERVED` and not past `expires_at`. There is no counter.
@@ -187,6 +187,11 @@ only reads: no lock, no reservation. Prices come from the database; the cart sen
 | `COUPON_NOT_APPLICABLE`               | 422    | The cases above that are about the cart or the request |
 
 ### Checkout and the order's life
+
+The code a customer applied is kept in `cart_states.coupon_code` (migration `0020`), one row per
+signed-in cart owner. Checkout reads it when the form sends no `CouponCode`, and recounts it every
+time; placing an order with a coupon clears it in the same transaction. The storefront routes are in
+the [storefront guide](storefront-api/developer-guide.md#55-coupons).
 
 Checkout takes an optional `CouponCode`; `summary` and `confirm` price it the same way. The item
 discount is the order's `order_sub_total_discount`, a delivery discount lowers `order_shipping`, and

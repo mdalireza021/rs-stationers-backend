@@ -4,20 +4,25 @@
 
 Back to the [storefront API overview](README.md). Base URL `https://rs-stationers-api.vercel.app/api/v1`. Every request needs the headers described in the overview.
 
-| Method | Path                                                                              | What it does                                 | Token      |
-| ------ | --------------------------------------------------------------------------------- | -------------------------------------------- | ---------- |
-| `GET`  | [`/storefront/products`](#get-storefrontproducts)                                 | List, search and filter products             | `optional` |
-| `GET`  | [`/storefront/products/{slug}`](#get-storefrontproductsslug)                      | Product details                              | `optional` |
-| `GET`  | [`/storefront/products/{slug}/related`](#get-storefrontproductsslugrelated)       | Related products                             | `optional` |
-| `GET`  | [`/storefront/collections/featured`](#get-storefrontcollectionsfeatured)          | Featured products                            | `optional` |
-| `GET`  | [`/storefront/collections/new-arrivals`](#get-storefrontcollectionsnew-arrivals)  | New arrivals                                 | `optional` |
-| `GET`  | [`/storefront/collections/best-selling`](#get-storefrontcollectionsbest-selling)  | Best-selling products                        | `optional` |
-| `POST` | [`/storefront/variants/check`](#post-storefrontvariantscheck)                     | Check variants before buying                 | `optional` |
-| `GET`  | [`/storefront/categories`](#get-storefrontcategories)                             | Category tree                                | `optional` |
-| `GET`  | [`/storefront/categories/{slug}`](#get-storefrontcategoriesslug)                  | Category details                             | `optional` |
-| `GET`  | [`/storefront/categories/{slug}/products`](#get-storefrontcategoriesslugproducts) | Products of a category and its subcategories | `optional` |
-| `GET`  | [`/storefront/brands`](#get-storefrontbrands)                                     | Brands                                       | `optional` |
-| `GET`  | [`/storefront/filters`](#get-storefrontfilters)                                   | Filter choices                               | `optional` |
+| Method   | Path                                                                              | What it does                                 | Token      |
+| -------- | --------------------------------------------------------------------------------- | -------------------------------------------- | ---------- |
+| `GET`    | [`/storefront/products`](#get-storefrontproducts)                                 | List, search and filter products             | `optional` |
+| `GET`    | [`/storefront/products/{slug}`](#get-storefrontproductsslug)                      | Product details                              | `optional` |
+| `GET`    | [`/storefront/products/{slug}/related`](#get-storefrontproductsslugrelated)       | Related products                             | `optional` |
+| `GET`    | [`/storefront/collections/featured`](#get-storefrontcollectionsfeatured)          | Featured products                            | `optional` |
+| `GET`    | [`/storefront/collections/new-arrivals`](#get-storefrontcollectionsnew-arrivals)  | New arrivals                                 | `optional` |
+| `GET`    | [`/storefront/collections/best-selling`](#get-storefrontcollectionsbest-selling)  | Best-selling products                        | `optional` |
+| `POST`   | [`/storefront/variants/check`](#post-storefrontvariantscheck)                     | Check variants before buying                 | `optional` |
+| `GET`    | [`/storefront/categories`](#get-storefrontcategories)                             | Category tree                                | `optional` |
+| `GET`    | [`/storefront/categories/{slug}`](#get-storefrontcategoriesslug)                  | Category details                             | `optional` |
+| `GET`    | [`/storefront/categories/{slug}/products`](#get-storefrontcategoriesslugproducts) | Products of a category and its subcategories | `optional` |
+| `GET`    | [`/storefront/brands`](#get-storefrontbrands)                                     | Brands                                       | `optional` |
+| `GET`    | [`/storefront/filters`](#get-storefrontfilters)                                   | Filter choices                               | `optional` |
+| `POST`   | [`/storefront/checkout/apply-coupon`](#post-storefrontcheckoutapply-coupon)       | Apply a coupon                               | `optional` |
+| `POST`   | [`/storefront/checkout/validate-coupon`](#post-storefrontcheckoutvalidate-coupon) | Check a coupon against the cart              | `optional` |
+| `GET`    | [`/storefront/checkout/coupon`](#get-storefrontcheckoutcoupon)                    | The applied coupon, checked again            | `optional` |
+| `DELETE` | [`/storefront/checkout/coupon`](#delete-storefrontcheckoutcoupon)                 | Remove the applied coupon                    | `optional` |
+| `GET`    | [`/storefront/coupons/available`](#get-storefrontcouponsavailable)                | Coupons available to the customer            | `optional` |
 
 ### GET /storefront/products
 
@@ -779,3 +784,319 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
 - **400** The `deviceId` header or the request is invalid.
 - **401** A `Token` header was sent but is invalid or expired.
 - **404** `CATEGORY_NOT_FOUND`.
+
+---
+
+### POST /storefront/checkout/apply-coupon
+
+**Apply a coupon**
+
+Token: optional (guest or signed-in customer; one that is sent must be valid).
+
+Requires the `deviceId` header and the `Token` of a signed-in customer. Every amount is worked out by the server from the cart, the address and the store settings. Keeps the code with the cart: the checkout summary and confirm use it when they send no `CouponCode`, until it is removed or an order spends it.
+
+**Request body** (`application/json`, required)
+
+| Field                    | Type           | Required | Rules         | Description                                                                 |
+| ------------------------ | -------------- | -------- | ------------- | --------------------------------------------------------------------------- |
+| `Data`                   | object         | yes      |               |                                                                             |
+| `Data.CouponCode`        | string         | yes      | max length 50 |                                                                             |
+| `Data.ShippingAddressId` | number or null | no       |               | Where delivery is priced for; the customer's default address when left out. |
+
+Example:
+
+```json
+{
+  "Data": {
+    "CouponCode": "EID25",
+    "ShippingAddressId": 1
+  }
+}
+```
+
+**Responses**
+
+- **200** Success
+
+```json
+{
+  "Data": {
+    "Applied": false,
+    "CouponCode": "EID25",
+    "Name": "string",
+    "Description": "string",
+    "DiscountType": "PERCENTAGE",
+    "DiscountValue": 10,
+    "ExpiresAt": "2026-01-01T00:00:00.000Z",
+    "SubTotal": 400,
+    "EligibleSubTotal": 400,
+    "DiscountAmount": 40,
+    "ShippingDiscount": 0,
+    "ShippingCharge": 80,
+    "ShippingPending": false,
+    "TaxAmount": 0,
+    "PaymentFee": 0,
+    "PayableAmount": 440,
+    "Items": [
+      {
+        "VariantId": 0,
+        "ProductId": 0,
+        "Quantity": 0,
+        "LineSubTotal": 400,
+        "DiscountAmount": 40,
+        "Eligible": false
+      }
+    ],
+    "CouponError": {
+      "Code": "COUPON_MINIMUM_ORDER_NOT_MET",
+      "Message": "Add Tk 100.00 more to reach the minimum"
+    }
+  },
+  "Message": "",
+  "ErrorList": [""]
+}
+```
+
+- **400** The request is invalid, the cart is empty or a line cannot be bought (400); a refused coupon answers 404, 409 or 422 with its `COUPON_*` code in `ErrorCode`.
+- **401** No `Token`, or the `Token` is not valid. A `Token` header was sent but is invalid or expired.
+- **429** Too many requests. At most 20 requests a minute per customer; wait `Retry-After` seconds.
+
+---
+
+### POST /storefront/checkout/validate-coupon
+
+**Check a coupon against the cart**
+
+Token: optional (guest or signed-in customer; one that is sent must be valid).
+
+Requires the `deviceId` header and the `Token` of a signed-in customer. Every amount is worked out by the server from the cart, the address and the store settings. Saves nothing.
+
+**Request body** (`application/json`, required)
+
+| Field                    | Type           | Required | Rules         | Description                                                                 |
+| ------------------------ | -------------- | -------- | ------------- | --------------------------------------------------------------------------- |
+| `Data`                   | object         | yes      |               |                                                                             |
+| `Data.CouponCode`        | string         | yes      | max length 50 |                                                                             |
+| `Data.ShippingAddressId` | number or null | no       |               | Where delivery is priced for; the customer's default address when left out. |
+
+Example:
+
+```json
+{
+  "Data": {
+    "CouponCode": "EID25",
+    "ShippingAddressId": 1
+  }
+}
+```
+
+**Responses**
+
+- **200** Success
+
+```json
+{
+  "Data": {
+    "Applied": false,
+    "CouponCode": "EID25",
+    "Name": "string",
+    "Description": "string",
+    "DiscountType": "PERCENTAGE",
+    "DiscountValue": 10,
+    "ExpiresAt": "2026-01-01T00:00:00.000Z",
+    "SubTotal": 400,
+    "EligibleSubTotal": 400,
+    "DiscountAmount": 40,
+    "ShippingDiscount": 0,
+    "ShippingCharge": 80,
+    "ShippingPending": false,
+    "TaxAmount": 0,
+    "PaymentFee": 0,
+    "PayableAmount": 440,
+    "Items": [
+      {
+        "VariantId": 0,
+        "ProductId": 0,
+        "Quantity": 0,
+        "LineSubTotal": 400,
+        "DiscountAmount": 40,
+        "Eligible": false
+      }
+    ],
+    "CouponError": {
+      "Code": "COUPON_MINIMUM_ORDER_NOT_MET",
+      "Message": "Add Tk 100.00 more to reach the minimum"
+    }
+  },
+  "Message": "",
+  "ErrorList": [""]
+}
+```
+
+- **400** The request is invalid, the cart is empty or a line cannot be bought (400); a refused coupon answers 404, 409 or 422 with its `COUPON_*` code in `ErrorCode`.
+- **401** No `Token`, or the `Token` is not valid. A `Token` header was sent but is invalid or expired.
+- **429** Too many requests. At most 20 requests a minute per customer; wait `Retry-After` seconds.
+
+---
+
+### GET /storefront/checkout/coupon
+
+**The applied coupon, checked again**
+
+Token: optional (guest or signed-in customer; one that is sent must be valid).
+
+Requires the `deviceId` header and the `Token` of a signed-in customer. Every amount is worked out by the server from the cart, the address and the store settings. Ask after the cart or the address changes. A coupon that no longer works is named in `CouponError` and stays until removed.
+
+**Parameters**
+
+| Name                | In    | Type   | Required | Rules | Description                                                                 |
+| ------------------- | ----- | ------ | -------- | ----- | --------------------------------------------------------------------------- |
+| `ShippingAddressId` | query | number | no       |       | Where delivery is priced for; the customer's default address when left out. |
+
+**Responses**
+
+- **200** Success
+
+```json
+{
+  "Data": {
+    "Applied": false,
+    "CouponCode": "EID25",
+    "Name": "string",
+    "Description": "string",
+    "DiscountType": "PERCENTAGE",
+    "DiscountValue": 10,
+    "ExpiresAt": "2026-01-01T00:00:00.000Z",
+    "SubTotal": 400,
+    "EligibleSubTotal": 400,
+    "DiscountAmount": 40,
+    "ShippingDiscount": 0,
+    "ShippingCharge": 80,
+    "ShippingPending": false,
+    "TaxAmount": 0,
+    "PaymentFee": 0,
+    "PayableAmount": 440,
+    "Items": [
+      {
+        "VariantId": 0,
+        "ProductId": 0,
+        "Quantity": 0,
+        "LineSubTotal": 400,
+        "DiscountAmount": 40,
+        "Eligible": false
+      }
+    ],
+    "CouponError": {
+      "Code": "COUPON_MINIMUM_ORDER_NOT_MET",
+      "Message": "Add Tk 100.00 more to reach the minimum"
+    }
+  },
+  "Message": "",
+  "ErrorList": [""]
+}
+```
+
+- **400** The `deviceId` header is missing or invalid.
+- **401** No `Token`, or the `Token` is not valid. A `Token` header was sent but is invalid or expired.
+
+---
+
+### DELETE /storefront/checkout/coupon
+
+**Remove the applied coupon**
+
+Token: optional (guest or signed-in customer; one that is sent must be valid).
+
+Requires the `deviceId` header and the `Token` of a signed-in customer. Returns the amounts without it, or null `Data` when the cart cannot be priced as it is. Fine when none is applied.
+
+**Parameters**
+
+| Name                | In    | Type   | Required | Rules | Description                                                                 |
+| ------------------- | ----- | ------ | -------- | ----- | --------------------------------------------------------------------------- |
+| `ShippingAddressId` | query | number | no       |       | Where delivery is priced for; the customer's default address when left out. |
+
+**Responses**
+
+- **200** Success
+
+```json
+{
+  "Data": {
+    "Applied": false,
+    "CouponCode": "EID25",
+    "Name": "string",
+    "Description": "string",
+    "DiscountType": "PERCENTAGE",
+    "DiscountValue": 10,
+    "ExpiresAt": "2026-01-01T00:00:00.000Z",
+    "SubTotal": 400,
+    "EligibleSubTotal": 400,
+    "DiscountAmount": 40,
+    "ShippingDiscount": 0,
+    "ShippingCharge": 80,
+    "ShippingPending": false,
+    "TaxAmount": 0,
+    "PaymentFee": 0,
+    "PayableAmount": 440,
+    "Items": [
+      {
+        "VariantId": 0,
+        "ProductId": 0,
+        "Quantity": 0,
+        "LineSubTotal": 400,
+        "DiscountAmount": 40,
+        "Eligible": false
+      }
+    ],
+    "CouponError": {
+      "Code": "COUPON_MINIMUM_ORDER_NOT_MET",
+      "Message": "Add Tk 100.00 more to reach the minimum"
+    }
+  },
+  "Message": "",
+  "ErrorList": [""]
+}
+```
+
+- **400** The `deviceId` header is missing or invalid.
+- **401** No `Token`, or the `Token` is not valid. A `Token` header was sent but is invalid or expired.
+
+---
+
+### GET /storefront/coupons/available
+
+**Coupons available to the customer**
+
+Token: optional (guest or signed-in customer; one that is sent must be valid).
+
+Requires the `deviceId` header and the `Token` of a signed-in customer. Public coupons that are running, open to this customer and not used up, soonest ending first, at most 50. A listed coupon can still be refused for what is in the cart.
+
+**Responses**
+
+- **200** Success
+
+```json
+{
+  "Data": {
+    "Items": [
+      {
+        "CouponCode": "EID25",
+        "Name": "Eid sale",
+        "Description": "string",
+        "DiscountType": "PERCENTAGE",
+        "DiscountValue": 25,
+        "MinimumOrderAmount": 500,
+        "MaximumDiscountAmount": 200,
+        "ExpiresAt": "2026-01-01T00:00:00.000Z",
+        "FirstOrderOnly": false,
+        "ApplicabilityScope": "ALL_PRODUCTS"
+      }
+    ]
+  },
+  "Message": "",
+  "ErrorList": [""]
+}
+```
+
+- **400** The `deviceId` header is missing or invalid.
+- **401** No `Token`, or the `Token` is not valid. A `Token` header was sent but is invalid or expired.

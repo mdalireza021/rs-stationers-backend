@@ -69,6 +69,7 @@ Newest first unless sorted otherwise.
         "applicabilityScope": "ALL_PRODUCTS",
         "status": "DRAFT",
         "isStackable": false,
+        "isPublic": false,
         "usageCount": 0,
         "createdAt": "2026-01-01T00:00:00.000Z",
         "updatedAt": "2026-01-01T00:00:00.000Z"
@@ -103,6 +104,7 @@ Newest first unless sorted otherwise.
 | `data.items[].applicabilityScope`    | enum                       | one of `ALL_PRODUCTS`, `SPECIFIC_PRODUCTS`, `SPECIFIC_CATEGORIES` |                                |
 | `data.items[].status`                | enum                       | one of `DRAFT`, `ACTIVE`, `INACTIVE`, `ARCHIVED`                  |                                |
 | `data.items[].isStackable`           | boolean                    |                                                                   |                                |
+| `data.items[].isPublic`              | boolean                    |                                                                   |                                |
 | `data.items[].usageCount`            | number                     |                                                                   | Uses reserved or redeemed now. |
 | `data.items[].createdAt`             | string (date-time)         |                                                                   |                                |
 | `data.items[].updatedAt`             | string (date-time)         |                                                                   |                                |
@@ -123,27 +125,28 @@ Permission: `ManageCoupons`.
 
 **Request body** (`application/json`, required)
 
-| Field                   | Type           | Required | Rules                                                                                       | Description                                                               |
-| ----------------------- | -------------- | -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `code`                  | string         | yes      |                                                                                             | 3 to 50 letters, digits, - or _. Matched ignoring case, and never reused. |
-| `name`                  | string         | yes      | max length 200                                                                              |                                                                           |
-| `description`           | string or null | no       | max length 2000                                                                             |                                                                           |
-| `discountType`          | enum           | yes      | one of `PERCENTAGE`, `FIXED_AMOUNT`, `FREE_SHIPPING`                                        |                                                                           |
-| `discountValue`         | string         | no       |                                                                                             | A percentage or a taka amount; left out for free shipping.                |
-| `minimumOrderAmount`    | string         | no       | default `"0"`                                                                               |                                                                           |
-| `maximumDiscountAmount` | string or null | no       |                                                                                             | Percentage coupons only; null for no cap.                                 |
-| `startsAt`              | string or null | no       |                                                                                             | A date alone is that whole day in Dhaka.                                  |
-| `expiresAt`             | string or null | no       |                                                                                             |                                                                           |
-| `totalUsageLimit`       | number or null | no       |                                                                                             |                                                                           |
-| `perCustomerUsageLimit` | number or null | no       |                                                                                             |                                                                           |
-| `firstOrderOnly`        | boolean        | no       | default `false`                                                                             |                                                                           |
-| `applicabilityScope`    | enum           | no       | one of `ALL_PRODUCTS`, `SPECIFIC_PRODUCTS`, `SPECIFIC_CATEGORIES`; default `"ALL_PRODUCTS"` |                                                                           |
-| `productIds`            | number[]       | no       |                                                                                             | New-catalog `productId`s.                                                 |
-| `categoryIds`           | number[]       | no       |                                                                                             | New-catalog `categoryId`s; subcategories are included.                    |
-| `customerEligibility`   | enum           | no       | one of `ALL_CUSTOMERS`, `SPECIFIC_CUSTOMERS`; default `"ALL_CUSTOMERS"`                     |                                                                           |
-| `customerIds`           | number[]       | no       |                                                                                             |                                                                           |
-| `isStackable`           | boolean        | no       | default `false`                                                                             | Stacking is not supported: only false.                                    |
-| `status`                | enum           | no       | one of `DRAFT`, `ACTIVE`, `INACTIVE`; default `"DRAFT"`                                     |                                                                           |
+| Field                   | Type           | Required | Rules                                                                                       | Description                                                                                          |
+| ----------------------- | -------------- | -------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `code`                  | string         | yes      |                                                                                             | 3 to 50 letters, digits, - or _. Matched ignoring case, and never reused.                            |
+| `name`                  | string         | yes      | max length 200                                                                              |                                                                                                      |
+| `description`           | string or null | no       | max length 2000                                                                             |                                                                                                      |
+| `discountType`          | enum           | yes      | one of `PERCENTAGE`, `FIXED_AMOUNT`, `FREE_SHIPPING`                                        |                                                                                                      |
+| `discountValue`         | string         | no       |                                                                                             | A percentage or a taka amount; left out for free shipping.                                           |
+| `minimumOrderAmount`    | string         | no       | default `"0"`                                                                               |                                                                                                      |
+| `maximumDiscountAmount` | string or null | no       |                                                                                             | Percentage coupons only; null for no cap.                                                            |
+| `startsAt`              | string or null | no       |                                                                                             | A date alone is that whole day in Dhaka.                                                             |
+| `expiresAt`             | string or null | no       |                                                                                             |                                                                                                      |
+| `totalUsageLimit`       | number or null | no       |                                                                                             |                                                                                                      |
+| `perCustomerUsageLimit` | number or null | no       |                                                                                             |                                                                                                      |
+| `firstOrderOnly`        | boolean        | no       | default `false`                                                                             |                                                                                                      |
+| `applicabilityScope`    | enum           | no       | one of `ALL_PRODUCTS`, `SPECIFIC_PRODUCTS`, `SPECIFIC_CATEGORIES`; default `"ALL_PRODUCTS"` |                                                                                                      |
+| `productIds`            | number[]       | no       |                                                                                             | New-catalog `productId`s.                                                                            |
+| `categoryIds`           | number[]       | no       |                                                                                             | New-catalog `categoryId`s; subcategories are included.                                               |
+| `customerEligibility`   | enum           | no       | one of `ALL_CUSTOMERS`, `SPECIFIC_CUSTOMERS`; default `"ALL_CUSTOMERS"`                     |                                                                                                      |
+| `customerIds`           | number[]       | no       |                                                                                             |                                                                                                      |
+| `isStackable`           | boolean        | no       | default `false`                                                                             | Stacking is not supported: only false.                                                               |
+| `isPublic`              | boolean        | no       | default `false`                                                                             | Listed to customers in the storefront apps. A coupon that is not still works when its code is typed. |
+| `status`                | enum           | no       | one of `DRAFT`, `ACTIVE`, `INACTIVE`; default `"DRAFT"`                                     |                                                                                                      |
 
 Example:
 
@@ -167,6 +170,7 @@ Example:
   "customerEligibility": "ALL_CUSTOMERS",
   "customerIds": [0],
   "isStackable": false,
+  "isPublic": false,
   "status": "DRAFT"
 }
 ```
@@ -197,6 +201,7 @@ Example:
     "applicabilityScope": "ALL_PRODUCTS",
     "status": "DRAFT",
     "isStackable": false,
+    "isPublic": false,
     "usageCount": 0,
     "createdAt": "2026-01-01T00:00:00.000Z",
     "updatedAt": "2026-01-01T00:00:00.000Z",
@@ -248,6 +253,7 @@ Example:
 | `data.applicabilityScope`    | enum                       | one of `ALL_PRODUCTS`, `SPECIFIC_PRODUCTS`, `SPECIFIC_CATEGORIES` |                                |
 | `data.status`                | enum                       | one of `DRAFT`, `ACTIVE`, `INACTIVE`, `ARCHIVED`                  |                                |
 | `data.isStackable`           | boolean                    |                                                                   |                                |
+| `data.isPublic`              | boolean                    |                                                                   |                                |
 | `data.usageCount`            | number                     |                                                                   | Uses reserved or redeemed now. |
 | `data.createdAt`             | string (date-time)         |                                                                   |                                |
 | `data.updatedAt`             | string (date-time)         |                                                                   |                                |
@@ -315,6 +321,7 @@ Permission: `ManageCoupons`.
     "applicabilityScope": "ALL_PRODUCTS",
     "status": "DRAFT",
     "isStackable": false,
+    "isPublic": false,
     "usageCount": 0,
     "createdAt": "2026-01-01T00:00:00.000Z",
     "updatedAt": "2026-01-01T00:00:00.000Z",
@@ -371,26 +378,27 @@ Send only what changes. A used coupon keeps its code and discount type.
 
 **Request body** (`application/json`, required)
 
-| Field                   | Type           | Required | Rules                                                                                       | Description                                                               |
-| ----------------------- | -------------- | -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `code`                  | string         | no       |                                                                                             | 3 to 50 letters, digits, - or _. Matched ignoring case, and never reused. |
-| `name`                  | string         | no       | max length 200                                                                              |                                                                           |
-| `description`           | string or null | no       | max length 2000                                                                             |                                                                           |
-| `discountType`          | enum           | no       | one of `PERCENTAGE`, `FIXED_AMOUNT`, `FREE_SHIPPING`                                        |                                                                           |
-| `discountValue`         | string         | no       |                                                                                             | A percentage or a taka amount; left out for free shipping.                |
-| `minimumOrderAmount`    | string         | no       | default `"0"`                                                                               |                                                                           |
-| `maximumDiscountAmount` | string or null | no       |                                                                                             | Percentage coupons only; null for no cap.                                 |
-| `startsAt`              | string or null | no       |                                                                                             | A date alone is that whole day in Dhaka.                                  |
-| `expiresAt`             | string or null | no       |                                                                                             |                                                                           |
-| `totalUsageLimit`       | number or null | no       |                                                                                             |                                                                           |
-| `perCustomerUsageLimit` | number or null | no       |                                                                                             |                                                                           |
-| `firstOrderOnly`        | boolean        | no       | default `false`                                                                             |                                                                           |
-| `applicabilityScope`    | enum           | no       | one of `ALL_PRODUCTS`, `SPECIFIC_PRODUCTS`, `SPECIFIC_CATEGORIES`; default `"ALL_PRODUCTS"` |                                                                           |
-| `productIds`            | number[]       | no       |                                                                                             | New-catalog `productId`s.                                                 |
-| `categoryIds`           | number[]       | no       |                                                                                             | New-catalog `categoryId`s; subcategories are included.                    |
-| `customerEligibility`   | enum           | no       | one of `ALL_CUSTOMERS`, `SPECIFIC_CUSTOMERS`; default `"ALL_CUSTOMERS"`                     |                                                                           |
-| `customerIds`           | number[]       | no       |                                                                                             |                                                                           |
-| `isStackable`           | boolean        | no       | default `false`                                                                             | Stacking is not supported: only false.                                    |
+| Field                   | Type           | Required | Rules                                                                                       | Description                                                                                          |
+| ----------------------- | -------------- | -------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `code`                  | string         | no       |                                                                                             | 3 to 50 letters, digits, - or _. Matched ignoring case, and never reused.                            |
+| `name`                  | string         | no       | max length 200                                                                              |                                                                                                      |
+| `description`           | string or null | no       | max length 2000                                                                             |                                                                                                      |
+| `discountType`          | enum           | no       | one of `PERCENTAGE`, `FIXED_AMOUNT`, `FREE_SHIPPING`                                        |                                                                                                      |
+| `discountValue`         | string         | no       |                                                                                             | A percentage or a taka amount; left out for free shipping.                                           |
+| `minimumOrderAmount`    | string         | no       | default `"0"`                                                                               |                                                                                                      |
+| `maximumDiscountAmount` | string or null | no       |                                                                                             | Percentage coupons only; null for no cap.                                                            |
+| `startsAt`              | string or null | no       |                                                                                             | A date alone is that whole day in Dhaka.                                                             |
+| `expiresAt`             | string or null | no       |                                                                                             |                                                                                                      |
+| `totalUsageLimit`       | number or null | no       |                                                                                             |                                                                                                      |
+| `perCustomerUsageLimit` | number or null | no       |                                                                                             |                                                                                                      |
+| `firstOrderOnly`        | boolean        | no       | default `false`                                                                             |                                                                                                      |
+| `applicabilityScope`    | enum           | no       | one of `ALL_PRODUCTS`, `SPECIFIC_PRODUCTS`, `SPECIFIC_CATEGORIES`; default `"ALL_PRODUCTS"` |                                                                                                      |
+| `productIds`            | number[]       | no       |                                                                                             | New-catalog `productId`s.                                                                            |
+| `categoryIds`           | number[]       | no       |                                                                                             | New-catalog `categoryId`s; subcategories are included.                                               |
+| `customerEligibility`   | enum           | no       | one of `ALL_CUSTOMERS`, `SPECIFIC_CUSTOMERS`; default `"ALL_CUSTOMERS"`                     |                                                                                                      |
+| `customerIds`           | number[]       | no       |                                                                                             |                                                                                                      |
+| `isStackable`           | boolean        | no       | default `false`                                                                             | Stacking is not supported: only false.                                                               |
+| `isPublic`              | boolean        | no       | default `false`                                                                             | Listed to customers in the storefront apps. A coupon that is not still works when its code is typed. |
 
 Example:
 
@@ -413,7 +421,8 @@ Example:
   "categoryIds": [0],
   "customerEligibility": "ALL_CUSTOMERS",
   "customerIds": [0],
-  "isStackable": false
+  "isStackable": false,
+  "isPublic": false
 }
 ```
 
@@ -443,6 +452,7 @@ Example:
     "applicabilityScope": "ALL_PRODUCTS",
     "status": "DRAFT",
     "isStackable": false,
+    "isPublic": false,
     "usageCount": 0,
     "createdAt": "2026-01-01T00:00:00.000Z",
     "updatedAt": "2026-01-01T00:00:00.000Z",
@@ -525,6 +535,7 @@ It can no longer be used; its history stays, and its code is not free again.
     "applicabilityScope": "ALL_PRODUCTS",
     "status": "DRAFT",
     "isStackable": false,
+    "isPublic": false,
     "usageCount": 0,
     "createdAt": "2026-01-01T00:00:00.000Z",
     "updatedAt": "2026-01-01T00:00:00.000Z",
@@ -793,6 +804,7 @@ Example:
     "applicabilityScope": "ALL_PRODUCTS",
     "status": "DRAFT",
     "isStackable": false,
+    "isPublic": false,
     "usageCount": 0,
     "createdAt": "2026-01-01T00:00:00.000Z",
     "updatedAt": "2026-01-01T00:00:00.000Z",

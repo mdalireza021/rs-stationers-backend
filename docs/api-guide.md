@@ -114,8 +114,9 @@ Rules that apply to both:
 
 ### Coupons at checkout (storefront)
 
-Send `Data.CouponCode` to `POST /checkout/summary` and `/checkout/confirm`; leave it out to remove
-it. The summary shows the result in `SubTotalDiscount`, `Shipping`, `OrderTotal` and `Discounts`.
+The apps list, apply, check and remove coupons under `/storefront` (the code is kept with the cart; see
+the [storefront guide](storefront-api/developer-guide.md#55-coupons)). `POST /checkout/summary` and `/confirm` use that code, or the `Data.CouponCode` they are sent
+(`""` for none). The summary shows the result in `SubTotalDiscount`, `Shipping`, `OrderTotal` and `Discounts`.
 Send the total as `ExpectedTotal` when confirming. A refusal has its `COUPON_*` code in `ErrorCode`
 ([the codes](data-model.md#applying-a-coupon-srcmodulescoupon)); drop the code and ask for the
 summary again. Coupons need a signed-in customer, and take only new-catalog variants.

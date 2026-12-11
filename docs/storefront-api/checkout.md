@@ -126,6 +126,7 @@ Requires the `deviceId` header and a customer `Token`; guests (no Token) may che
 | `Data.ShippingQuote`                    | string or null  | no       |                                  | **Required to confirm** (ignored by the summary): the `ShippingQuote` of the last summary or shipping quote. Valid 15 minutes.                                                                                                                   |
 | `Data.PaymentMethod`                    | enum            | yes      | one of `Payments.CashOnDelivery` |                                                                                                                                                                                                                                                  |
 | `Data.CustomerNote`                     | string or null  | no       | max length 1000                  |                                                                                                                                                                                                                                                  |
+| `Data.CouponCode`                       | string or null  | no       | max length 50                    | A coupon to apply, for signed-in customers; leave it out to remove it. A refusal answers with its `COUPON_*` code in `ErrorCode`.                                                                                                                |
 | `Data.ExpectedTotal`                    | number or null  | no       | min 0                            | Confirm only: the `OrderTotal` the customer saw in the summary. If the total is now different (a price or the shipping changed), nothing is placed and the answer is a 409 with the new summary in `Data`. Leave it out to accept today's total. |
 
 Example:
@@ -163,6 +164,7 @@ Example:
     "ShippingQuote": "string",
     "PaymentMethod": "Payments.CashOnDelivery",
     "CustomerNote": "Please call before delivery",
+    "CouponCode": "EID25",
     "ExpectedTotal": 3320
   }
 }
@@ -324,6 +326,7 @@ Requires the `deviceId` header and a customer `Token`; guests (no Token) may che
 | `Data.ShippingQuote`                    | string or null  | no       |                                  | **Required to confirm** (ignored by the summary): the `ShippingQuote` of the last summary or shipping quote. Valid 15 minutes.                                                                                                                   |
 | `Data.PaymentMethod`                    | enum            | yes      | one of `Payments.CashOnDelivery` |                                                                                                                                                                                                                                                  |
 | `Data.CustomerNote`                     | string or null  | no       | max length 1000                  |                                                                                                                                                                                                                                                  |
+| `Data.CouponCode`                       | string or null  | no       | max length 50                    | A coupon to apply, for signed-in customers; leave it out to remove it. A refusal answers with its `COUPON_*` code in `ErrorCode`.                                                                                                                |
 | `Data.ExpectedTotal`                    | number or null  | no       | min 0                            | Confirm only: the `OrderTotal` the customer saw in the summary. If the total is now different (a price or the shipping changed), nothing is placed and the answer is a 409 with the new summary in `Data`. Leave it out to accept today's total. |
 
 Example:
@@ -361,6 +364,7 @@ Example:
     "ShippingQuote": "string",
     "PaymentMethod": "Payments.CashOnDelivery",
     "CustomerNote": "Please call before delivery",
+    "CouponCode": "EID25",
     "ExpectedTotal": 3320
   }
 }

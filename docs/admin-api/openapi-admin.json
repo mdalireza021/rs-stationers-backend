@@ -25836,6 +25836,9 @@
           "isStackable": {
             "type": "boolean"
           },
+          "isPublic": {
+            "type": "boolean"
+          },
           "usageCount": {
             "type": "number",
             "description": "Uses reserved or redeemed now."
@@ -25908,6 +25911,7 @@
           "applicabilityScope",
           "status",
           "isStackable",
+          "isPublic",
           "usageCount",
           "createdAt",
           "updatedAt",
@@ -26192,6 +26196,9 @@
           "isStackable": {
             "type": "boolean"
           },
+          "isPublic": {
+            "type": "boolean"
+          },
           "usageCount": {
             "type": "number",
             "description": "Uses reserved or redeemed now."
@@ -26222,6 +26229,7 @@
           "applicabilityScope",
           "status",
           "isStackable",
+          "isPublic",
           "usageCount",
           "createdAt",
           "updatedAt"
@@ -26351,6 +26359,11 @@
             "type": "boolean",
             "default": false,
             "description": "Stacking is not supported: only false."
+          },
+          "isPublic": {
+            "type": "boolean",
+            "default": false,
+            "description": "Listed to customers in the storefront apps. A coupon that is not still works when its code is typed."
           },
           "status": {
             "type": "string",
@@ -30280,6 +30293,11 @@
             "type": "boolean",
             "default": false,
             "description": "Stacking is not supported: only false."
+          },
+          "isPublic": {
+            "type": "boolean",
+            "default": false,
+            "description": "Listed to customers in the storefront apps. A coupon that is not still works when its code is typed."
           }
         }
       },
