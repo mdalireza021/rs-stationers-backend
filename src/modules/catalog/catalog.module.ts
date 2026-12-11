@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
-import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { AdminCategoryController } from './admin-category.controller.js';
 import { AdminManufacturerController } from './admin-manufacturer.controller.js';
 import { AdminProductController } from './admin-product.controller.js';
@@ -24,8 +23,6 @@ import { ProductRepository } from './product.repository.js';
   imports: [
     // Public ids for new categories, brands and products.
     IdSequenceModule,
-    // The discounts anyone gets, in list prices.
-    DiscountDataModule,
   ],
   providers: [
     ProductRepository,
@@ -47,7 +44,6 @@ import { ProductRepository } from './product.repository.js';
   exports: [
     ProductRepository,
     ManufacturerRepository,
-    // Discount targets are checked against the categories.
     CategoryRepository,
     ProductVariantResolver,
     // The home page shows the featured products.

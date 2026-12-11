@@ -135,7 +135,8 @@ export class ProductController {
     @CurrentSession() session: CustomerTokenClaims | null,
     @Client() client: ClientInfo | undefined,
   ): Promise<AttributeChangeResponseDto> {
-    const shopper = await this.cartOwners.shopperFor(session, client);
-    return this.productService.changeAttributes(productId, request, shopper);
+    // Requires a `deviceId` header and a valid `Token`, as the cart does.
+    await this.cartOwners.shopperFor(session, client);
+    return this.productService.changeAttributes(productId, request);
   }
 }

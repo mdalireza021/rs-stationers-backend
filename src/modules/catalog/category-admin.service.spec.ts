@@ -1,5 +1,4 @@
 import { Test } from '@nestjs/testing';
-import { DiscountRepository } from '../discount/discount.repository.js';
 import { categories } from '../../../test/fixtures/catalog.fixtures.js';
 import { DuplicateSeNameError } from './catalog.errors.js';
 import { CategoryAdminService } from './category-admin.service.js';
@@ -17,7 +16,6 @@ describe('CategoryAdminService', () => {
     softDelete: vi.fn(),
   };
   const products = { removeCategory: vi.fn() };
-  const discounts = { removeTarget: vi.fn() };
   /** Keeps every seName, as when no other item uses it. */
   const seNames = { choose: vi.fn() };
 
@@ -49,7 +47,6 @@ describe('CategoryAdminService', () => {
         CategoryAdminService,
         { provide: CategoryRepository, useValue: repository },
         { provide: ProductRepository, useValue: products },
-        { provide: DiscountRepository, useValue: discounts },
         { provide: SeNameService, useValue: seNames },
       ],
     }).compile();
@@ -132,12 +129,11 @@ describe('CategoryAdminService', () => {
     expect(products.removeCategory).not.toHaveBeenCalled();
   });
 
-  it('deletes a category and takes it off the products and discounts', async () => {
+  it('deletes a category and takes it off the products', async () => {
     repository.softDelete.mockResolvedValue(true);
 
     await service.delete(4);
     expect(repository.softDelete).toHaveBeenCalledWith(4);
     expect(products.removeCategory).toHaveBeenCalledWith(4);
-    expect(discounts.removeTarget).toHaveBeenCalledWith('categoryIds', 4);
   });
 });

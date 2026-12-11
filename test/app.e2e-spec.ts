@@ -8706,49 +8706,6 @@ describe('Rs Stationers API (e2e)', () => {
         expect(res.body).toMatchObject({ Message: 'Validation failed' });
       });
 
-      it('takes product discounts off product pages, lists and the cart', async () => {
-        tenPercentNotebooks();
-
-        let res = await getProduct(1002).expect(200);
-        expect(data(res)).toMatchObject({
-          Price: 108,
-          OldPrice: 120,
-          Discount: 10,
-          DiscountValue: 12,
-        });
-        res = await changeAttributes(1002, {
-          Attributes: [{ AttributeId: 1, ValueIds: [12] }],
-        }).expect(200);
-        expect(data(res)).toMatchObject({ Price: 144, OldPrice: 160 });
-
-        res = await request(http)
-          .get('/api/v1/catalog/category/4/products')
-          .set('deviceId', DEVICE_ID)
-          .expect(200);
-        expect(res.body).toMatchObject({
-          Data: {
-            Products: {
-              Items: [{ Id: 1002, Price: 108, OldPrice: 120, PriceFrom: true }],
-            },
-          },
-        });
-
-        const token = await janeWithCart();
-        expect(await cartData(token)).toMatchObject({
-          Items: [
-            { ProductId: 1001, UnitPrice: 1450, Discount: 0 },
-            {
-              ProductId: 1002,
-              UnitPrice: 144,
-              SubTotal: 432,
-              Discount: 48,
-              FormattedDiscount: 'tk 48.00',
-            },
-          ],
-          SubTotal: 3332,
-        });
-      });
-
       it('places an order with its discounts, counts their use and gives it back when cancelled', async () => {
         tenPercentNotebooks();
         welcome();
@@ -9043,51 +9000,6 @@ describe('Rs Stationers API (e2e)', () => {
           expect(adminData(res)).toMatchObject({
             startDate: '2026-12-15T18:00:00.000Z',
             endDate: '2026-12-16T17:59:59.999Z',
-          });
-        });
-
-        it('takes a deleted category off its discounts, which still save', async () => {
-          const token = await adminToken();
-          const form = {
-            name: 'Stationery tk 10 off',
-            discountType: 'AssignedToCategories',
-            discountAmount: 10,
-            categoryIds: [5, 4],
-          };
-          let res = await discountAdmin('post', '', token, form).expect(201);
-          const discountId = adminData(res).discountId as number;
-
-          await request(http)
-            .delete('/api/v1/admin/categories/4')
-            .set('deviceId', DEVICE_ID)
-            .set('Token', token)
-            .expect(200);
-          res = await discountAdmin('get', `/${discountId}`, token).expect(200);
-          expect(adminData(res).categoryIds).toEqual([5]);
-          // Adding it again is refused.
-          res = await discountAdmin(
-            'put',
-            `/${discountId}`,
-            token,
-            form,
-          ).expect(400);
-          expect(res.body).toMatchObject({
-            errors: ['Category 4 does not exist'],
-          });
-
-          // A discount saved before deletes did this still lists it: saving
-          // it leaves the category out instead of refusing.
-          discountRepository.put({
-            ...discountRepository.get(discountId)!,
-            categoryIds: [5, 4],
-          });
-          res = await discountAdmin('put', `/${discountId}`, token, {
-            ...form,
-            discountAmount: 20,
-          }).expect(200);
-          expect(adminData(res)).toMatchObject({
-            categoryIds: [5],
-            discountAmount: 20,
           });
         });
 

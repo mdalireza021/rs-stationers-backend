@@ -36,7 +36,6 @@ import {
   ProductRepository,
 } from './product.repository.js';
 import { SeNameService } from './se-name.service.js';
-import { DiscountRepository } from '../discount/discount.repository.js';
 
 const productQuery = (
   query: AdminProductFilterQueryDto,
@@ -55,7 +54,6 @@ export class ProductAdminService {
     private readonly products: ProductRepository,
     private readonly categories: CategoryRepository,
     private readonly manufacturers: ManufacturerRepository,
-    private readonly discounts: DiscountRepository,
     private readonly seNames: SeNameService,
   ) {}
 
@@ -216,14 +214,13 @@ export class ProductAdminService {
 
   /**
    * Soft-deletes the product: it leaves the store, cart lines show it is no
-   * longer available, and discounts no longer list it.
+   * longer available.
    * @throws NotFoundException when there is no such product.
    */
   async delete(productId: number): Promise<void> {
     if (!(await this.products.softDelete(productId))) {
       throw notFound('product', productId);
     }
-    await this.discounts.removeTarget('productIds', productId);
   }
 
   /** @throws BadRequestException listing every problem with the product. */

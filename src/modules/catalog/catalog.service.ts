@@ -1,11 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { PageRequest } from '../../common/paging.js';
 import {
-  type DiscountCalculator,
-  discountedPrice,
-} from '../discount/discount-engine.js';
-import { DiscountService } from '../discount/discount.service.js';
-import {
   CATEGORY_NOT_FOUND_MESSAGE,
   FEATURED_PRODUCTS_LIMIT,
   MANUFACTURER_NOT_FOUND_MESSAGE,
@@ -84,7 +79,6 @@ export class CatalogService {
     private readonly manufacturers: ManufacturerRepository,
     private readonly categories: CategoryRepository,
     private readonly variants: ProductVariantResolver,
-    private readonly discounts: DiscountService,
   ) {}
 
   /** The visible categories as a tree, for the menu. */
@@ -170,16 +164,13 @@ export class CatalogService {
 
   /** The featured products, in display order, for the home page. */
   async featuredProducts(): Promise<ProductOverviewDto[]> {
-    const [page, discounts] = await Promise.all([
-      this.products.findCatalogPage(
-        { showOnHomepage: true },
-        {},
-        ProductSorting.Position,
-        { pageNumber: 1, pageSize: FEATURED_PRODUCTS_LIMIT },
-      ),
-      this.discounts.forAnyone(),
-    ]);
-    return page.items.map((product) => this.toOverview(product, discounts));
+    const page = await this.products.findCatalogPage(
+      { showOnHomepage: true },
+      {},
+      ProductSorting.Position,
+      { pageNumber: 1, pageSize: FEATURED_PRODUCTS_LIMIT },
+    );
+    return page.items.map((product) => this.toOverview(product));
   }
 
   private async productList(
@@ -196,10 +187,9 @@ export class CatalogService {
       pageNumber: query.PageNumber,
       pageSize: query.PageSize,
     };
-    const [page, options, discounts] = await Promise.all([
+    const [page, options] = await Promise.all([
       this.products.findCatalogPage(scope, filters, query.OrderBy, request),
       this.products.findFilterOptions(scope),
-      this.discounts.forAnyone(),
     ]);
     // A brand page needs no brand filter.
     const brandIds =
@@ -208,26 +198,15 @@ export class CatalogService {
 
     return {
       Products: toPagedProductsDto(page, request, (product) =>
-        this.toOverview(product, discounts),
+        this.toOverview(product),
       ),
       Filters: toCatalogFiltersDto(options, manufacturers),
     };
   }
 
-  /**
-   * A product in a list, at its lowest price less the discounts anyone gets.
-   * Prices for coupon codes and customer roles show on the product page and
-   * in the cart; price filters and sorting use the price before discounts.
-   */
-  private toOverview(
-    product: Product,
-    discounts: DiscountCalculator,
-  ): ProductOverviewDto {
-    const price = overviewPrice(product, this.variants);
-    return toProductOverviewDto(product, {
-      ...price,
-      ...discountedPrice(discounts, product, price.price, price.oldPrice),
-    });
+  /** A product in a list, at its lowest price. */
+  private toOverview(product: Product): ProductOverviewDto {
+    return toProductOverviewDto(product, overviewPrice(product, this.variants));
   }
 
   private respond<T>(data: T): {

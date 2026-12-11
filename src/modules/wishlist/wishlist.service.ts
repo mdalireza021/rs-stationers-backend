@@ -13,7 +13,6 @@ import {
 } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
-import { DiscountService } from '../discount/discount.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { CartOwner, Shopper } from '../shopping-cart/cart-owner.js';
 import type { CartResponseDto } from '../shopping-cart/dto/cart.dto.js';
@@ -78,14 +77,12 @@ export class WishlistService {
     private readonly variants: ProductVariantResolver,
     private readonly lists: ShoppingCartRepository,
     private readonly shoppingCart: ShoppingCartService,
-    private readonly discounts: DiscountService,
     private readonly transactions: TransactionRunner,
     private readonly settings: SettingsService,
   ) {}
 
   /**
-   * The shopper's wishlist, priced with their discounts and checked against
-   * today's products.
+   * The shopper's wishlist, priced and checked against today's products.
    */
   async getWishlist(shopper: Shopper): Promise<WishlistResponseDto> {
     return this.respond(await this.buildWishlist(shopper), '');
@@ -322,10 +319,9 @@ export class WishlistService {
    */
   private async buildWishlist(shopper: Shopper): Promise<WishlistDto> {
     const { owner } = shopper;
-    const [lines, totalShoppingCartProducts, discounts] = await Promise.all([
+    const [lines, totalShoppingCartProducts] = await Promise.all([
       this.lists.findByOwner(owner, WISHLIST),
       this.lists.countProducts(owner, CART),
-      this.discounts.forShopper(shopper),
     ]);
     const products = new Map(
       (
@@ -340,7 +336,7 @@ export class WishlistService {
       const resolution = product
         ? this.variants.resolve(product, line.attributes)
         : null;
-      return toWishlistItemDto(line, product, resolution, discounts.calculator);
+      return toWishlistItemDto(line, product, resolution);
     });
     return toWishlistDto(items, totalShoppingCartProducts);
   }

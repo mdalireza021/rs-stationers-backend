@@ -21,7 +21,6 @@ import {
 import { ProductRepository } from './product.repository.js';
 import type { Manufacturer } from './schemas/manufacturer.schema.js';
 import { SeNameService } from './se-name.service.js';
-import { DiscountRepository } from '../discount/discount.repository.js';
 
 /** Brand management for administrators. */
 @Injectable()
@@ -29,7 +28,6 @@ export class ManufacturerAdminService {
   constructor(
     private readonly manufacturers: ManufacturerRepository,
     private readonly products: ProductRepository,
-    private readonly discounts: DiscountRepository,
     private readonly seNames: SeNameService,
   ) {}
 
@@ -84,7 +82,7 @@ export class ManufacturerAdminService {
   }
 
   /**
-   * Soft-deletes the brand; products and discounts no longer list it.
+   * Soft-deletes the brand; products no longer list it.
    * @throws NotFoundException when there is no such brand.
    */
   async delete(manufacturerId: number): Promise<void> {
@@ -92,7 +90,6 @@ export class ManufacturerAdminService {
       throw notFound('manufacturer', manufacturerId);
     }
     await this.products.removeManufacturer(manufacturerId);
-    await this.discounts.removeTarget('manufacturerIds', manufacturerId);
   }
 
   /** `stored` is the brand being replaced; null for a new one. */

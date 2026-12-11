@@ -1,7 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { csvLines } from '../../../test/fixtures/csv.js';
 import { EXPORT_READ_LIMIT } from '../../common/csv/csv-export.js';
-import { DiscountRepository } from '../discount/discount.repository.js';
 import {
   bata,
   categories,
@@ -48,7 +47,6 @@ describe('ProductAdminService', () => {
     });
   };
 
-  const discounts = { removeTarget: vi.fn() };
   /** Keeps every seName, as when no other item uses it. */
   const seNames = { choose: vi.fn() };
 
@@ -69,7 +67,6 @@ describe('ProductAdminService', () => {
         { provide: ProductRepository, useValue: products },
         { provide: CategoryRepository, useValue: categoryRepository },
         { provide: ManufacturerRepository, useValue: manufacturers },
-        { provide: DiscountRepository, useValue: discounts },
         { provide: SeNameService, useValue: seNames },
       ],
     }).compile();
@@ -334,14 +331,12 @@ describe('ProductAdminService', () => {
 
     products.softDelete.mockResolvedValue(false);
     await expect(service.delete(9)).rejects.toMatchObject({ status: 404 });
-    expect(discounts.removeTarget).not.toHaveBeenCalled();
   });
 
-  it('deletes a product and takes it off the discounts', async () => {
+  it('deletes a product and removes it', async () => {
     products.softDelete.mockResolvedValue(true);
 
     await service.delete(1001);
     expect(products.softDelete).toHaveBeenCalledWith(1001);
-    expect(discounts.removeTarget).toHaveBeenCalledWith('productIds', 1001);
   });
 });

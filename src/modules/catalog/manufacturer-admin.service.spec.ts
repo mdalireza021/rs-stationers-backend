@@ -1,5 +1,4 @@
 import { Test } from '@nestjs/testing';
-import { DiscountRepository } from '../discount/discount.repository.js';
 import { matador } from '../../../test/fixtures/catalog.fixtures.js';
 import { DuplicateSeNameError } from './catalog.errors.js';
 import { ManufacturerAdminService } from './manufacturer-admin.service.js';
@@ -17,7 +16,6 @@ describe('ManufacturerAdminService', () => {
     softDelete: vi.fn(),
   };
   const products = { removeManufacturer: vi.fn() };
-  const discounts = { removeTarget: vi.fn() };
   /** Keeps every seName, as when no other item uses it. */
   const seNames = { choose: vi.fn() };
 
@@ -31,7 +29,6 @@ describe('ManufacturerAdminService', () => {
         ManufacturerAdminService,
         { provide: ManufacturerRepository, useValue: repository },
         { provide: ProductRepository, useValue: products },
-        { provide: DiscountRepository, useValue: discounts },
         { provide: SeNameService, useValue: seNames },
       ],
     }).compile();
@@ -118,11 +115,10 @@ describe('ManufacturerAdminService', () => {
     expect(repository.update).not.toHaveBeenCalled();
   });
 
-  it('deletes a brand and takes it off the products and discounts', async () => {
+  it('deletes a brand and takes it off the products', async () => {
     repository.softDelete.mockResolvedValue(true);
 
     await service.delete(6);
     expect(products.removeManufacturer).toHaveBeenCalledWith(6);
-    expect(discounts.removeTarget).toHaveBeenCalledWith('manufacturerIds', 6);
   });
 });
