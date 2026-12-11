@@ -173,10 +173,12 @@ describe('Admin coupons API', () => {
         totalUsageLimit: 100,
         perCustomerUsageLimit: 1,
         firstOrderOnly: true,
+        isPublic: true,
       });
 
       expect(created).toMatchObject({
         code: 'Eid25',
+        isPublic: true,
         status: 'DRAFT',
         discountValue: '10.00',
         // A date alone is the whole day in Dhaka.

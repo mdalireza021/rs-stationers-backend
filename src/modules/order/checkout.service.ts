@@ -20,6 +20,7 @@ import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import {
   addressValues,
+  defaultAddressIdOf,
   normalizeAddress,
   toAddressDraft,
 } from '../customer/customer-address.mapper.js';
@@ -319,7 +320,8 @@ export class CheckoutService {
     customer: Customer | null,
     addressId: number | null | undefined,
   ): Promise<ResolvedShipping | undefined> {
-    const wanted = addressId ?? customer?.defaultAddressId;
+    const wanted =
+      addressId ?? (customer ? defaultAddressIdOf(customer) : null);
     const saved = customer?.addresses?.find((a) => a.addressId === wanted);
     if (addressId && !saved) {
       throw new ShippingException(

@@ -43,7 +43,7 @@ const toBreakdown = ({
   // A coupon takes only variant lines, so its lines match these by position.
   Items: items.map((item, index) => ({
     VariantId: item.variantId ?? 0,
-    ProductId: item.productId,
+    ProductId: item.catalogProductId ?? 0,
     Quantity: item.quantity,
     LineSubTotal: item.subTotal,
     DiscountAmount: Number(coupon?.lines[index].discountAmount ?? 0),
