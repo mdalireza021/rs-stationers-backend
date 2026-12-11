@@ -1,3 +1,5 @@
+import { OrderStatus } from './order-status.js';
+import { PaymentStatus } from '../payment/payment-status.js';
 import { CouponRedemptionService } from '../coupon/coupon-redemption.service.js';
 import { CouponException } from '../coupon/coupon.errors.js';
 import { ConflictException, Injectable } from '@nestjs/common';
@@ -359,8 +361,15 @@ export class OrderProcessingService {
     const movesStock =
       change.releasesStock ||
       (action === OrderAction.Ship && variantLinesOf(order.items).length > 0);
+    // A coupon's use is spent once the order is paid and freed if it is
+    // cancelled, in the transaction that says so.
+    const paid =
+      change.state.paymentStatus === PaymentStatus.Paid &&
+      from.paymentStatus !== PaymentStatus.Paid;
+    const cancelled = change.state.orderStatus === OrderStatus.Cancelled;
+    const settlesCoupon = Boolean(order.coupon) && (paid || cancelled);
     const updated =
-      movesStock || emails.length > 0
+      movesStock || settlesCoupon || emails.length > 0
         ? await this.transactions.run(async (session) => {
             const saved = await this.orders.transition(
               order.orderId,
@@ -379,6 +388,13 @@ export class OrderProcessingService {
                 options.byCustomer ? order.customerId : null,
                 session,
               );
+            }
+            if (saved && settlesCoupon) {
+              if (cancelled) {
+                await this.coupons.release(session, order.orderId);
+              } else {
+                await this.coupons.redeem(session, order.orderId, now);
+              }
             }
             if (saved) await this.outbox.save(emails, session);
             return saved;

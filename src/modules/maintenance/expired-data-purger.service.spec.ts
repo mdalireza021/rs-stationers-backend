@@ -10,6 +10,7 @@ import {
   createTestDatabase,
   type TestDatabase,
 } from '../../database/testing/test-database.js';
+import { CouponRedemptionService } from '../coupon/coupon-redemption.service.js';
 import { EmailTemplate } from '../email/email-message.js';
 import { QueuedEmailRepository } from '../email/queued-email.repository.js';
 import { RateLimitStorage } from '../rate-limit/rate-limit.storage.js';
@@ -30,6 +31,7 @@ describe('ExpiredDataPurger', () => {
       testDb.db,
       new RateLimitStorage(testDb.db),
       tokens as never,
+      new CouponRedemptionService(testDb.db),
     );
   });
   afterAll(() => testDb.close());
@@ -149,6 +151,7 @@ describe('ExpiredDataPurger', () => {
       activityLog: 1,
       sentEmails: 1,
       pushHistory: 1,
+      couponReservations: 0,
     });
     expect(
       (await testDb.db.select().from(shoppingCartItems))
@@ -178,6 +181,7 @@ describe('ExpiredDataPurger', () => {
       activityLog: 0,
       sentEmails: 0,
       pushHistory: 0,
+      couponReservations: 0,
     });
   });
 });

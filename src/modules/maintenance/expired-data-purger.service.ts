@@ -10,6 +10,7 @@ import {
 } from '../../database/schema/system.js';
 import { ACTIVITY_LOG_RETENTION_SECONDS } from '../activity-log/schemas/activity-log.schema.js';
 import { CustomerTokenService } from '../auth/customer-token.service.js';
+import { CouponRedemptionService } from '../coupon/coupon-redemption.service.js';
 import { SENT_EMAIL_RETENTION_SECONDS } from '../email/schemas/queued-email.schema.js';
 import { PUSH_HISTORY_RETENTION_SECONDS } from '../push/schemas/push.schema.js';
 import { RateLimitStorage } from '../rate-limit/rate-limit.storage.js';
@@ -23,6 +24,8 @@ export interface PurgeResult {
   activityLog: number;
   sentEmails: number;
   pushHistory: number;
+  /** Lapsed coupon reservations, marked `EXPIRED` rather than deleted. */
+  couponReservations: number;
 }
 
 /**
@@ -37,12 +40,14 @@ export class ExpiredDataPurger {
     @Inject(DATABASE) private readonly db: Database,
     private readonly rateLimits: RateLimitStorage,
     private readonly tokens: CustomerTokenService,
+    private readonly coupons: CouponRedemptionService,
   ) {}
 
   async purge(now: Date = new Date()): Promise<PurgeResult> {
     const ago = (seconds: number) => new Date(now.getTime() - seconds * 1000);
     const count = async (deleted: Promise<unknown[]>) => (await deleted).length;
     return {
+      couponReservations: await this.coupons.expireOverdue(now),
       rateLimits: await this.rateLimits.deleteExpired(now),
       revokedTokens: await this.tokens.deleteExpired(now),
       guestCartLines: await count(

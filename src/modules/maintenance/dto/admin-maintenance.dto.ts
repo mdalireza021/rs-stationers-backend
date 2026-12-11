@@ -201,6 +201,12 @@ export class PurgeResultDto {
     description: 'Push history entries past their retention (90 days).',
   })
   pushHistory: number;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Lapsed coupon reservations marked as expired (not deleted).',
+  })
+  couponReservations: number;
 }
 
 export class PurgeResponseDto extends ApiSuccessResponseDto<PurgeResultDto> {

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
+import { CouponModule } from '../coupon/coupon.module.js';
 import { CronSecretGuard } from '../../common/guards/cron-secret.guard.js';
 import { ShoppingCartDataModule } from '../shopping-cart/shopping-cart-data.module.js';
 import { AdminMaintenanceController } from './admin-maintenance.controller.js';
@@ -14,6 +15,8 @@ import { MaintenanceService } from './maintenance.service.js';
     ShoppingCartDataModule,
     // Revoked tokens expire with the token.
     AuthModule,
+    // Lapsed coupon reservations.
+    CouponModule,
   ],
   controllers: [AdminMaintenanceController, PurgeJobsController],
   providers: [

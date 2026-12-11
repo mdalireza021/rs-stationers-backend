@@ -1,3 +1,4 @@
+import type { Order } from './schemas/order.schema.js';
 import {
   ConflictException,
   UnprocessableEntityException,
@@ -625,6 +626,47 @@ describe('OrderProcessingService', () => {
         }),
         session,
       );
+    });
+  });
+
+  describe('apply with a coupon', () => {
+    const coupon = { couponId: 'c' } as NonNullable<Order['coupon']>;
+    const run = async (change: Partial<Order>, action: OrderAction) => {
+      const order = placedOrder({ coupon, ...change });
+      emailOff();
+      orders.transition.mockResolvedValue(order);
+      await service.apply(order, action, { byCustomer: false }, now);
+    };
+
+    it.each<[string, Partial<Order>, OrderAction]>([
+      [
+        'cash is collected on delivery',
+        {
+          orderStatus: OrderStatus.Processing,
+          shippingStatus: ShippingStatus.Shipped,
+        },
+        OrderAction.Deliver,
+      ],
+      ['the store marks it paid', {}, OrderAction.MarkPaid],
+    ])('redeems it when %s', async (_when, change, action) => {
+      await run(change, action);
+
+      expect(coupons.redeem).toHaveBeenCalledWith(session, 7, now);
+      expect(coupons.release).not.toHaveBeenCalled();
+    });
+
+    it('releases it when the order is cancelled', async () => {
+      await run({}, OrderAction.Cancel);
+
+      expect(coupons.release).toHaveBeenCalledWith(session, 7);
+      expect(coupons.redeem).not.toHaveBeenCalled();
+    });
+
+    it('leaves it reserved while neither happens', async () => {
+      await run({}, OrderAction.Confirm);
+
+      expect(coupons.redeem).not.toHaveBeenCalled();
+      expect(coupons.release).not.toHaveBeenCalled();
     });
   });
 });
