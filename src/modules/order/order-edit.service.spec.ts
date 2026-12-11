@@ -21,10 +21,7 @@ import {
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
-import { CustomerRepository } from '../customer/customer.repository.js';
 import { DirectoryService } from '../directory/directory.service.js';
-import { DiscountCalculator } from '../discount/discount-engine.js';
-import { DiscountService } from '../discount/discount.service.js';
 import { PaymentStatus } from '../payment/payment-status.js';
 import { ShippingResolverService } from '../shipping/shipping-resolver.service.js';
 import {
@@ -70,8 +67,6 @@ describe('OrderEditService', () => {
     reserveStock: vi.fn(),
     releaseStock: vi.fn(),
   };
-  const discounts = { forOrderEdit: vi.fn() };
-  const customers = { findByCustomerId: vi.fn() };
   const shipping = { resolve: vi.fn() };
   const directory = { names: vi.fn(), addressChoices: vi.fn() };
   const transactions = {
@@ -90,11 +85,6 @@ describe('OrderEditService', () => {
       eraser(),
     ]);
     products.reserveStock.mockResolvedValue(true);
-    discounts.forOrderEdit.mockResolvedValue(DiscountCalculator.NONE);
-    customers.findByCustomerId.mockResolvedValue({
-      customerId: 5,
-      roles: ['Registered'],
-    });
     directory.names.mockResolvedValue({
       districts: new Map([[14, 'Dhaka']]),
       cities: new Map([[6, 'Mirpur']]),
@@ -111,8 +101,6 @@ describe('OrderEditService', () => {
         ProductVariantResolver,
         { provide: OrderRepository, useValue: orders },
         { provide: ProductRepository, useValue: products },
-        { provide: DiscountService, useValue: discounts },
-        { provide: CustomerRepository, useValue: customers },
         { provide: ShippingResolverService, useValue: shipping },
         { provide: DirectoryService, useValue: directory },
         { provide: TransactionRunner, useValue: transactions },
@@ -145,10 +133,6 @@ describe('OrderEditService', () => {
         now,
       );
 
-      expect(discounts.forOrderEdit).toHaveBeenCalledWith(
-        { customerId: 5, roles: ['Registered'] },
-        now,
-      );
       const [orderId, at, fields, notes, inSession] =
         orders.applyEdit.mock.calls[0];
       expect([orderId, at, inSession]).toEqual([7, read, session]);
@@ -430,7 +414,6 @@ describe('OrderEditService', () => {
       now,
     );
 
-    expect(discounts.forOrderEdit).not.toHaveBeenCalled();
     expect(products.releaseStock).toHaveBeenCalledTimes(2);
   });
 });

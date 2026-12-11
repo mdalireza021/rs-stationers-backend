@@ -2,7 +2,6 @@ import { Test } from '@nestjs/testing';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { notebook, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
 import { ProductRepository } from '../catalog/product.repository.js';
-import { DiscountService } from '../discount/discount.service.js';
 import { CartMigrationService } from './cart-migration.service.js';
 import type { CartOwner } from './cart-owner.js';
 import {
@@ -53,7 +52,6 @@ describe('CartMigrationService', () => {
     mergeLine: vi.fn(),
   };
   const products = { findPublishedByIds: vi.fn() };
-  const discounts = { mergeCoupons: vi.fn() };
   let transactionCount = 0;
   const transactions = {
     run: vi.fn((work: (session: FakeSession) => Promise<unknown>) =>
@@ -78,7 +76,6 @@ describe('CartMigrationService', () => {
     );
     cart.mergeLine.mockResolvedValue(1);
     products.findPublishedByIds.mockResolvedValue([sneaker(), notebook()]);
-    discounts.mergeCoupons.mockResolvedValue(undefined);
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -86,7 +83,6 @@ describe('CartMigrationService', () => {
         CartMigrationService,
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: ProductRepository, useValue: products },
-        { provide: DiscountService, useValue: discounts },
         { provide: TransactionRunner, useValue: transactions },
       ],
     }).compile();
@@ -156,7 +152,6 @@ describe('CartMigrationService', () => {
     // The failed transaction is rolled back, giving its line back to the guest.
     expect(cart.takeLine).toHaveBeenCalledTimes(3);
     expect(transactions.run).toHaveBeenCalledTimes(3);
-    expect(discounts.mergeCoupons).not.toHaveBeenCalled();
   });
 
   it('does nothing for an empty guest cart and wishlist', async () => {
@@ -166,11 +161,6 @@ describe('CartMigrationService', () => {
     expect(cart.findByOwner).toHaveBeenCalledTimes(2);
     expect(products.findPublishedByIds).not.toHaveBeenCalled();
     expect(transactions.run).not.toHaveBeenCalled();
-  });
-
-  it("moves the guest's coupon codes too", async () => {
-    await service.migrate(guest, customer, now);
-    expect(discounts.mergeCoupons).toHaveBeenCalledWith(guest, customer, now);
   });
 
   it('does nothing when both carts are the same', async () => {

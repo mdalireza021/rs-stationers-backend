@@ -17,7 +17,7 @@ import { ShoppingCartRepository } from './shopping-cart.repository.js';
     // For the products' maximum quantities when merging.
     CatalogModule,
     CatalogLinesModule,
-    // Coupon codes move with the cart, and go with it.
+    // A cart's stored state goes with it.
     DiscountDataModule,
   ],
   providers: [
