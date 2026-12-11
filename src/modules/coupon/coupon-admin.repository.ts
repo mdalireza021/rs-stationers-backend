@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   and,
+  type AnyColumn,
   asc,
   count,
   desc,
@@ -22,16 +23,23 @@ import {
   couponCategories,
   couponCustomers,
   couponProducts,
+  couponRedemptionItems,
   couponRedemptions,
+  type CouponRedemptionStatus,
   coupons,
 } from '../../database/schema/coupon.js';
 import { customers } from '../../database/schema/customer.js';
+import { orders } from '../../database/schema/order.js';
 import {
   catalogCategories,
   catalogProducts,
+  catalogProductVariants,
 } from '../../database/schema/product-catalog.js';
 import type { Transaction } from '../../database/transaction-runner.js';
-import type { CouponListQueryDto } from './dto/admin-coupon.dto.js';
+import type {
+  CouponListQueryDto,
+  RedemptionListQueryDto,
+} from './dto/admin-coupon.dto.js';
 
 type Executor = Database | Transaction;
 type CouponRow = typeof coupons.$inferSelect;
@@ -273,6 +281,129 @@ export class CouponAdminRepository {
     executor: Executor,
   ): Promise<void> {
     await executor.update(coupons).set(change).where(eq(coupons.id, id));
+  }
+
+  /** The coupon's uses, newest first, with their order, customer and lines. */
+  async redemptions(couponId: string, query: RedemptionListQueryDto) {
+    const r = couponRedemptions;
+    const where = and(
+      eq(r.couponId, couponId),
+      query.status && eq(r.status, query.status),
+    );
+    const rows = await this.db
+      .select({
+        redemption: r,
+        orderNumber: orders.customOrderNumber,
+        orderTotal: orders.orderTotal,
+        first: customers.firstName,
+        last: customers.lastName,
+        email: customers.email,
+      })
+      .from(r)
+      .innerJoin(orders, eq(orders.orderId, r.orderId))
+      .innerJoin(customers, eq(customers.customerId, r.customerId))
+      .where(where)
+      .orderBy(desc(r.reservedAt), desc(r.id))
+      .limit(query.pageSize)
+      .offset(skipOf(query));
+    const [{ totalCount }] = await this.db
+      .select({ totalCount: count() })
+      .from(r)
+      .where(where);
+
+    const i = couponRedemptionItems;
+    const lines =
+      rows.length === 0
+        ? []
+        : await this.db
+            .select({
+              redemptionId: i.redemptionId,
+              lineNumber: i.lineNumber,
+              productId: catalogProducts.code,
+              variantId: catalogProductVariants.code,
+              quantity: i.quantity,
+              lineSubtotal: i.lineSubtotal,
+              discountAmount: i.discountAmount,
+            })
+            .from(i)
+            .innerJoin(catalogProducts, eq(catalogProducts.id, i.productId))
+            .innerJoin(
+              catalogProductVariants,
+              eq(catalogProductVariants.id, i.variantId),
+            )
+            .where(
+              inArray(
+                i.redemptionId,
+                rows.map((row) => row.redemption.id),
+              ),
+            )
+            .orderBy(asc(i.lineNumber));
+
+    return {
+      totalCount,
+      items: rows.map(({ redemption, first, last, email, ...order }) => ({
+        ...order,
+        redemption,
+        customer: {
+          id: redemption.customerId,
+          name: fullName(first, last),
+          email,
+        },
+        lines: lines
+          .filter((line) => line.redemptionId === redemption.id)
+          .map((line) => ({
+            lineNumber: line.lineNumber,
+            productId: line.productId,
+            variantId: line.variantId,
+            quantity: line.quantity,
+            lineSubtotal: line.lineSubtotal,
+            discountAmount: line.discountAmount,
+          })),
+      })),
+    };
+  }
+
+  /** Counts and sums of the coupon's uses. */
+  async statistics(couponId: string) {
+    const r = couponRedemptions;
+    const ofStatus = (status: CouponRedemptionStatus) =>
+      sql<number>`count(*) filter (where ${r.status} = ${status})`.mapWith(
+        Number,
+      );
+    const total = (column: AnyColumn, condition: SQL) =>
+      sql<string>`coalesce(sum(${column}) filter (where ${condition}), 0)::numeric(14,2)::text`;
+    const redeemed = sql`${r.status} = 'REDEEMED'`;
+    const reserved = sql`${activeUse} and ${r.status} = 'RESERVED'`;
+    const [row] = await this.db
+      .select({
+        reserved: ofStatus('RESERVED'),
+        redeemed: ofStatus('REDEEMED'),
+        released: ofStatus('RELEASED'),
+        expired: ofStatus('EXPIRED'),
+        usageCount: sql<number>`count(*) filter (where ${activeUse})`.mapWith(
+          Number,
+        ),
+        customerCount:
+          sql<number>`count(distinct ${r.customerId}) filter (where ${activeUse})`.mapWith(
+            Number,
+          ),
+        redeemedDiscountTotal: total(r.discountAmount, redeemed),
+        redeemedShippingDiscountTotal: total(
+          r.shippingDiscountAmount,
+          redeemed,
+        ),
+        reservedDiscountTotal: total(r.discountAmount, reserved),
+        reservedShippingDiscountTotal: total(
+          r.shippingDiscountAmount,
+          reserved,
+        ),
+        lastRedeemedAt: sql<Date | null>`max(${r.redeemedAt})`.mapWith(
+          r.redeemedAt,
+        ),
+      })
+      .from(r)
+      .where(eq(r.couponId, couponId));
+    return row;
   }
 
   /** Replaces the coupon's three lists. */

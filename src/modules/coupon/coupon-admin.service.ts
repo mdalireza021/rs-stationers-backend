@@ -16,9 +16,12 @@ import type {
   CouponDetailsDto,
   CouponListQueryDto,
   CouponPageDto,
+  CouponStatisticsDto,
   CouponStatusDto,
   CouponSummaryDto,
   CreateCouponDto,
+  RedemptionListQueryDto,
+  RedemptionPageDto,
   UpdateCouponDto,
 } from './dto/admin-coupon.dto.js';
 
@@ -93,8 +96,7 @@ export class CouponAdminService {
   }
 
   async get(id: string): Promise<CouponDetailsDto> {
-    const coupon = await this.coupons.findById(id);
-    if (!coupon) throw notFound(id);
+    const coupon = await this.require(id);
     const { products, categories, customers } = await this.coupons.targets(id);
     const named = ({ id, name }: { id: number; name: string }) => ({
       id,
@@ -116,6 +118,59 @@ export class CouponAdminService {
       updatedBy: coupon.updatedBy,
       archivedAt: coupon.deletedAt,
     };
+  }
+
+  async redemptions(
+    id: string,
+    query: RedemptionListQueryDto,
+  ): Promise<RedemptionPageDto> {
+    await this.require(id);
+    const { items, totalCount } = await this.coupons.redemptions(id, query);
+    const { pageNumber, pageSize } = query;
+    return {
+      items: items.map(
+        ({ redemption: r, customer, lines, orderNumber, orderTotal }) => ({
+          id: r.id,
+          orderId: r.orderId,
+          orderNumber,
+          orderTotal,
+          customer,
+          status: r.status,
+          couponCode: r.couponCodeSnapshot,
+          discountType: r.discountTypeSnapshot,
+          discountAmount: r.discountAmount,
+          shippingDiscountAmount: r.shippingDiscountAmount,
+          currency: r.currency,
+          reservedAt: r.reservedAt,
+          redeemedAt: r.redeemedAt,
+          expiresAt: r.expiresAt,
+          lines,
+        }),
+      ),
+      pageNumber,
+      pageSize,
+      totalCount,
+      totalPages: totalPages(totalCount, pageSize),
+    };
+  }
+
+  async statistics(id: string): Promise<CouponStatisticsDto> {
+    const { totalUsageLimit } = await this.require(id);
+    const statistics = await this.coupons.statistics(id);
+    return {
+      ...statistics,
+      totalUsageLimit,
+      remainingUses:
+        totalUsageLimit === null
+          ? null
+          : Math.max(0, totalUsageLimit - statistics.usageCount),
+    };
+  }
+
+  private async require(id: string): Promise<Stored> {
+    const coupon = await this.coupons.findById(id);
+    if (!coupon) throw notFound(id);
+    return coupon;
   }
 
   async create(

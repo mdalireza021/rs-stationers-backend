@@ -33,8 +33,13 @@ import {
   CouponPageDto,
   CouponPageResponseDto,
   CouponResponseDto,
+  CouponStatisticsDto,
+  CouponStatisticsResponseDto,
   CouponStatusDto,
   CreateCouponDto,
+  RedemptionListQueryDto,
+  RedemptionPageDto,
+  RedemptionPageResponseDto,
   UpdateCouponDto,
 } from './dto/admin-coupon.dto.js';
 
@@ -90,6 +95,33 @@ export class AdminCouponsController {
   @ApiNotFoundResponse(NOT_FOUND)
   get(@Param('id', ParseUUIDPipe) id: string): Promise<CouponDetailsDto> {
     return this.coupons.get(id);
+  }
+
+  @Get(':id/redemptions')
+  @ResponseMessage('Coupon redemptions')
+  @ApiOperation({
+    summary: "List a coupon's redemptions",
+    description: `${NOTE} Newest first.`,
+  })
+  @ApiOkResponse({ type: RedemptionPageResponseDto })
+  @ApiBadRequestResponse(BAD_REQUEST)
+  @ApiNotFoundResponse(NOT_FOUND)
+  redemptions(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: RedemptionListQueryDto,
+  ): Promise<RedemptionPageDto> {
+    return this.coupons.redemptions(id, query);
+  }
+
+  @Get(':id/statistics')
+  @ResponseMessage('Coupon statistics')
+  @ApiOperation({ summary: "Get a coupon's use", description: NOTE })
+  @ApiOkResponse({ type: CouponStatisticsResponseDto })
+  @ApiNotFoundResponse(NOT_FOUND)
+  statistics(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<CouponStatisticsDto> {
+    return this.coupons.statistics(id);
   }
 
   @Patch(':id')

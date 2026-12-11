@@ -345,3 +345,67 @@ export class CouponPageResponseDto extends ApiSuccessResponseDto<CouponPageDto> 
 export class CouponResponseDto extends ApiSuccessResponseDto<CouponDetailsDto> {
   @ApiProperty({ type: () => CouponDetailsDto }) data: CouponDetailsDto;
 }
+
+export class RedemptionLineDto {
+  @ApiProperty({ description: "The line's index in the order's items." })
+  lineNumber: number;
+  @ApiProperty() productId: number;
+  @ApiProperty() variantId: number;
+  @ApiProperty() quantity: number;
+  @ApiProperty({ example: '200.00' }) lineSubtotal: string;
+  @ApiProperty({ example: '20.00' }) discountAmount: string;
+}
+
+export class RedemptionDto {
+  @ApiProperty({ format: 'uuid' }) id: string;
+  @ApiProperty() orderId: number;
+  @ApiProperty({ example: 'RS-000001' }) orderNumber: string;
+  @ApiProperty({ description: 'What the order costs, in taka.' })
+  orderTotal: number;
+  @ApiProperty({ type: () => CouponCustomerDto }) customer: CouponCustomerDto;
+  @ApiProperty({ enum: COUPON_REDEMPTION_STATUSES })
+  status: CouponRedemptionStatus;
+  @ApiProperty({ description: 'The code when the order was placed.' })
+  couponCode: string;
+  @ApiProperty({ enum: COUPON_DISCOUNT_TYPES })
+  discountType: CouponDiscountType;
+  @ApiProperty({ example: '45.05' }) discountAmount: string;
+  @ApiProperty({ example: '0.00' }) shippingDiscountAmount: string;
+  @ApiProperty({ example: 'BDT' }) currency: string;
+  @ApiProperty() reservedAt: Date;
+  @ApiProperty({ type: Date, nullable: true }) redeemedAt: Date | null;
+  @ApiProperty({ type: Date, nullable: true }) expiresAt: Date | null;
+  @ApiProperty({ type: () => [RedemptionLineDto] }) lines: RedemptionLineDto[];
+}
+
+export class RedemptionPageDto extends PageDto {
+  @ApiProperty({ type: () => [RedemptionDto] }) items: RedemptionDto[];
+}
+
+export class CouponStatisticsDto {
+  @ApiProperty() reserved: number;
+  @ApiProperty() redeemed: number;
+  @ApiProperty() released: number;
+  @ApiProperty() expired: number;
+  @ApiProperty({ description: 'Uses counted against the limits now.' })
+  usageCount: number;
+  @ApiProperty({ type: Number, nullable: true })
+  totalUsageLimit: number | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'Null: no limit.' })
+  remainingUses: number | null;
+  @ApiProperty({ description: 'Distinct customers among the current uses.' })
+  customerCount: number;
+  @ApiProperty({ example: '90.10' }) redeemedDiscountTotal: string;
+  @ApiProperty({ example: '60.00' }) redeemedShippingDiscountTotal: string;
+  @ApiProperty({ example: '45.05' }) reservedDiscountTotal: string;
+  @ApiProperty({ example: '0.00' }) reservedShippingDiscountTotal: string;
+  @ApiProperty({ type: Date, nullable: true }) lastRedeemedAt: Date | null;
+}
+
+export class RedemptionPageResponseDto extends ApiSuccessResponseDto<RedemptionPageDto> {
+  @ApiProperty({ type: () => RedemptionPageDto }) data: RedemptionPageDto;
+}
+
+export class CouponStatisticsResponseDto extends ApiSuccessResponseDto<CouponStatisticsDto> {
+  @ApiProperty({ type: () => CouponStatisticsDto }) data: CouponStatisticsDto;
+}
