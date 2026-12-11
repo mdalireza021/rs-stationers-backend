@@ -8,7 +8,6 @@ import {
   productCombinations,
   products,
 } from '../database/schema/catalog.js';
-import { discounts } from '../database/schema/discount.js';
 import { shippingMethods } from '../database/schema/shipping.js';
 import {
   createTestDatabase,
@@ -38,18 +37,13 @@ describe('applySeed', () => {
       (await db.select().from(products)).map((p) => p.productId).sort(),
     ).toEqual([1001, 1002, 1003]);
     expect((await db.select().from(shippingMethods)).length).toBe(2);
-    expect((await db.select().from(discounts)).length).toBe(3);
     const sneaker = await new ProductRepository(db, ids).findById(1001);
     expect(sneaker?.combinations.length).toBeGreaterThan(0);
     expect(sneaker?.combinations.every((c) => c.attributesKey.length > 0)).toBe(
       true,
     );
 
-    // The store runs: a discount is used, a combination sold, a new id handed out.
-    await db
-      .update(discounts)
-      .set({ usageCount: 7 })
-      .where(eq(discounts.discountId, 1));
+    // The store runs: a combination sold, a new id handed out.
     await db
       .update(productCombinations)
       .set({ stockQuantity: 1 })
@@ -59,10 +53,6 @@ describe('applySeed', () => {
     await applySeed(db, ids, logger);
     expect((await db.select().from(products)).length).toBe(3);
     expect((await db.select().from(shippingMethods)).length).toBe(2);
-    expect(
-      (await db.select().from(discounts).where(eq(discounts.discountId, 1)))[0]
-        .usageCount,
-    ).toBe(7);
     // The seed's own stock is written back (a seed is for an empty store).
     const again = await new ProductRepository(db, ids).findById(1001);
     expect(again?.combinations.some((c) => c.stockQuantity > 1)).toBe(true);

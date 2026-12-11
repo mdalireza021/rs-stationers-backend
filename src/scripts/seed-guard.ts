@@ -66,7 +66,7 @@ export function seedRefusal(
   flags: SeedFlags,
 ): string | null {
   const overwrites =
-    'it would overwrite products 1001-1003, categories 1-4, brands 1-2, shipping methods 1-2 and their rates, and discounts 1-3';
+    'it would overwrite products 1001-1003, categories 1-4, brands 1-2, and shipping methods 1-2 and their rates';
   if (target.hasOrders) {
     return `Refusing to seed a database that has orders: ${overwrites}. Seed an empty database instead.`;
   }

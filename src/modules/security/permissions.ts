@@ -13,7 +13,6 @@ export enum Permission {
   ManageCatalog = 'ManageCatalog',
   ManageOrders = 'ManageOrders',
   ManageCustomers = 'ManageCustomers',
-  ManageDiscounts = 'ManageDiscounts',
   ManageShipping = 'ManageShipping',
   ManageSettings = 'ManageSettings',
   ManageMessageQueue = 'ManageMessageQueue',

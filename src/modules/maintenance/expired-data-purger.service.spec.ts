@@ -65,19 +65,16 @@ describe('ExpiredDataPurger', () => {
       {
         ownerKey: 'guest:old',
         customerId: null,
-        couponCodes: ['A'],
         expiresAt: day(-1),
       },
       {
         ownerKey: 'guest:fresh',
         customerId: null,
-        couponCodes: ['A'],
         expiresAt: day(5),
       },
       {
         ownerKey: 'customer:1',
         customerId: 1,
-        couponCodes: ['A'],
         expiresAt: null,
       },
     ]);

@@ -5,7 +5,6 @@ export * from './content.js';
 export * from './counters.js';
 export * from './customer.js';
 export * from './directory.js';
-export * from './discount.js';
 export * from './email.js';
 export * from './order.js';
 export * from './shipping.js';

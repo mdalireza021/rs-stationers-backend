@@ -22,7 +22,6 @@ import { MobileApiModule } from './modules/mobile-api/mobile-api.module.js';
 import { PushModule } from './modules/push/push.module.js';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
 import { DirectoryModule } from './modules/directory/directory.module.js';
-import { DiscountModule } from './modules/discount/discount.module.js';
 import { EmailModule } from './modules/email/email.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { HomeModule } from './modules/home/home.module.js';
@@ -71,7 +70,6 @@ import { TopicModule } from './modules/topic/topic.module.js';
     SettingsModule,
     ShippingModule,
     OrderModule,
-    DiscountModule,
     EmailModule,
     PicturesModule,
     DirectoryAdminModule,

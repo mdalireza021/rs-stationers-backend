@@ -14,8 +14,6 @@ const UNIQUE_INDEXES = [
   'customers_email_uq',
   'customers_phone_uq',
   'customers_recovery_token_uq',
-  'discounts_coupon_code_uq',
-  'discount_usage_discount_order_uq',
   'districts_name_uq',
   'cities_district_name_uq',
   'shipping_rates_scope_uq',

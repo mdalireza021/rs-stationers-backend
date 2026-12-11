@@ -119,7 +119,7 @@ export const ORDER_TOKENS: readonly TokenSpec[] = [
   {
     name: 'Order.Products',
     description:
-      'A table of the items, the subtotal, discounts, shipping, fees and the total. Body only.',
+      'A table of the items, the subtotal, discounts if any, shipping, fees and the total. Body only.',
     example: {
       html: emailTable(
         [

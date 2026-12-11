@@ -130,20 +130,7 @@ import {
   Order,
   type OrderNote,
 } from '../src/modules/order/schemas/order.schema.js';
-import {
-  CartStateRepository,
-  CouponCodeAdded,
-} from '../src/modules/discount/cart-state.repository.js';
-import { DiscountLimitation } from '../src/modules/discount/discount-type.js';
-import { DiscountUsageRepository } from '../src/modules/discount/discount-usage.repository.js';
-import {
-  type DiscountInput,
-  type DiscountQuery,
-  DiscountRepository,
-  DuplicateCouponCodeError,
-} from '../src/modules/discount/discount.repository.js';
-import { DiscountUsage } from '../src/modules/discount/schemas/discount-usage.schema.js';
-import { Discount } from '../src/modules/discount/schemas/discount.schema.js';
+import { CartStateRepository } from '../src/modules/shopping-cart/cart-state.repository.js';
 import type {
   DistrictMapping,
   ShippingMethod,
@@ -2131,286 +2118,13 @@ class InMemoryOrderRepository implements PublicApi<OrderRepository> {
   }
 }
 
-/** Mirrors `DiscountRepository`, with its coupon code index and usage counts. */
-class InMemoryDiscountRepository implements PublicApi<DiscountRepository> {
-  private discounts = new Map<number, Discount>();
-  private lastId = 0;
-
-  clear(): void {
-    this.discounts.clear();
-    this.lastId = 0;
-  }
-
-  /** Stores a discount as it is, e.g. one from the fixtures. */
-  put(discount: Discount): void {
-    this.discounts.set(discount.discountId, structuredClone(discount));
-    this.lastId = Math.max(this.lastId, discount.discountId);
-  }
-
-  /** The stored discount, e.g. to read its usage count. */
-  get(discountId: number): Discount | undefined {
-    const discount = this.discounts.get(discountId);
-    return discount && structuredClone(discount);
-  }
-
-  findCurrent(now: Date): Promise<Discount[]> {
-    return this.found(
-      (d) =>
-        d.active &&
-        (d.startDate === null || d.startDate <= now) &&
-        (d.endDate === null || d.endDate >= now),
-    );
-  }
-
-  findByCouponCodes(couponCodes: readonly string[]): Promise<Discount[]> {
-    return this.found(
-      (d) => d.couponCode !== null && couponCodes.includes(d.couponCode),
-    );
-  }
-
-  findByIds(discountIds: readonly number[]): Promise<Discount[]> {
-    return this.found((d) => discountIds.includes(d.discountId));
-  }
-
-  findById(discountId: number): Promise<Discount | null> {
-    return Promise.resolve(this.get(discountId) ?? null);
-  }
-
-  /** Newest first, as `{ discountId: -1 }`. */
-  findPage(query: DiscountQuery, page: PageRequest): Promise<Page<Discount>> {
-    const text = query.q?.toLowerCase();
-    const found = [...this.discounts.values()]
-      .filter(
-        (d) =>
-          (query.discountType === undefined ||
-            d.discountType === query.discountType) &&
-          (query.active === undefined || d.active === query.active) &&
-          (!text ||
-            [d.name, d.couponCode].some((value) =>
-              value?.toLowerCase().includes(text),
-            )),
-      )
-      .sort((a, b) => b.discountId - a.discountId);
-    const start = (page.pageNumber - 1) * page.pageSize;
-    return Promise.resolve({
-      items: structuredClone(found.slice(start, start + page.pageSize)),
-      totalCount: found.length,
-    });
-  }
-
-  create(input: DiscountInput): Promise<Discount> {
-    this.checkCouponCode(input, null);
-    const now = new Date();
-    const discount: Discount = {
-      ...structuredClone(input),
-      discountId: ++this.lastId,
-      usageCount: 0,
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.discounts.set(discount.discountId, discount);
-    return Promise.resolve(structuredClone(discount));
-  }
-
-  update(discountId: number, input: DiscountInput): Promise<Discount | null> {
-    const stored = this.discounts.get(discountId);
-    if (!stored) return Promise.resolve(null);
-    this.checkCouponCode(input, discountId);
-    Object.assign(stored, structuredClone(input), { updatedAt: new Date() });
-    return this.findById(discountId);
-  }
-
-  delete(discountId: number): Promise<boolean> {
-    return Promise.resolve(this.discounts.delete(discountId));
-  }
-
-  takeUse(discountId: number): Promise<boolean> {
-    const discount = this.discounts.get(discountId);
-    if (
-      !discount?.active ||
-      (discount.discountLimitation === DiscountLimitation.NTimesOnly &&
-        discount.usageCount >= discount.limitationTimes)
-    ) {
-      return Promise.resolve(false);
-    }
-    discount.usageCount++;
-    return Promise.resolve(true);
-  }
-
-  removeTarget(
-    field: 'productIds' | 'categoryIds' | 'manufacturerIds',
-    id: number,
-  ): Promise<void> {
-    for (const discount of this.discounts.values()) {
-      discount[field] = discount[field].filter((target) => target !== id);
-    }
-    return Promise.resolve();
-  }
-
-  giveBackUses(
-    discountIds: readonly number[],
-    _session: unknown,
-    { onlyIfLimited = false }: { onlyIfLimited?: boolean } = {},
-  ): Promise<void> {
-    for (const discountId of new Set(discountIds)) {
-      const discount = this.discounts.get(discountId);
-      if (
-        discount &&
-        (!onlyIfLimited ||
-          discount.discountLimitation !== DiscountLimitation.Unlimited) &&
-        discount.usageCount > 0
-      ) {
-        discount.usageCount--;
-      }
-    }
-    return Promise.resolve();
-  }
-
-  private found(matches: (discount: Discount) => boolean): Promise<Discount[]> {
-    return Promise.resolve(
-      structuredClone(
-        [...this.discounts.values()]
-          .filter(matches)
-          .sort((a, b) => a.discountId - b.discountId),
-      ),
-    );
-  }
-
-  /** The unique index on `couponCode`. */
-  private checkCouponCode(input: DiscountInput, discountId: number | null) {
-    if (
-      input.couponCode !== null &&
-      [...this.discounts.values()].some(
-        (d) => d.couponCode === input.couponCode && d.discountId !== discountId,
-      )
-    ) {
-      throw new DuplicateCouponCodeError(input.couponCode);
-    }
-  }
-}
-
-class InMemoryDiscountUsageRepository implements PublicApi<DiscountUsageRepository> {
-  private usages: DiscountUsage[] = [];
-
-  clear(): void {
-    this.usages = [];
-  }
-
-  all(): DiscountUsage[] {
-    return structuredClone(this.usages);
-  }
-
-  countByCustomer(
-    discountIds: readonly number[],
-    customerId: number,
-  ): Promise<Map<number, number>> {
-    return Promise.resolve(
-      this.count(
-        (u) =>
-          discountIds.includes(u.discountId) && u.customerId === customerId,
-      ),
-    );
-  }
-
-  countByDiscount(
-    discountIds: readonly number[],
-  ): Promise<Map<number, number>> {
-    return Promise.resolve(
-      this.count((u) => discountIds.includes(u.discountId)),
-    );
-  }
-
-  create(usages: readonly DiscountUsage[]): Promise<void> {
-    this.usages.push(...structuredClone(usages));
-    return Promise.resolve();
-  }
-
-  deleteByOrder(orderId: number): Promise<DiscountUsage[]> {
-    const removed = this.usages.filter((u) => u.orderId === orderId);
-    this.usages = this.usages.filter((u) => u.orderId !== orderId);
-    return Promise.resolve(removed);
-  }
-
-  /** Newest first, as `{ createdAt: -1, orderId: -1 }`. */
-  findPage(
-    discountId: number,
-    { pageNumber, pageSize }: PageRequest,
-  ): Promise<Page<DiscountUsage>> {
-    const found = this.usages
-      .filter((u) => u.discountId === discountId)
-      .sort(
-        (a, b) =>
-          b.createdAt.getTime() - a.createdAt.getTime() ||
-          b.orderId - a.orderId,
-      );
-    const start = (pageNumber - 1) * pageSize;
-    return Promise.resolve({
-      items: structuredClone(found.slice(start, start + pageSize)),
-      totalCount: found.length,
-    });
-  }
-
-  private count(matches: (usage: DiscountUsage) => boolean) {
-    const counts = new Map<number, number>();
-    for (const usage of this.usages.filter(matches)) {
-      counts.set(usage.discountId, (counts.get(usage.discountId) ?? 0) + 1);
-    }
-    return counts;
-  }
-}
-
-/** The coupon codes of each cart owner, by owner key. */
+/** The cart states, of which the fake keeps none. */
 class InMemoryCartStateRepository implements PublicApi<CartStateRepository> {
-  private readonly states = new Map<string, string[]>();
-
-  clear(): void {
-    this.states.clear();
-  }
-
-  couponCodes(owner: CartOwner): Promise<string[]> {
-    return Promise.resolve([...(this.states.get(owner.key) ?? [])]);
-  }
-
-  /** Every guest state counts as stale: the fake keeps no dates. */
   deleteGuestStatesBefore(): Promise<number> {
-    const guests = [...this.states.keys()].filter((key) =>
-      key.startsWith('guest:'),
-    );
-    for (const key of guests) this.states.delete(key);
-    return Promise.resolve(guests.length);
+    return Promise.resolve(0);
   }
 
-  addCouponCode(
-    owner: CartOwner,
-    couponCode: string,
-    max: number,
-  ): Promise<CouponCodeAdded> {
-    const codes = this.states.get(owner.key) ?? [];
-    if (codes.includes(couponCode)) {
-      return Promise.resolve(CouponCodeAdded.AlreadyApplied);
-    }
-    if (codes.length >= max) return Promise.resolve(CouponCodeAdded.Full);
-    this.states.set(owner.key, [...codes, couponCode]);
-    return Promise.resolve(CouponCodeAdded.Added);
-  }
-
-  removeCouponCode(owner: CartOwner, couponCode: string): Promise<boolean> {
-    const codes = this.states.get(owner.key) ?? [];
-    if (!codes.includes(couponCode)) return Promise.resolve(false);
-    this.states.set(
-      owner.key,
-      codes.filter((code) => code !== couponCode),
-    );
-    return Promise.resolve(true);
-  }
-
-  clearCouponCodes(owner: CartOwner): Promise<void> {
-    if (this.states.has(owner.key)) this.states.set(owner.key, []);
-    return Promise.resolve();
-  }
-
-  deleteByOwner(owner: CartOwner): Promise<void> {
-    this.states.delete(owner.key);
+  deleteByOwner(): Promise<void> {
     return Promise.resolve();
   }
 }
@@ -2702,8 +2416,6 @@ const settingsRepository = new InMemorySettingsRepository();
 const directoryRepository = new InMemoryDirectoryRepository();
 const shippingMethodRepository = new InMemoryShippingMethodRepository();
 const orderRepository = new InMemoryOrderRepository();
-const discountRepository = new InMemoryDiscountRepository();
-const discountUsageRepository = new InMemoryDiscountUsageRepository();
 const cartStateRepository = new InMemoryCartStateRepository();
 const throttlerStorage = new InMemoryThrottlerStorage();
 const queuedEmailRepository = new InMemoryQueuedEmailRepository();
@@ -2835,10 +2547,6 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue(shippingMethodRepository)
       .overrideProvider(OrderRepository)
       .useValue(orderRepository)
-      .overrideProvider(DiscountRepository)
-      .useValue(discountRepository)
-      .overrideProvider(DiscountUsageRepository)
-      .useValue(discountUsageRepository)
       .overrideProvider(CartStateRepository)
       .useValue(cartStateRepository)
       .overrideProvider(RateLimitStorage)
@@ -2908,9 +2616,6 @@ describe('Rs Stationers API (e2e)', () => {
     directoryRepository.clear();
     shippingMethodRepository.clear();
     orderRepository.clear();
-    discountRepository.clear();
-    discountUsageRepository.clear();
-    cartStateRepository.clear();
     throttlerStorage.clear();
     queuedEmailRepository.clear();
     emailSender.clear();

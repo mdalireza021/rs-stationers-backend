@@ -2,9 +2,9 @@ import { Module } from '@nestjs/common';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CatalogLinesModule } from '../catalog-lines/catalog-lines.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
-import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { CartCleanupService } from './cart-cleanup.service.js';
 import { CartMigrationService } from './cart-migration.service.js';
+import { CartStateRepository } from './cart-state.repository.js';
 import { ShoppingCartRepository } from './shopping-cart.repository.js';
 
 /**
@@ -17,15 +17,19 @@ import { ShoppingCartRepository } from './shopping-cart.repository.js';
     // For the products' maximum quantities when merging.
     CatalogModule,
     CatalogLinesModule,
-    // A cart's stored state goes with it.
-    DiscountDataModule,
   ],
   providers: [
     ShoppingCartRepository,
+    CartStateRepository,
     CartMigrationService,
     CartCleanupService,
     TransactionRunner,
   ],
-  exports: [ShoppingCartRepository, CartMigrationService, CartCleanupService],
+  exports: [
+    ShoppingCartRepository,
+    CartStateRepository,
+    CartMigrationService,
+    CartCleanupService,
+  ],
 })
 export class ShoppingCartDataModule {}

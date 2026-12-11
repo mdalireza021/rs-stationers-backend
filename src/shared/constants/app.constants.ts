@@ -30,7 +30,6 @@ export const API_TAGS = {
   ADMIN_CATALOG_CATEGORIES: 'Admin - Catalog categories',
   ADMIN_CATALOG_PRODUCTS: 'Admin - Catalog products',
   ADMIN_ORDERS: 'Admin - Orders',
-  ADMIN_DISCOUNTS: 'Admin - Discounts',
   ADMIN_SETTINGS: 'Admin - Settings',
   ADMIN_MESSAGE_QUEUE: 'Admin - Message queue',
   ADMIN_ACTIVITY_LOG: 'Admin - Activity log',
