@@ -112,6 +112,14 @@ Rules that apply to both:
   4 MB. It returns a URL; put the URL on the product or category. Answers 503 until Cloudinary is
   configured.
 
+### Coupons at checkout (storefront)
+
+Send `Data.CouponCode` to `POST /checkout/summary` and `/checkout/confirm`; leave it out to remove
+it. The summary shows the result in `SubTotalDiscount`, `Shipping`, `OrderTotal` and `Discounts`.
+Send the total as `ExpectedTotal` when confirming. A refusal has its `COUPON_*` code in `ErrorCode`
+([the codes](data-model.md#applying-a-coupon-srcmodulescoupon)); drop the code and ask for the
+summary again. Coupons need a signed-in customer, and take only new-catalog variants.
+
 ## 5. Roles and permissions
 
 `Administrators` hold every permission; `Registered` holds none. Each admin route needs one
