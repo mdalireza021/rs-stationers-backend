@@ -24,6 +24,11 @@ const UNIQUE_INDEXES = [
   'orders_owner_idempotency_uq',
   'mobile_devices_device_uq',
   'mobile_devices_subscription_uq',
+  'coupons_normalized_code_uq',
+  'coupon_redemptions_coupon_order_uq',
+  'coupon_redemptions_idempotency_uq',
+  'coupon_redemptions_active_order_uq',
+  'coupon_redemption_items_line_uq',
 ];
 
 /** The purge job (`ExpiredDataPurger`) finds expired rows through these. */

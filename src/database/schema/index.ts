@@ -11,3 +11,5 @@ export * from './shipping.js';
 export * from './system.js';
 export * from './product-catalog.js';
 export * from './product-catalog.relations.js';
+export * from './coupon.js';
+export * from './coupon.relations.js';
