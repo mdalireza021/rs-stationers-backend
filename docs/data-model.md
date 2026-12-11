@@ -132,7 +132,7 @@ product pictures are removed outright.
 ## Coupons
 
 Defined in `src/database/schema/coupon.ts` (migrations `0017` and `0018`; relations in
-`coupon.relations.ts`). Tables only: no API reads or writes them yet. Money is `numeric(12,2)`.
+`coupon.relations.ts`). No API uses them yet. Money is `numeric(12,2)`.
 
 | Table                     | Holds                                                  | Notable keys                                                                               |
 | ------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
@@ -154,6 +154,36 @@ Defined in `src/database/schema/coupon.ts` (migrations `0017` and `0018`; relati
 - Customers must be signed in, and one coupon applies to an order. Eligibility rows go with their
   coupon; products, categories, customers, orders and redeemed coupons cannot be deleted from
   under them.
+
+### Applying a coupon (`src/modules/coupon`)
+
+`CouponValidationService.preview` says whether a code applies to a cart and what it takes off. It
+only reads: no lock, no reservation. Prices come from the database; the cart sends none.
+
+- **No tax:** the store has none, so there is no before or after tax. The item discount comes off
+  the merchandise subtotal, a delivery discount off the delivery charge left after free delivery,
+  and the cash-on-delivery fee is never discounted. Percentages apply to the current selling price,
+  sale prices included.
+- **Minimum order** is measured on the whole merchandise subtotal; the discount on the eligible
+  lines only. A listed category covers its subcategories.
+- **Rounding:** exact poisha arithmetic, halves up. A discount is split over eligible lines by
+  largest remainder, so the lines add up to it.
+- **Refused** with `COUPON_NOT_APPLICABLE`: a second code, a cart with old-catalog items or an
+  unavailable one, and a coupon that would take nothing off. Stock is checkout's check, not this one.
+
+| Code                                  | Status | When                                                   |
+| ------------------------------------- | ------ | ------------------------------------------------------ |
+| `COUPON_NOT_FOUND`                    | 404    | Unknown, draft or deleted code                         |
+| `COUPON_INACTIVE`                     | 422    | Switched off or archived                               |
+| `COUPON_NOT_STARTED`                  | 422    | Before `starts_at`                                     |
+| `COUPON_EXPIRED`                      | 422    | From `expires_at` on                                   |
+| `COUPON_USAGE_LIMIT_REACHED`          | 409    | Every use is taken                                     |
+| `COUPON_ALREADY_USED`                 | 409    | A once-per-customer coupon the customer has used       |
+| `COUPON_CUSTOMER_USAGE_LIMIT_REACHED` | 409    | The customer has used it as often as allowed           |
+| `COUPON_MINIMUM_ORDER_NOT_MET`        | 422    | Subtotal below the minimum                             |
+| `COUPON_CUSTOMER_NOT_ELIGIBLE`        | 422    | Guest, not on the list, or not a first order           |
+| `COUPON_PRODUCT_NOT_ELIGIBLE`         | 422    | No line is covered                                     |
+| `COUPON_NOT_APPLICABLE`               | 422    | The cases above that are about the cart or the request |
 
 ## Migrations
 

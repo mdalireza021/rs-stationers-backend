@@ -772,7 +772,8 @@ guest's belongs to the `deviceId` (and expires 30 days after its last change, li
 ### Discounts and coupons
 
 Nothing applies one at present. The old discount and coupon system was removed (migration `0016`).
-The new coupon tables exist ([data model](docs/data-model.md#coupons)) but have no API yet. Orders keep their discount columns (`discounts`,
+The new coupon tables exist ([data model](docs/data-model.md#coupons)) and a coupon can be priced against a cart,
+but no API offers it yet. Orders keep their discount columns (`discounts`,
 `order_discount`, `order_sub_total_discount`), empty or 0 on new orders.
 
 ### Shipping
