@@ -356,9 +356,7 @@ export function toAdminOrderDto(order: Order): AdminOrderDto {
     orderDiscount: order.orderDiscount,
     orderTotal: order.orderTotal,
     discounts: (order.discounts ?? []).map((discount) => ({
-      discountId: discount.discountId,
       name: discount.name,
-      discountType: discount.discountType,
       couponCode: discount.couponCode,
       amount: discount.amount,
     })),

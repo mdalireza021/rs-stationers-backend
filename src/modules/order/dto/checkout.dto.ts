@@ -125,7 +125,7 @@ export class CheckoutFormDto {
     minimum: 0,
     example: 3320,
     description:
-      "Confirm only: the `OrderTotal` the customer saw in the summary. If the total is now different (a price, a discount or the shipping changed), nothing is placed and the answer is a 409 with the new summary in `Data`. Leave it out to accept today's total.",
+      "Confirm only: the `OrderTotal` the customer saw in the summary. If the total is now different (a price or the shipping changed), nothing is placed and the answer is a 409 with the new summary in `Data`. Leave it out to accept today's total.",
   })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
@@ -271,7 +271,7 @@ export class ShippingQuoteDto {
   @ApiProperty({
     example: 80,
     description:
-      "The method's charge, before free delivery and shipping discounts; the summary's `Shipping` is what the order pays.",
+      "The method's charge, before free delivery; the summary's `Shipping` is what the order pays.",
   })
   ShippingCharge: number;
 

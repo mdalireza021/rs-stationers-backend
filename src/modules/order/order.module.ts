@@ -6,7 +6,6 @@ import { CatalogModule } from '../catalog/catalog.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { CustomerModule } from '../customer/customer.module.js';
 import { DirectoryModule } from '../directory/directory.module.js';
-import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { EmailModule } from '../email/email.module.js';
 import { PaymentModule } from '../payment/payment.module.js';
 import { PushModule } from '../push/push.module.js';
@@ -39,8 +38,6 @@ import { ShippingQuoteService } from './shipping-quote.service.js';
     // CustomerSessionService and the address book.
     CustomerModule,
     DirectoryModule,
-    // The shopper's discounts and their usage.
-    DiscountDataModule,
     SettingsModule,
     ShippingModule,
     PaymentModule,

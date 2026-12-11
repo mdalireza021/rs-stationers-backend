@@ -27,20 +27,8 @@ import type { CustomerAddressInput } from '../customer/schemas/customer-address.
 import type { Customer } from '../customer/schemas/customer.schema.js';
 import { DirectoryService } from '../directory/directory.service.js';
 import { OrderStockService } from '../inventory/order-stock.service.js';
-import {
-  type AppliedDiscount,
-  type DiscountCalculator,
-  totalsByDiscount,
-} from '../discount/discount-engine.js';
-import {
-  discountedSubTotal,
-  discountedTotals,
-  discountLine,
-} from '../discount/discount-pricing.js';
-import { DiscountService } from '../discount/discount.service.js';
 import { PaymentService } from '../payment/payment.service.js';
-import { orderSubTotal } from '../pricing/order-totals.js';
-import { rolesOf } from '../security/permissions.js';
+import { orderSubTotal, orderTotals } from '../pricing/order-totals.js';
 import type { AddressSettings } from '../settings/setting-groups.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { StorefrontSettings } from '../settings/setting-groups.js';
@@ -76,7 +64,7 @@ import {
   requestHashOf,
   retriedOrder,
 } from './idempotency.js';
-import type { Order, OrderDiscount } from './schemas/order.schema.js';
+import type { Order } from './schemas/order.schema.js';
 import {
   toCheckoutSummaryDto,
   toOrderAddress,
@@ -107,7 +95,6 @@ interface Checkout {
   owner: CartOwner;
   settings: StoreSettings;
   storefront: StorefrontSettings;
-  discounts: DiscountCalculator;
 }
 
 /** Message of the 503 answered while the store is closed. */
@@ -132,23 +119,11 @@ export function parseIdempotencyKey(header: string | undefined): string {
   return key;
 }
 
-/** What each discount took off, as the order keeps it. */
-const toOrderDiscounts = (
-  applied: readonly AppliedDiscount[],
-): OrderDiscount[] =>
-  totalsByDiscount(applied).map(({ discount, amount }) => ({
-    discountId: discount.discountId,
-    name: discount.name,
-    discountType: discount.discountType,
-    couponCode: discount.couponCode,
-    amount,
-  }));
-
 /**
  * Checkout without server-side checkout state, as the mobile app and
  * serverless need: every request carries the whole form, the summary shows
  * what confirming it would place, and confirming places it. The cart, the
- * addresses, the shipping options, the discounts and the totals are worked
+ * addresses, the shipping options, and the totals are worked
  * out the same way both times, from the cart as it is then.
  */
 @Injectable()
@@ -163,7 +138,6 @@ export class CheckoutService {
     private readonly shipping: ShippingResolverService,
     private readonly quotes: ShippingQuoteService,
     private readonly payments: PaymentService,
-    private readonly discounts: DiscountService,
     private readonly orders: OrderRepository,
     private readonly processing: OrderProcessingService,
     private readonly catalog: CatalogLineRepository,
@@ -182,7 +156,7 @@ export class CheckoutService {
     now: Date = new Date(),
   ): Promise<CheckoutSummaryResponseDto> {
     const plan = await this.plan(
-      await this.checkout(caller, now),
+      await this.checkout(caller),
       request.Data,
       now,
     );
@@ -199,7 +173,7 @@ export class CheckoutService {
     { Data: form }: ShippingQuoteRequestDto,
     now: Date = new Date(),
   ): Promise<ShippingQuoteResponseDto> {
-    const { customer, owner } = await this.checkout(caller, now);
+    const { customer, owner } = await this.checkout(caller);
     const errors: string[] = [];
     const address = await this.address(
       customer,
@@ -266,7 +240,7 @@ export class CheckoutService {
         ShippingQuote: undefined,
       }),
     };
-    const checkout = await this.checkout(caller, now);
+    const checkout = await this.checkout(caller);
     const order =
       (await this.placedBefore(checkout, idempotent)) ??
       (await this.place(checkout, request.Data, idempotent, now));
@@ -346,11 +320,11 @@ export class CheckoutService {
   }
 
   /**
-   * Who checks out, with whose cart and discounts, under which store
+   * Who checks out, with whose cart, under which store
    * settings.
    * @throws ServiceUnavailableException while the store is closed.
    */
-  private async checkout(caller: CheckoutCaller, now: Date): Promise<Checkout> {
+  private async checkout(caller: CheckoutCaller): Promise<Checkout> {
     const [customer, { store: settings, storefront }] = await Promise.all([
       caller.session ? this.sessions.load(caller.session) : null,
       this.settings.getSettings(),
@@ -371,16 +345,12 @@ export class CheckoutService {
       customer ? { customerId: customer.customerId } : null,
       caller.client,
     );
-    const { calculator } = await this.discounts.forShopper(
-      { owner, roles: customer ? rolesOf(customer) : [] },
-      now,
-    );
-    return { customer, owner, settings, storefront, discounts: calculator };
+    return { customer, owner, settings, storefront };
   }
 
   /** The order the form would place from the cart as it is now. */
   private async plan(
-    { customer, owner, settings, storefront, discounts }: Checkout,
+    { customer, owner, settings, storefront }: Checkout,
     form: CheckoutFormDto,
     now: Date,
   ): Promise<CheckoutPlan> {
@@ -437,7 +407,6 @@ export class CheckoutService {
       : [CART_DISABLED_WARNING];
     const lines: (PlannedLine & { isFreeShipping: boolean })[] = [];
     const variants = await this.cartVariants(cartLines, now);
-    const applied: AppliedDiscount[] = [];
     const resolved = cartLines.map((line) => {
       const product = products.get(line.productId) ?? null;
       const resolution = product
@@ -487,13 +456,6 @@ export class CheckoutService {
         );
         continue;
       }
-      const discounted = discountLine(
-        discounts,
-        product,
-        resolution.variant.price,
-        line.quantity,
-      );
-      applied.push(...discounted.applied);
       lines.push({
         cartLineId: line.id,
         isFreeShipping: product.isFreeShipping,
@@ -507,9 +469,9 @@ export class CheckoutService {
           stockKey: resolution.variant.stockKey,
           pictureUrl: priced.Picture?.ThumbImageUrl ?? null,
           quantity: line.quantity,
-          unitPrice: discounted.unitPrice,
-          subTotal: discounted.subTotal,
-          discount: discounted.discount,
+          unitPrice: priced.UnitPrice,
+          subTotal: priced.SubTotal,
+          discount: 0,
         },
       });
     }
@@ -533,14 +495,16 @@ export class CheckoutService {
     );
     const freeShipping = qualifiesForFreeShipping(
       lines,
-      discountedSubTotal(discounts, subTotal),
+      subTotal,
       settings.freeShippingOverAmount,
     );
 
-    const totals = discountedTotals(discounts, {
+    const totals = orderTotals({
       subTotal,
-      shippingRate: freeShipping ? 0 : shipping.charge,
+      subTotalDiscount: 0,
+      shipping: freeShipping ? 0 : shipping.charge,
       paymentFee: paymentMethod.additionalFee(settings),
+      discount: 0,
     });
 
     const billing = billingAddress ?? shippingAddress;
@@ -557,8 +521,8 @@ export class CheckoutService {
       shipping,
       freeShipping,
       paymentMethod,
-      totals: totals.totals,
-      discounts: toOrderDiscounts([...applied, ...totals.applied]),
+      totals,
+      discounts: [],
       customerNote: text(form.CustomerNote),
     };
   }
