@@ -290,7 +290,7 @@ export class AdminOrderController {
   @ResponseMessage('Order items saved')
   @ApiOperation({
     summary: "Edit an order's items",
-    description: `${ADMIN_NOTE} Replaces the items with \`items\`. A line with the product and attribute values of an item keeps that item at the new quantity, with its unit price and discount per unit; items left out are removed. Other lines are new, priced now with the customer's product discounts (coupon codes and limited discounts do not apply); \`unitPrice\` sets a line's price instead. More stock is taken and less put back in the same transaction. ${EDIT_RULES}`,
+    description: `${ADMIN_NOTE} Replaces the items with \`items\`. A line with the product and attribute values of an item keeps that item at the new quantity, with its unit price and discount per unit; items left out are removed. Other lines are new, priced now; \`unitPrice\` sets a line's price instead. More stock is taken and less put back in the same transaction. ${EDIT_RULES}`,
   })
   @ORDER_ID_PARAM
   @ApiOkResponse({ type: AdminOrderResponseDto })

@@ -10337,9 +10337,9 @@ describe('Rs Stationers API (e2e)', () => {
       expect(malformed.body).toEqual(mobileError);
 
       const tooLarge = await request(http)
-        .post('/api/v1/shoppingcart/applycoupon')
+        .post('/api/v1/shoppingcart/items')
         .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ CouponCode: 'x'.repeat(200 * 1024) }))
+        .send(JSON.stringify({ Data: 'x'.repeat(200 * 1024) }))
         .expect(413);
       expect(tooLarge.body).toEqual(mobileError);
 
