@@ -43,6 +43,7 @@ export const API_TAGS = {
   ADMIN_MESSAGE_TEMPLATES: 'Admin - Message templates',
   ADMIN_MOBILE_API: 'Admin - Mobile API',
   ADMIN_PUSH: 'Admin - Push notifications',
+  ADMIN_COUPONS: 'Admin - Coupons',
   TOPICS: 'Topics',
   JOBS: 'Jobs',
 } as const;

@@ -13,6 +13,11 @@ export const CouponErrorCode = {
   NotApplicable: 'COUPON_NOT_APPLICABLE',
   CustomerNotEligible: 'COUPON_CUSTOMER_NOT_ELIGIBLE',
   ProductNotEligible: 'COUPON_PRODUCT_NOT_ELIGIBLE',
+  // Admin only.
+  Invalid: 'COUPON_INVALID',
+  CodeInUse: 'COUPON_CODE_IN_USE',
+  Archived: 'COUPON_ARCHIVED',
+  FieldLocked: 'COUPON_FIELD_LOCKED',
 } as const;
 
 export type CouponErrorCode =
@@ -59,15 +64,22 @@ const ERRORS: Record<CouponErrorCode, [HttpStatus, string]> = {
     HttpStatus.UNPROCESSABLE_ENTITY,
     'No item in your cart qualifies for this coupon',
   ],
+  [Code.Invalid]: [HttpStatus.UNPROCESSABLE_ENTITY, 'The coupon is not valid'],
+  [Code.CodeInUse]: [HttpStatus.CONFLICT, 'Code is already in use'],
+  [Code.Archived]: [HttpStatus.CONFLICT, 'The coupon is archived'],
+  [Code.FieldLocked]: [
+    HttpStatus.CONFLICT,
+    'A used coupon keeps its code and discount type',
+  ],
 };
 
 /** Why a coupon was refused, with its code, status and message. */
 export class CouponException extends HttpException {
   constructor(
     readonly code: CouponErrorCode,
-    detail: string,
+    detail: string | string[],
   ) {
     const [status, message] = ERRORS[code];
-    super({ message, errors: [detail], code }, status);
+    super({ message, errors: [detail].flat(), code }, status);
   }
 }
