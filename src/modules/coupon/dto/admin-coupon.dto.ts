@@ -20,6 +20,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import { AdminPageQueryDto } from '../../../common/dto/admin-page-query.dto.js';
 import { ApiSuccessResponseDto } from '../../../common/dto/api-response.dto.js';
@@ -60,6 +61,10 @@ const trim = ({ value }: { value: unknown }): unknown =>
 const money = (field: string) => ({
   message: `${field} must be an amount such as "150" or "99.50"`,
 });
+
+/** May be left out, but not sent as null. */
+const Omittable = (): PropertyDecorator =>
+  ValidateIf((_, value) => value !== undefined);
 
 /** A list of distinct public ids. */
 const Ids = (): PropertyDecorator => (target, key) => {
@@ -107,6 +112,7 @@ export class CreateCouponDto {
   @IsIn(COUPON_DISCOUNT_TYPES)
   discountType: CouponDiscountType;
 
+  @Omittable()
   @ApiPropertyOptional({
     type: String,
     example: '10',
@@ -115,6 +121,7 @@ export class CreateCouponDto {
   @Matches(MONEY_PATTERN, money('discountValue'))
   discountValue?: string;
 
+  @Omittable()
   @ApiPropertyOptional({ type: String, example: '500.00', default: '0' })
   @Matches(MONEY_PATTERN, money('minimumOrderAmount'))
   minimumOrderAmount?: string;
@@ -160,10 +167,12 @@ export class CreateCouponDto {
   @Max(MAX_ID)
   perCustomerUsageLimit?: number | null;
 
+  @Omittable()
   @ApiPropertyOptional({ default: false })
   @IsBoolean()
   firstOrderOnly?: boolean;
 
+  @Omittable()
   @ApiPropertyOptional({
     enum: COUPON_APPLICABILITY_SCOPES,
     default: 'ALL_PRODUCTS',
@@ -185,6 +194,7 @@ export class CreateCouponDto {
   @Ids()
   categoryIds?: number[];
 
+  @Omittable()
   @ApiPropertyOptional({
     enum: CUSTOMER_ELIGIBILITIES,
     default: 'ALL_CUSTOMERS',
@@ -196,6 +206,7 @@ export class CreateCouponDto {
   @Ids()
   customerIds?: number[];
 
+  @Omittable()
   @ApiPropertyOptional({
     default: false,
     description: 'Stacking is not supported: only false.',
@@ -203,6 +214,7 @@ export class CreateCouponDto {
   @IsIn([false], { message: 'isStackable must be false: coupons do not stack' })
   isStackable?: boolean;
 
+  @Omittable()
   @ApiPropertyOptional({ enum: SAVED_STATUSES, default: 'DRAFT' })
   @IsIn(SAVED_STATUSES)
   status?: CouponStatus;
