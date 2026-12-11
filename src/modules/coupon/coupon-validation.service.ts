@@ -50,6 +50,10 @@ export interface CouponPreview {
   code: string;
   name: string;
   discountType: CouponDiscountType;
+  discountValue: string;
+  firstOrderOnly: boolean;
+  /** To tell, when ordering, that the coupon is still as it was read. */
+  couponUpdatedAt: Date;
   currency: string;
   subtotal: string;
   eligibleSubtotal: string;
@@ -140,6 +144,9 @@ export class CouponValidationService {
       code: coupon.code,
       name: coupon.name,
       discountType: coupon.discountType,
+      discountValue: coupon.discountValue,
+      firstOrderOnly: coupon.firstOrderOnly,
+      couponUpdatedAt: coupon.updatedAt,
       currency: coupon.currency,
       subtotal: fromMinor(subtotal),
       eligibleSubtotal: fromMinor(
