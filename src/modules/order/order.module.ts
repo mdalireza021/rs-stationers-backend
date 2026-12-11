@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { StorefrontCouponsController } from './storefront-coupons.controller.js';
+import { StorefrontCouponsService } from './storefront-coupons.service.js';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CatalogLinesModule } from '../catalog-lines/catalog-lines.module.js';
@@ -49,8 +51,14 @@ import { ShippingQuoteService } from './shipping-quote.service.js';
     // Order updates push to the customer's phone.
     PushModule,
   ],
-  controllers: [CheckoutController, OrderController, AdminOrderController],
+  controllers: [
+    StorefrontCouponsController,
+    CheckoutController,
+    OrderController,
+    AdminOrderController,
+  ],
   providers: [
+    StorefrontCouponsService,
     CheckoutService,
     InvoiceService,
     OrderService,

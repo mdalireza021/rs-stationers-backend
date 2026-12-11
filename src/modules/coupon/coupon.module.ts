@@ -25,6 +25,7 @@ import { CouponRepository } from './coupon.repository.js';
     CouponRedemptionService,
   ],
   exports: [
+    CouponRepository,
     CouponCalculationService,
     CouponEligibilityService,
     CouponValidationService,

@@ -19,6 +19,7 @@ const draft = (change: Partial<CouponDraft> = {}): CouponDraft => ({
   customerEligibility: 'ALL_CUSTOMERS',
   customerIds: [],
   status: 'DRAFT',
+  isPublic: false,
   ...change,
 });
 

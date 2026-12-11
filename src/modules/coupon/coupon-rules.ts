@@ -32,6 +32,7 @@ export interface CouponDraft {
   customerEligibility: CustomerEligibility;
   customerIds: number[];
   status: CouponStatus;
+  isPublic: boolean;
 }
 
 /** Every rule the draft breaks; empty when it can be saved. */

@@ -21,6 +21,8 @@ export const cartStates = pgTable(
     ownerKey: text('owner_key').notNull(),
     customerId: integer('customer_id'),
     deviceId: text('device_id'),
+    /** The coupon the customer applied to this cart, rechecked on each use. */
+    couponCode: text('coupon_code'),
     expiresAt: tstz('expires_at'),
     ...timestamps,
   },

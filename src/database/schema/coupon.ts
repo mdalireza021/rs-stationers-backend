@@ -99,6 +99,8 @@ export const coupons = pgTable(
       .default('ALL_PRODUCTS'),
     status: text('status').$type<CouponStatus>().notNull().default('DRAFT'),
     isStackable: boolean('is_stackable').notNull().default(false),
+    /** Listed to customers; a coupon that is not still works when typed. */
+    isPublic: boolean('is_public').notNull().default(false),
     createdBy: integer('created_by').references(() => customers.customerId, {
       onDelete: 'restrict',
     }),

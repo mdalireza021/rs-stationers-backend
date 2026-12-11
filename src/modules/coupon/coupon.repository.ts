@@ -1,5 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { DATABASE } from '../../database/database.constants.js';
 import type { Database } from '../../database/database.module.js';
 import {
@@ -14,6 +25,8 @@ import { catalogProducts } from '../../database/schema/product-catalog.js';
 import { OrderStatus } from '../order/order-status.js';
 
 export type Coupon = typeof coupons.$inferSelect;
+
+const MAX_AVAILABLE = 50;
 
 /** How often a coupon is in use, in all and by one customer. */
 export interface CouponUses {
@@ -95,6 +108,46 @@ export class CouponRepository {
         ),
       );
     return row;
+  }
+
+  /**
+   * The public coupons the customer could use at `now`: running, open to
+   * them, with uses left. Soonest ending first.
+   */
+  async available(customerId: number, now: Date): Promise<Coupon[]> {
+    const r = couponRedemptions;
+    const at = now.toISOString();
+    const uses = (own: boolean) =>
+      sql`(select count(*) from ${r} where ${r.couponId} = ${coupons}.id ${
+        own ? sql`and ${r.customerId} = ${customerId}` : sql``
+      } and (${r.status} = 'REDEEMED' or (${r.status} = 'RESERVED' and (${r.expiresAt} is null or ${r.expiresAt} > ${at}))))`;
+    const listed = (own: boolean) =>
+      sql`exists (select 1 from ${couponCustomers} where ${couponCustomers.couponId} = ${coupons}.id ${
+        own ? sql`and ${couponCustomers.customerId} = ${customerId}` : sql``
+      })`;
+    const ordered = sql`exists (select 1 from ${orders} where ${orders.customerId} = ${customerId} and ${orders.orderStatus} <> ${OrderStatus.Cancelled})`;
+    return this.db
+      .select()
+      .from(coupons)
+      .where(
+        and(
+          eq(coupons.isPublic, true),
+          eq(coupons.status, 'ACTIVE'),
+          isNull(coupons.deletedAt),
+          eq(coupons.currency, 'BDT'),
+          or(isNull(coupons.startsAt), lte(coupons.startsAt, now)),
+          or(isNull(coupons.expiresAt), gt(coupons.expiresAt, now)),
+          sql`(not ${listed(false)} or ${listed(true)})`,
+          sql`(not ${coupons.firstOrderOnly} or not ${ordered})`,
+          sql`(${coupons.totalUsageLimit} is null or ${uses(false)} < ${coupons.totalUsageLimit})`,
+          sql`(${coupons.perCustomerUsageLimit} is null or ${uses(true)} < ${coupons.perCustomerUsageLimit})`,
+        ),
+      )
+      .orderBy(
+        sql`${coupons.expiresAt} asc nulls last`,
+        desc(coupons.createdAt),
+      )
+      .limit(MAX_AVAILABLE);
   }
 
   /** The row ids of products, by their public ids. */

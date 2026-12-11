@@ -46,6 +46,7 @@ const toSummary = (coupon: Stored): CouponSummaryDto => ({
   applicabilityScope: coupon.applicabilityScope,
   status: coupon.status,
   isStackable: coupon.isStackable,
+  isPublic: coupon.isPublic,
   usageCount: coupon.usageCount,
   createdAt: coupon.createdAt,
   updatedAt: coupon.updatedAt,
@@ -197,6 +198,7 @@ export class CouponAdminService {
       customerEligibility: form.customerEligibility ?? 'ALL_CUSTOMERS',
       customerIds: form.customerIds ?? [],
       status: form.status ?? 'DRAFT',
+      isPublic: form.isPublic ?? false,
     };
     this.assertValid(draft);
     if (
@@ -369,6 +371,7 @@ export class CouponAdminService {
         eligibility === 'SPECIFIC_CUSTOMERS',
       ),
       status: coupon.status,
+      isPublic: form.isPublic ?? coupon.isPublic,
     };
   }
 
@@ -436,6 +439,7 @@ export class CouponAdminService {
       firstOrderOnly: draft.firstOrderOnly,
       applicabilityScope: draft.applicabilityScope,
       status: draft.status,
+      isPublic: draft.isPublic,
     };
   }
 

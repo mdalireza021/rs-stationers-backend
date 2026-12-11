@@ -215,6 +215,15 @@ export class CreateCouponDto {
   isStackable?: boolean;
 
   @Omittable()
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Listed to customers in the storefront apps. A coupon that is not still works when its code is typed.',
+  })
+  @IsBoolean()
+  isPublic?: boolean;
+
+  @Omittable()
   @ApiPropertyOptional({ enum: SAVED_STATUSES, default: 'DRAFT' })
   @IsIn(SAVED_STATUSES)
   status?: CouponStatus;
@@ -309,6 +318,7 @@ export class CouponSummaryDto {
   applicabilityScope: CouponApplicabilityScope;
   @ApiProperty({ enum: COUPON_STATUSES }) status: CouponStatus;
   @ApiProperty() isStackable: boolean;
+  @ApiProperty() isPublic: boolean;
   @ApiProperty({ description: 'Uses reserved or redeemed now.' })
   usageCount: number;
   @ApiProperty() createdAt: Date;
