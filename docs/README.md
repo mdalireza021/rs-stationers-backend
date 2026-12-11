@@ -39,7 +39,7 @@ Live: <https://rs-stationers-api.vercel.app> (API base `/api/v1`, Swagger UI `/a
 | 4l   | [admin-invoice-api.md](admin-invoice-api.md)                                                 | Downloading or printing an order's PDF invoice, for the admin app                                                                                     |
 | 4m   | [admin-shipping-api.md](admin-shipping-api.md)                                               | District-based shipping for the admin app: methods, charges, districts, screens                                                                       |
 | 4m2  | [storefront-mobile-shipping-api.md](storefront-mobile-shipping-api.md)                       | District-based shipping for the storefront app: districts, addresses, quote, checkout                                                                 |
-| 4n   | [mobile-cart-api.md](mobile-cart-api.md)                                                     | Cart page: free delivery and minimum order progress, discounted total, move to wishlist, for the storefront app                                       |
+| 4n   | [mobile-cart-api.md](mobile-cart-api.md)                                                     | Cart page: free delivery and minimum order progress, total before delivery, move to wishlist, for the storefront app                                  |
 | 4p   | [mobile-quick-add-api.md](mobile-quick-add-api.md)                                           | Add to cart and change quantity from a product card, for the storefront app                                                                           |
 | 4o   | [admin-store-settings-api.md](admin-store-settings-api.md)                                   | Editing store settings and the return policy, for the admin app                                                                                       |
 | 4p+  | [admin-catalog-api.md](admin-catalog-api.md)                                                 | Admin app: brands, categories, products, pictures and low stock. **Start here for the new catalog**                                                   |
@@ -59,14 +59,14 @@ Live: <https://rs-stationers-api.vercel.app> (API base `/api/v1`, Swagger UI `/a
 
 ## Where things are
 
-| You want                                                 | Go to                                                                                                     |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Ground rules for contributors and AI agents              | [`AGENTS.md`](../AGENTS.md) (`CLAUDE.md` imports it)                                                      |
-| Every environment variable                               | [README: Environment variables](../README.md#environment-variables) and `src/config/validation.schema.ts` |
-| Behaviour of one API area (cart, checkout, discounts...) | the matching section of the [README](../README.md#api-conventions)                                        |
-| Source layout                                            | [README: Project structure](../README.md#project-structure)                                               |
-| NestJS how-tos                                           | `.claude/skills/nestjs*` (also in `.agents/skills`)                                                       |
-| CI                                                       | `.github/workflows/ci.yml` (checks) and `send-emails.yml` (scheduled job)                                 |
+| You want                                                | Go to                                                                                                     |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Ground rules for contributors and AI agents             | [`AGENTS.md`](../AGENTS.md) (`CLAUDE.md` imports it)                                                      |
+| Every environment variable                              | [README: Environment variables](../README.md#environment-variables) and `src/config/validation.schema.ts` |
+| Behaviour of one API area (cart, checkout, shipping...) | the matching section of the [README](../README.md#api-conventions)                                        |
+| Source layout                                           | [README: Project structure](../README.md#project-structure)                                               |
+| NestJS how-tos                                          | `.claude/skills/nestjs*` (also in `.agents/skills`)                                                       |
+| CI                                                      | `.github/workflows/ci.yml` (checks) and `send-emails.yml` (scheduled job)                                 |
 
 ## Keeping these docs true
 

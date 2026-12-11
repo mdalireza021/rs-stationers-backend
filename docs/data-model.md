@@ -40,9 +40,7 @@ in the Drizzle table definitions (`src/database/schema/*.ts`), which are the sou
 | `products`                  | `catalog`       | Products with pictures, specifications and attributes (`jsonb`), the search vector, `category_ids` and `manufacturer_ids`                   | unique `product_id` and `se_name`; GIN on `search_vector`, `category_ids`, `manufacturer_ids`                                    |
 | `product_combinations`      | `catalog`       | One row per attribute combination of a product (key, SKU, price change, stock)                                                              | unique `(product_id, attributes_key)`                                                                                            |
 | `shopping_cart_items`       | `shopping-cart` | Cart lines and wishlist lines                                                                                                               | unique per owner + type + product + attributes; `(shopping_cart_type, updated_at)` for the admin list; purged after `expires_at` |
-| `cart_states`               | `discount`      | Coupon codes applied to a cart                                                                                                              | unique owner key; purged after `expires_at`                                                                                      |
-| `discounts`                 | `discount`      | Discounts (levels, amount or percent, dates, limits, optional coupon code)                                                                  | unique `coupon_code`, `(active, discount_type)`                                                                                  |
-| `discount_usage_history`    | `discount`      | One row per discount used on an order                                                                                                       | unique `(discount_id, order_id)`, `(discount_id, customer_id)`, `order_id`, `(discount_id, created_at)`                          |
+| `cart_states`               | `shopping-cart` | Per-owner cart state; nothing writes it now                                                                                                 | unique owner key; purged after `expires_at`                                                                                      |
 | `orders`                    | `order`         | Orders, their lines, addresses, totals, state history, notes (`jsonb`)                                                                      | unique `order_id`, `custom_order_number`, `(owner_key, idempotency_key)`; `(created_at, order_id)` indexes for list sorting      |
 | `districts`                 | `directory`     | The 64 districts of Bangladesh                                                                                                              | unique `district_id`, unique name ignoring case                                                                                  |
 | `cities`                    | `directory`     | Areas inside a district                                                                                                                     | unique `city_id`, unique `(district_id, lower(name))`                                                                            |
@@ -161,15 +159,15 @@ Order placement and a few cart moves write several rows at once through `Transac
 (`src/database/transaction-runner.ts`), which retries a transaction PostgreSQL aborted for a
 serialization failure (40001) or a deadlock (40P01). Repository methods take an optional
 `executor` (the database or the transaction); inside a transaction, pass the transaction to every
-call (see [gotchas.md](gotchas.md)). Stock, coupon, cart and login-lockout counters change in one
+call (see [gotchas.md](gotchas.md)). Stock, cart and login-lockout counters change in one
 guarded `UPDATE ... RETURNING` statement, so racing requests cannot oversell.
 
 ## Seed and sample data
 
-| Command                                     | Adds                                                                                                                      | Safe in production                                                                 |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `npm run db:seed:directory`                 | 64 districts, the main Dhaka areas                                                                                        | yes, inserts only what is missing                                                  |
-| `npm run db:seed:topics`                    | the 5 system topics                                                                                                       | yes, inserts only what is missing                                                  |
-| `npm run db:seed -- --force --allow-remote` | demo brands, categories, products 1001-1003, shipping methods and districts, discounts (coupons `WELCOME100`, `FREESHIP`) | only on an empty store; it overwrites those ids. It refuses a database with orders |
+| Command                                     | Adds                                                                        | Safe in production                                                                 |
+| ------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `npm run db:seed:directory`                 | 64 districts, the main Dhaka areas                                          | yes, inserts only what is missing                                                  |
+| `npm run db:seed:topics`                    | the 5 system topics                                                         | yes, inserts only what is missing                                                  |
+| `npm run db:seed -- --force --allow-remote` | demo brands, categories, products 1001-1003, shipping methods and districts | only on an empty store; it overwrites those ids. It refuses a database with orders |
 
 The live catalog was emptied on 2026-12-10 ([catalog-reset.md](catalog-reset.md)); do not seed it again.

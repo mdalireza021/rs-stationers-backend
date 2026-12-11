@@ -12,8 +12,6 @@ Back to the [storefront API overview](README.md). Base URL `https://rs-stationer
 | `PUT`    | [`/shoppingcart/products/{productId}`](#put-shoppingcartproductsproductid)                   | Set the quantity of a product from its card  | `optional` |
 | `PUT`    | [`/shoppingcart/items/{itemId}`](#put-shoppingcartitemsitemid)                               | Change the quantity of a cart line           | `optional` |
 | `DELETE` | [`/shoppingcart/items/{itemId}`](#delete-shoppingcartitemsitemid)                            | Remove a cart line                           | `optional` |
-| `POST`   | [`/shoppingcart/applycoupon`](#post-shoppingcartapplycoupon)                                 | Apply a coupon code                          | `optional` |
-| `DELETE` | [`/shoppingcart/coupon/{couponCode}`](#delete-shoppingcartcouponcouponcode)                  | Remove a coupon code                         | `optional` |
 | `POST`   | [`/shoppingcart/items`](#post-shoppingcartitems)                                             | Add a product to the cart                    | `optional` |
 | `POST`   | [`/shoppingcart/items/{itemId}/movetowishlist`](#post-shoppingcartitemsitemidmovetowishlist) | Move a cart line to the wishlist             | `optional` |
 
@@ -61,8 +59,6 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
         "FormattedUnitPrice": "tk 1,550.00",
         "SubTotal": 3100,
         "FormattedSubTotal": "tk 3,100.00",
-        "Discount": 0,
-        "FormattedDiscount": null,
         "Quantity": 2,
         "OrderMinimumQuantity": 1,
         "OrderMaximumQuantity": 10,
@@ -71,16 +67,6 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
     ],
     "SubTotal": 3100,
     "FormattedSubTotal": "tk 3,100.00",
-    "SubTotalDiscount": 0,
-    "FormattedSubTotalDiscount": null,
-    "AppliedCoupons": [
-      {
-        "CouponCode": "WELCOME100",
-        "DiscountName": "Welcome tk 100 off",
-        "IsValid": true,
-        "Message": null
-      }
-    ],
     "TotalBeforeShipping": 3100,
     "FormattedTotalBeforeShipping": "tk 3,100.00",
     "OrderMinimumSubTotal": 500,
@@ -150,8 +136,6 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
         "FormattedUnitPrice": "tk 1,550.00",
         "SubTotal": 3100,
         "FormattedSubTotal": "tk 3,100.00",
-        "Discount": 0,
-        "FormattedDiscount": null,
         "Quantity": 2,
         "OrderMinimumQuantity": 1,
         "OrderMaximumQuantity": 10,
@@ -160,16 +144,6 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
     ],
     "SubTotal": 3100,
     "FormattedSubTotal": "tk 3,100.00",
-    "SubTotalDiscount": 0,
-    "FormattedSubTotalDiscount": null,
-    "AppliedCoupons": [
-      {
-        "CouponCode": "WELCOME100",
-        "DiscountName": "Welcome tk 100 off",
-        "IsValid": true,
-        "Message": null
-      }
-    ],
     "TotalBeforeShipping": 3100,
     "FormattedTotalBeforeShipping": "tk 3,100.00",
     "OrderMinimumSubTotal": 500,
@@ -350,8 +324,6 @@ Example:
         "FormattedUnitPrice": "tk 1,550.00",
         "SubTotal": 3100,
         "FormattedSubTotal": "tk 3,100.00",
-        "Discount": 0,
-        "FormattedDiscount": null,
         "Quantity": 2,
         "OrderMinimumQuantity": 1,
         "OrderMaximumQuantity": 10,
@@ -360,16 +332,6 @@ Example:
     ],
     "SubTotal": 3100,
     "FormattedSubTotal": "tk 3,100.00",
-    "SubTotalDiscount": 0,
-    "FormattedSubTotalDiscount": null,
-    "AppliedCoupons": [
-      {
-        "CouponCode": "WELCOME100",
-        "DiscountName": "Welcome tk 100 off",
-        "IsValid": true,
-        "Message": null
-      }
-    ],
     "TotalBeforeShipping": 3100,
     "FormattedTotalBeforeShipping": "tk 3,100.00",
     "OrderMinimumSubTotal": 500,
@@ -446,8 +408,6 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
         "FormattedUnitPrice": "tk 1,550.00",
         "SubTotal": 3100,
         "FormattedSubTotal": "tk 3,100.00",
-        "Discount": 0,
-        "FormattedDiscount": null,
         "Quantity": 2,
         "OrderMinimumQuantity": 1,
         "OrderMaximumQuantity": 10,
@@ -456,16 +416,6 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
     ],
     "SubTotal": 3100,
     "FormattedSubTotal": "tk 3,100.00",
-    "SubTotalDiscount": 0,
-    "FormattedSubTotalDiscount": null,
-    "AppliedCoupons": [
-      {
-        "CouponCode": "WELCOME100",
-        "DiscountName": "Welcome tk 100 off",
-        "IsValid": true,
-        "Message": null
-      }
-    ],
     "TotalBeforeShipping": 3100,
     "FormattedTotalBeforeShipping": "tk 3,100.00",
     "OrderMinimumSubTotal": 500,
@@ -489,209 +439,6 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
 - **400** The headers or the line id are invalid.
 - **401** A `Token` header was sent but is invalid or expired.
 - **404** There is no such line in the caller's cart.
-
----
-
-### POST /shoppingcart/applycoupon
-
-**Apply a coupon code**
-
-Token: optional (guest or signed-in customer; one that is sent must be valid).
-
-Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Applies the coupon code of a discount to the cart, as nopCommerce's discount box: its discount then counts in the cart and at checkout while the shopper may use it. The discount must be active and current, for the shopper's roles, and not used up; a per-customer discount needs a signed-in customer. A code that does not exist, is inactive, has not started or has expired gets the same `<CODE>: The coupon code is not valid`. A minimum subtotal is not needed yet: `AppliedCoupons` says how much more the cart needs. At most 5 codes; applying one again changes nothing. A guest's codes move to their account when they sign in. Placing an order uses them up. Returns the whole cart.
-
-**Request body** (`application/json`, required)
-
-| Field             | Type   | Required | Rules                           | Description           |
-| ----------------- | ------ | -------- | ------------------------------- | --------------------- |
-| `Data`            | object | yes      |                                 |                       |
-| `Data.CouponCode` | string | yes      | pattern `^[A-Za-z0-9_-]{1,50}$` | Case does not matter. |
-
-Example:
-
-```json
-{
-  "Data": {
-    "CouponCode": "WELCOME100"
-  }
-}
-```
-
-**Responses**
-
-- **200** The cart with the code applied.
-
-```json
-{
-  "Data": {
-    "Items": [
-      {
-        "Id": 42,
-        "ProductId": 1001,
-        "VariantId": 5001,
-        "CatalogProductId": 2001,
-        "VariantTitle": "Red / A4",
-        "ProductName": "Classic Canvas Sneaker",
-        "ProductSeName": "classic-canvas-sneaker",
-        "Sku": "SNK-L-RED",
-        "Picture": {
-          "Id": 1,
-          "ImageUrl": "https://cdn.example.com/p/1001-white.jpg",
-          "ThumbImageUrl": "https://cdn.example.com/p/1001-white-thumb.jpg",
-          "FullSizeImageUrl": "https://cdn.example.com/p/1001-white-full.jpg",
-          "Title": "White sneaker",
-          "AlternateText": "Classic Canvas Sneaker in white"
-        },
-        "AttributeInfo": "Size: L; Color: Red",
-        "Attributes": [
-          {
-            "AttributeId": 1,
-            "ValueIds": [12]
-          }
-        ],
-        "UnitPrice": 1550,
-        "FormattedUnitPrice": "tk 1,550.00",
-        "SubTotal": 3100,
-        "FormattedSubTotal": "tk 3,100.00",
-        "Discount": 0,
-        "FormattedDiscount": null,
-        "Quantity": 2,
-        "OrderMinimumQuantity": 1,
-        "OrderMaximumQuantity": 10,
-        "Warnings": []
-      }
-    ],
-    "SubTotal": 3100,
-    "FormattedSubTotal": "tk 3,100.00",
-    "SubTotalDiscount": 0,
-    "FormattedSubTotalDiscount": null,
-    "AppliedCoupons": [
-      {
-        "CouponCode": "WELCOME100",
-        "DiscountName": "Welcome tk 100 off",
-        "IsValid": true,
-        "Message": null
-      }
-    ],
-    "TotalBeforeShipping": 3100,
-    "FormattedTotalBeforeShipping": "tk 3,100.00",
-    "OrderMinimumSubTotal": 500,
-    "FormattedOrderMinimumSubTotal": "tk 500.00",
-    "AmountToOrderMinimum": 0,
-    "FormattedAmountToOrderMinimum": null,
-    "FreeShippingOverAmount": 5000,
-    "FormattedFreeShippingOverAmount": "tk 5,000.00",
-    "AmountToFreeShipping": 1900,
-    "FormattedAmountToFreeShipping": "tk 1,900.00",
-    "IsFreeShipping": false,
-    "TotalShoppingCartProducts": 2,
-    "Warnings": [],
-    "IsCheckoutAllowed": true
-  },
-  "Message": "",
-  "ErrorList": [""]
-}
-```
-
-- **400** The headers or the code are invalid, no discount has the code, the shopper cannot use it now, or the cart has 5 codes. `ErrorList` says why.
-- **401** A `Token` header was sent but is invalid or expired.
-- **429** Too many requests. At most 10 requests a minute per customer, or IP address for guests; wait `Retry-After` seconds.
-
----
-
-### DELETE /shoppingcart/coupon/{couponCode}
-
-**Remove a coupon code**
-
-Token: optional (guest or signed-in customer; one that is sent must be valid).
-
-Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. A signed-in customer's cart follows the account; a guest's belongs to the `deviceId`. Removes an applied coupon code; its discount stops counting. Returns the whole cart.
-
-**Parameters**
-
-| Name         | In   | Type   | Required | Rules                           | Description                                                            |
-| ------------ | ---- | ------ | -------- | ------------------------------- | ---------------------------------------------------------------------- |
-| `couponCode` | path | string | yes      | pattern `^[A-Za-z0-9_-]{1,50}$` | An applied code (`AppliedCoupons[].CouponCode`); case does not matter. |
-
-**Responses**
-
-- **200** The cart without the code.
-
-```json
-{
-  "Data": {
-    "Items": [
-      {
-        "Id": 42,
-        "ProductId": 1001,
-        "VariantId": 5001,
-        "CatalogProductId": 2001,
-        "VariantTitle": "Red / A4",
-        "ProductName": "Classic Canvas Sneaker",
-        "ProductSeName": "classic-canvas-sneaker",
-        "Sku": "SNK-L-RED",
-        "Picture": {
-          "Id": 1,
-          "ImageUrl": "https://cdn.example.com/p/1001-white.jpg",
-          "ThumbImageUrl": "https://cdn.example.com/p/1001-white-thumb.jpg",
-          "FullSizeImageUrl": "https://cdn.example.com/p/1001-white-full.jpg",
-          "Title": "White sneaker",
-          "AlternateText": "Classic Canvas Sneaker in white"
-        },
-        "AttributeInfo": "Size: L; Color: Red",
-        "Attributes": [
-          {
-            "AttributeId": 1,
-            "ValueIds": [12]
-          }
-        ],
-        "UnitPrice": 1550,
-        "FormattedUnitPrice": "tk 1,550.00",
-        "SubTotal": 3100,
-        "FormattedSubTotal": "tk 3,100.00",
-        "Discount": 0,
-        "FormattedDiscount": null,
-        "Quantity": 2,
-        "OrderMinimumQuantity": 1,
-        "OrderMaximumQuantity": 10,
-        "Warnings": []
-      }
-    ],
-    "SubTotal": 3100,
-    "FormattedSubTotal": "tk 3,100.00",
-    "SubTotalDiscount": 0,
-    "FormattedSubTotalDiscount": null,
-    "AppliedCoupons": [
-      {
-        "CouponCode": "WELCOME100",
-        "DiscountName": "Welcome tk 100 off",
-        "IsValid": true,
-        "Message": null
-      }
-    ],
-    "TotalBeforeShipping": 3100,
-    "FormattedTotalBeforeShipping": "tk 3,100.00",
-    "OrderMinimumSubTotal": 500,
-    "FormattedOrderMinimumSubTotal": "tk 500.00",
-    "AmountToOrderMinimum": 0,
-    "FormattedAmountToOrderMinimum": null,
-    "FreeShippingOverAmount": 5000,
-    "FormattedFreeShippingOverAmount": "tk 5,000.00",
-    "AmountToFreeShipping": 1900,
-    "FormattedAmountToFreeShipping": "tk 1,900.00",
-    "IsFreeShipping": false,
-    "TotalShoppingCartProducts": 2,
-    "Warnings": [],
-    "IsCheckoutAllowed": true
-  },
-  "Message": "",
-  "ErrorList": [""]
-}
-```
-
-- **400** The headers or the code are invalid.
-- **401** A `Token` header was sent but is invalid or expired.
-- **404** The cart does not have the code applied.
 
 ---
 
@@ -806,8 +553,6 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
         "FormattedUnitPrice": "tk 1,550.00",
         "SubTotal": 3100,
         "FormattedSubTotal": "tk 3,100.00",
-        "Discount": 0,
-        "FormattedDiscount": null,
         "Quantity": 2,
         "OrderMinimumQuantity": 1,
         "OrderMaximumQuantity": 10,
@@ -816,16 +561,6 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
     ],
     "SubTotal": 3100,
     "FormattedSubTotal": "tk 3,100.00",
-    "SubTotalDiscount": 0,
-    "FormattedSubTotalDiscount": null,
-    "AppliedCoupons": [
-      {
-        "CouponCode": "WELCOME100",
-        "DiscountName": "Welcome tk 100 off",
-        "IsValid": true,
-        "Message": null
-      }
-    ],
     "TotalBeforeShipping": 3100,
     "FormattedTotalBeforeShipping": "tk 3,100.00",
     "OrderMinimumSubTotal": 500,

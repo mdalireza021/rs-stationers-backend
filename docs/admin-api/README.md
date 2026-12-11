@@ -3,7 +3,7 @@
 # Admin API reference
 
 For the mobile app team. Every admin endpoint with its HTTP method, path, permission, parameters,
-request body and response JSON. 204 endpoints in 27 areas.
+request body and response JSON. 198 endpoints in 26 areas.
 
 Also available:
 
@@ -100,7 +100,6 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 - [Shipping](shipping.md): 11 endpoints
 - [Orders](orders.md): 14 endpoints
 - [Push notifications](push-notifications.md): 13 endpoints
-- [Discounts](discounts.md): 6 endpoints
 - [Pictures](pictures.md): 1 endpoints
 - [Directory](directory.md): 12 endpoints
 - [Maintenance](maintenance.md): 2 endpoints
@@ -292,12 +291,6 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `GET`    | [`/admin/push/event-templates`](push-notifications.md#get-adminpushevent-templates)                                                                           | List the order pushes                           | `ManagePush`                   |
 | `PUT`    | [`/admin/push/event-templates/{event}`](push-notifications.md#put-adminpushevent-templatesevent)                                                              | Reword an order push                            | `ManagePush`                   |
 | `DELETE` | [`/admin/push/event-templates/{event}`](push-notifications.md#delete-adminpushevent-templatesevent)                                                           | Reset an order push                             | `ManagePush`                   |
-| `GET`    | [`/admin/discounts`](discounts.md#get-admindiscounts)                                                                                                         | List discounts                                  | `ManageDiscounts`              |
-| `POST`   | [`/admin/discounts`](discounts.md#post-admindiscounts)                                                                                                        | Create a discount                               | `ManageDiscounts`              |
-| `GET`    | [`/admin/discounts/{discountId}`](discounts.md#get-admindiscountsdiscountid)                                                                                  | Get a discount                                  | `ManageDiscounts`              |
-| `PUT`    | [`/admin/discounts/{discountId}`](discounts.md#put-admindiscountsdiscountid)                                                                                  | Replace a discount                              | `ManageDiscounts`              |
-| `DELETE` | [`/admin/discounts/{discountId}`](discounts.md#delete-admindiscountsdiscountid)                                                                               | Delete a discount                               | `ManageDiscounts`              |
-| `GET`    | [`/admin/discounts/{discountId}/usage`](discounts.md#get-admindiscountsdiscountidusage)                                                                       | List a discount's usage                         | `ManageDiscounts`              |
 | `POST`   | [`/admin/pictures`](pictures.md#post-adminpictures)                                                                                                           | Upload a picture                                | `ManageCatalog`                |
 | `POST`   | [`/admin/directory/import`](directory.md#post-admindirectoryimport)                                                                                           | Import districts and areas                      | `ManageDirectory`              |
 | `GET`    | [`/admin/directory/export`](directory.md#get-admindirectoryexport)                                                                                            | Export districts and areas                      | `ManageDirectory`              |

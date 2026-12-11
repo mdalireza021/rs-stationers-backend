@@ -1,5 +1,7 @@
 # Checkout and order integration report
 
+> The coupon and discount behaviour described here was removed afterwards (migration `0016`).
+
 The new product variants can now be put in the cart, ordered and managed. Checkout was extended, not
 rebuilt: same routes, same plan, quote and confirm steps, same shipping, payment and coupons.
 

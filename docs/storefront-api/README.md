@@ -3,7 +3,7 @@
 # Storefront API reference
 
 For the storefront mobile app team. Every storefront endpoint with its HTTP method, path, parameters,
-request body and response JSON. 68 endpoints in 12 areas.
+request body and response JSON. 66 endpoints in 12 areas.
 
 Start with the [developer guide](developer-guide.md): the flows, the order to build the screens in
 and the rules that cause most bugs. This reference is the field-level detail.
@@ -71,7 +71,7 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 - [Customer](customer.md): 16 endpoints
 - [Directory](directory.md): 4 endpoints
 - [Catalog](catalog.md): 5 endpoints
-- [Shopping cart](shopping-cart.md): 10 endpoints
+- [Shopping cart](shopping-cart.md): 8 endpoints
 - [Topics](topics.md): 3 endpoints
 - [Storefront](storefront.md): 12 endpoints
 - [Product](product.md): 2 endpoints
@@ -118,8 +118,6 @@ message for a bad input). Show `ErrorList` to the user where it is meant for the
 | `PUT`    | [`/shoppingcart/products/{productId}`](shopping-cart.md#put-shoppingcartproductsproductid)                    | Set the quantity of a product from its card         | `optional` |
 | `PUT`    | [`/shoppingcart/items/{itemId}`](shopping-cart.md#put-shoppingcartitemsitemid)                                | Change the quantity of a cart line                  | `optional` |
 | `DELETE` | [`/shoppingcart/items/{itemId}`](shopping-cart.md#delete-shoppingcartitemsitemid)                             | Remove a cart line                                  | `optional` |
-| `POST`   | [`/shoppingcart/applycoupon`](shopping-cart.md#post-shoppingcartapplycoupon)                                  | Apply a coupon code                                 | `optional` |
-| `DELETE` | [`/shoppingcart/coupon/{couponCode}`](shopping-cart.md#delete-shoppingcartcouponcouponcode)                   | Remove a coupon code                                | `optional` |
 | `POST`   | [`/shoppingcart/items`](shopping-cart.md#post-shoppingcartitems)                                              | Add a product to the cart                           | `optional` |
 | `POST`   | [`/shoppingcart/items/{itemId}/movetowishlist`](shopping-cart.md#post-shoppingcartitemsitemidmovetowishlist)  | Move a cart line to the wishlist                    | `optional` |
 | `GET`    | [`/topics`](topics.md#get-topics)                                                                             | List the topics of the menus                        | `none`     |

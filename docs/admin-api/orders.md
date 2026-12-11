@@ -224,9 +224,7 @@ The whole order with its history (every note).
     "orderTotal": 2960,
     "discounts": [
       {
-        "discountId": 2,
         "name": "Welcome tk 100 off",
-        "discountType": "AssignedToOrderTotal",
         "couponCode": "WELCOME100",
         "amount": 100
       }
@@ -255,82 +253,80 @@ The whole order with its history (every note).
 
 <details><summary>Fields of <code>data</code></summary>
 
-| Field                                   | Type                       | Rules                                                                                                                                               | Description                                                                                                   |
-| --------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `data.orderId`                          | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.customOrderNumber`                | string                     |                                                                                                                                                     |                                                                                                               |
-| `data.customerId`                       | number or null             |                                                                                                                                                     | Null for a guest's order.                                                                                     |
-| `data.customerEmail`                    | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.orderStatus`                      | enum                       | one of `Pending`, `Confirmed`, `Processing`, `Complete`, `Cancelled`                                                                                |                                                                                                               |
-| `data.paymentStatus`                    | enum                       | one of `Pending`, `Paid`, `Voided`                                                                                                                  |                                                                                                               |
-| `data.shippingStatus`                   | enum                       | one of `NotYetShipped`, `Shipped`, `Delivered`                                                                                                      |                                                                                                               |
-| `data.paymentMethodSystemName`          | string                     |                                                                                                                                                     |                                                                                                               |
-| `data.paymentMethodName`                | string                     |                                                                                                                                                     |                                                                                                               |
-| `data.shippingMethodId`                 | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.shippingMethodName`               | string                     |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress`                  | object                     |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.addressType`      | number                     |                                                                                                                                                     | 1 Home, 2 Office, 3 Other.                                                                                    |
-| `data.shippingAddress.fullName`         | string                     |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.email`            | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.phone`            | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.districtId`       | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.districtName`     | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.cityId`           | number or null             |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.cityName`         | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.streetAddress`    | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.shippingAddress.zipPostalCode`    | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress`                   | object                     |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.addressType`       | number                     |                                                                                                                                                     | 1 Home, 2 Office, 3 Other.                                                                                    |
-| `data.billingAddress.fullName`          | string                     |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.email`             | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.phone`             | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.districtId`        | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.districtName`      | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.cityId`            | number or null             |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.cityName`          | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.streetAddress`     | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.billingAddress.zipPostalCode`     | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.items`                            | object[]                   |                                                                                                                                                     |                                                                                                               |
-| `data.items[].variantId`                | number                     |                                                                                                                                                     | Only on a variant line; `productId` is then 0.                                                                |
-| `data.items[].variantTitle`             | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.items[].productId`                | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.items[].productName`              | string                     |                                                                                                                                                     |                                                                                                               |
-| `data.items[].sku`                      | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.items[].attributeInfo`            | string                     |                                                                                                                                                     |                                                                                                               |
-| `data.items[].attributes`               | object[]                   |                                                                                                                                                     |                                                                                                               |
-| `data.items[].attributes[].attributeId` | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.items[].attributes[].valueIds`    | number[]                   |                                                                                                                                                     |                                                                                                               |
-| `data.items[].quantity`                 | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.items[].unitPrice`                | number                     |                                                                                                                                                     | After product discounts.                                                                                      |
-| `data.items[].subTotal`                 | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.items[].discount`                 | number                     |                                                                                                                                                     | What product discounts took off the line.                                                                     |
-| `data.orderSubtotal`                    | number                     |                                                                                                                                                     | After product discounts.                                                                                      |
-| `data.orderSubTotalDiscount`            | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.orderShipping`                    | number                     |                                                                                                                                                     | After shipping discounts.                                                                                     |
-| `data.paymentMethodAdditionalFee`       | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.orderDiscount`                    | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.orderTotal`                       | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.discounts`                        | object[]                   |                                                                                                                                                     |                                                                                                               |
-| `data.discounts[].discountId`           | number                     |                                                                                                                                                     |                                                                                                               |
-| `data.discounts[].name`                 | string                     |                                                                                                                                                     |                                                                                                               |
-| `data.discounts[].discountType`         | enum                       | one of `AssignedToOrderTotal`, `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers`, `AssignedToShipping`, `AssignedToOrderSubTotal` |                                                                                                               |
-| `data.discounts[].couponCode`           | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.discounts[].amount`               | number                     |                                                                                                                                                     | What it took off in all.                                                                                      |
-| `data.customerNote`                     | string or null             |                                                                                                                                                     |                                                                                                               |
-| `data.notes`                            | object[]                   |                                                                                                                                                     | The order history, oldest first.                                                                              |
-| `data.notes[].note`                     | string                     |                                                                                                                                                     |                                                                                                               |
-| `data.notes[].displayToCustomer`        | boolean                    |                                                                                                                                                     |                                                                                                               |
-| `data.notes[].createdAt`                | string (date-time)         |                                                                                                                                                     |                                                                                                               |
-| `data.createdAt`                        | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
-| `data.confirmedAt`                      | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
-| `data.processingAt`                     | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
-| `data.paidAt`                           | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
-| `data.shippedAt`                        | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
-| `data.deliveredAt`                      | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
-| `data.cancelledAt`                      | string (date-time) or null |                                                                                                                                                     |                                                                                                               |
-| `data.returnedAt`                       | string (date-time) or null |                                                                                                                                                     | When a refused parcel came back (`return`); the order was cancelled then too.                                 |
-| `data.updatedAt`                        | string (date-time) or null |                                                                                                                                                     | When the order last changed. Send it back with an edit: the edit is refused (409) if the order changed since. |
-| `data.editable`                         | boolean                    |                                                                                                                                                     | Whether the items and addresses can be edited: Pending, Confirmed or Processing, not shipped and not paid.    |
+| Field                                   | Type                       | Rules                                                                | Description                                                                                                   |
+| --------------------------------------- | -------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `data.orderId`                          | number                     |                                                                      |                                                                                                               |
+| `data.customOrderNumber`                | string                     |                                                                      |                                                                                                               |
+| `data.customerId`                       | number or null             |                                                                      | Null for a guest's order.                                                                                     |
+| `data.customerEmail`                    | string or null             |                                                                      |                                                                                                               |
+| `data.orderStatus`                      | enum                       | one of `Pending`, `Confirmed`, `Processing`, `Complete`, `Cancelled` |                                                                                                               |
+| `data.paymentStatus`                    | enum                       | one of `Pending`, `Paid`, `Voided`                                   |                                                                                                               |
+| `data.shippingStatus`                   | enum                       | one of `NotYetShipped`, `Shipped`, `Delivered`                       |                                                                                                               |
+| `data.paymentMethodSystemName`          | string                     |                                                                      |                                                                                                               |
+| `data.paymentMethodName`                | string                     |                                                                      |                                                                                                               |
+| `data.shippingMethodId`                 | number                     |                                                                      |                                                                                                               |
+| `data.shippingMethodName`               | string                     |                                                                      |                                                                                                               |
+| `data.shippingAddress`                  | object                     |                                                                      |                                                                                                               |
+| `data.shippingAddress.addressType`      | number                     |                                                                      | 1 Home, 2 Office, 3 Other.                                                                                    |
+| `data.shippingAddress.fullName`         | string                     |                                                                      |                                                                                                               |
+| `data.shippingAddress.email`            | string or null             |                                                                      |                                                                                                               |
+| `data.shippingAddress.phone`            | string or null             |                                                                      |                                                                                                               |
+| `data.shippingAddress.districtId`       | number                     |                                                                      |                                                                                                               |
+| `data.shippingAddress.districtName`     | string or null             |                                                                      |                                                                                                               |
+| `data.shippingAddress.cityId`           | number or null             |                                                                      |                                                                                                               |
+| `data.shippingAddress.cityName`         | string or null             |                                                                      |                                                                                                               |
+| `data.shippingAddress.streetAddress`    | string or null             |                                                                      |                                                                                                               |
+| `data.shippingAddress.zipPostalCode`    | string or null             |                                                                      |                                                                                                               |
+| `data.billingAddress`                   | object                     |                                                                      |                                                                                                               |
+| `data.billingAddress.addressType`       | number                     |                                                                      | 1 Home, 2 Office, 3 Other.                                                                                    |
+| `data.billingAddress.fullName`          | string                     |                                                                      |                                                                                                               |
+| `data.billingAddress.email`             | string or null             |                                                                      |                                                                                                               |
+| `data.billingAddress.phone`             | string or null             |                                                                      |                                                                                                               |
+| `data.billingAddress.districtId`        | number                     |                                                                      |                                                                                                               |
+| `data.billingAddress.districtName`      | string or null             |                                                                      |                                                                                                               |
+| `data.billingAddress.cityId`            | number or null             |                                                                      |                                                                                                               |
+| `data.billingAddress.cityName`          | string or null             |                                                                      |                                                                                                               |
+| `data.billingAddress.streetAddress`     | string or null             |                                                                      |                                                                                                               |
+| `data.billingAddress.zipPostalCode`     | string or null             |                                                                      |                                                                                                               |
+| `data.items`                            | object[]                   |                                                                      |                                                                                                               |
+| `data.items[].variantId`                | number                     |                                                                      | Only on a variant line; `productId` is then 0.                                                                |
+| `data.items[].variantTitle`             | string or null             |                                                                      |                                                                                                               |
+| `data.items[].productId`                | number                     |                                                                      |                                                                                                               |
+| `data.items[].productName`              | string                     |                                                                      |                                                                                                               |
+| `data.items[].sku`                      | string or null             |                                                                      |                                                                                                               |
+| `data.items[].attributeInfo`            | string                     |                                                                      |                                                                                                               |
+| `data.items[].attributes`               | object[]                   |                                                                      |                                                                                                               |
+| `data.items[].attributes[].attributeId` | number                     |                                                                      |                                                                                                               |
+| `data.items[].attributes[].valueIds`    | number[]                   |                                                                      |                                                                                                               |
+| `data.items[].quantity`                 | number                     |                                                                      |                                                                                                               |
+| `data.items[].unitPrice`                | number                     |                                                                      | What the line came to.                                                                                        |
+| `data.items[].subTotal`                 | number                     |                                                                      |                                                                                                               |
+| `data.items[].discount`                 | number                     |                                                                      | What a discount took off the line.                                                                            |
+| `data.orderSubtotal`                    | number                     |                                                                      | What the line came to.                                                                                        |
+| `data.orderSubTotalDiscount`            | number                     |                                                                      |                                                                                                               |
+| `data.orderShipping`                    | number                     |                                                                      | The delivery charge.                                                                                          |
+| `data.paymentMethodAdditionalFee`       | number                     |                                                                      |                                                                                                               |
+| `data.orderDiscount`                    | number                     |                                                                      |                                                                                                               |
+| `data.orderTotal`                       | number                     |                                                                      |                                                                                                               |
+| `data.discounts`                        | object[]                   |                                                                      |                                                                                                               |
+| `data.discounts[].name`                 | string                     |                                                                      |                                                                                                               |
+| `data.discounts[].couponCode`           | string or null             |                                                                      |                                                                                                               |
+| `data.discounts[].amount`               | number                     |                                                                      | What it took off in all.                                                                                      |
+| `data.customerNote`                     | string or null             |                                                                      |                                                                                                               |
+| `data.notes`                            | object[]                   |                                                                      | The order history, oldest first.                                                                              |
+| `data.notes[].note`                     | string                     |                                                                      |                                                                                                               |
+| `data.notes[].displayToCustomer`        | boolean                    |                                                                      |                                                                                                               |
+| `data.notes[].createdAt`                | string (date-time)         |                                                                      |                                                                                                               |
+| `data.createdAt`                        | string (date-time) or null |                                                                      |                                                                                                               |
+| `data.confirmedAt`                      | string (date-time) or null |                                                                      |                                                                                                               |
+| `data.processingAt`                     | string (date-time) or null |                                                                      |                                                                                                               |
+| `data.paidAt`                           | string (date-time) or null |                                                                      |                                                                                                               |
+| `data.shippedAt`                        | string (date-time) or null |                                                                      |                                                                                                               |
+| `data.deliveredAt`                      | string (date-time) or null |                                                                      |                                                                                                               |
+| `data.cancelledAt`                      | string (date-time) or null |                                                                      |                                                                                                               |
+| `data.returnedAt`                       | string (date-time) or null |                                                                      | When a refused parcel came back (`return`); the order was cancelled then too.                                 |
+| `data.updatedAt`                        | string (date-time) or null |                                                                      | When the order last changed. Send it back with an edit: the edit is refused (409) if the order changed since. |
+| `data.editable`                         | boolean                    |                                                                      | Whether the items and addresses can be edited: Pending, Confirmed or Processing, not shipped and not paid.    |
 
 </details>
 
@@ -452,9 +448,7 @@ Pending → Confirmed. The customer can no longer cancel it.
     "orderTotal": 2960,
     "discounts": [
       {
-        "discountId": 2,
         "name": "Welcome tk 100 off",
-        "discountType": "AssignedToOrderTotal",
         "couponCode": "WELCOME100",
         "amount": 100
       }
@@ -578,9 +572,7 @@ Confirmed → Processing.
     "orderTotal": 2960,
     "discounts": [
       {
-        "discountId": 2,
         "name": "Welcome tk 100 off",
-        "discountType": "AssignedToOrderTotal",
         "couponCode": "WELCOME100",
         "amount": 100
       }
@@ -704,9 +696,7 @@ Not yet shipped → Shipped; the order becomes Processing.
     "orderTotal": 2960,
     "discounts": [
       {
-        "discountId": 2,
         "name": "Welcome tk 100 off",
-        "discountType": "AssignedToOrderTotal",
         "couponCode": "WELCOME100",
         "amount": 100
       }
@@ -830,9 +820,7 @@ Shipped → Delivered. Cash on delivery is paid then too, which completes the or
     "orderTotal": 2960,
     "discounts": [
       {
-        "discountId": 2,
         "name": "Welcome tk 100 off",
-        "discountType": "AssignedToOrderTotal",
         "couponCode": "WELCOME100",
         "amount": 100
       }
@@ -956,9 +944,7 @@ Pending payment → Paid, e.g. paid in advance by bank transfer. A delivered and
     "orderTotal": 2960,
     "discounts": [
       {
-        "discountId": 2,
         "name": "Welcome tk 100 off",
-        "discountType": "AssignedToOrderTotal",
         "couponCode": "WELCOME100",
         "amount": 100
       }
@@ -1082,9 +1068,7 @@ Only before it ships and is paid. The products go back into stock, the payment i
     "orderTotal": 2960,
     "discounts": [
       {
-        "discountId": 2,
         "name": "Welcome tk 100 off",
-        "discountType": "AssignedToOrderTotal",
         "couponCode": "WELCOME100",
         "amount": 100
       }
@@ -1208,9 +1192,7 @@ For a shipped order that was not accepted on delivery and has come back, still u
     "orderTotal": 2960,
     "discounts": [
       {
-        "discountId": 2,
         "name": "Welcome tk 100 off",
-        "discountType": "AssignedToOrderTotal",
         "couponCode": "WELCOME100",
         "amount": 100
       }
@@ -1350,9 +1332,7 @@ Example:
     "orderTotal": 2960,
     "discounts": [
       {
-        "discountId": 2,
         "name": "Welcome tk 100 off",
-        "discountType": "AssignedToOrderTotal",
         "couponCode": "WELCOME100",
         "amount": 100
       }
@@ -1515,9 +1495,7 @@ Example:
     "orderTotal": 2960,
     "discounts": [
       {
-        "discountId": 2,
         "name": "Welcome tk 100 off",
-        "discountType": "AssignedToOrderTotal",
         "couponCode": "WELCOME100",
         "amount": 100
       }
@@ -1705,9 +1683,7 @@ Example:
     "orderTotal": 2960,
     "discounts": [
       {
-        "discountId": 2,
         "name": "Welcome tk 100 off",
-        "discountType": "AssignedToOrderTotal",
         "couponCode": "WELCOME100",
         "amount": 100
       }

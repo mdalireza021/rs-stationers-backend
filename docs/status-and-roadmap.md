@@ -6,9 +6,9 @@ update it when something here changes. Last verified against commit `3be726a` (2
 ## Done
 
 - Complete storefront API for the Flutter app and the planned website: catalog and search, product
-  page, cart, wishlist, coupons, delivery charges by place, cash-on-delivery checkout, order history,
+  page, cart, wishlist, delivery charges by place, cash-on-delivery checkout, order history,
   customer account, address book, password recovery.
-- Complete admin API (117 endpoints, [reference](admin-api/README.md)): catalog, orders and their state machine, customers, discounts,
+- Complete admin API (117 endpoints, [reference](admin-api/README.md)): catalog, orders and their state machine, customers,
   shipping, directory, settings, topics, home slider, email queue and templates, activity log,
   reports and dashboard, CSV exports, picture upload, maintenance.
 - Mobile API: device registration (`POST /appstart`), admin device list, Firebase service account
@@ -29,7 +29,7 @@ update it when something here changes. Last verified against commit `3be726a` (2
 | Apps do not call the mobile API yet                        | No devices are registered                                                         | Add FCM and `appstart` to the storefront app and screens to the admin app; upload the Firebase service account                          |
 | `WEBSITE_URL` not set                                      | Product share links are null                                                      | Set it when the website exists                                                                                                          |
 | New shipping is live but the app builds are not released   | Old storefront builds cannot place orders; old admin charge screens get 404       | Release the app builds and place a test order                                                                                           |
-| Demo catalog in the live database                          | Sample products 1001-1003, coupons `WELCOME100`, `FREESHIP`                       | Replace through the admin API before trading                                                                                            |
+| Demo catalog in the live database                          | Sample products 1001-1003                                                         | Replace through the admin API before trading                                                                                            |
 | Work is on `feat/admin-nop-parity`, not merged to `main`   | `main` does not hold the deployed code                                            | Merge [pull request 1](https://github.com/mdalireza021/rs-stationers-backend/pull/1)                                                    |
 | Manual deploys only                                        | Each release needs the CLI steps                                                  | Connect the GitHub repo to Vercel once the commit-author email issue is solved ([gotchas.md](gotchas.md#vercel-cli-and-deploy-hygiene)) |
 | `sanitize-html` pinned, `@nestjs/throttler` replaced       | Dependency upgrades are constrained                                               | Revisit when Vercel supports `require()` of ES modules ([gotchas.md](gotchas.md#vercel-runtime-and-es-modules))                         |
@@ -53,7 +53,7 @@ Suggested first milestones, in order (each maps to existing routes):
 4. **Catalog:** products (stock and published toggles first, full edit later), categories, brands,
    picture upload.
 5. **Customers:** search, view, activate/deactivate, unlock.
-6. **Discounts, shipping, content, settings, email queue, activity log** as later screens.
+6. **Shipping, content, settings, email queue, activity log** as later screens.
 
 Server-side items the app may prompt, to decide when they appear:
 

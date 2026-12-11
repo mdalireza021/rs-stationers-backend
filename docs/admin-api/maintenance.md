@@ -15,14 +15,14 @@ Back to the [admin API overview](README.md). Base URL `https://rs-stationers-api
 
 Permission: `ManageMaintenance`.
 
-Deletes the lines of guests' carts or wishlists (or both) not changed for `olderThanDays`, and with carts the coupon codes guests applied. Customers' lists are never touched. Guest lists expire by themselves 30 days after their last change.
+Deletes the lines of guests' carts or wishlists (or both) not changed for `olderThanDays`, and with carts the guests' stored cart states. Customers' lists are never touched. Guest lists expire by themselves 30 days after their last change.
 
 **Request body** (`application/json`, required)
 
 | Field              | Type   | Required | Rules                             | Description                                                                                     |
 | ------------------ | ------ | -------- | --------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `olderThanDays`    | number | yes      | min 1; max 30                     | Delete guests' lists not changed for this many days. Guest lists expire by themselves after 30. |
-| `shoppingCartType` | enum   | no       | one of `ShoppingCart`, `Wishlist` | Only carts or only wishlists; both when left out. Guests' coupon codes go with their carts.     |
+| `shoppingCartType` | enum   | no       | one of `ShoppingCart`, `Wishlist` | Only carts or only wishlists; both when left out. Guests' cart states go with their carts.      |
 
 Example:
 
@@ -51,10 +51,10 @@ Example:
 
 <details><summary>Fields of <code>data</code></summary>
 
-| Field                    | Type   | Rules | Description                                            |
-| ------------------------ | ------ | ----- | ------------------------------------------------------ |
-| `data.deletedLines`      | number |       | Cart and wishlist lines deleted.                       |
-| `data.deletedCartStates` | number |       | Guests' applied coupon codes deleted with their carts. |
+| Field                    | Type   | Rules | Description                                   |
+| ------------------------ | ------ | ----- | --------------------------------------------- |
+| `data.deletedLines`      | number |       | Cart and wishlist lines deleted.              |
+| `data.deletedCartStates` | number |       | Guests' cart states deleted with their carts. |
 
 </details>
 

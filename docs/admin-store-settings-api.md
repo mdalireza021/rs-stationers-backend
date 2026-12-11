@@ -45,12 +45,12 @@ did not touch. Load with `GET` before showing the form.
 
 What each setting does for customers:
 
-| Setting        | Effect                                                                                 |
-| -------------- | -------------------------------------------------------------------------------------- |
-| Minimum order  | Cart blocks checkout below it. Progress on the cart page (after deployment)            |
-| Free delivery  | Free from this subtotal, after discounts. Progress on the cart page (after deployment) |
-| Guest checkout | Off: a guest is asked to sign in at checkout                                           |
-| COD fee        | Added to the order total at checkout                                                   |
+| Setting        | Effect                                                                      |
+| -------------- | --------------------------------------------------------------------------- |
+| Minimum order  | Cart blocks checkout below it. Progress on the cart page (after deployment) |
+| Free delivery  | Free from this subtotal. Progress on the cart page (after deployment)       |
+| Guest checkout | Off: a guest is asked to sign in at checkout                                |
+| COD fee        | Added to the order total at checkout                                        |
 
 ## 2. Return policy
 
