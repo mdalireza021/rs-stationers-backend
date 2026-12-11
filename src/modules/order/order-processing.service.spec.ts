@@ -20,6 +20,7 @@ import { CashOnDeliveryPaymentMethod } from '../payment/cash-on-delivery.payment
 import { PaymentStatus } from '../payment/payment-status.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { ShippingResolverService } from '../shipping/shipping-resolver.service.js';
+import { CartStateRepository } from '../shopping-cart/cart-state.repository.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import type { CheckoutPlan } from './checkout-plan.js';
 import {
@@ -107,6 +108,7 @@ describe('OrderProcessingService', () => {
   };
   const push = { notifyOrder: vi.fn() };
   const coupons = { reserve: vi.fn(), redeem: vi.fn(), release: vi.fn() };
+  const cartStates = { clearCouponCode: vi.fn() };
   const shipping = { lock: vi.fn() };
   /** Email off: nothing is queued. */
   const emailOff = () => outbox.prepare.mockResolvedValue([]);
@@ -138,6 +140,7 @@ describe('OrderProcessingService', () => {
         { provide: TransactionRunner, useValue: transactions },
         { provide: PushService, useValue: push },
         { provide: CouponRedemptionService, useValue: coupons },
+        { provide: CartStateRepository, useValue: cartStates },
       ],
     }).compile();
     service = moduleRef.get(OrderProcessingService);

@@ -31,6 +31,7 @@ import {
 import { ShippingResolverService } from '../shipping/shipping-resolver.service.js';
 import { ShippingException } from '../shipping/shipping.errors.js';
 import { ShippingQuoteService } from './shipping-quote.service.js';
+import { CartStateRepository } from '../shopping-cart/cart-state.repository.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import type { StoredCartLine } from '../shopping-cart/shopping-cart.repository.js';
 import {
@@ -128,6 +129,7 @@ describe('CheckoutService', () => {
   let storefront: StorefrontSettings;
   const sessions = { load: vi.fn() };
   const cart = { findByOwner: vi.fn() };
+  const cartStates = { couponCode: vi.fn() };
   const products = { findPublishedByIds: vi.fn() };
   const directory = {
     addressChoices: vi.fn((districtId: number | null) =>
@@ -206,6 +208,7 @@ describe('CheckoutService', () => {
         { provide: OrderRepository, useValue: orders },
         { provide: OrderProcessingService, useValue: processing },
         { provide: CouponValidationService, useValue: { preview: vi.fn() } },
+        { provide: CartStateRepository, useValue: cartStates },
       ],
     }).compile();
     service = moduleRef.get(CheckoutService);

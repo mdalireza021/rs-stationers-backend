@@ -42,6 +42,8 @@ export const RATE_LIMITS = {
     per: 'customer, or IP address for guests',
   },
   placeOrder: { limit: 10, windowMs: MINUTE_MS, per: 'customer' },
+  /** Against guessing codes. */
+  couponCode: { limit: 20, windowMs: MINUTE_MS, per: 'customer' },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 /** How a limit reads in the docs, e.g. "20 requests a minute per IP address". */

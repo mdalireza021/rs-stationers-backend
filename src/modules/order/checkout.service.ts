@@ -31,18 +31,27 @@ import type { CustomerAddressInput } from '../customer/schemas/customer-address.
 import type { Customer } from '../customer/schemas/customer.schema.js';
 import { DirectoryService } from '../directory/directory.service.js';
 import { OrderStockService } from '../inventory/order-stock.service.js';
+import { CASH_ON_DELIVERY } from '../payment/cash-on-delivery.payment-method.js';
 import { PaymentService } from '../payment/payment.service.js';
-import { orderSubTotal, orderTotals } from '../pricing/order-totals.js';
+import {
+  orderSubTotal,
+  type OrderTotals,
+  orderTotals,
+} from '../pricing/order-totals.js';
 import type { AddressSettings } from '../settings/setting-groups.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { StorefrontSettings } from '../settings/setting-groups.js';
 import type { StoreSettings } from '../settings/store-settings.js';
 import { qualifiesForFreeShipping } from '../shipping/shipping-rates.js';
-import { ShippingResolverService } from '../shipping/shipping-resolver.service.js';
+import {
+  type ResolvedShipping,
+  ShippingResolverService,
+} from '../shipping/shipping-resolver.service.js';
 import {
   ShippingErrorCode,
   ShippingException,
 } from '../shipping/shipping.errors.js';
+import { CartStateRepository } from '../shopping-cart/cart-state.repository.js';
 import { cartOwner, type CartOwner } from '../shopping-cart/cart-owner.js';
 import { otherLines, stockedLine } from '../shopping-cart/cart-warnings.js';
 import {
@@ -92,6 +101,16 @@ const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_\-:.]{8,100}$/;
 export interface CheckoutCaller {
   session: CustomerTokenClaims | null | undefined;
   client: ClientInfo | undefined;
+}
+
+/** A cart priced for the coupon screens. */
+export interface PricedCart {
+  items: OrderItem[];
+  coupon: CouponPreview | null;
+  /** After free delivery; null while there is no address. */
+  shippingCharge: number | null;
+  paymentFee: number;
+  totals: OrderTotals;
 }
 
 interface Checkout {
@@ -147,6 +166,7 @@ export class CheckoutService {
     private readonly catalog: CatalogLineRepository,
     private readonly stock: OrderStockService,
     private readonly coupons: CouponValidationService,
+    private readonly cartStates: CartStateRepository,
   ) {}
 
   /**
@@ -207,6 +227,116 @@ export class CheckoutService {
       Message: '',
       ErrorList: [''],
     };
+  }
+
+  /**
+   * The customer's cart with `code` applied, or without a coupon when null:
+   * every amount is worked out here, from the cart as it is now. The delivery
+   * address is the one given, else the customer's default; without either the
+   * delivery charge is not known yet. The store's minimum order is left to
+   * checkout.
+   * @throws CouponException when the code does not apply.
+   * @throws BadRequestException when the cart is empty and a code is given, or
+   *   a line cannot be bought as it is.
+   * @throws ShippingException when the given address cannot be delivered to.
+   */
+  async priceCart(
+    caller: CheckoutCaller,
+    code: string | null,
+    addressId: number | null | undefined,
+    now: Date = new Date(),
+  ): Promise<PricedCart> {
+    const { customer, owner, settings, storefront } =
+      await this.checkout(caller);
+    const cartLines = await this.cartLines(owner);
+    if (cartLines.length === 0 && code) {
+      throw new BadRequestException({
+        message: CART_EMPTY_MESSAGE,
+        errors: ['Add products to your cart first'],
+      });
+    }
+    const { lines, problems } = await this.priceLines(
+      cartLines,
+      storefront,
+      now,
+    );
+    if (cartLines.length > 0 && problems.length > 0) {
+      throw new BadRequestException({
+        message: CART_NOT_READY_MESSAGE,
+        errors: problems,
+      });
+    }
+    const subTotal = orderSubTotal(lines.map((line) => line.item.subTotal));
+    const shipping =
+      lines.length > 0 ? await this.deliveryTo(customer, addressId) : undefined;
+    const delivery =
+      shipping === undefined
+        ? null
+        : qualifiesForFreeShipping(
+              lines,
+              subTotal,
+              settings.freeShippingOverAmount,
+            )
+          ? 0
+          : shipping.charge;
+    const coupon = await this.coupon(
+      code,
+      customer,
+      lines.map((line) => line.item),
+      subTotal,
+      delivery,
+      now,
+    );
+    const discount = Number(coupon?.discountAmount ?? 0);
+    const shippingCharge =
+      delivery === null
+        ? null
+        : roundMoney(delivery - Number(coupon?.shippingDiscountAmount ?? 0));
+    const paymentFee =
+      lines.length > 0
+        ? (this.payments.find(CASH_ON_DELIVERY)?.additionalFee(settings) ?? 0)
+        : 0;
+    return {
+      items: lines.map((line) => line.item),
+      coupon,
+      shippingCharge,
+      paymentFee,
+      totals: orderTotals({
+        subTotal,
+        subTotalDiscount: discount,
+        shipping: shippingCharge ?? 0,
+        paymentFee,
+        discount: 0,
+      }),
+    };
+  }
+
+  /**
+   * How the cart would be delivered; undefined while no address says where.
+   * Only an address the caller named is reported when it cannot be used.
+   */
+  private async deliveryTo(
+    customer: Customer | null,
+    addressId: number | null | undefined,
+  ): Promise<ResolvedShipping | undefined> {
+    const wanted = addressId ?? customer?.defaultAddressId;
+    const saved = customer?.addresses?.find((a) => a.addressId === wanted);
+    if (addressId && !saved) {
+      throw new ShippingException(
+        ShippingErrorCode.AddressNotFound,
+        `There is no address ${addressId} in your address book`,
+      );
+    }
+    if (!saved) return undefined;
+    const { districtId, cityId } = normalizeAddress(addressValues(saved));
+    if (districtId === null) return undefined;
+    try {
+      await this.assertDeliveryPlace('Shipping', districtId, cityId);
+      return await this.shipping.resolve(districtId, cityId);
+    } catch (error) {
+      if (!addressId && error instanceof ShippingException) return undefined;
+      throw error;
+    }
   }
 
   /** The summary of a plan, with a fresh quote for its shipping. */
@@ -298,6 +428,9 @@ export class CheckoutService {
       form.ExpectedTotal !== undefined &&
       roundMoney(form.ExpectedTotal) !== plan.totals.total
     ) {
+      // A double tap: the first attempt may have just placed the order.
+      const placed = await this.placedBefore(checkout, idempotent);
+      if (placed) return placed;
       throw new ConflictException({
         message: TOTAL_CHANGED_MESSAGE,
         errors: [
@@ -359,10 +492,12 @@ export class CheckoutService {
     form: CheckoutFormDto,
     now: Date,
   ): Promise<CheckoutPlan> {
-    const cartLines = await this.cart.findByOwner(
-      owner,
-      ShoppingCartType.ShoppingCart,
-    );
+    // Read before the cart: an order placed meanwhile empties the cart and
+    // clears the code, and must not leave this plan with only the first.
+    const couponCode =
+      form.CouponCode ??
+      (customer ? await this.cartStates.couponCode(owner) : null);
+    const cartLines = await this.cartLines(owner);
     if (cartLines.length === 0) {
       throw new BadRequestException({
         message: CART_EMPTY_MESSAGE,
@@ -400,6 +535,95 @@ export class CheckoutService {
     }
 
     // Then the cart: every line must be buyable as it is, as the cart shows.
+    const { lines, problems } = await this.priceLines(
+      cartLines,
+      storefront,
+      now,
+    );
+    const subTotal = orderSubTotal(lines.map((line) => line.item.subTotal));
+    if (problems.length === 0 && subTotal < settings.orderMinimumSubtotal) {
+      problems.push(
+        `Minimum order sub-total amount is ${formatPrice(settings.orderMinimumSubtotal)}`,
+      );
+    }
+    if (problems.length > 0) {
+      throw new BadRequestException({
+        message: CART_NOT_READY_MESSAGE,
+        errors: problems,
+      });
+    }
+
+    // Then shipping: the district decides the method and its charge.
+    const shipping = await this.shipping.resolve(
+      shippingAddress.districtId,
+      shippingAddress.cityId,
+    );
+    const freeShipping = qualifiesForFreeShipping(
+      lines,
+      subTotal,
+      settings.freeShippingOverAmount,
+    );
+
+    // The store's free delivery first; a coupon takes from what is left.
+    const delivery = freeShipping ? 0 : shipping.charge;
+    const coupon = await this.coupon(
+      couponCode,
+      customer,
+      lines.map((line) => line.item),
+      subTotal,
+      delivery,
+      now,
+    );
+    const discount = Number(coupon?.discountAmount ?? 0);
+    const shippingDiscount = Number(coupon?.shippingDiscountAmount ?? 0);
+
+    const totals = orderTotals({
+      subTotal,
+      subTotalDiscount: discount,
+      shipping: delivery - shippingDiscount,
+      paymentFee: paymentMethod.additionalFee(settings),
+      discount: 0,
+    });
+
+    const billing = billingAddress ?? shippingAddress;
+    const names = await this.directory.names([
+      shippingAddress.cityId,
+      billing.cityId,
+    ]);
+    return {
+      owner,
+      customer,
+      lines: lines.map(({ cartLineId, item }) => ({ cartLineId, item })),
+      shippingAddress: toOrderAddress(shippingAddress, names),
+      billingAddress: toOrderAddress(billing, names),
+      shipping,
+      freeShipping,
+      paymentMethod,
+      totals,
+      discounts: coupon
+        ? [
+            {
+              name: coupon.name,
+              couponCode: coupon.code,
+              amount: roundMoney(discount + shippingDiscount),
+            },
+          ]
+        : [],
+      customerNote: text(form.CustomerNote),
+      coupon,
+    };
+  }
+
+  private cartLines(owner: CartOwner): Promise<StoredCartLine[]> {
+    return this.cart.findByOwner(owner, ShoppingCartType.ShoppingCart);
+  }
+
+  /** The cart's lines as they would be ordered, and what stops any of them. */
+  private async priceLines(
+    cartLines: StoredCartLine[],
+    storefront: StorefrontSettings,
+    now: Date,
+  ) {
     const products = new Map(
       (
         await this.products.findPublishedByIds(
@@ -480,78 +704,7 @@ export class CheckoutService {
         },
       });
     }
-    const subTotal = orderSubTotal(lines.map((line) => line.item.subTotal));
-    if (problems.length === 0 && subTotal < settings.orderMinimumSubtotal) {
-      problems.push(
-        `Minimum order sub-total amount is ${formatPrice(settings.orderMinimumSubtotal)}`,
-      );
-    }
-    if (problems.length > 0) {
-      throw new BadRequestException({
-        message: CART_NOT_READY_MESSAGE,
-        errors: problems,
-      });
-    }
-
-    // Then shipping: the district decides the method and its charge.
-    const shipping = await this.shipping.resolve(
-      shippingAddress.districtId,
-      shippingAddress.cityId,
-    );
-    const freeShipping = qualifiesForFreeShipping(
-      lines,
-      subTotal,
-      settings.freeShippingOverAmount,
-    );
-
-    // The store's free delivery first; a coupon takes from what is left.
-    const delivery = freeShipping ? 0 : shipping.charge;
-    const coupon = await this.coupon(
-      form.CouponCode,
-      customer,
-      lines.map((line) => line.item),
-      subTotal,
-      delivery,
-      now,
-    );
-    const discount = Number(coupon?.discountAmount ?? 0);
-    const shippingDiscount = Number(coupon?.shippingDiscountAmount ?? 0);
-
-    const totals = orderTotals({
-      subTotal,
-      subTotalDiscount: discount,
-      shipping: delivery - shippingDiscount,
-      paymentFee: paymentMethod.additionalFee(settings),
-      discount: 0,
-    });
-
-    const billing = billingAddress ?? shippingAddress;
-    const names = await this.directory.names([
-      shippingAddress.cityId,
-      billing.cityId,
-    ]);
-    return {
-      owner,
-      customer,
-      lines: lines.map(({ cartLineId, item }) => ({ cartLineId, item })),
-      shippingAddress: toOrderAddress(shippingAddress, names),
-      billingAddress: toOrderAddress(billing, names),
-      shipping,
-      freeShipping,
-      paymentMethod,
-      totals,
-      discounts: coupon
-        ? [
-            {
-              name: coupon.name,
-              couponCode: coupon.code,
-              amount: roundMoney(discount + shippingDiscount),
-            },
-          ]
-        : [],
-      customerNote: text(form.CustomerNote),
-      coupon,
-    };
+    return { lines, problems };
   }
 
   /**
@@ -564,7 +717,7 @@ export class CheckoutService {
     customer: Customer | null,
     items: readonly OrderItem[],
     subTotal: number,
-    delivery: number,
+    delivery: number | null,
     now: Date,
   ): Promise<CouponPreview | null> {
     if (!code?.trim()) return null;

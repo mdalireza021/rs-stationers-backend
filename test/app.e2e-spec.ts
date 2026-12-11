@@ -2120,6 +2120,22 @@ class InMemoryOrderRepository implements PublicApi<OrderRepository> {
 
 /** The cart states, of which the fake keeps none. */
 class InMemoryCartStateRepository implements PublicApi<CartStateRepository> {
+  private readonly codes = new Map<string, string>();
+
+  couponCode(owner: { key: string }): Promise<string | null> {
+    return Promise.resolve(this.codes.get(owner.key) ?? null);
+  }
+
+  saveCouponCode(owner: { key: string }, code: string): Promise<void> {
+    this.codes.set(owner.key, code);
+    return Promise.resolve();
+  }
+
+  clearCouponCode(owner: { key: string }): Promise<void> {
+    this.codes.delete(owner.key);
+    return Promise.resolve();
+  }
+
   deleteGuestStatesBefore(): Promise<number> {
     return Promise.resolve(0);
   }

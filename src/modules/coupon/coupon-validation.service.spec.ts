@@ -182,6 +182,8 @@ describe('CouponValidationService', () => {
       couponId: id,
       code,
       name: code,
+      description: null,
+      expiresAt: null,
       discountType: 'PERCENTAGE',
       discountValue: '10.00',
       firstOrderOnly: false,

@@ -81,6 +81,8 @@ describe('CouponRedemptionService', () => {
       couponId: row.id,
       code,
       name: code,
+      description: null,
+      expiresAt: null,
       discountType: row.discountType,
       discountValue: row.discountValue,
       firstOrderOnly: row.firstOrderOnly,

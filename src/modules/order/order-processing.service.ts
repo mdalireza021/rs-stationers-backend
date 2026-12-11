@@ -26,6 +26,7 @@ import {
   ShippingErrorCode,
   ShippingException,
 } from '../shipping/shipping.errors.js';
+import { CartStateRepository } from '../shopping-cart/cart-state.repository.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import type { CheckoutPlan, PlannedLine } from './checkout-plan.js';
 import { orderActionEmails, orderPlacedEmails } from './order-emails.js';
@@ -100,6 +101,7 @@ export class OrderProcessingService {
     private readonly catalog: CatalogLineRepository,
     private readonly stock: OrderStockService,
     private readonly coupons: CouponRedemptionService,
+    private readonly cartStates: CartStateRepository,
   ) {}
 
   /**
@@ -195,6 +197,8 @@ export class OrderProcessingService {
             idempotencyKey,
             now,
           });
+          // Spent on this order: the next cart starts without it.
+          await this.cartStates.clearCouponCode(plan.owner, session);
         }
         return saved;
       });

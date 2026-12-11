@@ -49,6 +49,8 @@ export interface CouponPreview {
   couponId: string;
   code: string;
   name: string;
+  description: string | null;
+  expiresAt: Date | null;
   discountType: CouponDiscountType;
   discountValue: string;
   firstOrderOnly: boolean;
@@ -143,6 +145,8 @@ export class CouponValidationService {
       couponId: coupon.id,
       code: coupon.code,
       name: coupon.name,
+      description: coupon.description,
+      expiresAt: coupon.expiresAt,
       discountType: coupon.discountType,
       discountValue: coupon.discountValue,
       firstOrderOnly: coupon.firstOrderOnly,
