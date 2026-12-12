@@ -1,5 +1,5 @@
 {
-  "id": "87455490-2785-491f-a0f6-1c49c6099558",
+  "id": "eedbbc41-72d3-46fb-9132-cd919b76b9ff",
   "prevId": "448e2da8-79dd-41b2-93b8-21feb74d697c",
   "version": "7",
   "dialect": "postgresql",
@@ -7990,6 +7990,22 @@
           ],
           "isUnique": true,
           "where": "\"system_jobs\".\"type\" in ('RESTORE_DUMP', 'RESTORE_RECOVERY_POINT') and \"system_jobs\".\"status\" in ('PENDING', 'QUEUED', 'RUNNING')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "system_jobs_one_active_redeploy_idx": {
+          "name": "system_jobs_one_active_redeploy_idx",
+          "columns": [
+            {
+              "expression": "(1)",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"system_jobs\".\"type\" = 'REDEPLOY' and \"system_jobs\".\"status\" in ('PENDING', 'QUEUED', 'RUNNING')",
           "concurrently": false,
           "method": "btree",
           "with": {}

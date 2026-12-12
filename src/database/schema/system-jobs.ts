@@ -101,6 +101,12 @@ export const systemJobs = pgTable(
       .where(
         sql`${t.type} in ('RESTORE_DUMP', 'RESTORE_RECOVERY_POINT') and ${t.status} in ('PENDING', 'QUEUED', 'RUNNING')`,
       ),
+    // One redeploy at a time, also across serverless instances.
+    uniqueIndex('system_jobs_one_active_redeploy_idx')
+      .on(sql`(1)`)
+      .where(
+        sql`${t.type} = 'REDEPLOY' and ${t.status} in ('PENDING', 'QUEUED', 'RUNNING')`,
+      ),
   ],
 );
 

@@ -44,6 +44,8 @@ export abstract class ObjectStorage {
   ): Promise<void>;
   abstract getText(key: string): Promise<string | null>;
   abstract delete(key: string): Promise<void>;
+  /** Keys under `prefix` (at most `limit`). */
+  abstract listKeys(prefix: string, limit: number): Promise<string[]>;
   /** Total bytes and count of objects under `prefix`. */
   abstract usage(prefix: string): Promise<{ bytes: number; objects: number }>;
 }
@@ -153,6 +155,22 @@ export class S3ObjectStorage extends ObjectStorage {
   async delete(key: string): Promise<void> {
     const res = await this.send('DELETE', key);
     if (res.status !== 404) this.ok(res, 'DELETE');
+  }
+
+  async listKeys(prefix: string, limit: number): Promise<string[]> {
+    const keys: string[] = [];
+    let token: string | undefined;
+    while (keys.length < limit) {
+      const query: Record<string, string> = { 'list-type': '2', prefix };
+      if (token) query['continuation-token'] = token;
+      const res = await this.send('GET', undefined, { query });
+      this.ok(res, 'LIST');
+      const xml = await res.text();
+      for (const m of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) keys.push(m[1]);
+      token = /<NextContinuationToken>([^<]+)</.exec(xml)?.[1];
+      if (!token) break;
+    }
+    return keys.slice(0, limit);
   }
 
   async usage(prefix: string): Promise<{ bytes: number; objects: number }> {

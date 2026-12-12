@@ -38,6 +38,7 @@ import { ShoppingCartModule } from './modules/shopping-cart/shopping-cart.module
 import { WishlistModule } from './modules/wishlist/wishlist.module.js';
 import { ReportModule } from './modules/report/report.module.js';
 import { TopicModule } from './modules/topic/topic.module.js';
+import { SystemModule } from './modules/system/system.module.js';
 
 @Module({
   imports: [
@@ -74,6 +75,7 @@ import { TopicModule } from './modules/topic/topic.module.js';
     OrderModule,
     CouponModule,
     WidgetZoneModule,
+    SystemModule,
     EmailModule,
     PicturesModule,
     DirectoryAdminModule,

@@ -50,6 +50,12 @@ export const RATE_LIMITS = {
   placeOrder: { limit: 10, windowMs: MINUTE_MS, per: 'customer' },
   /** Against guessing codes. */
   couponCode: { limit: 20, windowMs: MINUTE_MS, per: 'customer' },
+  /** Reading the system dashboards and job lists. */
+  systemRead: { limit: 120, windowMs: MINUTE_MS, per: 'customer' },
+  /** Starting a backup, a recovery point, an upload or a validation. */
+  systemWrite: { limit: 10, windowMs: MINUTE_MS, per: 'customer' },
+  /** Restore, deletion and redeploy: slow and destructive. */
+  systemSensitive: { limit: 5, windowMs: 10 * MINUTE_MS, per: 'customer' },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 /** How a limit reads in the docs, e.g. "20 requests a minute per IP address". */

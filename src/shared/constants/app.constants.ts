@@ -45,6 +45,11 @@ export const API_TAGS = {
   ADMIN_PUSH: 'Admin - Push notifications',
   ADMIN_COUPONS: 'Admin - Coupons',
   ADMIN_WIDGET_ZONES: 'Admin - Widget zones',
+  ADMIN_SYSTEM_BACKUPS: 'Admin - System: database backups',
+  ADMIN_SYSTEM_RECOVERY: 'Admin - System: recovery points',
+  ADMIN_SYSTEM_RESTORE: 'Admin - System: database restore',
+  ADMIN_SYSTEM_JOBS: 'Admin - System: jobs',
+  ADMIN_SYSTEM_APPLICATION: 'Admin - System: application',
   TOPICS: 'Topics',
   JOBS: 'Jobs',
 } as const;

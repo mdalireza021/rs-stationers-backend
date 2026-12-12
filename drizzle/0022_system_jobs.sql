@@ -72,4 +72,5 @@ CREATE INDEX "system_deployments_triggered_idx" ON "system_deployments" USING bt
 CREATE INDEX "system_jobs_created_idx" ON "system_jobs" USING btree ("job_id" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "system_jobs_type_status_idx" ON "system_jobs" USING btree ("type","status");--> statement-breakpoint
 CREATE UNIQUE INDEX "system_jobs_idempotency_idx" ON "system_jobs" USING btree ("initiated_by","idempotency_key") WHERE "system_jobs"."idempotency_key" is not null;--> statement-breakpoint
-CREATE UNIQUE INDEX "system_jobs_one_active_restore_idx" ON "system_jobs" USING btree ((1)) WHERE "system_jobs"."type" in ('RESTORE_DUMP', 'RESTORE_RECOVERY_POINT') and "system_jobs"."status" in ('PENDING', 'QUEUED', 'RUNNING');
+CREATE UNIQUE INDEX "system_jobs_one_active_restore_idx" ON "system_jobs" USING btree ((1)) WHERE "system_jobs"."type" in ('RESTORE_DUMP', 'RESTORE_RECOVERY_POINT') and "system_jobs"."status" in ('PENDING', 'QUEUED', 'RUNNING');--> statement-breakpoint
+CREATE UNIQUE INDEX "system_jobs_one_active_redeploy_idx" ON "system_jobs" USING btree ((1)) WHERE "system_jobs"."type" = 'REDEPLOY' and "system_jobs"."status" in ('PENDING', 'QUEUED', 'RUNNING');
