@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import { totalPages } from '../../common/paging.js';
 import type {
   SystemJobStatus,
@@ -173,6 +173,20 @@ export class SystemJobsService {
     });
   }
 
+  /**
+   * Marks the job failed and returns the error to throw: an HTTP error as it
+   * is, anything else as a redacted 502, so a raw message with a secret in
+   * it never reaches the response.
+   */
+  async failed(jobId: number, error: unknown): Promise<Error> {
+    await this.fail(jobId, error);
+    if (error instanceof HttpException) return error;
+    return new SystemException(
+      SystemErrorCode.Upstream,
+      this.redactor.describe(error),
+    );
+  }
+
   async require(jobId: number): Promise<JobRow> {
     const job = await this.get(jobId);
     if (!job) {
@@ -203,7 +217,8 @@ export class SystemJobsService {
     };
   }
 
-  private async expireOverdue(): Promise<void> {
+  /** Fails unfinished jobs past their deadline, which frees a stuck restore lock. */
+  async expireOverdue(): Promise<void> {
     const expired = await this.repository.expireOverdueJobs(new Date());
     for (const job of expired) await this.manifests.writeJob(toManifest(job));
   }

@@ -59,6 +59,7 @@ export class BackupService {
     this.settings.requireGithub();
     const { callbackBaseUrl } = this.settings.requireWorker();
 
+    await this.jobs.expireOverdue();
     if (!idempotencyKey) {
       const running = await this.repository.findActiveJob(['BACKUP']);
       if (running) {
@@ -109,8 +110,7 @@ export class BackupService {
       });
     } catch (error) {
       await this.repository.updateBackup(backup.backupId, { status: 'FAILED' });
-      await this.jobs.fail(job.jobId, error);
-      throw error;
+      throw await this.jobs.failed(job.jobId, error);
     }
     const queued = await this.jobs.advance(job.jobId, { status: 'QUEUED' });
     return { job: queued, replayed };
@@ -231,8 +231,7 @@ export class BackupService {
       });
       return await this.jobs.advance(job.jobId, { status: 'COMPLETED' });
     } catch (error) {
-      await this.jobs.fail(job.jobId, error);
-      throw error;
+      throw await this.jobs.failed(job.jobId, error);
     }
   }
 }

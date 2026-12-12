@@ -146,6 +146,7 @@ export class RestoreService {
     }
     await this.reauth.confirm(adminId, form.password);
 
+    await this.jobs.expireOverdue();
     if (!idempotencyKey) {
       const running = await this.repository.findActiveJob([
         'RESTORE_DUMP',
@@ -273,8 +274,7 @@ export class RestoreService {
         replayed,
       };
     } catch (error) {
-      await this.jobs.fail(job.jobId, error);
-      throw error;
+      throw await this.jobs.failed(job.jobId, error);
     }
   }
 

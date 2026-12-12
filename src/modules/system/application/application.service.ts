@@ -150,8 +150,7 @@ export class ApplicationService {
         replayed,
       };
     } catch (error) {
-      await this.jobs.fail(job.jobId, error);
-      throw error;
+      throw await this.jobs.failed(job.jobId, error);
     }
   }
 

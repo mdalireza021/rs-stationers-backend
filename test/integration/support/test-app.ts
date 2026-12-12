@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../../src/app.module.js';
@@ -76,15 +76,20 @@ export class TestApp {
     readonly background: TestBackgroundWork,
   ) {}
 
-  static async start(): Promise<TestApp> {
+  static async start(
+    /** Swaps more providers, e.g. the external services of a feature. */
+    customize: (builder: TestingModuleBuilder) => TestingModuleBuilder = (b) =>
+      b,
+  ): Promise<TestApp> {
     const emails = new RecordingEmailSender();
     const background = new TestBackgroundWork('immediate');
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(EmailSender)
-      .useValue(emails)
-      .overrideProvider(BackgroundWork)
-      .useValue(background)
-      .compile();
+    const moduleRef = await customize(
+      Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(EmailSender)
+        .useValue(emails)
+        .overrideProvider(BackgroundWork)
+        .useValue(background),
+    ).compile();
     const app = moduleRef.createNestApplication<NestExpressApplication>({
       logger: false,
     });

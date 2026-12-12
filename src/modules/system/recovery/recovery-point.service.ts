@@ -129,8 +129,7 @@ export class RecoveryPointService {
         },
       });
     } catch (error) {
-      await this.jobs.fail(job.jobId, error);
-      throw error;
+      throw await this.jobs.failed(job.jobId, error);
     }
   }
 
@@ -181,8 +180,7 @@ export class RecoveryPointService {
         details: { operationIds },
       });
     } catch (error) {
-      await this.jobs.fail(job.jobId, error);
-      throw error;
+      throw await this.jobs.failed(job.jobId, error);
     }
   }
 
