@@ -115,3 +115,20 @@ process memory that must outlive a request, one shared `pg` pool created at cold
 and work after the response only through `waitUntil` with an outbox as backup. The Vercel runtime
 also has module-loading limits that shape which libraries may be used; they are in
 [gotchas.md](gotchas.md).
+
+## System management (development stack)
+
+`src/modules/system/` lets super administrators back up and restore the **development** Neon database and
+redeploy the **development** Vercel app from the admin app. Production is never a target.
+
+- Adapters behind abstract classes: `NeonApi`, `ObjectStorage` (S3 or R2, hand-written SigV4), `BackupWorker`
+  (GitHub Actions) and `ApplicationManager` (Vercel deploy hook). Each can be replaced.
+- `pg_dump`/`pg_restore` run on a GitHub Actions runner (`.github/workflows/db-*.yml`, `scripts/system-db/`),
+  never on Vercel. The worker receives ids only and calls back with a per-job HMAC token.
+- Jobs are rows in `system_jobs` (+ `system_backups`, `system_deployments`); partial unique indexes enforce one
+  active restore and one active redeploy. A signed manifest per job in the bucket survives a restore that
+  replaces the tables.
+- Roles: `SuperAdministrators` gets restore, recovery-point deletion and redeploy; `Administrators` do not.
+- Moving to a dedicated server: implement `BackupWorker` with a local process or systemd timer and
+  `ApplicationManager` with systemd or Docker; the API, DTOs and the app stay the same. Neon-native restore
+  is replaced by a restore of a `.dump` into a second database followed by a switch.

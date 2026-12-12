@@ -202,3 +202,21 @@ deployed and the workflow is on the default branch.
 - `WEBSITE_URL`: product share links are null, password recovery is off.
 - A Firebase service account: none uploaded, so no credentials are stored for push.
 - Deploys from GitHub (auto-deploy on push). Today deployment is manual with the CLI.
+
+## System management setup (development only)
+
+Set these only on the **Preview/development** environment, never on Production (the server refuses to start
+with `SYSTEM_MANAGEMENT_ENABLED=true` in a Vercel production deployment).
+
+1. Neon: an API key, the project id and the development branch id (`NEON_*`). Keep the default branch
+   protected if the plan allows.
+2. R2 or S3: a private bucket and an access key limited to it (`S3_*`).
+3. GitHub: a fine-grained token with Actions read/write on this repository (`GITHUB_TOKEN`, `GITHUB_REPO`,
+   `GITHUB_REF`). Create the environment `database-ops` with secrets `DATABASE_URL_UNPOOLED` (the dev
+   branch's direct, non-pooler URL), `S3_*` and `SYSTEM_WORKER_SECRET`, and the variable `DEV_DB_HOST`
+   (host of the dev branch; the scripts refuse any other host).
+4. `SYSTEM_WORKER_SECRET` (32+ characters) and `SYSTEM_CALLBACK_BASE_URL` (the preview API's public URL).
+5. Vercel: a Deploy Hook for the dev branch (`VERCEL_DEPLOY_HOOK_URL`); optionally `VERCEL_API_TOKEN`,
+   `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID` and `APP_HEALTH_URL`.
+6. Run the migration (`0022_system_jobs`) on the dev database and grant the role:
+   `npm run admin:grant` with `--role SuperAdministrators` (see "Make an administrator").

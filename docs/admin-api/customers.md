@@ -35,14 +35,14 @@ Returns a page of customers, newest first. Search by part of the email, name or 
 
 **Parameters**
 
-| Name         | In    | Type   | Required | Rules                                     | Description                                                                                                                                                            |
-| ------------ | ----- | ------ | -------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pageNumber` | query | number | no       | min 1; max 10000; default `1`             |                                                                                                                                                                        |
-| `pageSize`   | query | number | no       | min 1; max 100; default `20`              |                                                                                                                                                                        |
-| `q`          | query | string | no       |                                           | Part of the email, first or last name or phone, ignoring case; or a customer id. With an @ after its first character (`jane@`, `jane.doe@ex`), the start of the email. |
-| `role`       | query | enum   | no       | one of `Administrators`, `Registered`     |                                                                                                                                                                        |
-| `active`     | query | enum   | no       | one of `true`, `false`                    |                                                                                                                                                                        |
-| `deleted`    | query | enum   | no       | one of `true`, `false`; default `"false"` | true lists only deleted customers; otherwise they are left out. Search them by id or name: their email and phone are cleared.                                          |
+| Name         | In    | Type   | Required | Rules                                                        | Description                                                                                                                                                            |
+| ------------ | ----- | ------ | -------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pageNumber` | query | number | no       | min 1; max 10000; default `1`                                |                                                                                                                                                                        |
+| `pageSize`   | query | number | no       | min 1; max 100; default `20`                                 |                                                                                                                                                                        |
+| `q`          | query | string | no       |                                                              | Part of the email, first or last name or phone, ignoring case; or a customer id. With an @ after its first character (`jane@`, `jane.doe@ex`), the start of the email. |
+| `role`       | query | enum   | no       | one of `Administrators`, `SuperAdministrators`, `Registered` |                                                                                                                                                                        |
+| `active`     | query | enum   | no       | one of `true`, `false`                                       |                                                                                                                                                                        |
+| `deleted`    | query | enum   | no       | one of `true`, `false`; default `"false"`                    | true lists only deleted customers; otherwise they are left out. Search them by id or name: their email and phone are cleared.                                          |
 
 **Responses**
 
@@ -269,12 +269,12 @@ The customers that pass the list's filters, newest first, one line each with the
 
 **Parameters**
 
-| Name      | In    | Type   | Required | Rules                                     | Description                                                                                                                                                            |
-| --------- | ----- | ------ | -------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `q`       | query | string | no       |                                           | Part of the email, first or last name or phone, ignoring case; or a customer id. With an @ after its first character (`jane@`, `jane.doe@ex`), the start of the email. |
-| `role`    | query | enum   | no       | one of `Administrators`, `Registered`     |                                                                                                                                                                        |
-| `active`  | query | enum   | no       | one of `true`, `false`                    |                                                                                                                                                                        |
-| `deleted` | query | enum   | no       | one of `true`, `false`; default `"false"` | true lists only deleted customers; otherwise they are left out. Search them by id or name: their email and phone are cleared.                                          |
+| Name      | In    | Type   | Required | Rules                                                        | Description                                                                                                                                                            |
+| --------- | ----- | ------ | -------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `q`       | query | string | no       |                                                              | Part of the email, first or last name or phone, ignoring case; or a customer id. With an @ after its first character (`jane@`, `jane.doe@ex`), the start of the email. |
+| `role`    | query | enum   | no       | one of `Administrators`, `SuperAdministrators`, `Registered` |                                                                                                                                                                        |
+| `active`  | query | enum   | no       | one of `true`, `false`                                       |                                                                                                                                                                        |
+| `deleted` | query | enum   | no       | one of `true`, `false`; default `"false"`                    | true lists only deleted customers; otherwise they are left out. Search them by id or name: their email and phone are cleared.                                          |
 
 **Responses**
 
@@ -667,9 +667,9 @@ Replaces the roles; they apply on the customer's next request. `Registered` must
 
 **Request body** (`application/json`, required)
 
-| Field   | Type   | Required | Rules                                 | Description                                                   |
-| ------- | ------ | -------- | ------------------------------------- | ------------------------------------------------------------- |
-| `roles` | enum[] | yes      | items: `Administrators`, `Registered` | Every role the customer should have. Must include Registered. |
+| Field   | Type   | Required | Rules                                 | Description                                                                                                                                                                 |
+| ------- | ------ | -------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `roles` | enum[] | yes      | items: `Administrators`, `Registered` | Every role the customer should have. Must include Registered. SuperAdministrators cannot be set here (only `npm run admin:grant` gives it); a customer who has it keeps it. |
 
 Example:
 

@@ -602,9 +602,10 @@ describe('System management API', () => {
       return { ...res, sha256 };
     };
     const putUploaded = async (backupId: number, dump: Buffer) => {
-      const row = (await store.db.execute(
+      const result: unknown = await store.db.execute(
         `select storage_key from system_backups where backup_id = ${backupId}`,
-      )) as unknown as { rows: { storage_key: string }[] };
+      );
+      const row = result as { rows: { storage_key: string }[] };
       storage.put(row.rows[0].storage_key, dump);
     };
 

@@ -181,8 +181,8 @@ for (const [path, item] of Object.entries(spec.paths)) {
     // Admin: the permission the route needs. Storefront: how the Token is used.
     const permission = STORE
       ? tokenUse(op)
-      : (/`(\w+)` permission/.exec(op.responses?.['403']?.description ?? '')?.[1] ??
-        /`(\w+)` permission/.exec(op.description ?? '')?.[1] ??
+      : (/`([\w.]+)` permission/.exec(op.responses?.['403']?.description ?? '')?.[1] ??
+        /`([\w.]+)` permission/.exec(op.description ?? '')?.[1] ??
         '');
     operations.push({ method: method.toUpperCase(), path, op, tag, permission });
   }
@@ -278,7 +278,7 @@ function operationMarkdown(o) {
     '',
   ];
   const desc = (o.op.description ?? '')
-    .replace(/^Requires the `deviceId` header and the `Token` of a customer with the `\w+` permission\.\s*/, '')
+    .replace(/^Requires the `deviceId` header and the `Token` of a customer with the `[\w.]+` permission\.\s*/, '')
     .trim();
   if (desc) lines.push(desc, '');
   return lines.join('\n') + '\n' + paramsSection(o) + bodySection(o) + responsesSection(o);
@@ -293,8 +293,17 @@ if (STORE) {
     if (f !== 'developer-guide.md') rmSync(join(OUT, f), { recursive: true, force: true });
   }
 } else {
-  rmSync(OUT, { recursive: true, force: true });
+  // The hand-written system management guides are kept.
+  const HAND_WRITTEN = new Set([
+    'system-database-backup.md',
+    'system-database-restore.md',
+    'system-application-management.md',
+    'system-management-api-reference.md',
+  ]);
   mkdirSync(OUT, { recursive: true });
+  for (const f of readdirSync(OUT)) {
+    if (!HAND_WRITTEN.has(f)) rmSync(join(OUT, f), { recursive: true, force: true });
+  }
 }
 
 const banner = (what) =>

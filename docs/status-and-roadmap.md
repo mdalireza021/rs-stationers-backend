@@ -69,3 +69,10 @@ Server-side items the app may prompt, to decide when they appear:
 `git log` on `feat/admin-nop-parity`. Commits follow `type(scope): summary`; the feature commits
 (`feat(orders): ...`, `feat(topics): ...`) each describe one area, and `fix(deploy)` records the
 Vercel work.
+
+## System management (branch `feature/admin-system-backup-restore`)
+
+Built and tested against a real local PostgreSQL 17 (integration tests, `pg_dump`/`pg_restore` round trip).
+Not yet run against live Neon, GitHub Actions, R2 or Vercel: that needs the credentials listed in
+`docs/deployment.md` ("System management setup"). Not built: automatic purge of expired backups, cancelling a
+running restore, rollback of a deployment.
