@@ -46,6 +46,6 @@ candidates; customer read (order, hidden products, inactive, scheduled, unknown 
 ## Not tested or not done
 
 - Deployed 2026-12-12 as `deploy-2026-12-12-3` (migration `0021` applied to production after a backup; see `deployment-log.md`). Live checks were read-only; admin writes on production were not exercised.
-- The starter zones were not seeded on production.
+- The six starter zones were seeded on production after the deployment (all active, empty).
 - Not run against Neon. Not load tested.
 - No Flutter client was written or tested.

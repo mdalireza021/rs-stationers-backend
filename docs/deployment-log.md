@@ -32,7 +32,8 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Client impact: additive only; no existing route changed
 - Environment: no changes
 - Database: backup taken first; migration `0021_widget_zones` applied (two new tables, existing tables
-  untouched); 22 migrations recorded, `widget_zones` empty. Starter zones not seeded
+  untouched); 22 migrations recorded. Starter zones seeded afterwards with `db:seed:widget-zones` (6 added, all
+  active and empty; live list checked)
 - Checks: local: format, lint, build, unit (1278), e2e (287), integration (345); rehearsal on a fresh
   database (migrate twice, boot with `--no-experimental-require-module`). Live: health 200 with the
   database connected; `GET /storefront/widget-zones` 200 with an empty list; `/admin/widget-zones` 401
