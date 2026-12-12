@@ -99,6 +99,14 @@ export class StorefrontProductsService {
     }
   }
 
+  /** The products of a widget zone, in the zone's order; the zone must exist. */
+  zoneProducts(
+    zoneId: number,
+    query: { PageNumber: number; PageSize: number },
+  ): Promise<StorefrontProductPageDto> {
+    return this.page({ zoneId }, 'zone', query);
+  }
+
   async details(
     slug: string,
     variantCode: number | undefined,

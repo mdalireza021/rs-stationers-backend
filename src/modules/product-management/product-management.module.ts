@@ -36,5 +36,7 @@ import { ProductsService } from './products.service.js';
     ProductRepository,
     TransactionRunner,
   ],
+  // Widget zones list products the way the product list does.
+  exports: [ProductsService, ProductRepository],
 })
 export class ProductManagementModule {}

@@ -5,6 +5,7 @@ export const StorefrontErrorCode = {
   ProductNotFound: 'PRODUCT_NOT_FOUND',
   VariantNotFound: 'VARIANT_NOT_FOUND',
   CategoryNotFound: 'CATEGORY_NOT_FOUND',
+  WidgetZoneNotFound: 'WIDGET_ZONE_NOT_FOUND',
   InvalidFilter: 'INVALID_FILTER',
 } as const;
 export type StorefrontErrorCode =
@@ -14,6 +15,7 @@ const ERRORS: Record<StorefrontErrorCode, [HttpStatus, string]> = {
   PRODUCT_NOT_FOUND: [HttpStatus.NOT_FOUND, 'Product not found'],
   VARIANT_NOT_FOUND: [HttpStatus.NOT_FOUND, 'Variant not found'],
   CATEGORY_NOT_FOUND: [HttpStatus.NOT_FOUND, 'Category not found'],
+  WIDGET_ZONE_NOT_FOUND: [HttpStatus.NOT_FOUND, 'Widget zone not found'],
   INVALID_FILTER: [HttpStatus.BAD_REQUEST, 'Validation failed'],
 };
 

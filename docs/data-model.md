@@ -129,6 +129,21 @@ Brands, categories, products and product pictures are written by `src/modules/pr
 ([admin-catalog-api.md](admin-catalog-api.md)). Deletes are soft, so slugs and SKUs stay reserved;
 product pictures are removed outright.
 
+## Widget zones
+
+Defined in `src/database/schema/widget-zone.ts` (migration `0021`). Administrators manage them under
+`/admin/widget-zones` ([WIDGET_ZONE_ADMIN_API_DOCUMENTATION.md](WIDGET_ZONE_ADMIN_API_DOCUMENTATION.md));
+customers read the live ones under `/storefront/widget-zones`.
+
+| Table                  | Holds                                                                                                  | Notable indexes and rules                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `widget_zones`         | Zone id (public number), name, system name, description, `is_active`, `display_order`, optional window | unique `lower(name)` and `system_name`; system name pattern check; `ends_at > starts_at`          |
+| `widget_zone_products` | A catalog product in a zone with its `position`                                                        | primary key `(zone_id, product_id)`; `(zone_id, position, product_id)`; both foreign keys cascade |
+
+`position` has no unique constraint: the service rewrites it as 0..n-1 inside a transaction that locks
+the zone row, so concurrent edits of one zone are serialized. Products that are soft-deleted keep their
+row but are left out of every read and removed by the next write.
+
 ## Coupons
 
 Defined in `src/database/schema/coupon.ts` (migrations `0017`, `0018` and `0020`; relations in
