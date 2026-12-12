@@ -55,6 +55,33 @@ export interface AppConfig {
     /** Null when CLOUDINARY_URL is unset: uploads are off. */
     cloudinary: CloudinaryConfig | null;
   };
+  system: SystemConfig;
+}
+
+/** Each integration is null until all of its variables are set. */
+export interface SystemConfig {
+  enabled: boolean;
+  neon: { apiKey: string; projectId: string; devBranchId: string } | null;
+  github: { token: string; repo: string; ref: string } | null;
+  storage: {
+    endpoint: string;
+    region: string;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+  } | null;
+  workerSecret: string | null;
+  callbackBaseUrl: string | null;
+  retentionDays: number;
+  vercel: {
+    deployHookUrl: string | null;
+    devBranch: string;
+    apiToken: string | null;
+    projectId: string | null;
+    teamId: string | null;
+    healthUrl: string | null;
+    cooldownSeconds: number;
+  };
 }
 
 export interface SmtpConfig {
@@ -153,6 +180,53 @@ export default function configuration(): AppConfig {
       cloudinary: env.CLOUDINARY_URL
         ? parseCloudinaryUrl(env.CLOUDINARY_URL, env.CLOUDINARY_FOLDER)
         : null,
+    },
+    system: {
+      enabled: env.SYSTEM_MANAGEMENT_ENABLED ?? false,
+      neon:
+        env.NEON_API_KEY && env.NEON_PROJECT_ID && env.NEON_DEV_BRANCH_ID
+          ? {
+              apiKey: env.NEON_API_KEY,
+              projectId: env.NEON_PROJECT_ID,
+              devBranchId: env.NEON_DEV_BRANCH_ID,
+            }
+          : null,
+      github:
+        env.GITHUB_TOKEN && env.GITHUB_REPO && env.GITHUB_REF
+          ? {
+              token: env.GITHUB_TOKEN,
+              repo: env.GITHUB_REPO,
+              ref: env.GITHUB_REF,
+            }
+          : null,
+      storage:
+        env.S3_ENDPOINT &&
+        env.S3_REGION &&
+        env.S3_BUCKET &&
+        env.S3_ACCESS_KEY_ID &&
+        env.S3_SECRET_ACCESS_KEY
+          ? {
+              endpoint: env.S3_ENDPOINT.replace(/\/+$/, ''),
+              region: env.S3_REGION,
+              bucket: env.S3_BUCKET,
+              accessKeyId: env.S3_ACCESS_KEY_ID,
+              secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+            }
+          : null,
+      workerSecret: env.SYSTEM_WORKER_SECRET ?? null,
+      callbackBaseUrl: env.SYSTEM_CALLBACK_BASE_URL
+        ? env.SYSTEM_CALLBACK_BASE_URL.replace(/\/+$/, '')
+        : null,
+      retentionDays: env.BACKUP_RETENTION_DAYS,
+      vercel: {
+        deployHookUrl: env.VERCEL_DEPLOY_HOOK_URL ?? null,
+        devBranch: env.VERCEL_DEV_BRANCH ?? 'dev',
+        apiToken: env.VERCEL_API_TOKEN ?? null,
+        projectId: env.VERCEL_PROJECT_ID ?? null,
+        teamId: env.VERCEL_TEAM_ID ?? null,
+        healthUrl: env.APP_HEALTH_URL ?? null,
+        cooldownSeconds: env.REDEPLOY_COOLDOWN_SECONDS,
+      },
     },
   };
 }

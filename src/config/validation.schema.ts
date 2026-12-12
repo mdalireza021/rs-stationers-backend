@@ -230,6 +230,198 @@ export class EnvironmentVariables {
       'CLOUDINARY_FOLDER may only contain letters, digits, "-", "_" and "/"',
   })
   CLOUDINARY_FOLDER: string = 'rs-stationers';
+
+  // --- System management (database backups, restore, redeploy) -----------
+  // Development/test tooling. Every integration is optional and validated as
+  // a group (see `systemConfigErrors`): all of its variables or none.
+
+  /** Turns the /admin/system routes on. Refused in a production deployment. */
+  @Transform(toOptionalBoolean)
+  @IsOptional()
+  @IsBoolean({ message: 'SYSTEM_MANAGEMENT_ENABLED must be "true" or "false"' })
+  SYSTEM_MANAGEMENT_ENABLED?: boolean;
+
+  /** Neon API key (a project-scoped key is enough). */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  NEON_API_KEY?: string;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @Matches(/^[a-z0-9-]{3,64}$/, {
+    message: 'NEON_PROJECT_ID is not a Neon project id',
+  })
+  NEON_PROJECT_ID?: string;
+
+  /** The only Neon branch restores may write to, e.g. `br-dev-123456`. */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @Matches(/^br-[a-z0-9-]{3,64}$/, {
+    message: 'NEON_DEV_BRANCH_ID must look like br-xxxx-xxxx',
+  })
+  NEON_DEV_BRANCH_ID?: string;
+
+  /** Fine-grained GitHub token with only "Actions: read and write" on the repository. */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  GITHUB_TOKEN?: string;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, {
+    message: 'GITHUB_REPO must be owner/name',
+  })
+  GITHUB_REPO?: string;
+
+  /** Branch the backup and restore workflows run from. */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9._/-]{1,100}$/, {
+    message: 'GITHUB_REF is not a branch name',
+  })
+  GITHUB_REF?: string;
+
+  /** S3-compatible endpoint, e.g. https://<account>.r2.cloudflarestorage.com. */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsUrl({ protocols: ['https'], require_protocol: true, require_tld: false })
+  S3_ENDPOINT?: string;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  S3_REGION?: string;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @Matches(/^[a-z0-9][a-z0-9.-]{2,62}$/, {
+    message: 'S3_BUCKET is not a bucket name',
+  })
+  S3_BUCKET?: string;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  S3_ACCESS_KEY_ID?: string;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  S3_SECRET_ACCESS_KEY?: string;
+
+  /** Days a portable backup is kept before it may be purged. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  BACKUP_RETENTION_DAYS: number = 30;
+
+  /** Signs the per-job tokens the workflows use to report back. 32+ characters. */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  @MinLength(32, {
+    message: 'SYSTEM_WORKER_SECRET must be at least 32 characters',
+  })
+  SYSTEM_WORKER_SECRET?: string;
+
+  /** Public base URL of this deployment; the workflows call back to it. */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsUrl({
+    protocols: ['https', 'http'],
+    require_protocol: true,
+    require_tld: false,
+  })
+  SYSTEM_CALLBACK_BASE_URL?: string;
+
+  /** Vercel Deploy Hook of the DEVELOPMENT branch. Treated as a secret. */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @Matches(
+    /^https:\/\/api\.vercel\.com\/v1\/integrations\/deploy\/[A-Za-z0-9_/-]+$/,
+    {
+      message: 'VERCEL_DEPLOY_HOOK_URL must be a Vercel deploy hook URL',
+    },
+  )
+  VERCEL_DEPLOY_HOOK_URL?: string;
+
+  /** Git branch the deploy hook builds. Anything but this is refused when read back. */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9._/-]{1,100}$/, {
+    message: 'VERCEL_DEV_BRANCH is not a branch name',
+  })
+  VERCEL_DEV_BRANCH?: string;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  VERCEL_API_TOKEN?: string;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  VERCEL_PROJECT_ID?: string;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  VERCEL_TEAM_ID?: string;
+
+  /** URL the post-redeploy health check calls (the development API's /health). */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsUrl({
+    protocols: ['https', 'http'],
+    require_protocol: true,
+    require_tld: false,
+  })
+  APP_HEALTH_URL?: string;
+
+  /** Minimum seconds between two redeploy requests. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(3600)
+  REDEPLOY_COOLDOWN_SECONDS: number = 120;
+}
+
+/** What each system integration needs; all of a group or none. */
+const SYSTEM_GROUPS: Record<string, readonly (keyof EnvironmentVariables)[]> = {
+  Neon: ['NEON_API_KEY', 'NEON_PROJECT_ID', 'NEON_DEV_BRANCH_ID'],
+  GitHub: ['GITHUB_TOKEN', 'GITHUB_REPO', 'GITHUB_REF'],
+  'Object storage': [
+    'S3_ENDPOINT',
+    'S3_REGION',
+    'S3_BUCKET',
+    'S3_ACCESS_KEY_ID',
+    'S3_SECRET_ACCESS_KEY',
+  ],
+};
+
+/** Problems with the system-management variables, as lines for the error list. */
+export function systemConfigErrors(env: EnvironmentVariables): string[] {
+  const errors: string[] = [];
+  for (const [name, keys] of Object.entries(SYSTEM_GROUPS)) {
+    const missing = keys.filter((key) => !env[key]);
+    if (missing.length > 0 && missing.length < keys.length) {
+      errors.push(
+        `  - ${name}: set all of ${keys.join(', ')} or none (missing ${missing.join(', ')})`,
+      );
+    }
+  }
+  if (env.VERCEL_ENV === VERCEL_PRODUCTION && env.SYSTEM_MANAGEMENT_ENABLED) {
+    errors.push(
+      '  - SYSTEM_MANAGEMENT_ENABLED: system management is for development and preview deployments; it cannot be on in a Vercel production deployment',
+    );
+  }
+  if (env.VERCEL_API_TOKEN && !env.VERCEL_PROJECT_ID) {
+    errors.push('  - VERCEL_PROJECT_ID: required with VERCEL_API_TOKEN');
+  }
+  return errors;
 }
 
 /** The `JWT_SECRET` in `.env.example`, which production refuses. */
@@ -302,6 +494,8 @@ export function validateEnvironment(
       `  - NODE_ENV: NODE_ENV must be production in a Vercel production deployment (VERCEL_ENV=production), not ${String(validated.NODE_ENV)}`,
     );
   }
+
+  details.push(...systemConfigErrors(validated));
 
   if (details.length > 0) {
     throw new Error(

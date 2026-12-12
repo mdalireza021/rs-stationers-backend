@@ -18,7 +18,10 @@ import {
 } from 'class-validator';
 import { ApiSuccessResponseDto } from '../../../../common/dto/api-response.dto.js';
 import { AdminPageQueryDto } from '../../../../common/dto/admin-page-query.dto.js';
-import { CustomerRole } from '../../../security/permissions.js';
+import {
+  ASSIGNABLE_ROLES,
+  CustomerRole,
+} from '../../../security/permissions.js';
 
 /** A customer in the admin list. */
 export class AdminCustomerSummaryDto {
@@ -256,17 +259,17 @@ export class AdminCustomerListQueryDto extends IntersectionType(
 /** Body of `PUT /admin/customers/:customerId/roles`. */
 export class CustomerRolesFormDto {
   @ApiProperty({
-    enum: CustomerRole,
+    enum: ASSIGNABLE_ROLES,
     isArray: true,
     example: [CustomerRole.Registered, CustomerRole.Administrators],
     description:
-      'Every role the customer should have. Must include Registered.',
+      'Every role the customer should have. Must include Registered. SuperAdministrators cannot be set here (only `npm run admin:grant` gives it); a customer who has it keeps it.',
   })
   @IsArray()
   @ArrayNotEmpty()
   @ArrayMaxSize(Object.values(CustomerRole).length)
   @ArrayUnique()
-  @IsEnum(CustomerRole, { each: true })
+  @IsIn(ASSIGNABLE_ROLES, { each: true })
   roles: CustomerRole[];
 }
 

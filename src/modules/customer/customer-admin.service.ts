@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -16,6 +17,7 @@ import {
   CustomerRole,
   hasPermission,
   Permission,
+  rolesOf,
 } from '../security/permissions.js';
 import { CartCleanupService } from '../shopping-cart/cart-cleanup.service.js';
 import { DeviceAssociationService } from '../mobile-api/device-association.service.js';
@@ -188,6 +190,7 @@ export class CustomerAdminService {
     actingCustomerId: number,
     now: Date = new Date(),
   ): Promise<AdminCustomerDto> {
+    await this.assertMayManage(customerId, actingCustomerId);
     const current = await findLiveCustomer(this.customers, customerId);
     const profile = normalizeProfile(form);
     const errors = await this.profileErrors(profile, now);
@@ -235,12 +238,37 @@ export class CustomerAdminService {
     if (customerId === actingCustomerId) {
       throw changeRefused('You cannot delete your own account');
     }
+    await this.assertMayManage(customerId, actingCustomerId);
     const deleted = await this.keepingAnAdmin(customerId, (session) =>
       this.customers.softDelete(customerId, now, session),
     );
     if (!deleted) return missingOrDeleted(this.customers, customerId);
     await this.discardCarts(customerId);
     await this.devices.signedOutEverywhere(customerId);
+  }
+
+  /**
+   * A super administrator's account (profile, roles, password, state) may
+   * only be changed by another super administrator: otherwise an
+   * administrator could take over the account that outranks them.
+   * @throws ForbiddenException when the acting customer is not one.
+   */
+  private async assertMayManage(
+    customerId: number,
+    actingCustomerId: number,
+  ): Promise<void> {
+    if (customerId === actingCustomerId) return;
+    const target = await this.customers.findByCustomerId(customerId);
+    if (!rolesOf(target ?? {}).includes(CustomerRole.SuperAdministrators)) {
+      return;
+    }
+    const actor = await this.customers.findByCustomerId(actingCustomerId);
+    if (!rolesOf(actor ?? {}).includes(CustomerRole.SuperAdministrators)) {
+      throw new ForbiddenException({
+        message: 'Not allowed',
+        errors: ['Only a super administrator can change a super administrator'],
+      });
+    }
   }
 
   /**
@@ -272,7 +300,18 @@ export class CustomerAdminService {
       );
     }
     if (errors.length) throw changeRefused(...errors);
-    return this.updateAccount(customerId, { roles });
+    await this.assertMayManage(customerId, actingCustomerId);
+    // Super administrators are made on the server, but editing the other roles
+    // of one must not take that away.
+    const current = await this.customers.findByCustomerId(customerId);
+    const keep = rolesOf(current ?? {}).includes(
+      CustomerRole.SuperAdministrators,
+    )
+      ? [CustomerRole.SuperAdministrators]
+      : [];
+    return this.updateAccount(customerId, {
+      roles: [...new Set([...roles, ...keep])],
+    });
   }
 
   /**
@@ -292,6 +331,7 @@ export class CustomerAdminService {
     if (!active && customerId === actingCustomerId) {
       throw changeRefused('You cannot deactivate your own account');
     }
+    await this.assertMayManage(customerId, actingCustomerId);
     const customer = await this.updateAccount(customerId, { active });
     if (!active) await this.devices.signedOutEverywhere(customerId);
     return customer;
@@ -329,6 +369,7 @@ export class CustomerAdminService {
         'Change your own password from your account, with your current password',
       );
     }
+    await this.assertMayManage(customerId, actingCustomerId);
     await findLiveCustomer(this.customers, customerId);
     const passwordHash = await this.passwords.hash(password);
     const version = await this.customers.setPassword(

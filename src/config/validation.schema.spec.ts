@@ -230,3 +230,68 @@ describe('parseCloudinaryUrl', () => {
     });
   });
 });
+
+describe('system management variables', () => {
+  const base = {
+    DATABASE_URL: 'postgres://user:pass@localhost:5432/rs_stationers',
+    JWT_SECRET: 'unit-test-secret',
+  };
+
+  it('is off, with every integration absent, by default', () => {
+    expect(() => validateEnvironment(base)).not.toThrow();
+  });
+
+  it('refuses a half-set integration group and names the missing variables', () => {
+    expect(() => validateEnvironment({ ...base, NEON_API_KEY: 'key' })).toThrow(
+      /Neon: set all of .*missing NEON_PROJECT_ID, NEON_DEV_BRANCH_ID/,
+    );
+    expect(() =>
+      validateEnvironment({ ...base, S3_BUCKET: 'backups' }),
+    ).toThrow(/Object storage/);
+  });
+
+  it('accepts a complete group', () => {
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        NEON_API_KEY: 'key',
+        NEON_PROJECT_ID: 'quiet-dew-123456',
+        NEON_DEV_BRANCH_ID: 'br-dev-123456',
+      }),
+    ).not.toThrow();
+  });
+
+  it('cannot be switched on in a Vercel production deployment', () => {
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        NODE_ENV: 'production',
+        VERCEL_ENV: 'production',
+        SYSTEM_MANAGEMENT_ENABLED: 'true',
+      }),
+    ).toThrow(/cannot be on in a Vercel production deployment/);
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        VERCEL_ENV: 'preview',
+        SYSTEM_MANAGEMENT_ENABLED: 'true',
+      }),
+    ).not.toThrow();
+  });
+
+  it('accepts only a Vercel deploy hook URL', () => {
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        VERCEL_DEPLOY_HOOK_URL: 'https://evil.example.com/hook',
+      }),
+    ).toThrow(/VERCEL_DEPLOY_HOOK_URL/);
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        VERCEL_DEPLOY_HOOK_URL:
+          'https://api.vercel.com/v1/integrations/deploy/prj_abc/hash123',
+      }),
+    ).not.toThrow();
+  });
+});

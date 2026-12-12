@@ -2,6 +2,7 @@ import { DeviceAssociationService } from '../mobile-api/device-association.servi
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -230,6 +231,46 @@ describe('CustomerAdminService', () => {
 
     expect(customers.updateAccount).toHaveBeenCalledWith(7, { roles });
     expect(transactions.run).not.toHaveBeenCalled();
+  });
+
+  describe('super administrators', () => {
+    const superAdmin = { ...jane, roles: [CustomerRole.SuperAdministrators] };
+    const admin = {
+      ...jane,
+      customerId: 1,
+      roles: [CustomerRole.Administrators],
+    };
+
+    it('cannot be changed by a plain administrator', async () => {
+      customers.findByCustomerId.mockImplementation((id: number) =>
+        Promise.resolve(id === 7 ? superAdmin : admin),
+      );
+
+      await expect(
+        service.setPassword(7, 'new-password-1', 1),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.setActive(7, false, 1)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      await expect(service.remove(7, 1)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      await expect(
+        service.setRoles(7, [CustomerRole.Registered], 1),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(customers.updateAccount).not.toHaveBeenCalled();
+      expect(customers.setPassword).not.toHaveBeenCalled();
+    });
+
+    it('keeps the role when another super administrator edits the other roles', async () => {
+      customers.findByCustomerId.mockResolvedValue(superAdmin);
+
+      await service.setRoles(7, [CustomerRole.Registered], 2);
+
+      expect(customers.updateAccount).toHaveBeenCalledWith(7, {
+        roles: [CustomerRole.Registered, CustomerRole.SuperAdministrators],
+      });
+    });
   });
 
   it('takes away administration only while another active admin is left', async () => {

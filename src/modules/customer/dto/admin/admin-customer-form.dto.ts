@@ -5,7 +5,7 @@ import {
   ArrayUnique,
   IsArray,
   IsBoolean,
-  IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -16,7 +16,10 @@ import {
 } from 'class-validator';
 import { ApiSuccessResponseDto } from '../../../../common/dto/api-response.dto.js';
 import { MAX_ID } from '../../../../common/pipes/parse-positive-int.pipe.js';
-import { CustomerRole } from '../../../security/permissions.js';
+import {
+  ASSIGNABLE_ROLES,
+  CustomerRole,
+} from '../../../security/permissions.js';
 import { PASSWORD_MIN_LENGTH } from '../customer-register.dto.js';
 import { AdminCustomerAddressDto } from './admin-customer.dto.js';
 
@@ -148,7 +151,7 @@ export class AdminCustomerCreateFormDto extends AdminCustomerProfileFormDto {
   password?: string;
 
   @ApiPropertyOptional({
-    enum: CustomerRole,
+    enum: ASSIGNABLE_ROLES,
     isArray: true,
     default: [CustomerRole.Registered],
     description: 'Must include Registered.',
@@ -158,7 +161,7 @@ export class AdminCustomerCreateFormDto extends AdminCustomerProfileFormDto {
   @ArrayNotEmpty()
   @ArrayMaxSize(Object.values(CustomerRole).length)
   @ArrayUnique()
-  @IsEnum(CustomerRole, { each: true })
+  @IsIn(ASSIGNABLE_ROLES, { each: true })
   roles?: CustomerRole[];
 
   @ApiPropertyOptional({
