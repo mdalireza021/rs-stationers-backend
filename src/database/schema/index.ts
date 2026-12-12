@@ -14,3 +14,4 @@ export * from './product-catalog.relations.js';
 export * from './coupon.js';
 export * from './coupon.relations.js';
 export * from './widget-zone.js';
+export * from './system-jobs.js';

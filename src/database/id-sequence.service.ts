@@ -33,6 +33,9 @@ export const ID_SEQUENCES = {
   CATALOG_CATEGORY: 'catalogCategoryId',
   CATALOG_PRODUCT: 'catalogProductId',
   WIDGET_ZONE: 'widgetZoneId',
+  SYSTEM_JOB: 'systemJobId',
+  SYSTEM_BACKUP: 'systemBackupId',
+  SYSTEM_DEPLOYMENT: 'systemDeploymentId',
 } as const;
 
 export type IdSequenceName = (typeof ID_SEQUENCES)[keyof typeof ID_SEQUENCES];
