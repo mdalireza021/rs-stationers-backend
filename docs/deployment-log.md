@@ -22,6 +22,26 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Result: succeeded, failed or rolled back, with follow-ups
 ```
 
+## 2026-12-12 (2): mobile envelope and storefront hardening
+
+- Tag / commit: `deploy-2026-12-12-2` (`3bba9b6`)
+- Previous: `deploy-2026-12-12` (`18e015c`)
+- Changes: `8553d7e` hardens the home, cart and wishlist storefront APIs; `3bba9b6` makes storefront
+  200 responses return `Message: "Request completed successfully"` instead of an empty string
+  (`ErrorList` keeps `[""]` on success); API docs and tests updated. `git log deploy-2026-12-12..deploy-2026-12-12-2`
+  lists the commits
+- Client impact: `Message` on mobile 200 responses is no longer `""`. An app that tests `Message == ""` to
+  detect success must test the status code instead. See the commit message of `8553d7e` for the cart and
+  wishlist behaviour changes
+- Environment: no changes
+- Database: no migrations
+- Checks: local: format, lint, build, unit (1267), e2e (287). Integration not run (`TEST_DATABASE_URL` not
+  set on this machine). Live: health 200 with the database connected; Swagger UI 200; `GET /home/applandingsettings`
+  and `/home/featuredproducts` return the new `Message` and `ErrorList: [""]`; `/admin/coupons` 401 without a token
+- Not verified: cart, wishlist and order routes on production (they need a customer and write data);
+  Swagger UI not opened in a browser; deployed from a copy without `.git`
+- Result: succeeded
+
 ## 2026-12-12: coupon system rebuild
 
 - Tag / commit: `deploy-2026-12-12` (`18e015c`, the merge of `feature/coupon-system-rebuild` into `dev`)
