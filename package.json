@@ -31,6 +31,7 @@
     "db:seed:directory": "node dist/scripts/seed-directory.js",
     "db:seed:topics": "node dist/scripts/seed-topics.js",
     "db:seed:shipping": "node dist/scripts/seed-shipping.js",
+    "db:seed:widget-zones": "node dist/scripts/seed-widget-zones.js",
     "admin:grant": "node dist/scripts/grant-role.js"
   },
   "dependencies": {

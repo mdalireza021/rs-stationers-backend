@@ -41,6 +41,7 @@ import {
   catalogVariantPrices as prices,
   type CatalogInputType,
 } from '../../database/schema/product-catalog.js';
+import { widgetZoneProducts as zoneProducts } from '../../database/schema/widget-zone.js';
 import type { StockLevel } from '../inventory/stock-status.js';
 import {
   effectivePriceSql,
@@ -87,10 +88,19 @@ export interface ProductCriteria {
   attributes?: AttributeFilter[];
   featured?: boolean;
   soldOnly?: boolean;
+  /** Only products of this widget zone (its public id), shown with the `zone` sort. */
+  zoneId?: number;
 }
 
 export type ProductSort =
-  'position' | 'relevance' | 'newest' | 'priceAsc' | 'priceDesc' | 'popularity';
+  | 'position'
+  | 'relevance'
+  | 'newest'
+  | 'priceAsc'
+  | 'priceDesc'
+  | 'popularity'
+  /** The order of a widget zone's list; needs `criteria.zoneId`. */
+  | 'zone';
 
 const SELLABLE = and(
   eq(variants.status, 'ACTIVE'),
@@ -146,7 +156,13 @@ export class StorefrontRepository {
         .leftJoin(sold, eq(sold.productId, products.id))
         .where(where)
         .orderBy(
-          ...this.order(sort, criteria.search, offer.price, sold.units),
+          ...this.order(
+            sort,
+            criteria.search,
+            offer.price,
+            sold.units,
+            criteria.zoneId,
+          ),
           asc(products.code),
         )
         .limit(page.limit)
@@ -621,6 +637,19 @@ export class StorefrontRepository {
         .filter((filter) => !filter.isVariantOption)
         .map((filter) => this.hasSpecification(filter)),
       criteria.featured ? eq(products.showOnHomepage, true) : undefined,
+      criteria.zoneId === undefined
+        ? undefined
+        : exists(
+            this.db
+              .select({ one: sql`1` })
+              .from(zoneProducts)
+              .where(
+                and(
+                  eq(zoneProducts.productId, products.id),
+                  eq(zoneProducts.zoneId, criteria.zoneId),
+                ),
+              ),
+          ),
       criteria.categoryIds
         ? exists(
             this.db
@@ -692,6 +721,7 @@ export class StorefrontRepository {
     search: string | undefined,
     price: SQL.Aliased<string>,
     sold: SQL.Aliased<number>,
+    zoneId?: number,
   ): SQL[] {
     const position = [asc(products.displayOrder), asc(products.name)];
     switch (sort) {
@@ -709,6 +739,12 @@ export class StorefrontRepository {
           ? [desc(sql`ts_rank(${products.searchVector}, ${query})`)]
           : position;
       }
+      case 'zone':
+        return [
+          asc(
+            sql`(select ${zoneProducts.position} from ${zoneProducts} where ${zoneProducts.productId} = ${products.id} and ${zoneProducts.zoneId} = ${zoneId})`,
+          ),
+        ];
       case 'position':
         return position;
     }
