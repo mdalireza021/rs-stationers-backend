@@ -22,7 +22,7 @@ place orders.
 
 The charge is one fixed amount per shipping method (for example Inside Dhaka tk 80, Outside Dhaka
 tk 150). The area does not change it, and neither does the weight or the courier. Free delivery and
-shipping discounts still apply on top. Placed orders never change when the store changes a charge.
+Placed orders never change when the store changes a charge.
 
 ## 2. Basics
 
@@ -215,13 +215,13 @@ Success (200):
 }
 ```
 
-| Field                                    | Notes                                                                                                                   |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `ShippingQuote`                          | Opaque signed text. Store it as it is; do not decode it                                                                 |
-| `ExpiresAt`                              | UTC. The quote works for 15 minutes                                                                                     |
-| `ShippingMethodId`, `ShippingMethodName` | The method of the address's district                                                                                    |
-| `Description`                            | The store's text for the method, for example a delivery time. May be `null`                                             |
-| `ShippingCharge`                         | The method's charge **before** free delivery and shipping discounts. The summary's `Shipping` is what the customer pays |
+| Field                                    | Notes                                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `ShippingQuote`                          | Opaque signed text. Store it as it is; do not decode it                                          |
+| `ExpiresAt`                              | UTC. The quote works for 15 minutes                                                              |
+| `ShippingMethodId`, `ShippingMethodName` | The method of the address's district                                                             |
+| `Description`                            | The store's text for the method, for example a delivery time. May be `null`                      |
+| `ShippingCharge`                         | The method's charge **before** free delivery. The summary's `Shipping` is what the customer pays |
 
 Errors: 400, 401, 403, 404, 422 and 503, as in [section 9](#9-errors).
 
@@ -407,7 +407,7 @@ If the quote does not hold, nothing is ordered:
 3. **Show the charge:** call the summary and show `ShippingMethodName` and `FormattedShipping`
    (`IsFreeShipping: true` means free). Before there is a cart, use the quote endpoint.
 4. **Address changed** (another address, or an edit of its district or area): drop the old quote and
-   call the summary again. Do the same when the cart or a coupon changes.
+   call the summary again. Do the same when the cart changes.
 5. **Quote expiry:** the quote lasts 15 minutes. If the customer comes back after
    `ShippingQuoteExpiresAt`, call the summary again before showing "Place order". If confirm answers
    `SHIPPING_QUOTE_EXPIRED`, show the summary in `Data`.
@@ -434,11 +434,11 @@ If the quote does not hold, nothing is ordered:
 
 Errors without `ErrorCode`:
 
-| HTTP | When                                                                                                       |
-| ---- | ---------------------------------------------------------------------------------------------------------- |
-| 400  | Invalid headers or form, empty cart, unbuyable cart line, order below the minimum                          |
-| 401  | Invalid `Token`, or no `Token` while guest checkout is off                                                 |
-| 409  | `ExpectedTotal` differs (new summary in `Data`), stock ran out, the cart changed, or a discount is used up |
-| 422  | `Idempotency-Key` already used for another order                                                           |
-| 429  | Too many confirms; wait `Retry-After` seconds                                                              |
-| 503  | The store is closed or busy; retry with the same `Idempotency-Key`                                         |
+| HTTP | When                                                                                |
+| ---- | ----------------------------------------------------------------------------------- |
+| 400  | Invalid headers or form, empty cart, unbuyable cart line, order below the minimum   |
+| 401  | Invalid `Token`, or no `Token` while guest checkout is off                          |
+| 409  | `ExpectedTotal` differs (new summary in `Data`), stock ran out, or the cart changed |
+| 422  | `Idempotency-Key` already used for another order                                    |
+| 429  | Too many confirms; wait `Retry-After` seconds                                       |
+| 503  | The store is closed or busy; retry with the same `Idempotency-Key`                  |

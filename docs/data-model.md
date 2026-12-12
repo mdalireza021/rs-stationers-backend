@@ -40,9 +40,7 @@ in the Drizzle table definitions (`src/database/schema/*.ts`), which are the sou
 | `products`                  | `catalog`       | Products with pictures, specifications and attributes (`jsonb`), the search vector, `category_ids` and `manufacturer_ids`                   | unique `product_id` and `se_name`; GIN on `search_vector`, `category_ids`, `manufacturer_ids`                                    |
 | `product_combinations`      | `catalog`       | One row per attribute combination of a product (key, SKU, price change, stock)                                                              | unique `(product_id, attributes_key)`                                                                                            |
 | `shopping_cart_items`       | `shopping-cart` | Cart lines and wishlist lines                                                                                                               | unique per owner + type + product + attributes; `(shopping_cart_type, updated_at)` for the admin list; purged after `expires_at` |
-| `cart_states`               | `discount`      | Coupon codes applied to a cart                                                                                                              | unique owner key; purged after `expires_at`                                                                                      |
-| `discounts`                 | `discount`      | Discounts (levels, amount or percent, dates, limits, optional coupon code)                                                                  | unique `coupon_code`, `(active, discount_type)`                                                                                  |
-| `discount_usage_history`    | `discount`      | One row per discount used on an order                                                                                                       | unique `(discount_id, order_id)`, `(discount_id, customer_id)`, `order_id`, `(discount_id, created_at)`                          |
+| `cart_states`               | `shopping-cart` | Per-owner cart state; nothing writes it now                                                                                                 | unique owner key; purged after `expires_at`                                                                                      |
 | `orders`                    | `order`         | Orders, their lines, addresses, totals, state history, notes (`jsonb`)                                                                      | unique `order_id`, `custom_order_number`, `(owner_key, idempotency_key)`; `(created_at, order_id)` indexes for list sorting      |
 | `districts`                 | `directory`     | The 64 districts of Bangladesh                                                                                                              | unique `district_id`, unique name ignoring case                                                                                  |
 | `cities`                    | `directory`     | Areas inside a district                                                                                                                     | unique `city_id`, unique `(district_id, lower(name))`                                                                            |
@@ -131,6 +129,95 @@ Brands, categories, products and product pictures are written by `src/modules/pr
 ([admin-catalog-api.md](admin-catalog-api.md)). Deletes are soft, so slugs and SKUs stay reserved;
 product pictures are removed outright.
 
+## Coupons
+
+Defined in `src/database/schema/coupon.ts` (migrations `0017`, `0018` and `0020`; relations in
+`coupon.relations.ts`). Checkout applies them and admins manage them under `/admin/coupons`
+([admin app](admin-coupon-api.md)). Money is `numeric(12,2)`.
+
+| Table                     | Holds                                                                                 | Notable keys                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `coupons`                 | Code, discount, minimum order, limits, dates, scope, `is_public` (listed in the apps) | unique `normalized_code`, also for archived and deleted coupons                            |
+| `coupon_products`         | Products of a `SPECIFIC_PRODUCTS` coupon (new catalog)                                | primary key `(coupon_id, product_id)`                                                      |
+| `coupon_categories`       | Categories of a `SPECIFIC_CATEGORIES` coupon                                          | primary key `(coupon_id, category_id)`                                                     |
+| `coupon_customers`        | The only customers who may use it; no rows means all                                  | primary key `(coupon_id, customer_id)`                                                     |
+| `coupon_redemptions`      | One coupon on one order, with the amounts taken off                                   | unique `(coupon_id, order_id)`, `(customer_id, idempotency_key)`; one active row per order |
+| `coupon_redemption_items` | What came off each order line                                                         | unique `(redemption_id, line_number)`                                                      |
+
+- **Limits** are enforced by a trigger on `coupon_redemptions`: it locks the coupon's row, then
+  counts the uses that are `REDEEMED`, or `RESERVED` and not past `expires_at`. There is no counter.
+  It raises `check_violation` with constraint `coupon_total_usage_limit` or
+  `coupon_customer_usage_limit`. It needs `read committed` (the default) or `serializable`.
+- **Life of a redemption:** it starts `RESERVED` and moves once, to `REDEEMED`, `RELEASED` or
+  `EXPIRED`. A lapsed reservation cannot be redeemed.
+- **Retries:** the limit is checked before the unique keys, so look up a redemption by its
+  idempotency key before inserting.
+- Customers must be signed in, and one coupon applies to an order. Eligibility rows go with their
+  coupon; products, categories, customers, orders and redeemed coupons cannot be deleted from
+  under them.
+
+### Applying a coupon (`src/modules/coupon`)
+
+`CouponValidationService.preview` says whether a code applies to a cart and what it takes off. It
+only reads: no lock, no reservation. Prices come from the database; the cart sends none.
+
+- **No tax:** the store has none, so there is no before or after tax. The item discount comes off
+  the merchandise subtotal, a delivery discount off the delivery charge left after free delivery,
+  and the cash-on-delivery fee is never discounted. Percentages apply to the current selling price,
+  sale prices included.
+- **Minimum order** is measured on the whole merchandise subtotal; the discount on the eligible
+  lines only. A listed category covers its subcategories.
+- **Rounding:** exact poisha arithmetic, halves up. A discount is split over eligible lines by
+  largest remainder, so the lines add up to it.
+- **Refused** with `COUPON_NOT_APPLICABLE`: a second code, a cart with old-catalog items or an
+  unavailable one, and a coupon that would take nothing off. Stock is checkout's check, not this one.
+
+| Code                                  | Status | When                                                   |
+| ------------------------------------- | ------ | ------------------------------------------------------ |
+| `COUPON_NOT_FOUND`                    | 404    | Unknown, draft or deleted code                         |
+| `COUPON_INACTIVE`                     | 422    | Switched off or archived                               |
+| `COUPON_NOT_STARTED`                  | 422    | Before `starts_at`                                     |
+| `COUPON_EXPIRED`                      | 422    | From `expires_at` on                                   |
+| `COUPON_USAGE_LIMIT_REACHED`          | 409    | Every use is taken                                     |
+| `COUPON_ALREADY_USED`                 | 409    | A once-per-customer coupon the customer has used       |
+| `COUPON_CUSTOMER_USAGE_LIMIT_REACHED` | 409    | The customer has used it as often as allowed           |
+| `COUPON_MINIMUM_ORDER_NOT_MET`        | 422    | Subtotal below the minimum                             |
+| `COUPON_CUSTOMER_NOT_ELIGIBLE`        | 422    | Guest, not on the list, or not a first order           |
+| `COUPON_PRODUCT_NOT_ELIGIBLE`         | 422    | No line is covered                                     |
+| `COUPON_NOT_APPLICABLE`               | 422    | The cases above that are about the cart or the request |
+
+### Checkout and the order's life
+
+The code a customer applied is kept in `cart_states.coupon_code` (migration `0020`), one row per
+signed-in cart owner. Checkout reads it when the form sends no `CouponCode`, and recounts it every
+time; placing an order with a coupon clears it in the same transaction. The storefront routes are in
+the [storefront guide](storefront-api/developer-guide.md#55-coupons).
+
+Checkout takes an optional `CouponCode`; `summary` and `confirm` price it the same way. The item
+discount is the order's `order_sub_total_discount`, a delivery discount lowers `order_shipping`, and
+`order_total` is what is payable. The store's free-delivery threshold is judged before the coupon.
+`orders.coupon` (migration `0019`) copies the coupon: id, code, name, type, value, both discounts and
+the covered lines, so later edits to a coupon change no order.
+
+| What happens to the order                                      | Its redemption |
+| -------------------------------------------------------------- | -------------- |
+| Placed (in the same transaction as the order)                  | `RESERVED`     |
+| Becomes paid: cash collected on delivery, or "mark paid"       | `REDEEMED`     |
+| Cancelled by the customer or store, or refused and returned    | `RELEASED`     |
+| A reservation with an `expires_at` that passed (the purge job) | `EXPIRED`      |
+
+- Cash on delivery is the only payment method; there is no gateway and so no webhook or failed
+  payment. A gateway that marks orders paid or cancels them gets the same transitions. Only a method
+  that holds an order for payment would set `expires_at`; today no reservation has one.
+- Redeeming and releasing touch only a `RESERVED` row, so repeats do nothing.
+- Placing locks the coupon (and, for first-order coupons, the customer), refuses one that changed
+  since checkout read it (its `updated_at`: whatever edits a coupon or its targets must bump it), and
+  lets the trigger enforce the limits. A refusal rolls back the whole order. A retried confirmation
+  returns the first order and takes one use.
+- An administrator's order edit keeps the placed discount, capped at the new subtotal, as for any
+  discount; it is not recalculated, and the snapshot and redemption keep what was placed. Changing
+  the delivery charge in an edit replaces a coupon's free delivery.
+
 ## Migrations
 
 The schema is SQL in `drizzle/`, generated by drizzle-kit from `src/database/schema/`:
@@ -150,7 +237,8 @@ deploying code that needs it. Never edit a migration that has been applied anywh
 PostgreSQL has no time-to-live indexes. A Vercel cron (`vercel.json`) calls
 `/api/v1/internal/jobs/purge-expired` daily at 03:00 UTC (`CRON_SECRET`, as the email job does).
 `ExpiredDataPurger` deletes expired rate-limit windows, revoked tokens, guest cart lines and cart
-states, activity-log rows older than 365 days, and sent emails older than 30 days. Readers never
+states, activity-log rows older than 365 days, and sent emails older than 30 days. It marks lapsed
+coupon reservations `EXPIRED`. Readers never
 depend on it: an expired rate-limit window restarts when read, and an expired revoked token is an
 invalid token anyway. One visible effect: a guest cart line may live up to about a day longer than
 its 30 days, until the next purge.
@@ -161,15 +249,15 @@ Order placement and a few cart moves write several rows at once through `Transac
 (`src/database/transaction-runner.ts`), which retries a transaction PostgreSQL aborted for a
 serialization failure (40001) or a deadlock (40P01). Repository methods take an optional
 `executor` (the database or the transaction); inside a transaction, pass the transaction to every
-call (see [gotchas.md](gotchas.md)). Stock, coupon, cart and login-lockout counters change in one
+call (see [gotchas.md](gotchas.md)). Stock, cart and login-lockout counters change in one
 guarded `UPDATE ... RETURNING` statement, so racing requests cannot oversell.
 
 ## Seed and sample data
 
-| Command                                     | Adds                                                                                                                      | Safe in production                                                                 |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `npm run db:seed:directory`                 | 64 districts, the main Dhaka areas                                                                                        | yes, inserts only what is missing                                                  |
-| `npm run db:seed:topics`                    | the 5 system topics                                                                                                       | yes, inserts only what is missing                                                  |
-| `npm run db:seed -- --force --allow-remote` | demo brands, categories, products 1001-1003, shipping methods and districts, discounts (coupons `WELCOME100`, `FREESHIP`) | only on an empty store; it overwrites those ids. It refuses a database with orders |
+| Command                                     | Adds                                                                        | Safe in production                                                                 |
+| ------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `npm run db:seed:directory`                 | 64 districts, the main Dhaka areas                                          | yes, inserts only what is missing                                                  |
+| `npm run db:seed:topics`                    | the 5 system topics                                                         | yes, inserts only what is missing                                                  |
+| `npm run db:seed -- --force --allow-remote` | demo brands, categories, products 1001-1003, shipping methods and districts | only on an empty store; it overwrites those ids. It refuses a database with orders |
 
 The live catalog was emptied on 2026-12-10 ([catalog-reset.md](catalog-reset.md)); do not seed it again.

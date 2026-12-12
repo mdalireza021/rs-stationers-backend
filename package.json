@@ -23,6 +23,7 @@
     "lint:check": "eslint \"{src,test}/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
     "docs:admin-api": "node scripts/generate-admin-api-docs.mjs && prettier --write \"docs/admin-api/*.md\"",
+    "docs:coupons": "node scripts/generate-coupon-artifacts.mjs",
     "docs:storefront-api": "node scripts/generate-admin-api-docs.mjs --scope=storefront && prettier --write \"docs/storefront-api/*.md\"",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/scripts/migrate.js",

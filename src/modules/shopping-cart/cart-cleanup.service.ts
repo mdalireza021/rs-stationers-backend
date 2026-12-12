@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CartStateRepository } from '../discount/cart-state.repository.js';
+import { CartStateRepository } from './cart-state.repository.js';
 import type { CartOwner } from './cart-owner.js';
 import { ShoppingCartType } from './shopping-cart-type.js';
 import { ShoppingCartRepository } from './shopping-cart.repository.js';
@@ -13,7 +13,7 @@ export class CartCleanupService {
   ) {}
 
   /**
-   * Empties the owner's cart and wishlist and forgets their coupon codes.
+   * Empties the owner's cart and wishlist and drops its stored state.
    * Returns how many lines were deleted.
    */
   async discard(owner: CartOwner): Promise<number> {

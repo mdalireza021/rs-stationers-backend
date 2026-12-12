@@ -13,8 +13,6 @@ import {
 } from '../../../src/database/schema/catalog.js';
 import { orders } from '../../../src/database/schema/order.js';
 import type { Order } from '../../../src/modules/order/schemas/order.schema.js';
-import { discounts } from '../../../src/database/schema/discount.js';
-import type { Discount } from '../../../src/modules/discount/schemas/discount.schema.js';
 import { cities, districts } from '../../../src/database/schema/directory.js';
 import { attributeValueKey } from '../../../src/modules/catalog/attribute-key.js';
 import type { Product } from '../../../src/modules/catalog/schemas/product.schema.js';
@@ -174,14 +172,6 @@ export class TestApp {
         ID_SEQUENCES.ORDER,
         Math.max(...items.map((item) => item.orderId)),
       );
-  }
-
-  /** Stores a discount as it is, with its id, and moves the id sequence past it. */
-  async insertDiscount(discount: Discount): Promise<void> {
-    await this.db.insert(discounts).values(discount);
-    await this.app
-      .get(IdSequenceService)
-      .ensureAtLeast(ID_SEQUENCES.DISCOUNT, discount.discountId);
   }
 
   /** Dhaka and Mirpur, and standard delivery at tk 60. */

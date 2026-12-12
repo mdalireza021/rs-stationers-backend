@@ -1,6 +1,6 @@
+import type { CouponDiscountType } from '../../../database/schema/coupon.js';
 import type { orders } from '../../../database/schema/order.js';
 import type { WithOptionalTimestamps } from '../../../database/schema/common.js';
-import type { DiscountType } from '../../discount/discount-type.js';
 import type { AddressType } from '../../directory/address.constants.js';
 
 /**
@@ -64,31 +64,48 @@ export interface OrderItem {
   pictureUrl: string | null;
   quantity: number;
 
-  /** After product discounts. */
+  /** What one unit sold at. */
   unitPrice: number;
 
   /** `unitPrice` × `quantity`. */
   subTotal: number;
 
   /**
-   * What product discounts took off the line, in Taka. Missing on orders
-   * placed before discounts, which had none.
+   * What a discount took off the line, in Taka. Missing on older orders,
+   * which had none.
    */
   discount?: number;
 }
 
-/**
- * A discount the order got, as it was when the order was placed, and what it
- * took off in all (from the products, the subtotal, shipping or the total).
- */
+/** What a discount took off an order, as it was when the order was placed. */
 export interface OrderDiscount {
-  discountId: number;
   name: string;
-  discountType: DiscountType;
 
   /** The coupon code it needed, or null. */
   couponCode: string | null;
   amount: number;
+}
+
+/** The coupon an order used, as it was when the order was placed. */
+export interface OrderCoupon {
+  couponId: string;
+  code: string;
+  name: string;
+  discountType: CouponDiscountType;
+  discountValue: number;
+  /** Off the items; the order's `orderSubTotalDiscount`. */
+  discountAmount: number;
+  /** Off the delivery charge; `orderShipping` is what was left to pay. */
+  shippingDiscountAmount: number;
+  /** The lines it covered; `lineNumber` is the index in `items`. */
+  items: {
+    lineNumber: number;
+    productId: number;
+    variantId: number;
+    quantity: number;
+    lineSubtotal: number;
+    discountAmount: number;
+  }[];
 }
 
 /** A line in the order's history, as nopCommerce's order notes. */
@@ -107,6 +124,7 @@ type LegacyOptional =
   | 'shippingBaseCharge'
   | 'orderSubTotalDiscount'
   | 'discounts'
+  | 'coupon'
   | 'confirmedAt'
   | 'processingAt'
   | 'returnedAt';

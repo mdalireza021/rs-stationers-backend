@@ -3,7 +3,6 @@ import {
   placedOrder,
   sneakerItem,
 } from '../../../test/fixtures/order.fixtures.js';
-import { DiscountType } from '../discount/discount-type.js';
 import { PaymentStatus } from '../payment/payment-status.js';
 import {
   toAdminOrderDto,
@@ -68,9 +67,7 @@ describe('order mapper', () => {
       orderTotal: 3184,
       discounts: [
         {
-          discountId: 2,
           name: 'Welcome tk 100 off',
-          discountType: DiscountType.AssignedToOrderSubTotal,
           couponCode: 'WELCOME100',
           amount: 100,
         },
@@ -96,7 +93,7 @@ describe('order mapper', () => {
     });
     expect(toAdminOrderDto(order)).toMatchObject({
       orderSubTotalDiscount: 100,
-      discounts: [{ discountId: 2, couponCode: 'WELCOME100', amount: 100 }],
+      discounts: [{ couponCode: 'WELCOME100', amount: 100 }],
     });
   });
 

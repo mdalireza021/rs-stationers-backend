@@ -1,3 +1,4 @@
+import { CouponValidationService } from '../coupon/coupon-validation.service.js';
 import {
   BadRequestException,
   ConflictException,
@@ -7,10 +8,6 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { notebook, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
-import {
-  discountOf,
-  welcomeCoupon,
-} from '../../../test/fixtures/discount.fixtures.js';
 import { placedOrder } from '../../../test/fixtures/order.fixtures.js';
 import { formatPrice } from '../catalog/price.formatter.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
@@ -18,9 +15,6 @@ import { ProductRepository } from '../catalog/product.repository.js';
 import { CustomerSessionService } from '../customer/customer-session.service.js';
 import type { CustomerAddressFormDto } from '../customer/dto/customer-address.dto.js';
 import { DirectoryService } from '../directory/directory.service.js';
-import { DiscountCalculator } from '../discount/discount-engine.js';
-import { DiscountType } from '../discount/discount-type.js';
-import { DiscountService } from '../discount/discount.service.js';
 import { CashOnDeliveryPaymentMethod } from '../payment/cash-on-delivery.payment-method.js';
 import { PaymentService } from '../payment/payment.service.js';
 import {
@@ -37,6 +31,7 @@ import {
 import { ShippingResolverService } from '../shipping/shipping-resolver.service.js';
 import { ShippingException } from '../shipping/shipping.errors.js';
 import { ShippingQuoteService } from './shipping-quote.service.js';
+import { CartStateRepository } from '../shopping-cart/cart-state.repository.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import type { StoredCartLine } from '../shopping-cart/shopping-cart.repository.js';
 import {
@@ -134,6 +129,7 @@ describe('CheckoutService', () => {
   let storefront: StorefrontSettings;
   const sessions = { load: vi.fn() };
   const cart = { findByOwner: vi.fn() };
+  const cartStates = { couponCode: vi.fn() };
   const products = { findPublishedByIds: vi.fn() };
   const directory = {
     addressChoices: vi.fn((districtId: number | null) =>
@@ -161,7 +157,6 @@ describe('CheckoutService', () => {
   } as unknown as ConstructorParameters<typeof ShippingQuoteService>[0]);
   const orders = { findByIdempotencyKey: vi.fn() };
   const processing = { placeOrder: vi.fn() };
-  const discounts = { forShopper: vi.fn() };
 
   /** The form with the quote a summary would have given it. */
   const quoted = (change: Partial<CheckoutFormDto> = {}) =>
@@ -182,10 +177,6 @@ describe('CheckoutService', () => {
     products.findPublishedByIds.mockResolvedValue([sneaker(), notebook()]);
     shipping.resolve.mockResolvedValue({ ...insideDhaka });
     orders.findByIdempotencyKey.mockResolvedValue(null);
-    discounts.forShopper.mockResolvedValue({
-      calculator: DiscountCalculator.NONE,
-      coupons: [],
-    });
     const moduleRef = await Test.createTestingModule({
       providers: [
         ...noVariants,
@@ -214,9 +205,10 @@ describe('CheckoutService', () => {
           provide: PaymentService,
           useValue: new PaymentService([new CashOnDeliveryPaymentMethod()]),
         },
-        { provide: DiscountService, useValue: discounts },
         { provide: OrderRepository, useValue: orders },
         { provide: OrderProcessingService, useValue: processing },
+        { provide: CouponValidationService, useValue: { preview: vi.fn() } },
+        { provide: CartStateRepository, useValue: cartStates },
       ],
     }).compile();
     service = moduleRef.get(CheckoutService);
@@ -258,13 +250,6 @@ describe('CheckoutService', () => {
         FormattedOrderTotal: 'tk 3,340.00',
         Discounts: [],
       });
-      expect(discounts.forShopper).toHaveBeenCalledWith(
-        {
-          owner: { key: 'customer:5', customerId: 5, deviceId: 'device-1' },
-          roles: ['Registered'],
-        },
-        expect.any(Date),
-      );
       expect(shipping.resolve).toHaveBeenCalledWith(14, 6);
       expect(cart.findByOwner).toHaveBeenCalledWith(
         { key: 'customer:5', customerId: 5, deviceId: 'device-1' },
@@ -323,10 +308,6 @@ describe('CheckoutService', () => {
         'ShoppingCart',
       );
       expect(sessions.load).not.toHaveBeenCalled();
-      expect(discounts.forShopper).toHaveBeenCalledWith(
-        expect.objectContaining({ roles: [] }),
-        expect.any(Date),
-      );
 
       // The address book is for signed-in customers.
       await expect(summary(guest)).rejects.toMatchObject({
@@ -447,78 +428,6 @@ describe('CheckoutService', () => {
       ).not.toThrow();
     });
 
-    it("takes the shopper's discounts off the products, the subtotal, shipping and the total", async () => {
-      discounts.forShopper.mockResolvedValue({
-        calculator: new DiscountCalculator([
-          discountOf({ categoryIds: [4] }),
-          welcomeCoupon(),
-          discountOf({
-            discountId: 3,
-            name: 'Half price delivery',
-            discountType: DiscountType.AssignedToShipping,
-            discountPercentage: 50,
-            categoryIds: [],
-          }),
-          discountOf({
-            discountId: 4,
-            name: 'tk 50 off',
-            discountType: DiscountType.AssignedToOrderTotal,
-            usePercentage: false,
-            discountAmount: 50,
-            categoryIds: [],
-          }),
-        ]),
-        coupons: [],
-      });
-
-      const res = await summary(signedIn);
-      expect(res.Data).toMatchObject({
-        Items: [
-          { ProductId: 1001, UnitPrice: 1450, SubTotal: 2900, Discount: 0 },
-          {
-            ProductId: 1002,
-            UnitPrice: 108,
-            SubTotal: 324,
-            Discount: 36,
-            FormattedDiscount: 'tk 36.00',
-          },
-        ],
-        SubTotal: 3224,
-        SubTotalDiscount: 100,
-        FormattedSubTotalDiscount: 'tk 100.00',
-        Shipping: 30,
-        PaymentMethodAdditionalFee: 20,
-        Discount: 50,
-        OrderTotal: 3124,
-        Discounts: [
-          {
-            Name: '10% off notebooks',
-            CouponCode: null,
-            Amount: 36,
-            FormattedAmount: 'tk 36.00',
-          },
-          {
-            Name: 'Welcome tk 100 off',
-            CouponCode: 'WELCOME100',
-            Amount: 100,
-            FormattedAmount: 'tk 100.00',
-          },
-          {
-            Name: 'Half price delivery',
-            CouponCode: null,
-            Amount: 30,
-            FormattedAmount: 'tk 30.00',
-          },
-          {
-            Name: 'tk 50 off',
-            CouponCode: null,
-            Amount: 50,
-            FormattedAmount: 'tk 50.00',
-          },
-        ],
-      });
-    });
-
     it('charges no shipping when the order ships free', async () => {
       settings.freeShippingOverAmount = 3000;
 
@@ -570,36 +479,6 @@ describe('CheckoutService', () => {
         expect.objectContaining({
           owner: { key: 'customer:5', customerId: 5, deviceId: 'device-1' },
           totals: expect.objectContaining({ total: 3340 }) as unknown,
-        }),
-        { idempotencyKey: 'checkout-0001', requestHash: requestHashOf(form()) },
-        now,
-      );
-    });
-
-    it('places the discounts the summary shows', async () => {
-      processing.placeOrder.mockResolvedValue(placedOrder());
-      discounts.forShopper.mockResolvedValue({
-        calculator: new DiscountCalculator([welcomeCoupon()]),
-        coupons: [],
-      });
-
-      await service.confirm(signedIn, { Data: quoted() }, 'checkout-0001', now);
-      expect(discounts.forShopper).toHaveBeenCalledWith(expect.anything(), now);
-      expect(processing.placeOrder).toHaveBeenCalledWith(
-        expect.objectContaining({
-          totals: expect.objectContaining({
-            subTotalDiscount: 100,
-            total: 3240,
-          }) as unknown,
-          discounts: [
-            {
-              discountId: 2,
-              name: 'Welcome tk 100 off',
-              discountType: DiscountType.AssignedToOrderSubTotal,
-              couponCode: 'WELCOME100',
-              amount: 100,
-            },
-          ],
         }),
         { idempotencyKey: 'checkout-0001', requestHash: requestHashOf(form()) },
         now,

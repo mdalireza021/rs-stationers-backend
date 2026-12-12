@@ -3,7 +3,7 @@
 # Admin API reference
 
 For the mobile app team. Every admin endpoint with its HTTP method, path, permission, parameters,
-request body and response JSON. 204 endpoints in 27 areas.
+request body and response JSON. 206 endpoints in 27 areas.
 
 Also available:
 
@@ -99,8 +99,8 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 - [Catalog products](catalog-products.md): 10 endpoints
 - [Shipping](shipping.md): 11 endpoints
 - [Orders](orders.md): 14 endpoints
+- [Coupons](coupons.md): 8 endpoints
 - [Push notifications](push-notifications.md): 13 endpoints
-- [Discounts](discounts.md): 6 endpoints
 - [Pictures](pictures.md): 1 endpoints
 - [Directory](directory.md): 12 endpoints
 - [Maintenance](maintenance.md): 2 endpoints
@@ -279,6 +279,14 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `POST`   | [`/admin/orders/{orderId}/notes`](orders.md#post-adminordersorderidnotes)                                                                                     | Add a note to an order                          | `ManageOrders`                 |
 | `PUT`    | [`/admin/orders/{orderId}/items`](orders.md#put-adminordersorderiditems)                                                                                      | Edit an order's items                           | `ManageOrders`                 |
 | `PUT`    | [`/admin/orders/{orderId}/addresses`](orders.md#put-adminordersorderidaddresses)                                                                              | Edit an order's addresses                       | `ManageOrders`                 |
+| `GET`    | [`/admin/coupons`](coupons.md#get-admincoupons)                                                                                                               | List coupons                                    | `ManageCoupons`                |
+| `POST`   | [`/admin/coupons`](coupons.md#post-admincoupons)                                                                                                              | Create a coupon                                 | `ManageCoupons`                |
+| `GET`    | [`/admin/coupons/{id}`](coupons.md#get-admincouponsid)                                                                                                        | Get a coupon                                    | `ManageCoupons`                |
+| `PATCH`  | [`/admin/coupons/{id}`](coupons.md#patch-admincouponsid)                                                                                                      | Update a coupon                                 | `ManageCoupons`                |
+| `DELETE` | [`/admin/coupons/{id}`](coupons.md#delete-admincouponsid)                                                                                                     | Archive a coupon                                | `ManageCoupons`                |
+| `GET`    | [`/admin/coupons/{id}/redemptions`](coupons.md#get-admincouponsidredemptions)                                                                                 | List a coupon's redemptions                     | `ManageCoupons`                |
+| `GET`    | [`/admin/coupons/{id}/statistics`](coupons.md#get-admincouponsidstatistics)                                                                                   | Get a coupon's use                              | `ManageCoupons`                |
+| `PATCH`  | [`/admin/coupons/{id}/status`](coupons.md#patch-admincouponsidstatus)                                                                                         | Activate or deactivate a coupon                 | `ManageCoupons`                |
 | `GET`    | [`/admin/push/item-types`](push-notifications.md#get-adminpushitem-types)                                                                                     | List the item types                             | `ManagePush`                   |
 | `GET`    | [`/admin/push/audience`](push-notifications.md#get-adminpushaudience)                                                                                         | Count the devices a campaign would reach        | `ManagePush`                   |
 | `POST`   | [`/admin/push/send`](push-notifications.md#post-adminpushsend)                                                                                                | Send a campaign push                            | `ManagePush`                   |
@@ -292,12 +300,6 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `GET`    | [`/admin/push/event-templates`](push-notifications.md#get-adminpushevent-templates)                                                                           | List the order pushes                           | `ManagePush`                   |
 | `PUT`    | [`/admin/push/event-templates/{event}`](push-notifications.md#put-adminpushevent-templatesevent)                                                              | Reword an order push                            | `ManagePush`                   |
 | `DELETE` | [`/admin/push/event-templates/{event}`](push-notifications.md#delete-adminpushevent-templatesevent)                                                           | Reset an order push                             | `ManagePush`                   |
-| `GET`    | [`/admin/discounts`](discounts.md#get-admindiscounts)                                                                                                         | List discounts                                  | `ManageDiscounts`              |
-| `POST`   | [`/admin/discounts`](discounts.md#post-admindiscounts)                                                                                                        | Create a discount                               | `ManageDiscounts`              |
-| `GET`    | [`/admin/discounts/{discountId}`](discounts.md#get-admindiscountsdiscountid)                                                                                  | Get a discount                                  | `ManageDiscounts`              |
-| `PUT`    | [`/admin/discounts/{discountId}`](discounts.md#put-admindiscountsdiscountid)                                                                                  | Replace a discount                              | `ManageDiscounts`              |
-| `DELETE` | [`/admin/discounts/{discountId}`](discounts.md#delete-admindiscountsdiscountid)                                                                               | Delete a discount                               | `ManageDiscounts`              |
-| `GET`    | [`/admin/discounts/{discountId}/usage`](discounts.md#get-admindiscountsdiscountidusage)                                                                       | List a discount's usage                         | `ManageDiscounts`              |
 | `POST`   | [`/admin/pictures`](pictures.md#post-adminpictures)                                                                                                           | Upload a picture                                | `ManageCatalog`                |
 | `POST`   | [`/admin/directory/import`](directory.md#post-admindirectoryimport)                                                                                           | Import districts and areas                      | `ManageDirectory`              |
 | `GET`    | [`/admin/directory/export`](directory.md#get-admindirectoryexport)                                                                                            | Export districts and areas                      | `ManageDirectory`              |

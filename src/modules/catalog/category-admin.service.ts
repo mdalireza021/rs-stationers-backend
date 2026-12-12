@@ -19,7 +19,6 @@ import type {
 import { ProductRepository } from './product.repository.js';
 import { SeNameService } from './se-name.service.js';
 import type { Category } from './schemas/category.schema.js';
-import { DiscountRepository } from '../discount/discount.repository.js';
 
 /** Category management for administrators. */
 @Injectable()
@@ -27,7 +26,6 @@ export class CategoryAdminService {
   constructor(
     private readonly categories: CategoryRepository,
     private readonly products: ProductRepository,
-    private readonly discounts: DiscountRepository,
     private readonly seNames: SeNameService,
   ) {}
 
@@ -84,7 +82,7 @@ export class CategoryAdminService {
 
   /**
    * Soft-deletes the category: its subcategories move up to its parent, and
-   * products and discounts no longer list it.
+   * products no longer list it.
    * @throws NotFoundException when there is no such category.
    */
   async delete(categoryId: number): Promise<void> {
@@ -92,7 +90,6 @@ export class CategoryAdminService {
       throw notFound('category', categoryId);
     }
     await this.products.removeCategory(categoryId);
-    await this.discounts.removeTarget('categoryIds', categoryId);
   }
 
   /** `stored` is the category being replaced; null for a new one. */

@@ -15,11 +15,6 @@ import {
 } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
-import {
-  type DiscountCalculator,
-  discountedPrice,
-} from '../discount/discount-engine.js';
-import { DiscountService } from '../discount/discount.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { Shopper } from '../shopping-cart/cart-owner.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
@@ -31,16 +26,6 @@ import type {
 import type { ProductDetailsResponseDto } from './dto/product-details.dto.js';
 import { toProductDetailsDto, toProductVariantDto } from './product.mapper.js';
 
-/** The variant at its price less the product's discount, if it has one. */
-const withDiscount = (
-  calculator: DiscountCalculator,
-  product: Product,
-  variant: ResolvedVariant,
-): ResolvedVariant => ({
-  ...variant,
-  ...discountedPrice(calculator, product, variant.price, variant.oldPrice),
-});
-
 @Injectable()
 export class ProductService {
   private readonly logger = new Logger(ProductService.name);
@@ -50,14 +35,13 @@ export class ProductService {
     private readonly manufacturers: ManufacturerRepository,
     private readonly variants: ProductVariantResolver,
     private readonly cart: ShoppingCartRepository,
-    private readonly discounts: DiscountService,
     private readonly config: ConfigService<AppConfig, true>,
     private readonly settings: SettingsService,
   ) {}
 
   /**
-   * The product page, priced for the pre-selected attribute values with the
-   * shopper's discounts, with the number of items in the caller's cart and
+   * The product page, priced for the pre-selected attribute values, with the
+   * number of items in the caller's cart and
    * whether their wishlist has the product.
    * @throws NotFoundException when the product does not exist or is hidden.
    */
@@ -66,27 +50,17 @@ export class ProductService {
     shopper: Shopper,
   ): Promise<ProductDetailsResponseDto> {
     const { owner } = shopper;
-    const [
-      product,
-      totalShoppingCartProducts,
-      inWishlist,
-      discounts,
-      storefront,
-    ] = await Promise.all([
-      this.findProduct(productId),
-      this.cart.countProducts(owner, ShoppingCartType.ShoppingCart),
-      this.cart.hasProduct(owner, ShoppingCartType.Wishlist, productId),
-      this.discounts.forShopper(shopper),
-      this.settings.getStorefrontSettings(),
-    ]);
+    const [product, totalShoppingCartProducts, inWishlist, storefront] =
+      await Promise.all([
+        this.findProduct(productId),
+        this.cart.countProducts(owner, ShoppingCartType.ShoppingCart),
+        this.cart.hasProduct(owner, ShoppingCartType.Wishlist, productId),
+        this.settings.getStorefrontSettings(),
+      ]);
     const manufacturers = await this.manufacturers.findPublishedByIds(
       product.manufacturerIds,
     );
-    const variant = withDiscount(
-      discounts.calculator,
-      product,
-      this.initialVariant(product),
-    );
+    const variant = this.initialVariant(product);
 
     return {
       Data: toProductDetailsDto(product, variant, {
@@ -102,7 +76,7 @@ export class ProductService {
   }
 
   /**
-   * Price (with the shopper's discounts), SKU, stock and picture for the
+   * Price, SKU, stock and picture for the
    * customer's selection, which may be partial.
    * @throws NotFoundException when the product does not exist or is hidden.
    * @throws BadRequestException when a selected attribute or value is not the
@@ -111,12 +85,8 @@ export class ProductService {
   async changeAttributes(
     productId: number,
     request: AttributeChangeRequestDto,
-    shopper: Shopper,
   ): Promise<AttributeChangeResponseDto> {
-    const [product, discounts] = await Promise.all([
-      this.findProduct(productId),
-      this.discounts.forShopper(shopper),
-    ]);
+    const product = await this.findProduct(productId);
     const resolution = this.variants.resolve(
       product,
       toAttributeSelections(request.Data.Attributes),
@@ -129,10 +99,7 @@ export class ProductService {
     }
 
     return {
-      Data: toProductVariantDto(
-        product,
-        withDiscount(discounts.calculator, product, resolution.variant),
-      ),
+      Data: toProductVariantDto(product, resolution.variant),
       Message: '',
       ErrorList: [''],
     };

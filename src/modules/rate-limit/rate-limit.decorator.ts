@@ -35,11 +35,6 @@ export const RATE_LIMITS = {
   },
   /** Above the 5 wrong passwords that lock the account, so the lock shows. */
   changePassword: { limit: 10, windowMs: 15 * MINUTE_MS, per: 'customer' },
-  applyCoupon: {
-    limit: 10,
-    windowMs: MINUTE_MS,
-    per: 'customer, or IP address for guests',
-  },
   /** Once a start, but many phones share a mobile network's address. */
   appStart: {
     limit: 60,
@@ -47,6 +42,8 @@ export const RATE_LIMITS = {
     per: 'customer, or IP address for guests',
   },
   placeOrder: { limit: 10, windowMs: MINUTE_MS, per: 'customer' },
+  /** Against guessing codes. */
+  couponCode: { limit: 20, windowMs: MINUTE_MS, per: 'customer' },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 /** How a limit reads in the docs, e.g. "20 requests a minute per IP address". */

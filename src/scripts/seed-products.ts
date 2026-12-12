@@ -2,7 +2,7 @@ import { pathToFileURL } from 'node:url';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { and, count, eq, ne } from 'drizzle-orm';
+import { count, eq } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { AppConfig } from '../config/configuration.js';
 import { DATABASE } from '../database/database.constants.js';
@@ -17,7 +17,6 @@ import {
   productCombinations,
   products,
 } from '../database/schema/catalog.js';
-import { discounts } from '../database/schema/discount.js';
 import { orders } from '../database/schema/order.js';
 import { applyShippingSeed } from './shipping-seed.js';
 import { attributeValueKey } from '../modules/catalog/attribute-key.js';
@@ -29,11 +28,6 @@ import {
   Product,
   type ProductAttributeCombination,
 } from '../modules/catalog/schemas/product.schema.js';
-import {
-  DiscountLimitation,
-  DiscountType,
-} from '../modules/discount/discount-type.js';
-import { Discount } from '../modules/discount/schemas/discount.schema.js';
 import { seedRefusal } from './seed-guard.js';
 
 type SeedManufacturer = Pick<
@@ -282,49 +276,6 @@ const PRODUCTS: SeedProduct[] = [
   },
 ];
 
-/** Seed discounts may leave out anything the schema has a default for. */
-type SeedDiscount = Partial<Discount> &
-  Pick<Discount, 'discountId' | 'name' | 'discountType'>;
-
-/**
- * 10% off notebooks for everyone; tk 100 off a first order of tk 1,000 or
- * more with WELCOME100; free delivery on orders of tk 2,000 or more with
- * FREESHIP, for the first 100 orders.
- */
-const DISCOUNTS: SeedDiscount[] = [
-  {
-    discountId: 1,
-    name: '10% off notebooks',
-    discountType: DiscountType.AssignedToCategories,
-    usePercentage: true,
-    discountPercentage: 10,
-    categoryIds: [3],
-  },
-  {
-    discountId: 2,
-    name: 'Welcome tk 100 off',
-    discountType: DiscountType.AssignedToOrderSubTotal,
-    discountAmount: 100,
-    requiresCouponCode: true,
-    couponCode: 'WELCOME100',
-    minimumSubTotal: 1000,
-    discountLimitation: DiscountLimitation.NTimesPerCustomer,
-    limitationTimes: 1,
-  },
-  {
-    discountId: 3,
-    name: 'Free delivery over tk 2,000',
-    discountType: DiscountType.AssignedToShipping,
-    usePercentage: true,
-    discountPercentage: 100,
-    requiresCouponCode: true,
-    couponCode: 'FREESHIP',
-    minimumSubTotal: 2000,
-    discountLimitation: DiscountLimitation.NTimesOnly,
-    limitationTimes: 100,
-  },
-];
-
 /**
  * Upserts rows by their numeric id: a row that exists has the given fields
  * replaced; fields left out keep their stored value (or the column default
@@ -392,41 +343,6 @@ async function upsertProducts(db: Database): Promise<void> {
   }
 }
 
-/**
- * Coupon codes are unique, so a seeded discount whose code another
- * discount has (one an administrator made) is left out rather than
- * overwriting that discount. Returns the discounts to upsert.
- */
-async function withFreeCouponCodes(
-  db: Database,
-  logger: Logger,
-): Promise<SeedDiscount[]> {
-  const free: SeedDiscount[] = [];
-  for (const discount of DISCOUNTS) {
-    let taken = false;
-    if (discount.couponCode) {
-      const [other] = await db
-        .select({ value: count() })
-        .from(discounts)
-        .where(
-          and(
-            eq(discounts.couponCode, discount.couponCode),
-            ne(discounts.discountId, discount.discountId),
-          ),
-        );
-      taken = other.value > 0;
-    }
-    if (taken) {
-      logger.warn(
-        `Skipped discount ${discount.discountId}: another discount has the coupon code ${discount.couponCode}`,
-      );
-    } else {
-      free.push(discount);
-    }
-  }
-  return free;
-}
-
 /** Writes the seed data. Exported for the tests; run it through `npm run db:seed`. */
 export async function applySeed(
   db: Database,
@@ -449,17 +365,6 @@ export async function applySeed(
   );
   await upsertProducts(db);
   await applyShippingSeed(db, ids);
-  const freeDiscounts = await withFreeCouponCodes(db, logger);
-  // Uses of a seeded discount stay counted across re-runs.
-  await upsertAll(
-    db,
-    discounts,
-    discounts.discountId,
-    'discountId',
-    freeDiscounts,
-    ['usageCount'],
-  );
-
   // Ids the admin API hands out next must not collide with the seeded ones.
   const highest = (values: number[]) => Math.max(...values);
   await ids.ensureAtLeast(
@@ -474,25 +379,19 @@ export async function applySeed(
     ID_SEQUENCES.PRODUCT,
     highest(PRODUCTS.map((product) => product.productId)),
   );
-  await ids.ensureAtLeast(
-    ID_SEQUENCES.DISCOUNT,
-    highest(DISCOUNTS.map((discount) => discount.discountId)),
-  );
-
   logger.log(
-    `Seeded ${CATEGORIES.length} categories, ${MANUFACTURERS.length} manufacturers, ${PRODUCTS.length} products (${PRODUCTS.map((product) => product.productId).join(', ')}), the starter shipping methods and ${freeDiscounts.length} discounts (coupon codes ${freeDiscounts.flatMap((discount) => discount.couponCode ?? []).join(', ')})`,
+    `Seeded ${CATEGORIES.length} categories, ${MANUFACTURERS.length} manufacturers, ${PRODUCTS.length} products (${PRODUCTS.map((product) => product.productId).join(', ')}) and the starter shipping methods`,
   );
 }
 
 /**
- * Loads sample categories, brands, products, shipping and discounts for
+ * Loads sample categories, brands, products and shipping for
  * development: a sneaker with sizes, colors and per-combination stock, a
  * notebook without combinations, an eraser without attributes, the Inside and
- * Outside Dhaka shipping methods (see `applyShippingSeed`), and the discounts in `DISCOUNTS`. Safe
+ * Outside Dhaka shipping methods (see `applyShippingSeed`). Safe
  * to re-run: rows are matched by id and replaced field by field, and the id
  * sequences are moved past the seeded ids. It would overwrite products
- * 1001-1003, categories 1-4, brands 1-2 and
- * discounts 1-3, so it refuses (see `seedRefusal`) a database
+ * 1001-1003, categories 1-4 and brands 1-2, so it refuses (see `seedRefusal`) a database
  * with orders, always; a production one (NODE_ENV or VERCEL_ENV) unless run
  * with `--force`; and a PostgreSQL on another machine unless run with
  * `--allow-remote`. Run migrations first (`npm run db:migrate`), then

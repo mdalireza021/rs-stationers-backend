@@ -14,8 +14,6 @@ const UNIQUE_INDEXES = [
   'customers_email_uq',
   'customers_phone_uq',
   'customers_recovery_token_uq',
-  'discounts_coupon_code_uq',
-  'discount_usage_discount_order_uq',
   'districts_name_uq',
   'cities_district_name_uq',
   'shipping_rates_scope_uq',
@@ -26,6 +24,11 @@ const UNIQUE_INDEXES = [
   'orders_owner_idempotency_uq',
   'mobile_devices_device_uq',
   'mobile_devices_subscription_uq',
+  'coupons_normalized_code_uq',
+  'coupon_redemptions_coupon_order_uq',
+  'coupon_redemptions_idempotency_uq',
+  'coupon_redemptions_active_order_uq',
+  'coupon_redemption_items_line_uq',
 ];
 
 /** The purge job (`ExpiredDataPurger`) finds expired rows through these. */

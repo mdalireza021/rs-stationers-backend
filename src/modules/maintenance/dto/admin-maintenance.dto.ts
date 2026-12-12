@@ -22,7 +22,7 @@ export class DeleteGuestCartsFormDto {
   @ApiPropertyOptional({
     enum: ShoppingCartType,
     description:
-      "Only carts or only wishlists; both when left out. Guests' coupon codes go with their carts.",
+      "Only carts or only wishlists; both when left out. Guests' cart states go with their carts.",
   })
   @IsOptional()
   @IsEnum(ShoppingCartType)
@@ -35,7 +35,7 @@ export class DeletedGuestCartsDto {
 
   @ApiProperty({
     example: 3,
-    description: "Guests' applied coupon codes deleted with their carts.",
+    description: "Guests' cart states deleted with their carts.",
   })
   deletedCartStates: number;
 }
@@ -180,7 +180,7 @@ export class PurgeResultDto {
 
   @ApiProperty({
     example: 3,
-    description: "Expired guests' applied coupon codes.",
+    description: "Expired guests' cart states.",
   })
   guestCartStates: number;
 
@@ -201,6 +201,12 @@ export class PurgeResultDto {
     description: 'Push history entries past their retention (90 days).',
   })
   pushHistory: number;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Lapsed coupon reservations marked as expired (not deleted).',
+  })
+  couponReservations: number;
 }
 
 export class PurgeResponseDto extends ApiSuccessResponseDto<PurgeResultDto> {

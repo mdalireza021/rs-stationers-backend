@@ -17,14 +17,14 @@ Nothing existing changes: current app builds keep working.
 | --- | --------------------------------- | --------------- |
 | 1   | "Add tk X more for free delivery" | New cart fields |
 | 2   | Minimum order progress            | New cart fields |
-| 3   | Total after the discount          | New cart field  |
+| 3   | Total before delivery             | New cart field  |
 | 4   | "Move to wishlist" on each line   | New route       |
 | 5   | "Undo" after removing a line      | None (app only) |
 
 ## New cart fields
 
 Every route that returns the cart has them: `GET /shoppingcart`, changing or removing a line, emptying
-the cart, applying or removing a coupon, and moving a line to the wishlist.
+the cart, and moving a line to the wishlist.
 
 ```json
 {
@@ -32,20 +32,17 @@ the cart, applying or removing a coupon, and moving a line to the wishlist.
     "Items": [],
     "SubTotal": 3100,
     "FormattedSubTotal": "tk 3,100.00",
-    "SubTotalDiscount": 100,
-    "FormattedSubTotalDiscount": "tk 100.00",
-    "TotalBeforeShipping": 3000,
-    "FormattedTotalBeforeShipping": "tk 3,000.00",
+    "TotalBeforeShipping": 3100,
+    "FormattedTotalBeforeShipping": "tk 3,100.00",
     "OrderMinimumSubTotal": 500,
     "FormattedOrderMinimumSubTotal": "tk 500.00",
     "AmountToOrderMinimum": 0,
     "FormattedAmountToOrderMinimum": null,
     "FreeShippingOverAmount": 5000,
     "FormattedFreeShippingOverAmount": "tk 5,000.00",
-    "AmountToFreeShipping": 2000,
-    "FormattedAmountToFreeShipping": "tk 2,000.00",
+    "AmountToFreeShipping": 1900,
+    "FormattedAmountToFreeShipping": "tk 1,900.00",
     "IsFreeShipping": false,
-    "AppliedCoupons": [],
     "TotalShoppingCartProducts": 2,
     "Warnings": [],
     "IsCheckoutAllowed": true
@@ -55,11 +52,11 @@ the cart, applying or removing a coupon, and moving a line to the wishlist.
 }
 ```
 
-(`Items` and `AppliedCoupons` are left empty here to keep the example short.)
+(`Items` is left empty here to keep the example short.)
 
 | Field                    | Type           | Meaning                                                                 |
 | ------------------------ | -------------- | ----------------------------------------------------------------------- |
-| `TotalBeforeShipping`    | number         | `SubTotal` less `SubTotalDiscount`                                      |
+| `TotalBeforeShipping`    | number         | Same as `SubTotal`                                                      |
 | `OrderMinimumSubTotal`   | number         | The store's minimum order, compared with `SubTotal`. `0` means none     |
 | `AmountToOrderMinimum`   | number         | Still needed to reach the minimum. `0` when reached or there is none    |
 | `FreeShippingOverAmount` | number or null | Free delivery from this `TotalBeforeShipping` on. `null` means no offer |
@@ -88,9 +85,9 @@ it when `FreeShippingOverAmount` is greater than 0.
 {FormattedAmountToOrderMinimum} more to place an order". `Warnings` still carries the existing
 minimum order message and `IsCheckoutAllowed` is false, so show one of the two messages, not both.
 
-**Totals card:** Subtotal, Discount (when there is one), then **Total** =
+**Totals card:** Subtotal, then **Total** =
 `FormattedTotalBeforeShipping`, with the note that delivery is added at checkout. The bottom bar
-should show `FormattedTotalBeforeShipping` instead of `FormattedSubTotal`, which ignores the coupon.
+should show `FormattedTotalBeforeShipping` instead of `FormattedSubTotal`.
 
 ## Move to wishlist
 
@@ -132,9 +129,7 @@ Undo calls `POST /shoppingcart/items` with the removed line's values, then reloa
 - [ ] No free delivery amount set: no progress, the old delivery note shows.
 - [ ] Below the amount: the remaining amount updates when the quantity changes.
 - [ ] At or above the amount: "You get free delivery", and checkout charges no delivery.
-- [ ] A coupon that drops the total below the amount removes free delivery.
 - [ ] Below the minimum order: one message, Checkout disabled.
-- [ ] With a coupon, the bottom bar shows the discounted total.
 - [ ] Move to wishlist as a guest and signed in; the wishlist shows the same quantity and options.
 - [ ] Wishlist switched off in the admin app: no move button.
 - [ ] Remove then Undo restores the quantity and options.

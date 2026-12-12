@@ -24,16 +24,13 @@ import {
   ADMIN_FIELDS,
   type FieldNaming,
 } from '../customer/customer-profile.validator.js';
-import { CustomerRepository } from '../customer/customer.repository.js';
 import type { AdminCustomerAddressFormDto } from '../customer/dto/admin/admin-customer-form.dto.js';
 import type { CustomerAddressInput } from '../customer/schemas/customer-address.schema.js';
 import { DirectoryService } from '../directory/directory.service.js';
-import { DiscountService } from '../discount/discount.service.js';
 import {
   OrderStockService,
   OrderStockShortError,
 } from '../inventory/order-stock.service.js';
-import { rolesOf } from '../security/permissions.js';
 import { qualifiesForFreeShipping } from '../shipping/shipping-rates.js';
 import { ShippingResolverService } from '../shipping/shipping-resolver.service.js';
 import { toCartItemDto } from '../shopping-cart/cart.mapper.js';
@@ -99,8 +96,7 @@ type EditForm = Pick<
  * while it is Pending, Confirmed or Processing, not shipped and not paid:
  *
  * - Kept items keep their unit price and discount per unit; new lines are
- *   priced now with the customer's unlimited product discounts (no coupon
- *   codes); an administrator may set a unit price.
+ *   priced now; an administrator may set a unit price.
  * - The placed subtotal and order discounts are kept, capped at what they
  *   come off. Shipping changes only when asked to.
  * - Stock follows the quantities, and the order saves only if it is still as
@@ -113,8 +109,6 @@ export class OrderEditService {
     private readonly orders: OrderRepository,
     private readonly products: ProductRepository,
     private readonly variants: ProductVariantResolver,
-    private readonly discounts: DiscountService,
-    private readonly customers: CustomerRepository,
     private readonly shipping: ShippingResolverService,
     private readonly directory: DirectoryService,
     private readonly transactions: TransactionRunner,
@@ -366,18 +360,6 @@ export class OrderEditService {
       fresh.flatMap(({ request }) => request.variantId ?? []),
     );
 
-    const customer =
-      order.customerId === null
-        ? null
-        : await this.customers.findByCustomerId(order.customerId);
-    const discounts = await this.discounts.forOrderEdit(
-      {
-        customerId: order.customerId,
-        roles: customer ? rolesOf(customer) : [],
-      },
-      now,
-    );
-
     const errors: string[] = [];
     const priced = new Map<string, OrderItem>();
     for (const { request, index } of fresh) {
@@ -431,7 +413,7 @@ export class OrderEditService {
         },
         product,
         resolution,
-        { discounts, warnings: [] },
+        { warnings: [] },
       );
       if (line.UnitPrice === null || line.SubTotal === null) {
         errors.push(`items[${index}]: ${product.name} has no price`);
@@ -449,7 +431,7 @@ export class OrderEditService {
         quantity: request.quantity,
         unitPrice: line.UnitPrice,
         subTotal: line.SubTotal,
-        discount: line.Discount,
+        discount: 0,
       });
     }
     if (errors.length > 0) throw invalid(...errors);

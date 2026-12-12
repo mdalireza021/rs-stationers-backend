@@ -1,12 +1,14 @@
 import { Module } from '@nestjs/common';
+import { StorefrontCouponsController } from './storefront-coupons.controller.js';
+import { StorefrontCouponsService } from './storefront-coupons.service.js';
 import { IdSequenceModule } from '../../database/id-sequence.module.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { CatalogLinesModule } from '../catalog-lines/catalog-lines.module.js';
+import { CouponModule } from '../coupon/coupon.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { CustomerModule } from '../customer/customer.module.js';
 import { DirectoryModule } from '../directory/directory.module.js';
-import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { EmailModule } from '../email/email.module.js';
 import { PaymentModule } from '../payment/payment.module.js';
 import { PushModule } from '../push/push.module.js';
@@ -34,13 +36,13 @@ import { ShippingQuoteService } from './shipping-quote.service.js';
     // The new catalog's variants and the stock of their order lines.
     CatalogLinesModule,
     InventoryModule,
+    // Pricing a coupon and each order's use of it.
+    CouponModule,
     // The cart, its lines and adding to it (reorder).
     ShoppingCartModule,
     // CustomerSessionService and the address book.
     CustomerModule,
     DirectoryModule,
-    // The shopper's discounts and their usage.
-    DiscountDataModule,
     SettingsModule,
     ShippingModule,
     PaymentModule,
@@ -49,8 +51,14 @@ import { ShippingQuoteService } from './shipping-quote.service.js';
     // Order updates push to the customer's phone.
     PushModule,
   ],
-  controllers: [CheckoutController, OrderController, AdminOrderController],
+  controllers: [
+    StorefrontCouponsController,
+    CheckoutController,
+    OrderController,
+    AdminOrderController,
+  ],
   providers: [
+    StorefrontCouponsService,
     CheckoutService,
     InvoiceService,
     OrderService,

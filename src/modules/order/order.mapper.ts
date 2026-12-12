@@ -36,6 +36,7 @@ import type { OrderInput } from './order.repository.js';
 import type {
   Order,
   OrderAddress,
+  OrderCoupon,
   OrderDiscount,
   OrderItem,
 } from './schemas/order.schema.js';
@@ -69,6 +70,33 @@ export function toOrderAddress(
         : (names.cities.get(address.cityId) ?? null),
     streetAddress: address.streetAddress,
     zipPostalCode: address.zipPostalCode,
+  };
+}
+
+/** The plan's coupon and what it took off each line, copied for the order. */
+function couponSnapshot({ coupon, lines }: CheckoutPlan): OrderCoupon | null {
+  if (!coupon) return null;
+  return {
+    couponId: coupon.couponId,
+    code: coupon.code,
+    name: coupon.name,
+    discountType: coupon.discountType,
+    discountValue: Number(coupon.discountValue),
+    discountAmount: Number(coupon.discountAmount),
+    shippingDiscountAmount: Number(coupon.shippingDiscountAmount),
+    items: coupon.lines
+      .filter((line) => line.eligible)
+      .map((line) => {
+        const { item } = lines[line.lineNumber];
+        return {
+          lineNumber: line.lineNumber,
+          productId: item.catalogProductId ?? 0,
+          variantId: item.variantId ?? 0,
+          quantity: line.quantity,
+          lineSubtotal: Number(line.lineSubtotal),
+          discountAmount: Number(line.discountAmount),
+        };
+      }),
   };
 }
 
@@ -111,6 +139,7 @@ export function toOrderInput(
     orderDiscount: totals.discount,
     orderTotal: totals.total,
     discounts: plan.discounts,
+    coupon: couponSnapshot(plan),
     customerNote: plan.customerNote,
     notes: [
       {
@@ -356,9 +385,7 @@ export function toAdminOrderDto(order: Order): AdminOrderDto {
     orderDiscount: order.orderDiscount,
     orderTotal: order.orderTotal,
     discounts: (order.discounts ?? []).map((discount) => ({
-      discountId: discount.discountId,
       name: discount.name,
-      discountType: discount.discountType,
       couponCode: discount.couponCode,
       amount: discount.amount,
     })),

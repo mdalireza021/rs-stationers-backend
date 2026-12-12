@@ -70,4 +70,4 @@ npm run format && npm run lint && npm test && npm run test:e2e && npm run test:i
 
 Cover new behaviour with focused unit tests next to the code (`*.spec.ts`). Extend `test/app.e2e-spec.ts`
 only for cross-cutting HTTP behaviour. Add a `test/integration/*.int-spec.ts` test for what needs a real
-PostgreSQL (`TEST_DATABASE_URL`): transactions, indexes, and requests that race for the same stock, coupon, cart or account.
+PostgreSQL (`TEST_DATABASE_URL`): transactions, indexes, and requests that race for the same stock, cart or account.

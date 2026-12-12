@@ -9,10 +9,6 @@ import {
 import { ManufacturerRepository } from '../catalog/manufacturer.repository.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
-import { discountOf } from '../../../test/fixtures/discount.fixtures.js';
-import { DiscountCalculator } from '../discount/discount-engine.js';
-import { DiscountType } from '../discount/discount-type.js';
-import { DiscountService } from '../discount/discount.service.js';
 import { STOREFRONT_SETTINGS } from '../settings/setting-groups.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { CartOwner, Shopper } from '../shopping-cart/cart-owner.js';
@@ -55,13 +51,7 @@ describe('ProductService', () => {
   const manufacturers = { findPublishedByIds: vi.fn() };
   const cart = { countProducts: vi.fn(), hasProduct: vi.fn() };
   const config = { get: vi.fn() };
-  const discounts = { forShopper: vi.fn() };
   const settings = { getStorefrontSettings: vi.fn() };
-  const discountedBy = (...list: Parameters<typeof discountOf>[0][]) =>
-    discounts.forShopper.mockResolvedValue({
-      calculator: new DiscountCalculator(list.map((d) => discountOf(d))),
-      coupons: [],
-    });
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -73,7 +63,6 @@ describe('ProductService', () => {
     settings.getStorefrontSettings.mockResolvedValue({
       ...STOREFRONT_SETTINGS.defaults,
     });
-    discountedBy();
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -83,7 +72,6 @@ describe('ProductService', () => {
         { provide: ManufacturerRepository, useValue: manufacturers },
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: ConfigService, useValue: config },
-        { provide: DiscountService, useValue: discounts },
         { provide: SettingsService, useValue: settings },
       ],
     }).compile();
@@ -206,7 +194,6 @@ describe('ProductService', () => {
         'Wishlist',
         1001,
       );
-      expect(discounts.forShopper).toHaveBeenCalledWith(guest);
       expect(config.get).toHaveBeenCalledWith('store.websiteUrl', {
         infer: true,
       });
@@ -251,22 +238,6 @@ describe('ProductService', () => {
         WishlistEnabled: false,
         IsInWishlist: false,
         ReturnPolicy: null,
-      });
-    });
-
-    it("takes the shopper's product discount off the price", async () => {
-      products.findPublished.mockResolvedValue(notebook());
-      discountedBy({ categoryIds: [4] });
-
-      const { Data } = await service.getDetails(1002, guest);
-
-      expect(Data).toMatchObject({
-        Price: 108,
-        FormattedPrice: 'tk 108.00',
-        OldPrice: 120,
-        Discount: 10,
-        DiscountValue: 12,
-        FormattedDiscountValue: 'tk 12.00',
       });
     });
 
@@ -325,7 +296,7 @@ describe('ProductService', () => {
   describe('changeAttributes', () => {
     const change = (
       Attributes: { AttributeId: number; ValueIds: number[] }[] | null,
-    ) => service.changeAttributes(1001, { Data: { Attributes } }, guest);
+    ) => service.changeAttributes(1001, { Data: { Attributes } });
 
     it('returns the price block for the selection', async () => {
       await expect(
@@ -355,29 +326,6 @@ describe('ProductService', () => {
         Message: '',
         ErrorList: [''],
       });
-    });
-
-    it("prices the selection with the shopper's discount", async () => {
-      discountedBy({
-        discountType: DiscountType.AssignedToManufacturers,
-        usePercentage: false,
-        discountAmount: 100,
-        categoryIds: [],
-        manufacturerIds: [5],
-      });
-
-      const { Data } = await change([
-        { AttributeId: 1, ValueIds: [13] },
-        { AttributeId: 2, ValueIds: [21] },
-      ]);
-      // The old price stays the higher one, so the saving counts both.
-      expect(Data).toMatchObject({
-        Price: 1450,
-        OldPrice: 1900,
-        Discount: 23,
-        DiscountValue: 450,
-      });
-      expect(discounts.forShopper).toHaveBeenCalledWith(guest);
     });
 
     it('describes sold-out and unavailable selections', async () => {

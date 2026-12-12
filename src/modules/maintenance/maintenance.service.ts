@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../../config/configuration.js';
-import { CartStateRepository } from '../discount/cart-state.repository.js';
+import { CartStateRepository } from '../shopping-cart/cart-state.repository.js';
 import { ShoppingCartType } from '../shopping-cart/shopping-cart-type.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import { DatabaseInfoReader } from './database-info.reader.js';
@@ -36,7 +36,7 @@ export class MaintenanceService {
 
   /**
    * Deletes guests' cart or wishlist lines (or both) not changed for
-   * `olderThanDays`, and with carts the coupon codes guests applied. Guest
+   * `olderThanDays`, and with carts the guests' stored cart states. Guest
    * lists expire by themselves after 30 days; this frees the space sooner.
    * Customers' lists are never touched.
    */

@@ -13,7 +13,7 @@ import { sql } from 'drizzle-orm';
 import { timestamps, tstz } from './common.js';
 import { catalogProductVariants } from './product-catalog.js';
 
-/** The owner's coupon codes; guest rows expire (`expires_at`), see the purge job. */
+/** What is kept beside an owner's lines; guest rows expire (`expires_at`), see the purge job. */
 export const cartStates = pgTable(
   'cart_states',
   {
@@ -21,7 +21,8 @@ export const cartStates = pgTable(
     ownerKey: text('owner_key').notNull(),
     customerId: integer('customer_id'),
     deviceId: text('device_id'),
-    couponCodes: text('coupon_codes').array().notNull().default([]),
+    /** The coupon the customer applied to this cart, rechecked on each use. */
+    couponCode: text('coupon_code'),
     expiresAt: tstz('expires_at'),
     ...timestamps,
   },

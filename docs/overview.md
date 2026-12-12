@@ -6,11 +6,11 @@ verified against commit `828d2a4`._
 ## The product
 
 **Rs Stationers** sells stationery and office supplies in Bangladesh. This repository is the whole
-backend: catalog, customers, cart, wishlist, checkout (cash on delivery), orders, discounts,
+backend: catalog, customers, cart, wishlist, checkout (cash on delivery), orders,
 shipping by district and city, content pages, a home-page slider, email, reports and a complete
 admin API.
 
-The design follows **nopCommerce** closely (roles and permissions, order states, discounts,
+The design follows **nopCommerce** closely (roles and permissions, order states,
 message templates, activity log, the admin areas). When a rule looks odd, "as nopCommerce does it"
 is often the reason, and the code comments say so.
 
@@ -23,12 +23,11 @@ is often the reason, and the code comments say so.
 | **Admin mobile app**   | **next to build** | `/api/v1/admin/*`, the standard envelope: see [api-guide.md](api-guide.md) |
 
 The API is the single source of truth. Clients must not hold business rules (prices, stock,
-discounts, shipping and order state all come from the API).
+shipping and order state all come from the API).
 
 ## In scope and out of scope
 
-In: catalog and search, product pages with attributes and combinations, cart, wishlist, coupon
-codes, delivery charges by district and area, checkout with cash on delivery, order history and cancel/reorder, customer
+In: catalog and search, product pages with attributes and combinations, cart, wishlist, delivery charges by district and area, checkout with cash on delivery, order history and cancel/reorder, customer
 account, address book, password recovery, order emails, rate limiting, roles and permissions,
 dashboard and reports, CSV exports, picture uploads, content pages, home slider, message
 templates, maintenance tools.
@@ -51,7 +50,7 @@ stack](../README.md#technology-stack).
 | **Admin route**       | `/api/v1/admin/<feature>`. Answers in `{ success, message, data, timestamp }` (camelCase); errors add `statusCode`, `path`, `errors[]`                                                              |
 | **`deviceId` header** | A stable id the client makes up for each install (1-128 of letters, digits, `.`, `_`, `:`, `-`). Required on every route except `/health`. Guests are just a `deviceId`                             |
 | **`Token` header**    | The customer JWT (HS256, 30 days) from sign-in. Not `Authorization: Bearer`                                                                                                                         |
-| **Public id**         | The number clients use (`productId`, `orderId`...), from `IdSequenceService` and the `counters` table. A row's internal key never leaves the server                                                   |
+| **Public id**         | The number clients use (`productId`, `orderId`...), from `IdSequenceService` and the `counters` table. A row's internal key never leaves the server                                                 |
 | **`seName`**          | The URL slug of a product, category, brand or topic                                                                                                                                                 |
 | **Permission / role** | Roles (`Administrators`, `Registered`) grant permissions (`ManageCatalog`, `ManageOrders`, ...), defined in code: `src/modules/security/permissions.ts`. Read from the database on every admin call |
 | **Dhaka time**        | The store's time zone, UTC+06:00, no daylight saving. A date without a time means that whole day in Dhaka. Responses use UTC                                                                        |

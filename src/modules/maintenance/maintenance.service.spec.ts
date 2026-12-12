@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
-import { CartStateRepository } from '../discount/cart-state.repository.js';
+import { CartStateRepository } from '../shopping-cart/cart-state.repository.js';
 import { ShoppingCartType } from '../shopping-cart/shopping-cart-type.js';
 import { ShoppingCartRepository } from '../shopping-cart/shopping-cart.repository.js';
 import { DatabaseInfoReader } from './database-info.reader.js';
@@ -72,7 +72,7 @@ describe('MaintenanceService', () => {
     service = moduleRef.get(MaintenanceService);
   });
 
-  it("deletes guests' lines and coupon codes untouched since the cut-off", async () => {
+  it("deletes guests' lines and cart states untouched since the cut-off", async () => {
     await expect(service.deleteGuestCarts(7, undefined, now)).resolves.toEqual({
       deletedLines: 4,
       deletedCartStates: 2,
@@ -85,7 +85,7 @@ describe('MaintenanceService', () => {
     expect(cartStates.deleteGuestStatesBefore).toHaveBeenCalledWith(cutOff);
   });
 
-  it('keeps coupon codes when only wishlists go', async () => {
+  it('keeps cart states when only wishlists go', async () => {
     await expect(
       service.deleteGuestCarts(7, ShoppingCartType.Wishlist, now),
     ).resolves.toEqual({ deletedLines: 4, deletedCartStates: 0 });

@@ -7,7 +7,7 @@ For the Android and iOS app team. Everything here is live on
 administrator adds products with the admin app.
 
 - This guide covers what is new: browsing the variant catalog and buying a variant.
-- Everything unchanged (sign-in, addresses, shipping, coupons, orders):
+- Everything unchanged (sign-in, addresses, shipping, orders):
   [storefront-api/developer-guide.md](storefront-api/developer-guide.md).
 - Field-by-field requests and responses: [storefront-api/README.md](storefront-api/README.md),
   [storefront-api/storefront.md](storefront-api/storefront.md) and
@@ -180,8 +180,7 @@ reads price, status and stock from the database every time.
 - One cart and one order may mix variants and old-catalog products.
 - An app screen must not open an old product page for `ProductId` `0`; use `CatalogProductId` /
   `ProductSeName` (the slug) with the routes above.
-- Coupons and subtotal, shipping and total discounts apply. Discounts aimed at particular old
-  products, categories or brands do not.
+- There are no coupons or discounts at present.
 - `GET /shoppingcart/products` (product cards) lists old-catalog products only; its total counts
   every line.
 

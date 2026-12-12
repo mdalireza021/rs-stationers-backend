@@ -1,0 +1,527 @@
+{
+  "info": {
+    "name": "Rs Stationers coupons",
+    "description": "Coupon endpoints for the admin app and the storefront apps. Set `adminToken` to the Token of an administrator with the ManageCoupons permission, `customerToken` to a customer Token, and `couponId` to the `id` of a coupon from the list.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Admin - Coupons",
+      "item": [
+        {
+          "name": "List coupons",
+          "request": {
+            "method": "GET",
+            "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission. Newest first unless sorted otherwise.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons?pageNumber=1&pageSize=20&search=eid&status=ACTIVE&validity=CURRENT&sortBy=expiresAt&sortOrder=asc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons"
+              ],
+              "query": [
+                {
+                  "key": "pageNumber",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                },
+                {
+                  "key": "search",
+                  "value": "eid"
+                },
+                {
+                  "key": "status",
+                  "value": "ACTIVE"
+                },
+                {
+                  "key": "validity",
+                  "value": "CURRENT"
+                },
+                {
+                  "key": "sortBy",
+                  "value": "expiresAt"
+                },
+                {
+                  "key": "sortOrder",
+                  "value": "asc"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create a coupon",
+          "request": {
+            "method": "POST",
+            "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"EID25\",\n  \"name\": \"Eid sale\",\n  \"description\": \"25% off, up to tk 200\",\n  \"discountType\": \"PERCENTAGE\",\n  \"discountValue\": \"25\",\n  \"minimumOrderAmount\": \"500.00\",\n  \"maximumDiscountAmount\": \"200.00\",\n  \"startsAt\": \"2026-12-01\",\n  \"expiresAt\": \"2026-12-31\",\n  \"totalUsageLimit\": 100,\n  \"perCustomerUsageLimit\": 1,\n  \"firstOrderOnly\": false,\n  \"applicabilityScope\": \"ALL_PRODUCTS\",\n  \"customerEligibility\": \"ALL_CUSTOMERS\",\n  \"isPublic\": true,\n  \"status\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get a coupon",
+          "request": {
+            "method": "GET",
+            "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons/{{couponId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons",
+                "{{couponId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update a coupon",
+          "request": {
+            "method": "PATCH",
+            "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission. Send only what changes. A used coupon keeps its code and discount type.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Eid sale 2026\",\n  \"totalUsageLimit\": 200\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons/{{couponId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons",
+                "{{couponId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Archive a coupon",
+          "request": {
+            "method": "DELETE",
+            "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission. It can no longer be used; its history stays, and its code is not free again.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons/{{couponId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons",
+                "{{couponId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List a coupon's redemptions",
+          "request": {
+            "method": "GET",
+            "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission. Newest first.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons/{{couponId}}/redemptions?pageNumber=1&pageSize=20&status=REDEEMED",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons",
+                "{{couponId}}",
+                "redemptions"
+              ],
+              "query": [
+                {
+                  "key": "pageNumber",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                },
+                {
+                  "key": "status",
+                  "value": "REDEEMED"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get a coupon's use",
+          "request": {
+            "method": "GET",
+            "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons/{{couponId}}/statistics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons",
+                "{{couponId}}",
+                "statistics"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Activate or deactivate a coupon",
+          "request": {
+            "method": "PATCH",
+            "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"INACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons/{{couponId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons",
+                "{{couponId}}",
+                "status"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Storefront - Coupons",
+      "item": [
+        {
+          "name": "Apply a coupon",
+          "request": {
+            "method": "POST",
+            "description": "Requires the `deviceId` header and the `Token` of a signed-in customer. Every amount is worked out by the server from the cart, the address and the store settings. Keeps the code with the cart: the checkout summary and confirm use it when they send no `CouponCode`, until it is removed or an order spends it.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Data\": {\n    \"CouponCode\": \"EID25\",\n    \"ShippingAddressId\": 1\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/storefront/checkout/apply-coupon",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "storefront",
+                "checkout",
+                "apply-coupon"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check a coupon against the cart",
+          "request": {
+            "method": "POST",
+            "description": "Requires the `deviceId` header and the `Token` of a signed-in customer. Every amount is worked out by the server from the cart, the address and the store settings. Saves nothing.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Data\": {\n    \"CouponCode\": \"EID25\",\n    \"ShippingAddressId\": 1\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/storefront/checkout/validate-coupon",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "storefront",
+                "checkout",
+                "validate-coupon"
+              ]
+            }
+          }
+        },
+        {
+          "name": "The applied coupon, checked again",
+          "request": {
+            "method": "GET",
+            "description": "Requires the `deviceId` header and the `Token` of a signed-in customer. Every amount is worked out by the server from the cart, the address and the store settings. Ask after the cart or the address changes. A coupon that no longer works is named in `CouponError` and stays until removed.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{customerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/storefront/checkout/coupon?ShippingAddressId=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "storefront",
+                "checkout",
+                "coupon"
+              ],
+              "query": [
+                {
+                  "key": "ShippingAddressId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Remove the applied coupon",
+          "request": {
+            "method": "DELETE",
+            "description": "Requires the `deviceId` header and the `Token` of a signed-in customer. Returns the amounts without it, or null `Data` when the cart cannot be priced as it is. Fine when none is applied.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{customerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/storefront/checkout/coupon?ShippingAddressId=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "storefront",
+                "checkout",
+                "coupon"
+              ],
+              "query": [
+                {
+                  "key": "ShippingAddressId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Coupons available to the customer",
+          "request": {
+            "method": "GET",
+            "description": "Requires the `deviceId` header and the `Token` of a signed-in customer. Public coupons that are running, open to this customer and not used up, soonest ending first, at most 50. A listed coupon can still be refused for what is in the cart.",
+            "header": [
+              {
+                "key": "deviceId",
+                "value": "{{deviceId}}"
+              },
+              {
+                "key": "Token",
+                "value": "{{customerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/storefront/coupons/available",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "storefront",
+                "coupons",
+                "available"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://rs-stationers-api.vercel.app/api/v1"
+    },
+    {
+      "key": "deviceId",
+      "value": "postman-device-1"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "customerToken",
+      "value": ""
+    },
+    {
+      "key": "couponId",
+      "value": ""
+    }
+  ]
+}

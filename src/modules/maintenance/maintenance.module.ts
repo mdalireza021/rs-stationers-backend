@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
+import { CouponModule } from '../coupon/coupon.module.js';
 import { CronSecretGuard } from '../../common/guards/cron-secret.guard.js';
-import { DiscountDataModule } from '../discount/discount-data.module.js';
 import { ShoppingCartDataModule } from '../shopping-cart/shopping-cart-data.module.js';
 import { AdminMaintenanceController } from './admin-maintenance.controller.js';
 import { PurgeJobsController } from './purge-jobs.controller.js';
@@ -11,12 +11,12 @@ import { MaintenanceService } from './maintenance.service.js';
 
 @Module({
   imports: [
-    // Guests' cart and wishlist lines.
+    // Guests' cart and wishlist lines, and their cart states.
     ShoppingCartDataModule,
-    // Guests' applied coupon codes.
-    DiscountDataModule,
     // Revoked tokens expire with the token.
     AuthModule,
+    // Lapsed coupon reservations.
+    CouponModule,
   ],
   controllers: [AdminMaintenanceController, PurgeJobsController],
   providers: [

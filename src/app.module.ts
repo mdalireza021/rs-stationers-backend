@@ -15,6 +15,7 @@ import { VariantPricingModule } from './modules/variant-pricing/variant-pricing.
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { ProductManagementModule } from './modules/product-management/product-management.module.js';
 import { StorefrontModule } from './modules/storefront/storefront.module.js';
+import { CouponModule } from './modules/coupon/coupon.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CustomerModule } from './modules/customer/customer.module.js';
 import { DirectoryAdminModule } from './modules/directory/directory-admin.module.js';
@@ -22,7 +23,6 @@ import { MobileApiModule } from './modules/mobile-api/mobile-api.module.js';
 import { PushModule } from './modules/push/push.module.js';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
 import { DirectoryModule } from './modules/directory/directory.module.js';
-import { DiscountModule } from './modules/discount/discount.module.js';
 import { EmailModule } from './modules/email/email.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { HomeModule } from './modules/home/home.module.js';
@@ -71,7 +71,7 @@ import { TopicModule } from './modules/topic/topic.module.js';
     SettingsModule,
     ShippingModule,
     OrderModule,
-    DiscountModule,
+    CouponModule,
     EmailModule,
     PicturesModule,
     DirectoryAdminModule,

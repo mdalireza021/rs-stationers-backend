@@ -152,8 +152,7 @@ reads price, status and stock from the database every time.
 - One cart and one order may mix variants and old-catalog products.
 - An app screen must not open an old product page for `ProductId` `0`; use `CatalogProductId` /
   `ProductSeName` (the slug) with the routes above.
-- Coupons and subtotal, shipping and total discounts apply. Discounts aimed at particular old
-  products, categories or brands do not.
+- There are no coupons or discounts at present.
 - `GET /shoppingcart/products` (product cards) lists old-catalog products only; its total counts
   every line.
 

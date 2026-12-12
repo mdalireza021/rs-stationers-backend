@@ -130,23 +130,7 @@ import {
   Order,
   type OrderNote,
 } from '../src/modules/order/schemas/order.schema.js';
-import {
-  CartStateRepository,
-  CouponCodeAdded,
-} from '../src/modules/discount/cart-state.repository.js';
-import {
-  DiscountLimitation,
-  DiscountType,
-} from '../src/modules/discount/discount-type.js';
-import { DiscountUsageRepository } from '../src/modules/discount/discount-usage.repository.js';
-import {
-  type DiscountInput,
-  type DiscountQuery,
-  DiscountRepository,
-  DuplicateCouponCodeError,
-} from '../src/modules/discount/discount.repository.js';
-import { DiscountUsage } from '../src/modules/discount/schemas/discount-usage.schema.js';
-import { Discount } from '../src/modules/discount/schemas/discount.schema.js';
+import { CartStateRepository } from '../src/modules/shopping-cart/cart-state.repository.js';
 import type {
   DistrictMapping,
   ShippingMethod,
@@ -167,7 +151,6 @@ import {
   notebook,
   sneaker,
 } from './fixtures/catalog.fixtures.js';
-import { discountOf, welcomeCoupon } from './fixtures/discount.fixtures.js';
 import { TestBackgroundWork } from './fixtures/background-work.fixtures.js';
 import { FakeReportRepository } from './fixtures/fakes/report.repository.fake.js';
 import { InMemoryTopicRepository } from './fixtures/fakes/topic.repository.fake.js';
@@ -2135,286 +2118,29 @@ class InMemoryOrderRepository implements PublicApi<OrderRepository> {
   }
 }
 
-/** Mirrors `DiscountRepository`, with its coupon code index and usage counts. */
-class InMemoryDiscountRepository implements PublicApi<DiscountRepository> {
-  private discounts = new Map<number, Discount>();
-  private lastId = 0;
-
-  clear(): void {
-    this.discounts.clear();
-    this.lastId = 0;
-  }
-
-  /** Stores a discount as it is, e.g. one from the fixtures. */
-  put(discount: Discount): void {
-    this.discounts.set(discount.discountId, structuredClone(discount));
-    this.lastId = Math.max(this.lastId, discount.discountId);
-  }
-
-  /** The stored discount, e.g. to read its usage count. */
-  get(discountId: number): Discount | undefined {
-    const discount = this.discounts.get(discountId);
-    return discount && structuredClone(discount);
-  }
-
-  findCurrent(now: Date): Promise<Discount[]> {
-    return this.found(
-      (d) =>
-        d.active &&
-        (d.startDate === null || d.startDate <= now) &&
-        (d.endDate === null || d.endDate >= now),
-    );
-  }
-
-  findByCouponCodes(couponCodes: readonly string[]): Promise<Discount[]> {
-    return this.found(
-      (d) => d.couponCode !== null && couponCodes.includes(d.couponCode),
-    );
-  }
-
-  findByIds(discountIds: readonly number[]): Promise<Discount[]> {
-    return this.found((d) => discountIds.includes(d.discountId));
-  }
-
-  findById(discountId: number): Promise<Discount | null> {
-    return Promise.resolve(this.get(discountId) ?? null);
-  }
-
-  /** Newest first, as `{ discountId: -1 }`. */
-  findPage(query: DiscountQuery, page: PageRequest): Promise<Page<Discount>> {
-    const text = query.q?.toLowerCase();
-    const found = [...this.discounts.values()]
-      .filter(
-        (d) =>
-          (query.discountType === undefined ||
-            d.discountType === query.discountType) &&
-          (query.active === undefined || d.active === query.active) &&
-          (!text ||
-            [d.name, d.couponCode].some((value) =>
-              value?.toLowerCase().includes(text),
-            )),
-      )
-      .sort((a, b) => b.discountId - a.discountId);
-    const start = (page.pageNumber - 1) * page.pageSize;
-    return Promise.resolve({
-      items: structuredClone(found.slice(start, start + page.pageSize)),
-      totalCount: found.length,
-    });
-  }
-
-  create(input: DiscountInput): Promise<Discount> {
-    this.checkCouponCode(input, null);
-    const now = new Date();
-    const discount: Discount = {
-      ...structuredClone(input),
-      discountId: ++this.lastId,
-      usageCount: 0,
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.discounts.set(discount.discountId, discount);
-    return Promise.resolve(structuredClone(discount));
-  }
-
-  update(discountId: number, input: DiscountInput): Promise<Discount | null> {
-    const stored = this.discounts.get(discountId);
-    if (!stored) return Promise.resolve(null);
-    this.checkCouponCode(input, discountId);
-    Object.assign(stored, structuredClone(input), { updatedAt: new Date() });
-    return this.findById(discountId);
-  }
-
-  delete(discountId: number): Promise<boolean> {
-    return Promise.resolve(this.discounts.delete(discountId));
-  }
-
-  takeUse(discountId: number): Promise<boolean> {
-    const discount = this.discounts.get(discountId);
-    if (
-      !discount?.active ||
-      (discount.discountLimitation === DiscountLimitation.NTimesOnly &&
-        discount.usageCount >= discount.limitationTimes)
-    ) {
-      return Promise.resolve(false);
-    }
-    discount.usageCount++;
-    return Promise.resolve(true);
-  }
-
-  removeTarget(
-    field: 'productIds' | 'categoryIds' | 'manufacturerIds',
-    id: number,
-  ): Promise<void> {
-    for (const discount of this.discounts.values()) {
-      discount[field] = discount[field].filter((target) => target !== id);
-    }
-    return Promise.resolve();
-  }
-
-  giveBackUses(
-    discountIds: readonly number[],
-    _session: unknown,
-    { onlyIfLimited = false }: { onlyIfLimited?: boolean } = {},
-  ): Promise<void> {
-    for (const discountId of new Set(discountIds)) {
-      const discount = this.discounts.get(discountId);
-      if (
-        discount &&
-        (!onlyIfLimited ||
-          discount.discountLimitation !== DiscountLimitation.Unlimited) &&
-        discount.usageCount > 0
-      ) {
-        discount.usageCount--;
-      }
-    }
-    return Promise.resolve();
-  }
-
-  private found(matches: (discount: Discount) => boolean): Promise<Discount[]> {
-    return Promise.resolve(
-      structuredClone(
-        [...this.discounts.values()]
-          .filter(matches)
-          .sort((a, b) => a.discountId - b.discountId),
-      ),
-    );
-  }
-
-  /** The unique index on `couponCode`. */
-  private checkCouponCode(input: DiscountInput, discountId: number | null) {
-    if (
-      input.couponCode !== null &&
-      [...this.discounts.values()].some(
-        (d) => d.couponCode === input.couponCode && d.discountId !== discountId,
-      )
-    ) {
-      throw new DuplicateCouponCodeError(input.couponCode);
-    }
-  }
-}
-
-class InMemoryDiscountUsageRepository implements PublicApi<DiscountUsageRepository> {
-  private usages: DiscountUsage[] = [];
-
-  clear(): void {
-    this.usages = [];
-  }
-
-  all(): DiscountUsage[] {
-    return structuredClone(this.usages);
-  }
-
-  countByCustomer(
-    discountIds: readonly number[],
-    customerId: number,
-  ): Promise<Map<number, number>> {
-    return Promise.resolve(
-      this.count(
-        (u) =>
-          discountIds.includes(u.discountId) && u.customerId === customerId,
-      ),
-    );
-  }
-
-  countByDiscount(
-    discountIds: readonly number[],
-  ): Promise<Map<number, number>> {
-    return Promise.resolve(
-      this.count((u) => discountIds.includes(u.discountId)),
-    );
-  }
-
-  create(usages: readonly DiscountUsage[]): Promise<void> {
-    this.usages.push(...structuredClone(usages));
-    return Promise.resolve();
-  }
-
-  deleteByOrder(orderId: number): Promise<DiscountUsage[]> {
-    const removed = this.usages.filter((u) => u.orderId === orderId);
-    this.usages = this.usages.filter((u) => u.orderId !== orderId);
-    return Promise.resolve(removed);
-  }
-
-  /** Newest first, as `{ createdAt: -1, orderId: -1 }`. */
-  findPage(
-    discountId: number,
-    { pageNumber, pageSize }: PageRequest,
-  ): Promise<Page<DiscountUsage>> {
-    const found = this.usages
-      .filter((u) => u.discountId === discountId)
-      .sort(
-        (a, b) =>
-          b.createdAt.getTime() - a.createdAt.getTime() ||
-          b.orderId - a.orderId,
-      );
-    const start = (pageNumber - 1) * pageSize;
-    return Promise.resolve({
-      items: structuredClone(found.slice(start, start + pageSize)),
-      totalCount: found.length,
-    });
-  }
-
-  private count(matches: (usage: DiscountUsage) => boolean) {
-    const counts = new Map<number, number>();
-    for (const usage of this.usages.filter(matches)) {
-      counts.set(usage.discountId, (counts.get(usage.discountId) ?? 0) + 1);
-    }
-    return counts;
-  }
-}
-
-/** The coupon codes of each cart owner, by owner key. */
+/** The cart states, of which the fake keeps none. */
 class InMemoryCartStateRepository implements PublicApi<CartStateRepository> {
-  private readonly states = new Map<string, string[]>();
+  private readonly codes = new Map<string, string>();
 
-  clear(): void {
-    this.states.clear();
+  couponCode(owner: { key: string }): Promise<string | null> {
+    return Promise.resolve(this.codes.get(owner.key) ?? null);
   }
 
-  couponCodes(owner: CartOwner): Promise<string[]> {
-    return Promise.resolve([...(this.states.get(owner.key) ?? [])]);
-  }
-
-  /** Every guest state counts as stale: the fake keeps no dates. */
-  deleteGuestStatesBefore(): Promise<number> {
-    const guests = [...this.states.keys()].filter((key) =>
-      key.startsWith('guest:'),
-    );
-    for (const key of guests) this.states.delete(key);
-    return Promise.resolve(guests.length);
-  }
-
-  addCouponCode(
-    owner: CartOwner,
-    couponCode: string,
-    max: number,
-  ): Promise<CouponCodeAdded> {
-    const codes = this.states.get(owner.key) ?? [];
-    if (codes.includes(couponCode)) {
-      return Promise.resolve(CouponCodeAdded.AlreadyApplied);
-    }
-    if (codes.length >= max) return Promise.resolve(CouponCodeAdded.Full);
-    this.states.set(owner.key, [...codes, couponCode]);
-    return Promise.resolve(CouponCodeAdded.Added);
-  }
-
-  removeCouponCode(owner: CartOwner, couponCode: string): Promise<boolean> {
-    const codes = this.states.get(owner.key) ?? [];
-    if (!codes.includes(couponCode)) return Promise.resolve(false);
-    this.states.set(
-      owner.key,
-      codes.filter((code) => code !== couponCode),
-    );
-    return Promise.resolve(true);
-  }
-
-  clearCouponCodes(owner: CartOwner): Promise<void> {
-    if (this.states.has(owner.key)) this.states.set(owner.key, []);
+  saveCouponCode(owner: { key: string }, code: string): Promise<void> {
+    this.codes.set(owner.key, code);
     return Promise.resolve();
   }
 
-  deleteByOwner(owner: CartOwner): Promise<void> {
-    this.states.delete(owner.key);
+  clearCouponCode(owner: { key: string }): Promise<void> {
+    this.codes.delete(owner.key);
+    return Promise.resolve();
+  }
+
+  deleteGuestStatesBefore(): Promise<number> {
+    return Promise.resolve(0);
+  }
+
+  deleteByOwner(): Promise<void> {
     return Promise.resolve();
   }
 }
@@ -2706,8 +2432,6 @@ const settingsRepository = new InMemorySettingsRepository();
 const directoryRepository = new InMemoryDirectoryRepository();
 const shippingMethodRepository = new InMemoryShippingMethodRepository();
 const orderRepository = new InMemoryOrderRepository();
-const discountRepository = new InMemoryDiscountRepository();
-const discountUsageRepository = new InMemoryDiscountUsageRepository();
 const cartStateRepository = new InMemoryCartStateRepository();
 const throttlerStorage = new InMemoryThrottlerStorage();
 const queuedEmailRepository = new InMemoryQueuedEmailRepository();
@@ -2839,10 +2563,6 @@ describe('Rs Stationers API (e2e)', () => {
       .useValue(shippingMethodRepository)
       .overrideProvider(OrderRepository)
       .useValue(orderRepository)
-      .overrideProvider(DiscountRepository)
-      .useValue(discountRepository)
-      .overrideProvider(DiscountUsageRepository)
-      .useValue(discountUsageRepository)
       .overrideProvider(CartStateRepository)
       .useValue(cartStateRepository)
       .overrideProvider(RateLimitStorage)
@@ -2912,9 +2632,6 @@ describe('Rs Stationers API (e2e)', () => {
     directoryRepository.clear();
     shippingMethodRepository.clear();
     orderRepository.clear();
-    discountRepository.clear();
-    discountUsageRepository.clear();
-    cartStateRepository.clear();
     throttlerStorage.clear();
     queuedEmailRepository.clear();
     emailSender.clear();
@@ -4934,9 +4651,6 @@ describe('Rs Stationers API (e2e)', () => {
       Items: [],
       SubTotal: 0,
       FormattedSubTotal: 'tk 0.00',
-      SubTotalDiscount: 0,
-      FormattedSubTotalDiscount: null,
-      AppliedCoupons: [],
       TotalBeforeShipping: 0,
       FormattedTotalBeforeShipping: 'tk 0.00',
       OrderMinimumSubTotal: 0,
@@ -4990,8 +4704,6 @@ describe('Rs Stationers API (e2e)', () => {
               FormattedUnitPrice: 'tk 1,450.00',
               SubTotal: 2900,
               FormattedSubTotal: 'tk 2,900.00',
-              Discount: 0,
-              FormattedDiscount: null,
               Quantity: 2,
               OrderMinimumQuantity: 1,
               OrderMaximumQuantity: 10,
@@ -5010,8 +4722,6 @@ describe('Rs Stationers API (e2e)', () => {
               FormattedUnitPrice: 'tk 160.00',
               SubTotal: 480,
               FormattedSubTotal: 'tk 480.00',
-              Discount: 0,
-              FormattedDiscount: null,
               Quantity: 3,
               OrderMinimumQuantity: 2,
               OrderMaximumQuantity: 100,
@@ -5020,9 +4730,6 @@ describe('Rs Stationers API (e2e)', () => {
           ],
           SubTotal: 3380,
           FormattedSubTotal: 'tk 3,380.00',
-          SubTotalDiscount: 0,
-          FormattedSubTotalDiscount: null,
-          AppliedCoupons: [],
           TotalBeforeShipping: 3380,
           FormattedTotalBeforeShipping: 'tk 3,380.00',
           OrderMinimumSubTotal: 0,
@@ -8581,600 +8288,6 @@ describe('Rs Stationers API (e2e)', () => {
       ).toMatchObject({ Orders: [], TotalItems: 0 });
     });
 
-    describe('discounts and coupon codes', () => {
-      const coupon = (
-        method: 'post' | 'delete',
-        couponCode: string,
-        token?: string,
-      ) => {
-        const req =
-          method === 'post'
-            ? request(http).post('/api/v1/shoppingcart/applycoupon')
-            : request(http).delete(
-                `/api/v1/shoppingcart/coupon/${encodeURIComponent(couponCode)}`,
-              );
-        req.set('deviceId', DEVICE_ID);
-        if (token) req.set('Token', token);
-        return method === 'post'
-          ? req.send({ Data: { CouponCode: couponCode } })
-          : req;
-      };
-      const cartData = async (token: string) => {
-        const res = await request(http)
-          .get('/api/v1/shoppingcart')
-          .set('deviceId', DEVICE_ID)
-          .set('Token', token)
-          .expect(200);
-        return data(res);
-      };
-      /** 10% off the Notebooks category (4), for anyone. */
-      const tenPercentNotebooks = () =>
-        discountRepository.put(discountOf({ categoryIds: [4] }));
-      /** WELCOME100: tk 100 off a subtotal of tk 1,000, once per customer. */
-      const welcome = () => discountRepository.put(welcomeCoupon());
-      /** FREESHIP: free delivery, for one order in all. */
-      const freeShipping = () =>
-        discountRepository.put(
-          discountOf({
-            discountId: 3,
-            name: 'Free delivery',
-            discountType: DiscountType.AssignedToShipping,
-            discountPercentage: 100,
-            categoryIds: [],
-            requiresCouponCode: true,
-            couponCode: 'FREESHIP',
-            discountLimitation: DiscountLimitation.NTimesOnly,
-            limitationTimes: 1,
-          }),
-        );
-
-      it('limits how often one caller may try coupon codes', async () => {
-        for (let i = 0; i < 10; i++) {
-          await coupon('post', `GUESS${i}`).expect(400);
-        }
-        const res = await coupon('post', 'GUESS10').expect(429);
-        expect(res.headers['retry-after']).toBe('60');
-        expectAppError(res.body, 'Too many requests; try again later');
-
-        // A signed-in customer is counted apart from the guests on the IP.
-        const token = await registerCustomer();
-        await coupon('post', 'GUESS11', token).expect(400);
-      });
-
-      it('applies and removes coupon codes, saying why one cannot be used', async () => {
-        welcome();
-
-        let res = await coupon('post', 'NOPE').expect(400);
-        expectAppError(res.body, 'The coupon code cannot be used', [
-          'NOPE: The coupon code is not valid',
-        ]);
-        // A code that has not started yet gets the same answer.
-        discountRepository.put(
-          discountOf({
-            discountId: 9,
-            name: 'Eid sale',
-            requiresCouponCode: true,
-            couponCode: 'EID2027',
-            startDate: new Date(Date.now() + 86_400_000),
-          }),
-        );
-        res = await coupon('post', 'eid2027').expect(400);
-        expectAppError(res.body, 'The coupon code cannot be used', [
-          'EID2027: The coupon code is not valid',
-        ]);
-        // A once-per-customer discount needs an account.
-        res = await coupon('post', 'welcome100').expect(400);
-        expectAppError(res.body, 'The coupon code cannot be used', [
-          'WELCOME100: Sign in to use this discount',
-        ]);
-
-        const token = await janeWithCart();
-        res = await coupon('post', ' welcome100 ', token).expect(200);
-        expect(res.body).toMatchObject({
-          Message: 'The coupon code has been applied',
-          ErrorList: [''],
-          Data: {
-            SubTotal: 3380,
-            SubTotalDiscount: 100,
-            FormattedSubTotalDiscount: 'tk 100.00',
-            AppliedCoupons: [
-              {
-                CouponCode: 'WELCOME100',
-                DiscountName: 'Welcome tk 100 off',
-                IsValid: true,
-                Message: null,
-              },
-            ],
-          },
-        });
-        // Applying it again changes nothing.
-        res = await coupon('post', 'WELCOME100', token).expect(200);
-        expect(data(res).AppliedCoupons).toHaveLength(1);
-
-        res = await coupon('delete', 'welcome100', token).expect(200);
-        expect(res.body).toMatchObject({
-          Message: 'The coupon code has been removed',
-          Data: { SubTotalDiscount: 0, AppliedCoupons: [] },
-        });
-        res = await coupon('delete', 'WELCOME100', token).expect(404);
-        expectAppError(res.body, 'Coupon code not applied', [
-          'Coupon code WELCOME100 is not applied to your cart',
-        ]);
-        res = await coupon('delete', 'not a code!', token).expect(400);
-        expect(res.body).toMatchObject({ Message: 'Validation failed' });
-        res = await coupon('post', 'not a code!', token).expect(400);
-        expect(res.body).toMatchObject({ Message: 'Validation failed' });
-      });
-
-      it('takes product discounts off product pages, lists and the cart', async () => {
-        tenPercentNotebooks();
-
-        let res = await getProduct(1002).expect(200);
-        expect(data(res)).toMatchObject({
-          Price: 108,
-          OldPrice: 120,
-          Discount: 10,
-          DiscountValue: 12,
-        });
-        res = await changeAttributes(1002, {
-          Attributes: [{ AttributeId: 1, ValueIds: [12] }],
-        }).expect(200);
-        expect(data(res)).toMatchObject({ Price: 144, OldPrice: 160 });
-
-        res = await request(http)
-          .get('/api/v1/catalog/category/4/products')
-          .set('deviceId', DEVICE_ID)
-          .expect(200);
-        expect(res.body).toMatchObject({
-          Data: {
-            Products: {
-              Items: [{ Id: 1002, Price: 108, OldPrice: 120, PriceFrom: true }],
-            },
-          },
-        });
-
-        const token = await janeWithCart();
-        expect(await cartData(token)).toMatchObject({
-          Items: [
-            { ProductId: 1001, UnitPrice: 1450, Discount: 0 },
-            {
-              ProductId: 1002,
-              UnitPrice: 144,
-              SubTotal: 432,
-              Discount: 48,
-              FormattedDiscount: 'tk 48.00',
-            },
-          ],
-          SubTotal: 3332,
-        });
-      });
-
-      it('places an order with its discounts, counts their use and gives it back when cancelled', async () => {
-        tenPercentNotebooks();
-        welcome();
-        const token = await janeWithCart();
-        await coupon('post', 'WELCOME100', token).expect(200);
-        const discounts = [
-          {
-            Name: '10% off notebooks',
-            CouponCode: null,
-            Amount: 48,
-            FormattedAmount: 'tk 48.00',
-          },
-          {
-            Name: 'Welcome tk 100 off',
-            CouponCode: 'WELCOME100',
-            Amount: 100,
-            FormattedAmount: 'tk 100.00',
-          },
-        ];
-
-        let res = await checkout('summary', form(), { token }).expect(200);
-        expect(data(res)).toMatchObject({
-          Items: [
-            { ProductId: 1001, UnitPrice: 1450, SubTotal: 2900, Discount: 0 },
-            { ProductId: 1002, UnitPrice: 144, SubTotal: 432, Discount: 48 },
-          ],
-          SubTotal: 3332,
-          SubTotalDiscount: 100,
-          Shipping: 60,
-          Discount: 0,
-          OrderTotal: 3292,
-          Discounts: discounts,
-        });
-
-        res = await checkout('confirm', form(), { token, key: KEY }).expect(
-          200,
-        );
-        expect(data(res)).toMatchObject({
-          OrderId: 1,
-          SubTotalDiscount: 100,
-          OrderTotal: 3292,
-          Discounts: discounts,
-        });
-        expect(discountUsageRepository.all()).toEqual(
-          [
-            [1, 48],
-            [2, 100],
-          ].map(([discountId, amount]) => ({
-            discountId,
-            amount,
-            orderId: 1,
-            customOrderNumber: 'RS-000001',
-            customerId: 1,
-            createdAt: expect.any(Date) as unknown,
-            // Only the limited discount 2 took a use.
-            counted: discountId === 2,
-          })),
-        );
-        // Only limited discounts count their uses.
-        expect(discountRepository.get(1)?.usageCount).toBe(0);
-        expect(discountRepository.get(2)?.usageCount).toBe(1);
-        // The order used the coupon code: the cart forgets it.
-        expect(await cartData(token)).toMatchObject({ AppliedCoupons: [] });
-        res = await orders('get', '/1', token).expect(200);
-        expect(data(res)).toMatchObject({
-          Items: [{ Discount: 0 }, { UnitPrice: 144, Discount: 48 }],
-          Discounts: discounts,
-        });
-
-        // Once per customer...
-        res = await coupon('post', 'WELCOME100', token).expect(400);
-        expectAppError(res.body, 'The coupon code cannot be used', [
-          'WELCOME100: You have already used this discount',
-        ]);
-        // ...until the order that used it is cancelled.
-        await orders('post', '/1/cancel', token).expect(200);
-        expect(discountUsageRepository.all()).toEqual([]);
-        expect(discountRepository.get(2)?.usageCount).toBe(0);
-        await coupon('post', 'WELCOME100', token).expect(200);
-      });
-
-      it('takes shipping discounts off checkout, until used up', async () => {
-        freeShipping();
-        const token = await janeWithCart();
-        await coupon('post', 'freeship', token).expect(200);
-
-        let res = await checkout('summary', form(), { token }).expect(200);
-        expect(data(res)).toMatchObject({
-          Shipping: 0,
-          OrderTotal: 3380,
-          Discounts: [{ Name: 'Free delivery', Amount: 60 }],
-        });
-
-        // Another order takes its only use before Jane confirms.
-        await discountRepository.takeUse(3);
-        res = await checkout('summary', form(), { token }).expect(200);
-        expect(data(res)).toMatchObject({ Shipping: 60, Discounts: [] });
-        expect(await cartData(token)).toMatchObject({
-          AppliedCoupons: [
-            {
-              CouponCode: 'FREESHIP',
-              IsValid: false,
-              Message: 'The discount has been used up',
-            },
-          ],
-        });
-        res = await checkout('confirm', form(), { token, key: KEY }).expect(
-          200,
-        );
-        expect(data(res)).toMatchObject({ Shipping: 60, Discounts: [] });
-        expect(discountRepository.get(3)?.usageCount).toBe(1);
-      });
-
-      describe('/api/v1/admin/discounts', () => {
-        const discountAdmin = (
-          method: 'get' | 'post' | 'put' | 'delete',
-          path: string,
-          token?: string,
-          body?: object,
-        ) => {
-          const req = request(http)
-            [method](`/api/v1/admin/discounts${path}`)
-            .set('deviceId', DEVICE_ID);
-          if (token) req.set('Token', token);
-          return body === undefined ? req : req.send(body);
-        };
-        const adminData = (res: { body: unknown }) =>
-          (res.body as { data: Record<string, unknown> }).data;
-        const anyDate = expect.any(String) as unknown;
-        const welcomeForm = {
-          name: 'Welcome tk 100 off',
-          discountType: 'AssignedToOrderSubTotal',
-          discountAmount: 100,
-          requiresCouponCode: true,
-          couponCode: 'welcome100',
-          minimumSubTotal: 1000,
-          discountLimitation: 'NTimesPerCustomer',
-        };
-        const adminToken = async (token?: string) => {
-          const signedIn = token ?? (await registerCustomer());
-          customerRepository.setRoles(1, ['Registered', 'Administrators']);
-          return signedIn;
-        };
-
-        it('is only for customers with the ManageDiscounts permission', async () => {
-          await discountAdmin('get', '').expect(401);
-          const token = await registerCustomer();
-          await discountAdmin('get', '', token).expect(403);
-          await discountAdmin('post', '', token, welcomeForm).expect(403);
-        });
-
-        it('creates, lists, replaces and deletes discounts', async () => {
-          const token = await adminToken();
-
-          let res = await discountAdmin('post', '', token, welcomeForm).expect(
-            201,
-          );
-          expect(res.body).toStrictEqual({
-            success: true,
-            message: 'Discount created',
-            timestamp: anyDate,
-            data: {
-              discountId: 1,
-              name: 'Welcome tk 100 off',
-              discountType: 'AssignedToOrderSubTotal',
-              usePercentage: false,
-              discountPercentage: 0,
-              discountAmount: 100,
-              maximumDiscountAmount: null,
-              startDate: null,
-              endDate: null,
-              requiresCouponCode: true,
-              couponCode: 'WELCOME100',
-              discountLimitation: 'NTimesPerCustomer',
-              limitationTimes: 1,
-              timesUsed: 0,
-              isCumulative: false,
-              productIds: [],
-              categoryIds: [],
-              manufacturerIds: [],
-              minimumSubTotal: 1000,
-              customerRoles: [],
-              active: true,
-              createdAt: anyDate,
-              updatedAt: anyDate,
-            },
-          });
-
-          res = await discountAdmin('post', '', token, {
-            ...welcomeForm,
-            name: 'Copy',
-          }).expect(409);
-          expect(res.body).toMatchObject({
-            success: false,
-            message: 'The coupon code is taken',
-            errors: ['Another discount has the coupon code WELCOME100'],
-          });
-          res = await discountAdmin('post', '', token, {
-            name: 'Broken',
-            discountType: 'AssignedToSkus',
-            productIds: [404],
-            minimumSubTotal: 10,
-          }).expect(400);
-          expect(res.body).toMatchObject({
-            message: 'The discount is not valid',
-            errors: [
-              'discountAmount must be more than 0 without usePercentage',
-              'minimumSubTotal does not apply to product discounts',
-              'Product 404 does not exist',
-            ],
-          });
-          res = await discountAdmin('post', '', token, {
-            name: 'Too much',
-            discountType: 'Everything',
-            discountPercentage: 120,
-          }).expect(400);
-          expect(res.body).toMatchObject({ message: 'Validation failed' });
-
-          await discountAdmin('post', '', token, {
-            name: '10% off notebooks',
-            discountType: 'AssignedToCategories',
-            usePercentage: true,
-            discountPercentage: 10,
-            categoryIds: [4],
-          }).expect(201);
-
-          res = await discountAdmin('get', '', token).expect(200);
-          expect(res.body).toMatchObject({
-            message: 'Discounts',
-            data: {
-              items: [{ discountId: 2 }, { discountId: 1 }],
-              pageNumber: 1,
-              pageSize: 20,
-              totalCount: 2,
-              totalPages: 1,
-            },
-          });
-          res = await discountAdmin('get', '?q=welcome', token).expect(200);
-          expect(adminData(res)).toMatchObject({
-            items: [{ discountId: 1 }],
-            totalCount: 1,
-          });
-          res = await discountAdmin(
-            'get',
-            '?discountType=AssignedToCategories&active=true',
-            token,
-          ).expect(200);
-          expect(adminData(res)).toMatchObject({
-            items: [{ discountId: 2, categoryIds: [4] }],
-          });
-
-          res = await discountAdmin('put', '/1', token, {
-            ...welcomeForm,
-            active: false,
-          }).expect(200);
-          expect(res.body).toMatchObject({
-            message: 'Discount saved',
-            data: { discountId: 1, active: false, couponCode: 'WELCOME100' },
-          });
-          await discountAdmin('put', '/9', token, welcomeForm).expect(404);
-
-          res = await discountAdmin('delete', '/2', token).expect(200);
-          expect(res.body).toMatchObject({
-            success: true,
-            message: 'Discount deleted',
-          });
-          await discountAdmin('get', '/2', token).expect(404);
-          await discountAdmin('delete', '/2', token).expect(404);
-        });
-
-        it('reads a date alone as the whole day in Dhaka', async () => {
-          const token = await adminToken();
-          let res = await discountAdmin('post', '', token, {
-            name: 'December tk 10 off',
-            discountType: 'AssignedToOrderTotal',
-            discountAmount: 10,
-            startDate: '2026-12-01',
-            endDate: '2026-12-31',
-          }).expect(201);
-          expect(adminData(res)).toMatchObject({
-            startDate: '2026-11-30T18:00:00.000Z',
-            endDate: '2026-12-31T17:59:59.999Z',
-          });
-          // One day is a valid range: it starts and ends on that day.
-          res = await discountAdmin('post', '', token, {
-            name: 'Victory Day tk 10 off',
-            discountType: 'AssignedToOrderTotal',
-            discountAmount: 10,
-            startDate: '2026-12-16',
-            endDate: '2026-12-16',
-          }).expect(201);
-          expect(adminData(res)).toMatchObject({
-            startDate: '2026-12-15T18:00:00.000Z',
-            endDate: '2026-12-16T17:59:59.999Z',
-          });
-        });
-
-        it('takes a deleted category off its discounts, which still save', async () => {
-          const token = await adminToken();
-          const form = {
-            name: 'Stationery tk 10 off',
-            discountType: 'AssignedToCategories',
-            discountAmount: 10,
-            categoryIds: [5, 4],
-          };
-          let res = await discountAdmin('post', '', token, form).expect(201);
-          const discountId = adminData(res).discountId as number;
-
-          await request(http)
-            .delete('/api/v1/admin/categories/4')
-            .set('deviceId', DEVICE_ID)
-            .set('Token', token)
-            .expect(200);
-          res = await discountAdmin('get', `/${discountId}`, token).expect(200);
-          expect(adminData(res).categoryIds).toEqual([5]);
-          // Adding it again is refused.
-          res = await discountAdmin(
-            'put',
-            `/${discountId}`,
-            token,
-            form,
-          ).expect(400);
-          expect(res.body).toMatchObject({
-            errors: ['Category 4 does not exist'],
-          });
-
-          // A discount saved before deletes did this still lists it: saving
-          // it leaves the category out instead of refusing.
-          discountRepository.put({
-            ...discountRepository.get(discountId)!,
-            categoryIds: [5, 4],
-          });
-          res = await discountAdmin('put', `/${discountId}`, token, {
-            ...form,
-            discountAmount: 20,
-          }).expect(200);
-          expect(adminData(res)).toMatchObject({
-            categoryIds: [5],
-            discountAmount: 20,
-          });
-        });
-
-        it('lists the orders that used a discount', async () => {
-          const token = await adminToken(await janeWithCart());
-          await discountAdmin('post', '', token, welcomeForm).expect(201);
-          await coupon('post', 'WELCOME100', token).expect(200);
-          await checkout('confirm', form(), { token, key: KEY }).expect(200);
-
-          let res = await discountAdmin('get', '/1/usage', token).expect(200);
-          expect(res.body).toStrictEqual({
-            success: true,
-            message: 'Discount usage',
-            timestamp: anyDate,
-            data: {
-              items: [
-                {
-                  orderId: 1,
-                  customOrderNumber: 'RS-000001',
-                  customerId: 1,
-                  amount: 100,
-                  createdAt: anyDate,
-                },
-              ],
-              pageNumber: 1,
-              pageSize: 20,
-              totalCount: 1,
-              totalPages: 1,
-            },
-          });
-          res = await discountAdmin('get', '/1', token).expect(200);
-          expect(adminData(res)).toMatchObject({ timesUsed: 1 });
-
-          res = await request(http)
-            .get('/api/v1/admin/orders/1')
-            .set('deviceId', DEVICE_ID)
-            .set('Token', token)
-            .expect(200);
-          expect(adminData(res)).toMatchObject({
-            orderSubtotal: 3380,
-            orderSubTotalDiscount: 100,
-            orderTotal: 3340,
-            discounts: [
-              {
-                discountId: 1,
-                name: 'Welcome tk 100 off',
-                discountType: 'AssignedToOrderSubTotal',
-                couponCode: 'WELCOME100',
-                amount: 100,
-              },
-            ],
-          });
-          await discountAdmin('get', '/9/usage', token).expect(404);
-        });
-
-        it('documents the coupon and admin discount routes', async () => {
-          const res = await request(http).get('/api/docs-json').expect(200);
-          const document = res.body as OpenAPIObject;
-
-          expect(document.tags).toContainEqual(
-            expect.objectContaining({ name: 'Admin - Discounts' }),
-          );
-          expect(
-            document.paths['/api/v1/shoppingcart/applycoupon'].post,
-          ).toMatchObject({ tags: ['Shopping cart'] });
-          expect(
-            document.paths['/api/v1/shoppingcart/coupon/{couponCode}'].delete,
-          ).toMatchObject({ tags: ['Shopping cart'] });
-          for (const [path, methods] of [
-            ['/api/v1/admin/discounts', ['get', 'post']],
-            ['/api/v1/admin/discounts/{discountId}', ['get', 'put', 'delete']],
-            ['/api/v1/admin/discounts/{discountId}/usage', ['get']],
-          ] as const) {
-            for (const method of methods) {
-              expect(document.paths[path][method]).toMatchObject({
-                tags: ['Admin - Discounts'],
-                security: [{ deviceId: [], token: [] }],
-              });
-            }
-          }
-          expect(document.components?.schemas).toHaveProperty(
-            'DiscountFormDto',
-          );
-        });
-      });
-    });
-
     describe('/api/v1/admin/orders', () => {
       const admin = (
         method: 'get' | 'post',
@@ -11240,9 +10353,9 @@ describe('Rs Stationers API (e2e)', () => {
       expect(malformed.body).toEqual(mobileError);
 
       const tooLarge = await request(http)
-        .post('/api/v1/shoppingcart/applycoupon')
+        .post('/api/v1/shoppingcart/items')
         .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ CouponCode: 'x'.repeat(200 * 1024) }))
+        .send(JSON.stringify({ Data: 'x'.repeat(200 * 1024) }))
         .expect(413);
       expect(tooLarge.body).toEqual(mobileError);
 

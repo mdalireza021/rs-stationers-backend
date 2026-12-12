@@ -1,10 +1,10 @@
-import { CartStateRepository } from '../discount/cart-state.repository.js';
+import { CartStateRepository } from './cart-state.repository.js';
 import { CartCleanupService } from './cart-cleanup.service.js';
 import { ShoppingCartType } from './shopping-cart-type.js';
 import { ShoppingCartRepository } from './shopping-cart.repository.js';
 
 describe('CartCleanupService', () => {
-  it('empties the cart and the wishlist and forgets the coupon codes', async () => {
+  it('empties the cart and the wishlist and drops the stored state', async () => {
     const cart = {
       deleteByOwner: vi.fn().mockResolvedValueOnce(2).mockResolvedValueOnce(3),
     };

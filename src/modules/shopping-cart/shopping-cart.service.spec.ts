@@ -14,13 +14,6 @@ import {
   STOREFRONT_SETTINGS,
 } from '../settings/setting-groups.js';
 import { SettingsService } from '../settings/settings.service.js';
-import {
-  discountOf,
-  welcomeCoupon,
-} from '../../../test/fixtures/discount.fixtures.js';
-import { DiscountCalculator } from '../discount/discount-engine.js';
-import { DiscountType } from '../discount/discount-type.js';
-import { DiscountService } from '../discount/discount.service.js';
 import type { CartOwner, Shopper } from './cart-owner.js';
 import type { AddToCartFormDto } from './dto/add-to-cart.dto.js';
 import {
@@ -32,8 +25,6 @@ import {
   CART_CLEARED_MESSAGE,
   CART_ITEM_REMOVED_MESSAGE,
   CART_UPDATED_MESSAGE,
-  COUPON_APPLIED_MESSAGE,
-  COUPON_REMOVED_MESSAGE,
   ShoppingCartService,
 } from './shopping-cart.service.js';
 import { ShoppingCartType } from './shopping-cart-type.js';
@@ -109,11 +100,6 @@ describe('ShoppingCartService', () => {
     getStorefrontSettings: vi.fn(),
     getSettings: vi.fn(),
   };
-  const discounts = {
-    forShopper: vi.fn(),
-    applyCoupon: vi.fn(),
-    removeCoupon: vi.fn(),
-  };
 
   const add = (change: Partial<AddToCartFormDto> = {}) =>
     service.addToCart(
@@ -162,10 +148,6 @@ describe('ShoppingCartService', () => {
       storefront: (await settings.getStorefrontSettings()) as unknown,
       appLanding: APP_LANDING_SETTINGS.defaults,
     }));
-    discounts.forShopper.mockResolvedValue({
-      calculator: DiscountCalculator.NONE,
-      coupons: [],
-    });
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -175,7 +157,6 @@ describe('ShoppingCartService', () => {
         { provide: ProductRepository, useValue: products },
         { provide: ShoppingCartRepository, useValue: cart },
         { provide: SettingsService, useValue: settings },
-        { provide: DiscountService, useValue: discounts },
       ],
     }).compile();
 
@@ -454,9 +435,6 @@ describe('ShoppingCartService', () => {
         Items: [],
         SubTotal: 0,
         FormattedSubTotal: 'tk 0.00',
-        SubTotalDiscount: 0,
-        FormattedSubTotalDiscount: null,
-        AppliedCoupons: [],
         TotalShoppingCartProducts: 0,
         Warnings: [],
         IsCheckoutAllowed: false,
@@ -642,64 +620,6 @@ describe('ShoppingCartService', () => {
     expect(cart.deleteByOwner).toHaveBeenCalledWith(guest, CART);
     expect(result.Message).toBe(CART_CLEARED_MESSAGE);
     expect(result.Data.Items).toEqual([]);
-  });
-
-  describe('discounts', () => {
-    const halfShipping = discountOf({
-      discountId: 3,
-      discountType: DiscountType.AssignedToShipping,
-      discountPercentage: 50,
-      categoryIds: [],
-    });
-
-    beforeEach(() => {
-      discounts.forShopper.mockResolvedValue({
-        calculator: new DiscountCalculator([
-          discountOf({ categoryIds: [4] }),
-          welcomeCoupon({ minimumSubTotal: 2000 }),
-          halfShipping,
-        ]),
-        coupons: [
-          {
-            couponCode: 'WELCOME100',
-            discount: welcomeCoupon(),
-            problem: null,
-          },
-        ],
-      });
-    });
-
-    it("prices the cart with the shopper's discounts", async () => {
-      const { Data } = await service.getCart(shopper);
-      expect(discounts.forShopper).toHaveBeenCalledWith(shopper);
-      expect(
-        Data.Items.map((item) => [
-          item.UnitPrice,
-          item.SubTotal,
-          item.Discount,
-        ]),
-      ).toEqual([
-        [1450, 2900, 0],
-        [108, 324, 36],
-      ]);
-      expect(Data).toMatchObject({
-        SubTotal: 3224,
-        SubTotalDiscount: 100,
-        AppliedCoupons: [{ CouponCode: 'WELCOME100', IsValid: true }],
-      });
-    });
-
-    it('applies and removes coupon codes', async () => {
-      await expect(
-        service.applyCoupon(shopper, { Data: { CouponCode: 'welcome100' } }),
-      ).resolves.toMatchObject({ Message: COUPON_APPLIED_MESSAGE });
-      expect(discounts.applyCoupon).toHaveBeenCalledWith(shopper, 'welcome100');
-
-      await expect(
-        service.removeCoupon(shopper, 'WELCOME100'),
-      ).resolves.toMatchObject({ Message: COUPON_REMOVED_MESSAGE });
-      expect(discounts.removeCoupon).toHaveBeenCalledWith(guest, 'WELCOME100');
-    });
   });
 
   describe('setting a quantity from a product card', () => {

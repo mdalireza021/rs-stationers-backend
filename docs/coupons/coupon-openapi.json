@@ -1,0 +1,2551 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Rs Stationers coupon API",
+    "description": "The coupon endpoints of the Rs Stationers API: coupon management for the admin app and coupon application at checkout for the storefront apps. Every request needs the `deviceId` header; the `Token` header carries the signed-in customer (administrators need the `ManageCoupons` permission).",
+    "version": "1.0"
+  },
+  "servers": [
+    {
+      "url": "https://rs-stationers-api.vercel.app/api/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Admin - Coupons"
+    },
+    {
+      "name": "Storefront"
+    }
+  ],
+  "paths": {
+    "/storefront/checkout/apply-coupon": {
+      "post": {
+        "description": "Requires the `deviceId` header and the `Token` of a signed-in customer. Every amount is worked out by the server from the cart, the address and the store settings. Keeps the code with the cart: the checkout summary and confirm use it when they send no `CouponCode`, until it is removed or an order spends it.",
+        "operationId": "StorefrontCouponsController_apply",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CouponRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponBreakdownResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid, the cart is empty or a line cannot be bought (400); a refused coupon answers 404, 409 or 422 with its `COUPON_*` code in `ErrorCode`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No `Token`, or the `Token` is not valid.\n\nA `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. At most 20 requests a minute per customer; wait `Retry-After` seconds.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the caller may try again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Apply a coupon",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/storefront/checkout/validate-coupon": {
+      "post": {
+        "description": "Requires the `deviceId` header and the `Token` of a signed-in customer. Every amount is worked out by the server from the cart, the address and the store settings. Saves nothing.",
+        "operationId": "StorefrontCouponsController_validate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CouponRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponBreakdownResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid, the cart is empty or a line cannot be bought (400); a refused coupon answers 404, 409 or 422 with its `COUPON_*` code in `ErrorCode`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No `Token`, or the `Token` is not valid.\n\nA `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. At most 20 requests a minute per customer; wait `Retry-After` seconds.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the caller may try again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Check a coupon against the cart",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/storefront/checkout/coupon": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a signed-in customer. Every amount is worked out by the server from the cart, the address and the store settings. Ask after the cart or the address changes. A coupon that no longer works is named in `CouponError` and stays until removed.",
+        "operationId": "StorefrontCouponsController_applied",
+        "parameters": [
+          {
+            "name": "ShippingAddressId",
+            "required": false,
+            "in": "query",
+            "description": "Where delivery is priced for; the customer's default address when left out.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponBreakdownResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No `Token`, or the `Token` is not valid.\n\nA `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "The applied coupon, checked again",
+        "tags": [
+          "Storefront"
+        ]
+      },
+      "delete": {
+        "description": "Requires the `deviceId` header and the `Token` of a signed-in customer. Returns the amounts without it, or null `Data` when the cart cannot be priced as it is. Fine when none is applied.",
+        "operationId": "StorefrontCouponsController_remove",
+        "parameters": [
+          {
+            "name": "ShippingAddressId",
+            "required": false,
+            "in": "query",
+            "description": "Where delivery is priced for; the customer's default address when left out.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponBreakdownResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No `Token`, or the `Token` is not valid.\n\nA `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Remove the applied coupon",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/storefront/coupons/available": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a signed-in customer. Public coupons that are running, open to this customer and not used up, soonest ending first, at most 50. A listed coupon can still be refused for what is in the cart.",
+        "operationId": "StorefrontCouponsController_available",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvailableCouponsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No `Token`, or the `Token` is not valid.\n\nA `Token` header was sent but is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          },
+          {
+            "deviceId": []
+          }
+        ],
+        "summary": "Coupons available to the customer",
+        "tags": [
+          "Storefront"
+        ]
+      }
+    },
+    "/admin/coupons": {
+      "post": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission.",
+        "operationId": "AdminCouponsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCouponDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The headers, body or query are invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageCoupons` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`COUPON_CODE_IN_USE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`COUPON_INVALID` (`errors` lists every broken rule) or `COUPON_EXPIRED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Create a coupon",
+        "tags": [
+          "Admin - Coupons"
+        ]
+      },
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission. Newest first unless sorted otherwise.",
+        "operationId": "AdminCouponsController_list",
+        "parameters": [
+          {
+            "name": "pageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Part of the code or the name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Archived coupons are listed only with `ARCHIVED`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "ACTIVE",
+                "INACTIVE",
+                "ARCHIVED"
+              ]
+            }
+          },
+          {
+            "name": "discountType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PERCENTAGE",
+                "FIXED_AMOUNT",
+                "FREE_SHIPPING"
+              ]
+            }
+          },
+          {
+            "name": "applicabilityScope",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL_PRODUCTS",
+                "SPECIFIC_PRODUCTS",
+                "SPECIFIC_CATEGORIES"
+              ]
+            }
+          },
+          {
+            "name": "validity",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "UPCOMING",
+                "CURRENT",
+                "EXPIRED"
+              ]
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "code",
+                "name",
+                "startsAt",
+                "expiresAt",
+                "usageCount"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The headers, body or query are invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageCoupons` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "List coupons",
+        "tags": [
+          "Admin - Coupons"
+        ]
+      }
+    },
+    "/admin/coupons/{id}": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission.",
+        "operationId": "AdminCouponsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageCoupons` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`COUPON_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get a coupon",
+        "tags": [
+          "Admin - Coupons"
+        ]
+      },
+      "patch": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission. Send only what changes. A used coupon keeps its code and discount type.",
+        "operationId": "AdminCouponsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCouponDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The headers, body or query are invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageCoupons` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`COUPON_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`COUPON_CODE_IN_USE`, `COUPON_ARCHIVED` or `COUPON_FIELD_LOCKED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`COUPON_INVALID` (`errors` lists every broken rule) or `COUPON_EXPIRED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Update a coupon",
+        "tags": [
+          "Admin - Coupons"
+        ]
+      },
+      "delete": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission. It can no longer be used; its history stays, and its code is not free again.",
+        "operationId": "AdminCouponsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageCoupons` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`COUPON_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Archive a coupon",
+        "tags": [
+          "Admin - Coupons"
+        ]
+      }
+    },
+    "/admin/coupons/{id}/redemptions": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission. Newest first.",
+        "operationId": "AdminCouponsController_redemptions",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RESERVED",
+                "REDEEMED",
+                "RELEASED",
+                "EXPIRED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedemptionPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The headers, body or query are invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageCoupons` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`COUPON_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "List a coupon's redemptions",
+        "tags": [
+          "Admin - Coupons"
+        ]
+      }
+    },
+    "/admin/coupons/{id}/statistics": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission.",
+        "operationId": "AdminCouponsController_statistics",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponStatisticsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `deviceId` header is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageCoupons` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`COUPON_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get a coupon's use",
+        "tags": [
+          "Admin - Coupons"
+        ]
+      }
+    },
+    "/admin/coupons/{id}/status": {
+      "patch": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageCoupons` permission.",
+        "operationId": "AdminCouponsController_setStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CouponStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The headers, body or query are invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageCoupons` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`COUPON_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`COUPON_ARCHIVED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`COUPON_EXPIRED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Activate or deactivate a coupon",
+        "tags": [
+          "Admin - Coupons"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "deviceId": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "deviceId",
+        "description": "Required on every endpoint except health checks: a stable id of the calling device."
+      },
+      "token": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Token",
+        "description": "Customer JWT (HS256, `CustomerId` claim), sent only when the customer is signed in. Raw token, no `Bearer` prefix."
+      }
+    },
+    "schemas": {
+      "ApiErrorResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "message": {
+            "type": "string",
+            "example": "Something went wrong"
+          },
+          "statusCode": {
+            "type": "number",
+            "example": 400
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/v1/products"
+          },
+          "errors": {
+            "example": [
+              "name should not be empty"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "code": {
+            "type": "string",
+            "example": "SHIPPING_METHOD_IN_USE"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "statusCode",
+          "timestamp",
+          "path"
+        ]
+      },
+      "AvailableCouponDto": {
+        "type": "object",
+        "properties": {
+          "CouponCode": {
+            "type": "string",
+            "example": "EID25"
+          },
+          "Name": {
+            "type": "string",
+            "example": "Eid sale"
+          },
+          "Description": {
+            "type": "string",
+            "nullable": true
+          },
+          "DiscountType": {
+            "type": "string",
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT",
+              "FREE_SHIPPING"
+            ]
+          },
+          "DiscountValue": {
+            "type": "number",
+            "example": 25,
+            "description": "Percent or taka; 0 for delivery."
+          },
+          "MinimumOrderAmount": {
+            "type": "number",
+            "example": 500
+          },
+          "MaximumDiscountAmount": {
+            "type": "number",
+            "nullable": true,
+            "example": 200
+          },
+          "ExpiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "FirstOrderOnly": {
+            "type": "boolean"
+          },
+          "ApplicabilityScope": {
+            "type": "string",
+            "enum": [
+              "ALL_PRODUCTS",
+              "SPECIFIC_PRODUCTS",
+              "SPECIFIC_CATEGORIES"
+            ]
+          }
+        },
+        "required": [
+          "CouponCode",
+          "Name",
+          "Description",
+          "DiscountType",
+          "DiscountValue",
+          "MinimumOrderAmount",
+          "MaximumDiscountAmount",
+          "ExpiresAt",
+          "FirstOrderOnly",
+          "ApplicabilityScope"
+        ]
+      },
+      "AvailableCouponListDto": {
+        "type": "object",
+        "properties": {
+          "Items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AvailableCouponDto"
+            }
+          }
+        },
+        "required": [
+          "Items"
+        ]
+      },
+      "AvailableCouponsResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/AvailableCouponListDto"
+          },
+          "Message": {
+            "type": "string",
+            "example": ""
+          },
+          "ErrorList": {
+            "example": [
+              ""
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "CouponBreakdownDto": {
+        "type": "object",
+        "properties": {
+          "Applied": {
+            "type": "boolean",
+            "description": "Whether a coupon is in these amounts."
+          },
+          "CouponCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "EID25"
+          },
+          "Name": {
+            "type": "string",
+            "nullable": true
+          },
+          "Description": {
+            "type": "string",
+            "nullable": true
+          },
+          "DiscountType": {
+            "type": "string",
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT",
+              "FREE_SHIPPING"
+            ],
+            "nullable": true
+          },
+          "DiscountValue": {
+            "type": "number",
+            "nullable": true,
+            "example": 10
+          },
+          "ExpiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "SubTotal": {
+            "type": "number",
+            "example": 400
+          },
+          "EligibleSubTotal": {
+            "type": "number",
+            "example": 400
+          },
+          "DiscountAmount": {
+            "type": "number",
+            "example": 40
+          },
+          "ShippingDiscount": {
+            "type": "number",
+            "example": 0
+          },
+          "ShippingCharge": {
+            "type": "number",
+            "nullable": true,
+            "example": 80,
+            "description": "What delivery costs after discounts; null with no address."
+          },
+          "ShippingPending": {
+            "type": "boolean",
+            "description": "No address yet: `ShippingCharge` is unknown and left out of the total."
+          },
+          "TaxAmount": {
+            "type": "number",
+            "example": 0,
+            "description": "The store charges no tax."
+          },
+          "PaymentFee": {
+            "type": "number",
+            "example": 0
+          },
+          "PayableAmount": {
+            "type": "number",
+            "example": 440
+          },
+          "Items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CouponLineDto"
+            }
+          },
+          "CouponError": {
+            "nullable": true,
+            "description": "Why the applied coupon no longer works.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CouponErrorDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "Applied",
+          "CouponCode",
+          "Name",
+          "Description",
+          "DiscountType",
+          "DiscountValue",
+          "ExpiresAt",
+          "SubTotal",
+          "EligibleSubTotal",
+          "DiscountAmount",
+          "ShippingDiscount",
+          "ShippingCharge",
+          "ShippingPending",
+          "TaxAmount",
+          "PaymentFee",
+          "PayableAmount",
+          "Items",
+          "CouponError"
+        ]
+      },
+      "CouponBreakdownResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/CouponBreakdownDto"
+          },
+          "Message": {
+            "type": "string",
+            "example": ""
+          },
+          "ErrorList": {
+            "example": [
+              ""
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "CouponCustomerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "description": "The public id."
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email"
+        ]
+      },
+      "CouponDetailsDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT",
+              "FREE_SHIPPING"
+            ]
+          },
+          "discountValue": {
+            "type": "string",
+            "example": "10.00"
+          },
+          "currency": {
+            "type": "string",
+            "example": "BDT"
+          },
+          "minimumOrderAmount": {
+            "type": "string",
+            "example": "0.00"
+          },
+          "maximumDiscountAmount": {
+            "type": "string",
+            "nullable": true
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "totalUsageLimit": {
+            "type": "number",
+            "nullable": true
+          },
+          "perCustomerUsageLimit": {
+            "type": "number",
+            "nullable": true
+          },
+          "firstOrderOnly": {
+            "type": "boolean"
+          },
+          "applicabilityScope": {
+            "type": "string",
+            "enum": [
+              "ALL_PRODUCTS",
+              "SPECIFIC_PRODUCTS",
+              "SPECIFIC_CATEGORIES"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "INACTIVE",
+              "ARCHIVED"
+            ]
+          },
+          "isStackable": {
+            "type": "boolean"
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "usageCount": {
+            "type": "number",
+            "description": "Uses reserved or redeemed now."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CouponTargetDto"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CouponTargetDto"
+            }
+          },
+          "customerEligibility": {
+            "type": "string",
+            "enum": [
+              "ALL_CUSTOMERS",
+              "SPECIFIC_CUSTOMERS"
+            ]
+          },
+          "customers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CouponCustomerDto"
+            }
+          },
+          "createdBy": {
+            "type": "number",
+            "nullable": true
+          },
+          "updatedBy": {
+            "type": "number",
+            "nullable": true
+          },
+          "archivedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "discountType",
+          "discountValue",
+          "currency",
+          "minimumOrderAmount",
+          "maximumDiscountAmount",
+          "startsAt",
+          "expiresAt",
+          "totalUsageLimit",
+          "perCustomerUsageLimit",
+          "firstOrderOnly",
+          "applicabilityScope",
+          "status",
+          "isStackable",
+          "isPublic",
+          "usageCount",
+          "createdAt",
+          "updatedAt",
+          "description",
+          "products",
+          "categories",
+          "customerEligibility",
+          "customers",
+          "createdBy",
+          "updatedBy",
+          "archivedAt"
+        ]
+      },
+      "CouponErrorDto": {
+        "type": "object",
+        "properties": {
+          "Code": {
+            "type": "string",
+            "example": "COUPON_MINIMUM_ORDER_NOT_MET"
+          },
+          "Message": {
+            "type": "string",
+            "example": "Add Tk 100.00 more to reach the minimum"
+          }
+        },
+        "required": [
+          "Code",
+          "Message"
+        ]
+      },
+      "CouponFormDto": {
+        "type": "object",
+        "properties": {
+          "CouponCode": {
+            "type": "string",
+            "example": "EID25",
+            "maxLength": 50
+          },
+          "ShippingAddressId": {
+            "type": "number",
+            "nullable": true,
+            "example": 1,
+            "description": "Where delivery is priced for; the customer's default address when left out."
+          }
+        },
+        "required": [
+          "CouponCode"
+        ]
+      },
+      "CouponLineDto": {
+        "type": "object",
+        "properties": {
+          "VariantId": {
+            "type": "number"
+          },
+          "ProductId": {
+            "type": "number"
+          },
+          "Quantity": {
+            "type": "number"
+          },
+          "LineSubTotal": {
+            "type": "number",
+            "example": 400
+          },
+          "DiscountAmount": {
+            "type": "number",
+            "example": 40
+          },
+          "Eligible": {
+            "type": "boolean",
+            "description": "Whether the coupon covers this line."
+          }
+        },
+        "required": [
+          "VariantId",
+          "ProductId",
+          "Quantity",
+          "LineSubTotal",
+          "DiscountAmount",
+          "Eligible"
+        ]
+      },
+      "CouponPageDto": {
+        "type": "object",
+        "properties": {
+          "pageNumber": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totalCount": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CouponSummaryDto"
+            }
+          }
+        },
+        "required": [
+          "pageNumber",
+          "pageSize",
+          "totalCount",
+          "totalPages",
+          "items"
+        ]
+      },
+      "CouponPageResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Request completed successfully"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CouponPageDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "CouponRequestDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "$ref": "#/components/schemas/CouponFormDto"
+          }
+        },
+        "required": [
+          "Data"
+        ]
+      },
+      "CouponResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Request completed successfully"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CouponDetailsDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "CouponStatisticsDto": {
+        "type": "object",
+        "properties": {
+          "reserved": {
+            "type": "number"
+          },
+          "redeemed": {
+            "type": "number"
+          },
+          "released": {
+            "type": "number"
+          },
+          "expired": {
+            "type": "number"
+          },
+          "usageCount": {
+            "type": "number",
+            "description": "Uses counted against the limits now."
+          },
+          "totalUsageLimit": {
+            "type": "number",
+            "nullable": true
+          },
+          "remainingUses": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null: no limit."
+          },
+          "customerCount": {
+            "type": "number",
+            "description": "Distinct customers among the current uses."
+          },
+          "redeemedDiscountTotal": {
+            "type": "string",
+            "example": "90.10"
+          },
+          "redeemedShippingDiscountTotal": {
+            "type": "string",
+            "example": "60.00"
+          },
+          "reservedDiscountTotal": {
+            "type": "string",
+            "example": "45.05"
+          },
+          "reservedShippingDiscountTotal": {
+            "type": "string",
+            "example": "0.00"
+          },
+          "lastRedeemedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "reserved",
+          "redeemed",
+          "released",
+          "expired",
+          "usageCount",
+          "totalUsageLimit",
+          "remainingUses",
+          "customerCount",
+          "redeemedDiscountTotal",
+          "redeemedShippingDiscountTotal",
+          "reservedDiscountTotal",
+          "reservedShippingDiscountTotal",
+          "lastRedeemedAt"
+        ]
+      },
+      "CouponStatisticsResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Request completed successfully"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CouponStatisticsDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "CouponStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "CouponSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT",
+              "FREE_SHIPPING"
+            ]
+          },
+          "discountValue": {
+            "type": "string",
+            "example": "10.00"
+          },
+          "currency": {
+            "type": "string",
+            "example": "BDT"
+          },
+          "minimumOrderAmount": {
+            "type": "string",
+            "example": "0.00"
+          },
+          "maximumDiscountAmount": {
+            "type": "string",
+            "nullable": true
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "totalUsageLimit": {
+            "type": "number",
+            "nullable": true
+          },
+          "perCustomerUsageLimit": {
+            "type": "number",
+            "nullable": true
+          },
+          "firstOrderOnly": {
+            "type": "boolean"
+          },
+          "applicabilityScope": {
+            "type": "string",
+            "enum": [
+              "ALL_PRODUCTS",
+              "SPECIFIC_PRODUCTS",
+              "SPECIFIC_CATEGORIES"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "INACTIVE",
+              "ARCHIVED"
+            ]
+          },
+          "isStackable": {
+            "type": "boolean"
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "usageCount": {
+            "type": "number",
+            "description": "Uses reserved or redeemed now."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "discountType",
+          "discountValue",
+          "currency",
+          "minimumOrderAmount",
+          "maximumDiscountAmount",
+          "startsAt",
+          "expiresAt",
+          "totalUsageLimit",
+          "perCustomerUsageLimit",
+          "firstOrderOnly",
+          "applicabilityScope",
+          "status",
+          "isStackable",
+          "isPublic",
+          "usageCount",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CouponTargetDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "description": "The public id."
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "CreateCouponDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "EID25",
+            "description": "3 to 50 letters, digits, - or _. Matched ignoring case, and never reused."
+          },
+          "name": {
+            "type": "string",
+            "example": "Eid sale",
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT",
+              "FREE_SHIPPING"
+            ]
+          },
+          "discountValue": {
+            "type": "string",
+            "example": "10",
+            "description": "A percentage or a taka amount; left out for free shipping."
+          },
+          "minimumOrderAmount": {
+            "type": "string",
+            "example": "500.00",
+            "default": "0"
+          },
+          "maximumDiscountAmount": {
+            "type": "string",
+            "nullable": true,
+            "example": "200.00",
+            "description": "Percentage coupons only; null for no cap."
+          },
+          "startsAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-01",
+            "description": "A date alone is that whole day in Dhaka."
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-31"
+          },
+          "totalUsageLimit": {
+            "type": "number",
+            "nullable": true,
+            "example": 100
+          },
+          "perCustomerUsageLimit": {
+            "type": "number",
+            "nullable": true,
+            "example": 1
+          },
+          "firstOrderOnly": {
+            "type": "boolean",
+            "default": false
+          },
+          "applicabilityScope": {
+            "type": "string",
+            "enum": [
+              "ALL_PRODUCTS",
+              "SPECIFIC_PRODUCTS",
+              "SPECIFIC_CATEGORIES"
+            ],
+            "default": "ALL_PRODUCTS"
+          },
+          "productIds": {
+            "description": "New-catalog `productId`s.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "categoryIds": {
+            "description": "New-catalog `categoryId`s; subcategories are included.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "customerEligibility": {
+            "type": "string",
+            "enum": [
+              "ALL_CUSTOMERS",
+              "SPECIFIC_CUSTOMERS"
+            ],
+            "default": "ALL_CUSTOMERS"
+          },
+          "customerIds": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "isStackable": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stacking is not supported: only false."
+          },
+          "isPublic": {
+            "type": "boolean",
+            "default": false,
+            "description": "Listed to customers in the storefront apps. A coupon that is not still works when its code is typed."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "default": "DRAFT"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "discountType"
+        ]
+      },
+      "MobileErrorResponseDto": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "type": "object",
+            "additionalProperties": false,
+            "nullable": true,
+            "example": null,
+            "description": "Always null on errors."
+          },
+          "Message": {
+            "type": "string",
+            "example": "Validation failed"
+          },
+          "ErrorList": {
+            "example": [
+              "Data.Email must be an email"
+            ],
+            "description": "Field-level details, or the message when there are none.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ErrorCode": {
+            "type": "string",
+            "example": "SHIPPING_NOT_CONFIGURED",
+            "description": "Only on failures the app branches on, such as shipping."
+          }
+        },
+        "required": [
+          "Data",
+          "Message",
+          "ErrorList"
+        ]
+      },
+      "RedemptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "example": "RS-000001"
+          },
+          "orderTotal": {
+            "type": "number",
+            "description": "What the order costs, in taka."
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CouponCustomerDto"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RESERVED",
+              "REDEEMED",
+              "RELEASED",
+              "EXPIRED"
+            ]
+          },
+          "couponCode": {
+            "type": "string",
+            "description": "The code when the order was placed."
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT",
+              "FREE_SHIPPING"
+            ]
+          },
+          "discountAmount": {
+            "type": "string",
+            "example": "45.05"
+          },
+          "shippingDiscountAmount": {
+            "type": "string",
+            "example": "0.00"
+          },
+          "currency": {
+            "type": "string",
+            "example": "BDT"
+          },
+          "reservedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "redeemedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RedemptionLineDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "orderTotal",
+          "customer",
+          "status",
+          "couponCode",
+          "discountType",
+          "discountAmount",
+          "shippingDiscountAmount",
+          "currency",
+          "reservedAt",
+          "redeemedAt",
+          "expiresAt",
+          "lines"
+        ]
+      },
+      "RedemptionLineDto": {
+        "type": "object",
+        "properties": {
+          "lineNumber": {
+            "type": "number",
+            "description": "The line's index in the order's items."
+          },
+          "productId": {
+            "type": "number"
+          },
+          "variantId": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "lineSubtotal": {
+            "type": "string",
+            "example": "200.00"
+          },
+          "discountAmount": {
+            "type": "string",
+            "example": "20.00"
+          }
+        },
+        "required": [
+          "lineNumber",
+          "productId",
+          "variantId",
+          "quantity",
+          "lineSubtotal",
+          "discountAmount"
+        ]
+      },
+      "RedemptionPageDto": {
+        "type": "object",
+        "properties": {
+          "pageNumber": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totalCount": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RedemptionDto"
+            }
+          }
+        },
+        "required": [
+          "pageNumber",
+          "pageSize",
+          "totalCount",
+          "totalPages",
+          "items"
+        ]
+      },
+      "RedemptionPageResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Request completed successfully"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/RedemptionPageDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "UpdateCouponDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "EID25",
+            "description": "3 to 50 letters, digits, - or _. Matched ignoring case, and never reused."
+          },
+          "name": {
+            "type": "string",
+            "example": "Eid sale",
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT",
+              "FREE_SHIPPING"
+            ]
+          },
+          "discountValue": {
+            "type": "string",
+            "example": "10",
+            "description": "A percentage or a taka amount; left out for free shipping."
+          },
+          "minimumOrderAmount": {
+            "type": "string",
+            "example": "500.00",
+            "default": "0"
+          },
+          "maximumDiscountAmount": {
+            "type": "string",
+            "nullable": true,
+            "example": "200.00",
+            "description": "Percentage coupons only; null for no cap."
+          },
+          "startsAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-01",
+            "description": "A date alone is that whole day in Dhaka."
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-31"
+          },
+          "totalUsageLimit": {
+            "type": "number",
+            "nullable": true,
+            "example": 100
+          },
+          "perCustomerUsageLimit": {
+            "type": "number",
+            "nullable": true,
+            "example": 1
+          },
+          "firstOrderOnly": {
+            "type": "boolean",
+            "default": false
+          },
+          "applicabilityScope": {
+            "type": "string",
+            "enum": [
+              "ALL_PRODUCTS",
+              "SPECIFIC_PRODUCTS",
+              "SPECIFIC_CATEGORIES"
+            ],
+            "default": "ALL_PRODUCTS"
+          },
+          "productIds": {
+            "description": "New-catalog `productId`s.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "categoryIds": {
+            "description": "New-catalog `categoryId`s; subcategories are included.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "customerEligibility": {
+            "type": "string",
+            "enum": [
+              "ALL_CUSTOMERS",
+              "SPECIFIC_CUSTOMERS"
+            ],
+            "default": "ALL_CUSTOMERS"
+          },
+          "customerIds": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "isStackable": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stacking is not supported: only false."
+          },
+          "isPublic": {
+            "type": "boolean",
+            "default": false,
+            "description": "Listed to customers in the storefront apps. A coupon that is not still works when its code is typed."
+          }
+        }
+      }
+    }
+  }
+}

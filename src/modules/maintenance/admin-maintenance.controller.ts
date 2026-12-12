@@ -41,7 +41,7 @@ export class AdminMaintenanceController {
   @ResponseMessage('Guest carts deleted')
   @ApiOperation({
     summary: "Delete guests' old carts and wishlists",
-    description: `${ADMIN_NOTE} Deletes the lines of guests' carts or wishlists (or both) not changed for \`olderThanDays\`, and with carts the coupon codes guests applied. Customers' lists are never touched. Guest lists expire by themselves 30 days after their last change.`,
+    description: `${ADMIN_NOTE} Deletes the lines of guests' carts or wishlists (or both) not changed for \`olderThanDays\`, and with carts the guests' stored cart states. Customers' lists are never touched. Guest lists expire by themselves 30 days after their last change.`,
   })
   @ApiOkResponse({ type: DeletedGuestCartsResponseDto })
   @ApiBadRequestResponse({

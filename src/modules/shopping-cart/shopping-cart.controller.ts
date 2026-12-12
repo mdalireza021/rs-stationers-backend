@@ -46,11 +46,7 @@ import {
   SetProductQuantityRequestDto,
   SetProductQuantityResponseDto,
 } from './dto/cart-product.dto.js';
-import { ApplyCouponRequestDto } from './dto/coupon.dto.js';
 import { ShoppingCartService } from './shopping-cart.service.js';
-import { COUPON_CODE_PATTERN } from '../discount/coupon-code.js';
-import { ParseCouponCodePipe } from '../discount/parse-coupon-code.pipe.js';
-import { RATE_LIMITS, RateLimit } from '../rate-limit/rate-limit.decorator.js';
 
 const ITEM_ID_PARAM = ApiParam({
   name: 'itemId',
@@ -62,14 +58,6 @@ const ITEM_ID_PARAM = ApiParam({
 const ITEM_NOT_FOUND_DOCS = ApiNotFoundResponse({
   description: "There is no such line in the caller's cart.",
   type: MobileErrorResponseDto,
-});
-
-const COUPON_CODE_PARAM = ApiParam({
-  name: 'couponCode',
-  schema: { type: 'string', pattern: COUPON_CODE_PATTERN.source },
-  example: 'WELCOME100',
-  description:
-    'An applied code (`AppliedCoupons[].CouponCode`); case does not matter.',
 });
 
 const CART_OWNER_NOTE =
@@ -241,69 +229,6 @@ export class ShoppingCartController {
   ): Promise<CartResponseDto> {
     const shopper = await this.cartOwners.shopperFor(session, client);
     return this.shoppingCartService.clearCart(shopper);
-  }
-
-  @Post('applycoupon')
-  @RateLimit(RATE_LIMITS.applyCoupon, { errorType: MobileErrorResponseDto })
-  @HttpCode(HttpStatus.OK)
-  @SkipResponseWrap()
-  @ApiOperation({
-    summary: 'Apply a coupon code',
-    description: `${CART_OWNER_NOTE} Applies the coupon code of a discount to the cart, as nopCommerce's discount box: its discount then counts in the cart and at checkout while the shopper may use it. The discount must be active and current, for the shopper's roles, and not used up; a per-customer discount needs a signed-in customer. A code that does not exist, is inactive, has not started or has expired gets the same \`<CODE>: The coupon code is not valid\`. A minimum subtotal is not needed yet: \`AppliedCoupons\` says how much more the cart needs. At most 5 codes; applying one again changes nothing. A guest's codes move to their account when they sign in. Placing an order uses them up. Returns the whole cart.`,
-  })
-  @ApiBody({
-    type: ApplyCouponRequestDto,
-    examples: {
-      welcome: {
-        summary: 'A welcome coupon',
-        value: { Data: { CouponCode: 'WELCOME100' } },
-      },
-    },
-  })
-  @ApiOkResponse({
-    description: 'The cart with the code applied.',
-    type: CartResponseDto,
-  })
-  @ApiBadRequestResponse({
-    description:
-      'The headers or the code are invalid, no discount has the code, the shopper cannot use it now, or the cart has 5 codes. `ErrorList` says why.',
-    type: MobileErrorResponseDto,
-  })
-  async applyCoupon(
-    @Body() request: ApplyCouponRequestDto,
-    @CurrentSession() session: CustomerTokenClaims | null,
-    @Client() client: ClientInfo | undefined,
-  ): Promise<CartResponseDto> {
-    const shopper = await this.cartOwners.shopperFor(session, client);
-    return this.shoppingCartService.applyCoupon(shopper, request);
-  }
-
-  @Delete('coupon/:couponCode')
-  @SkipResponseWrap()
-  @ApiOperation({
-    summary: 'Remove a coupon code',
-    description: `${CART_OWNER_NOTE} Removes an applied coupon code; its discount stops counting. Returns the whole cart.`,
-  })
-  @COUPON_CODE_PARAM
-  @ApiOkResponse({
-    description: 'The cart without the code.',
-    type: CartResponseDto,
-  })
-  @ApiBadRequestResponse({
-    description: 'The headers or the code are invalid.',
-    type: MobileErrorResponseDto,
-  })
-  @ApiNotFoundResponse({
-    description: 'The cart does not have the code applied.',
-    type: MobileErrorResponseDto,
-  })
-  async removeCoupon(
-    @Param('couponCode', ParseCouponCodePipe) couponCode: string,
-    @CurrentSession() session: CustomerTokenClaims | null,
-    @Client() client: ClientInfo | undefined,
-  ): Promise<CartResponseDto> {
-    const shopper = await this.cartOwners.shopperFor(session, client);
-    return this.shoppingCartService.removeCoupon(shopper, couponCode);
   }
 
   @Post('items')

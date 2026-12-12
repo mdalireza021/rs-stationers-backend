@@ -12,13 +12,13 @@ Run all of them before finishing a change (this is also what CI runs):
 npm run format && npm run lint && npm test && npm run test:e2e && npm run test:integration && npm run build
 ```
 
-| Command                              | Config                             | Where the tests are                                                | Needs                         | Takes                        |
-| ------------------------------------ | ---------------------------------- | ------------------------------------------------------------------ | ----------------------------- | ---------------------------- |
-| `npm test`                           | `vitest.config.ts`                 | `src/**/*.spec.ts`, next to the code (126 files, about 1070 tests) | nothing (repository tests run on PGlite, an in-process PostgreSQL) | about 30 s |
-| `npm run test:e2e`                   | `vitest.config.e2e.ts`             | `test/app.e2e-spec.ts` (HTTP-level, 289 tests)                     | nothing; the database is in-process | about 1 min                  |
-| `npm run test:integration`           | `vitest.config.integration.ts`     | `test/integration/*.int-spec.ts`                                   | a PostgreSQL server (see below)     | about 1 min                  |
-| `npm run build`                      | `nest-cli.json`                    | n/a                                                                | nothing                       | about 20 s                   |
-| `npm run lint:check`, `format:check` | `eslint.config.mjs`, `.prettierrc` | n/a                                                                | nothing                       | seconds                      |
+| Command                              | Config                             | Where the tests are                                                | Needs                                                              | Takes       |
+| ------------------------------------ | ---------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ----------- |
+| `npm test`                           | `vitest.config.ts`                 | `src/**/*.spec.ts`, next to the code (126 files, about 1070 tests) | nothing (repository tests run on PGlite, an in-process PostgreSQL) | about 30 s  |
+| `npm run test:e2e`                   | `vitest.config.e2e.ts`             | `test/app.e2e-spec.ts` (HTTP-level, 289 tests)                     | nothing; the database is in-process                                | about 1 min |
+| `npm run test:integration`           | `vitest.config.integration.ts`     | `test/integration/*.int-spec.ts`                                   | a PostgreSQL server (see below)                                    | about 1 min |
+| `npm run build`                      | `nest-cli.json`                    | n/a                                                                | nothing                                                            | about 20 s  |
+| `npm run lint:check`, `format:check` | `eslint.config.mjs`, `.prettierrc` | n/a                                                                | nothing                                                            | seconds     |
 
 Counts change as tests are added; do not treat the numbers as fixed.
 
@@ -33,7 +33,7 @@ Counts change as tests are added; do not treat the numbers as fixed.
   cross-cutting HTTP behaviour (envelopes, auth, headers, a whole feature's routes).
 - **Integration** (`test/integration/*.int-spec.ts`): the real app against a real PostgreSQL
   server, for what fakes cannot prove: transactions, unique indexes, query plans, and requests
-  that race for the same stock, coupon, cart or account. Add one for anything like that.
+  that race for the same stock, cart or account. Add one for anything like that.
 
 ## Integration test database
 
@@ -48,7 +48,7 @@ service container.
 ## Writing tests here
 
 - Next to the code: `foo.service.ts` → `foo.service.spec.ts`.
-- Fixtures (products, discounts, orders as stored) are shared in `test/fixtures/`; reuse them.
+- Fixtures (products, orders as stored) are shared in `test/fixtures/`; reuse them.
 - A test marked `it.fails` documents a known bug: it passes while the bug exists, and the fix turns
   it into `it`.
 - New behaviour needs a focused unit test; a new admin route needs at least its permission check

@@ -15,7 +15,6 @@ import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
 import type { AttributeSelection } from '../catalog/product-variant.resolver.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
-import { DiscountService } from '../discount/discount.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { CartOwner, Shopper } from './cart-owner.js';
 import {
@@ -31,7 +30,6 @@ import {
 } from './cart-warnings.js';
 import {
   CART_DISABLED_WARNING,
-  type CartDiscounts,
   toCartDto,
   toCartItemDto,
   toVariantCartItemDto,
@@ -52,7 +50,6 @@ import type {
   CartProductsResponseDto,
   SetProductQuantityResponseDto,
 } from './dto/cart-product.dto.js';
-import type { ApplyCouponRequestDto } from './dto/coupon.dto.js';
 import {
   CartLineLimitError,
   ShoppingCartRepository,
@@ -67,14 +64,13 @@ interface PricedLine {
   item: CartItemDto;
 }
 
-/** The priced lines with the discounts that priced them. */
+/** The priced lines of a cart. */
 interface PricedCart {
   lines: PricedLine[];
   /** The published products of the lines. */
   products: Product[];
   /** The variants of the variant lines. */
   variants: CatalogLine[];
-  discounts: CartDiscounts;
 }
 
 export const PRODUCT_ADDED_TO_CART_MESSAGE =
@@ -88,8 +84,6 @@ export const CART_CLEARED_MESSAGE = 'Your shopping cart is empty';
 export const CART_ITEM_NOT_FOUND_MESSAGE = 'Cart item not found';
 export const CANNOT_ADD_TO_CART_MESSAGE =
   'The product could not be added to the cart';
-export const COUPON_APPLIED_MESSAGE = 'The coupon code has been applied';
-export const COUPON_REMOVED_MESSAGE = 'The coupon code has been removed';
 const CANNOT_UPDATE_MESSAGE = 'The cart item could not be updated';
 
 /** Throws 400 in the mobile envelope with these field-level errors. */
@@ -109,38 +103,12 @@ export class ShoppingCartService {
     private readonly variants: ProductVariantResolver,
     private readonly cart: ShoppingCartRepository,
     private readonly settings: SettingsService,
-    private readonly discounts: DiscountService,
     private readonly catalog: CatalogLineRepository,
   ) {}
 
-  /** The shopper's cart, priced with their discounts against today's products. */
+  /** The shopper's cart, priced against today's products. */
   async getCart(shopper: Shopper): Promise<CartResponseDto> {
     return this.respond(await this.buildCart(shopper), '');
-  }
-
-  /**
-   * Applies a coupon code to the shopper's cart and returns the cart.
-   * @throws BadRequestException when no discount has the code, the shopper
-   *   cannot use it now, or the cart has the most codes it may have.
-   */
-  async applyCoupon(
-    shopper: Shopper,
-    request: ApplyCouponRequestDto,
-  ): Promise<CartResponseDto> {
-    await this.discounts.applyCoupon(shopper, request.Data.CouponCode);
-    return this.respond(await this.buildCart(shopper), COUPON_APPLIED_MESSAGE);
-  }
-
-  /**
-   * Removes a coupon code from the shopper's cart and returns the cart.
-   * @throws NotFoundException when the cart does not have it applied.
-   */
-  async removeCoupon(
-    shopper: Shopper,
-    couponCode: string,
-  ): Promise<CartResponseDto> {
-    await this.discounts.removeCoupon(shopper.owner, couponCode);
-    return this.respond(await this.buildCart(shopper), COUPON_REMOVED_MESSAGE);
   }
 
   /**
@@ -222,10 +190,7 @@ export class ShoppingCartService {
     );
   }
 
-  /**
-   * Empties the shopper's cart. Succeeds when it is already empty. Coupon
-   * codes stay applied.
-   */
+  /** Empties the shopper's cart. Succeeds when it is already empty. */
   async clearCart(shopper: Shopper): Promise<CartResponseDto> {
     await this.cart.deleteByOwner(shopper.owner, CART);
     return this.respond(await this.buildCart(shopper), CART_CLEARED_MESSAGE);
@@ -556,12 +521,12 @@ export class ShoppingCartService {
   }
 
   /**
-   * Every line priced with the shopper's discounts and checked against the
+   * Every line priced and checked against the
    * product as it is now. Lines are never dropped silently: one that cannot
    * be bought stays, with warnings, until the customer removes it.
    */
   private async buildCart(shopper: Shopper): Promise<CartDto> {
-    const [{ lines, products, variants, discounts }, { store, storefront }] =
+    const [{ lines, products, variants }, { store, storefront }] =
       await Promise.all([this.priceCart(shopper), this.settings.getSettings()]);
     return toCartDto(
       lines.map((line) => line.item),
@@ -580,15 +545,11 @@ export class ShoppingCartService {
             .map((variant) => variant.variantId),
         ),
       },
-      discounts,
     );
   }
 
   private async priceCart(shopper: Shopper): Promise<PricedCart> {
-    const [lines, { calculator, coupons }] = await Promise.all([
-      this.cart.findByOwner(shopper.owner, CART),
-      this.discounts.forShopper(shopper),
-    ]);
+    const lines = await this.cart.findByOwner(shopper.owner, CART);
     const products = await this.products.findPublishedByIds(
       lines.map((line) => line.productId),
     );
@@ -616,13 +577,11 @@ export class ShoppingCartService {
         item: line.variantRowId
           ? toVariantCartItemDto(line, byRowId.get(line.variantRowId), at)
           : toCartItemDto(line, product, resolution, {
-              discounts: calculator,
               otherLines: besides[index],
             }),
       })),
       products,
       variants,
-      discounts: { calculator, coupons, products },
     };
   }
 

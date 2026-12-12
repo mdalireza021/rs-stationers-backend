@@ -38,8 +38,7 @@ export function deviceIdHint(deviceId: string | null): string | null {
 /**
  * Current shopping carts and wishlists for administrators, as nopCommerce's
  * "Current shopping carts and wishlists": who has what, priced as it would be
- * now, before discounts (coupons and customer discounts depend on the
- * shopper and change at checkout).
+ * now.
  */
 @Injectable()
 export class AdminCartViewService {

@@ -9,10 +9,6 @@ import {
 } from '../../../test/fixtures/catalog.fixtures.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import { ProductRepository } from '../catalog/product.repository.js';
-import { discountOf } from '../../../test/fixtures/discount.fixtures.js';
-import { DiscountCalculator } from '../discount/discount-engine.js';
-import { DiscountType } from '../discount/discount-type.js';
-import { DiscountService } from '../discount/discount.service.js';
 import { STOREFRONT_SETTINGS } from '../settings/setting-groups.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { CartOwner, Shopper } from '../shopping-cart/cart-owner.js';
@@ -84,7 +80,6 @@ describe('WishlistService', () => {
       work(session),
     ),
   };
-  const discounts = { forShopper: vi.fn() };
   const settings = { getStorefrontSettings: vi.fn() };
 
   const add = (form: Partial<AddToCartFormDto>) =>
@@ -116,10 +111,6 @@ describe('WishlistService', () => {
     lists.countProducts.mockResolvedValue(4);
     lists.findByOwner.mockResolvedValue([xlGreen, goneLine]);
     lists.deleteLine.mockResolvedValue(true);
-    discounts.forShopper.mockResolvedValue({
-      calculator: DiscountCalculator.NONE,
-      coupons: [],
-    });
     settings.getStorefrontSettings.mockResolvedValue({
       ...STOREFRONT_SETTINGS.defaults,
     });
@@ -131,7 +122,6 @@ describe('WishlistService', () => {
         { provide: ProductRepository, useValue: products },
         { provide: ShoppingCartRepository, useValue: lists },
         { provide: ShoppingCartService, useValue: shoppingCart },
-        { provide: DiscountService, useValue: discounts },
         { provide: TransactionRunner, useValue: transactions },
         { provide: SettingsService, useValue: settings },
       ],
@@ -232,28 +222,6 @@ describe('WishlistService', () => {
           errors: ['There is no product with id 9'],
         },
       });
-    });
-  });
-
-  it("prices the wishlist with the shopper's discounts", async () => {
-    discounts.forShopper.mockResolvedValue({
-      calculator: new DiscountCalculator([
-        discountOf({
-          discountType: DiscountType.AssignedToSkus,
-          categoryIds: [],
-          productIds: [1001],
-        }),
-      ]),
-      coupons: [],
-    });
-
-    const { Data } = await service.getWishlist(shopper);
-    expect(discounts.forShopper).toHaveBeenCalledWith(shopper);
-    expect(Data.Items[0]).toMatchObject({
-      UnitPrice: 1395,
-      SubTotal: 1395,
-      Discount: 155,
-      FormattedDiscount: 'tk 155.00',
     });
   });
 

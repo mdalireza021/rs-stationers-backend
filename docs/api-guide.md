@@ -112,6 +112,18 @@ Rules that apply to both:
   4 MB. It returns a URL; put the URL on the product or category. Answers 503 until Cloudinary is
   configured.
 
+### Coupons at checkout (storefront)
+
+The apps list, apply, check and remove coupons under `/storefront` (the code is kept with the cart; see
+the [storefront guide](storefront-api/developer-guide.md#55-coupons)). `POST /checkout/summary` and `/confirm` use that code, or the `Data.CouponCode` they are sent
+(`""` for none). The summary shows the result in `SubTotalDiscount`, `Shipping`, `OrderTotal` and `Discounts`.
+Send the total as `ExpectedTotal` when confirming. A refusal has its `COUPON_*` code in `ErrorCode`
+([the codes](data-model.md#applying-a-coupon-srcmodulescoupon)); drop the code and ask for the
+summary again. Coupons need a signed-in customer, and take only new-catalog variants.
+
+Admins manage coupons under `/admin/coupons` (permission `ManageCoupons`):
+[admin-coupon-api.md](admin-coupon-api.md).
+
 ## 5. Roles and permissions
 
 `Administrators` hold every permission; `Registered` holds none. Each admin route needs one
@@ -136,7 +148,6 @@ generation). The table below is only the short map.
 | Categories, brands    | `GET\|POST /categories`, `/manufacturers`; `GET\|PUT\|DELETE .../:id`                                                                                                                                                                                            | `ManageCatalog`                | [Catalog](../README.md#catalog)                                             |
 | Pictures              | `POST /pictures`                                                                                                                                                                                                                                                 | `ManageCatalog`                | [Pictures](../README.md#pictures)                                           |
 | Customers             | `GET\|POST /customers`, `/customers/export`, `GET\|PUT\|DELETE /customers/:id`, `PUT /customers/:id/{password,roles,active}`, `POST /customers/:id/{password-recovery,unlock}`, addresses under `/customers/:id/addresses`, `GET /customers/:id/{cart,wishlist}` | `ManageCustomers`              | [Customer account](../README.md#customer-account-and-address-book)          |
-| Discounts             | `GET\|POST /discounts`, `GET\|PUT\|DELETE /discounts/:id`, `GET /discounts/:id/usage`                                                                                                                                                                            | `ManageDiscounts`              | [Discounts](../README.md#discounts-and-coupon-codes)                        |
 | Shipping              | `/shipping/methods[/:id]` (GET, POST, PUT, DELETE = archive), `.../status`, `.../charge`, `.../price-history`, `.../districts`; `GET /shipping/districts`, `DELETE /shipping/districts/:districtId` ([admin-shipping-api.md](admin-shipping-api.md))             | `ManageShipping`               | [Shipping](../README.md#shipping)                                           |
 | Districts and cities  | `/directory/districts[/:id]`, `/directory/districts/:id/cities`, `/directory/cities/:id`, `POST /directory/import`, `GET /directory/export` ([bulk upload](admin-directory-import-api.md))                                                                       | `ManageDirectory`              | [Directory](../README.md#directory)                                         |
 | Settings              | `GET\|PUT /settings`, `/settings/storefront`, `/settings/address`                                                                                                                                                                                                | `ManageSettings`               | [Roles table](../README.md#roles-permissions-and-the-admin-api)             |

@@ -9,10 +9,10 @@ business rules.
 > Status: feature-complete for a first release. Configuration, PostgreSQL connectivity, response/error
 > conventions, Swagger, a health check, customer sign-in, password change and recovery, the address
 > book, catalog browsing and search, the product details page, the shopping cart, shipping
-> charges by district and area, the wishlist, districts and cities, discounts and coupon codes, checkout with cash on
+> charges by district and area, the wishlist, districts and cities, checkout with cash on
 > delivery, order history, order emails, rate limiting, admin roles and permissions, store settings,
 > the admin activity log, picture uploads, the dashboard and reports, CSV exports, content pages (topics), the home page slider, message templates, and the catalog, customer,
-> shipping, discount, order, directory, current carts, maintenance and email admin API are in place. Online payment gateways, tax, reviews and returns are out of scope
+> shipping, order, directory, current carts, maintenance and email admin API are in place. Online payment gateways, tax, reviews and returns are out of scope
 > for now.
 
 **Documentation:** the short orientation docs are in [`docs/`](docs/README.md):
@@ -143,8 +143,7 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
 - Tables: `customers`, `counters`, `revoked_tokens`, `products`, `product_combinations`,
   `manufacturers`, `categories`, `shopping_cart_items` (cart and wishlist lines, told apart by
   `shopping_cart_type`), `districts`, `cities`, `settings`, `shipping_methods`, `district_shipping_methods`, `shipping_price_history`,
-  `orders`, `discounts`, `discount_usage_history`, `cart_states` (the coupon codes applied to each
-  cart), `queued_emails` (the email outbox), `rate_limits` (request counts), `activity_log` (admin
+  `orders`, `cart_states`, `queued_emails` (the email outbox), `rate_limits` (request counts), `activity_log` (admin
   changes), `topics` (content pages), `home_sliders` (the home page slides), `message_templates`
   (how the store's emails are worded), `mobile_devices` and `firebase_service_account`.
 - PostgreSQL has no time-to-live indexes: a daily Vercel cron (`/api/v1/internal/jobs/purge-expired`,
@@ -153,8 +152,7 @@ Connection behaviour ([`src/database/database.module.ts`](src/database/database.
   through `IdSequenceService` ([`src/database/id-sequence.service.ts`](src/database/id-sequence.service.ts)).
 - Load sample data for development with `npm run build && npm run db:seed`: two brands, categories
   1-4 (Footwear, and Stationery with Notebooks and Erasers), products 1001-1003, shipping methods
-  1-2 (Standard: 60 in Dhaka, 120 elsewhere; Express: 150, Dhaka only), and discounts 1-3 (10% off
-  notebooks; coupon codes `WELCOME100` and `FREESHIP`), see
+  1-2 (Standard: 60 in Dhaka, 120 elsewhere; Express: 150, Dhaka only), see
   [`src/scripts/seed-products.ts`](src/scripts/seed-products.ts). It is safe to re-run, moves the id
   sequences past the sample ids so admin-created items never collide with them. It refuses:
   - a database that has orders, always (it is a live store);
@@ -223,10 +221,9 @@ Unknown properties are rejected with 400. Note that `@IsOptional()` also lets `n
 ### Dates
 
 The store keeps Dhaka time (UTC+06:00, no daylight saving time). Date filters and date ranges
-(`createdFrom`/`createdTo` on the admin order list and activity log, a discount's
-`startDate`/`endDate`) take a date and time with its offset (`2026-12-31T10:00:00+06:00`) or a date
-alone (`2026-12-31`). A date alone is that whole day in Dhaka: a "from" or start date begins at
-00:00:00.000, a "to" or end date ends at 23:59:59.999, so `createdTo=2026-12-31` includes the
+(`createdFrom`/`createdTo` on the admin order list and activity log) take a date and time with its offset (`2026-12-31T10:00:00+06:00`) or a date
+alone (`2026-12-31`). A date alone is that whole day in Dhaka: a "from" date begins at
+00:00:00.000, a "to" date ends at 23:59:59.999, so `createdTo=2026-12-31` includes the
 orders of the 31st. A day that does not exist (`2026-02-30`) is a 400. In a DTO, use
 `@DayBoundaryDate('start' | 'end')` (`src/common/utils/day-boundary.util.ts`) with `@IsDate()`.
 Dates in responses are UTC (`...Z`).
@@ -351,9 +348,6 @@ Clients send these headers on every request:
 | `POST /api/v1/admin/orders/:orderId/notes`                                                                                | `ManageOrders`                 | Add a note (`{ "note": "...", "displayToCustomer": true }`, at most 2,000 characters); an order keeps at most 100 notes (409 after that)                                                                                                                                                               |
 | `PUT /api/v1/admin/orders/:orderId/items`                                                                                 | `ManageOrders`                 | Edit the items of an unshipped, unpaid order (see _Editing orders_)                                                                                                                                                                                                                                    |
 | `PUT /api/v1/admin/orders/:orderId/addresses`                                                                             | `ManageOrders`                 | Replace its delivery or billing address, or both                                                                                                                                                                                                                                                       |
-| `GET\|POST /api/v1/admin/discounts`                                                                                       | `ManageDiscounts`              | Page of discounts, newest first, with `timesUsed`; `discountType`, `active`, `q` (name or coupon code) / create one                                                                                                                                                                                    |
-| `GET\|PUT\|DELETE /api/v1/admin/discounts/:discountId`                                                                    | `ManageDiscounts`              | Get, replace or delete a discount (see _Discounts and coupon codes_)                                                                                                                                                                                                                                   |
-| `GET /api/v1/admin/discounts/:discountId/usage`                                                                           | `ManageDiscounts`              | Page of the orders that used the discount, newest first, with what it took off each                                                                                                                                                                                                                    |
 | `GET /api/v1/admin/emails`                                                                                                | `ManageMessageQueue`           | Page of the email outbox, newest first, without bodies; `status` (`Queued`, `Sent`, `Failed`), `orderId`, `q` (recipient or subject)                                                                                                                                                                   |
 | `GET /api/v1/admin/emails/:queuedEmailId`                                                                                 | `ManageMessageQueue`           | One email with its HTML and text                                                                                                                                                                                                                                                                       |
 | `POST /api/v1/admin/emails/:queuedEmailId/requeue`                                                                        | `ManageMessageQueue`           | Send it again: queues a copy, due now; the original keeps its history                                                                                                                                                                                                                                  |
@@ -428,7 +422,7 @@ Customer admin rules:
   administrator cannot be deleted, nor yourself), one write moves the email and phone to
   `deletedEmail` / `deletedPhone` (a new account may use them), drops the password, any recovery
   link and the address book, deactivates the account and raises its token version. The cart,
-  wishlist and coupon codes go afterwards, best effort. Orders keep their copy of the customer's
+  wishlist and cart state go afterwards, best effort. Orders keep their copy of the customer's
   details. A deleted customer answers 409 to every change, and leaves the list unless it asks for
   `deleted=true`.
 - `password-recovery` sends the storefront's link (valid an hour) and shares the storefront's limit
@@ -498,8 +492,7 @@ countries and states:
 entry per customer or guest, most recently changed first, with the 50 lines changed last. It runs
 one grouped query that uses the `(shopping_cart_type, updated_at)` index.
 
-- Lines are priced at today's prices before discounts (coupons and customer discounts depend on
-  the shopper and are worked out at checkout); a line that cannot be bought now has a null price
+- Lines are priced at today's prices; a line that cannot be bought now has a null price
   and warnings saying why, and counts 0 in the list's `subTotal`.
 - A guest's `deviceId` opens their cart, so lists show only `deviceIdHint` (`gues…3456`).
 - `GET /admin/customers/:customerId/cart` and `/wishlist` show one customer's list
@@ -507,8 +500,7 @@ one grouped query that uses the `(shopping_cart_type, updated_at)` index.
 
 `/api/v1/admin/maintenance` (`ManageMaintenance`):
 
-- `delete-guest-carts` deletes guests' lines not changed for `olderThanDays`, and with carts their
-  applied coupon codes. Guest lists expire on their own 30 days after their last change (a TTL
+- `delete-guest-carts` deletes guests' lines not changed for `olderThanDays`, and with carts their stored cart states. Guest lists expire on their own 30 days after their last change (a TTL
   index on `expiresAt`, pushed back on every change); this frees the space sooner. Customers' lists
   are never touched.
 - `system-info` shows versions, the instance's uptime and memory, the server time in UTC and in
@@ -720,17 +712,15 @@ and products appear.
 Mobile app routes in the `Data` / `Message` / `ErrorList` envelope. Guests and signed-in customers
 can call them (`deviceId` required, `Token` optional).
 
-| Route                                             | Purpose                                                                                                                                   |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/product/:productId`                  | The product page, priced for the pre-selected attribute values                                                                            |
-| `POST /api/v1/product/:productId/attributechange` | Price, old price, discount, SKU, stock and picture for the selected values (may be partial)                                               |
-| `POST /api/v1/shoppingcart/items`                 | Adds the product with its selected values to the cart                                                                                     |
-| `GET /api/v1/shoppingcart`                        | The cart: lines priced at today's prices less discounts, subtotal, subtotal discount, applied coupon codes, warnings, `IsCheckoutAllowed` |
-| `PUT /api/v1/shoppingcart/items/:itemId`          | Sets a line's quantity (`{ "Data": { "Quantity": 3 } }`) and returns the cart                                                             |
-| `DELETE /api/v1/shoppingcart/items/:itemId`       | Removes a line and returns the cart                                                                                                       |
-| `DELETE /api/v1/shoppingcart`                     | Empties the cart                                                                                                                          |
-| `POST /api/v1/shoppingcart/applycoupon`           | Applies a coupon code (`{ "Data": { "CouponCode": "WELCOME100" } }`) and returns the cart                                                 |
-| `DELETE /api/v1/shoppingcart/coupon/:couponCode`  | Removes an applied coupon code and returns the cart                                                                                       |
+| Route                                             | Purpose                                                                                     |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET /api/v1/product/:productId`                  | The product page, priced for the pre-selected attribute values                              |
+| `POST /api/v1/product/:productId/attributechange` | Price, old price, discount, SKU, stock and picture for the selected values (may be partial) |
+| `POST /api/v1/shoppingcart/items`                 | Adds the product with its selected values to the cart                                       |
+| `GET /api/v1/shoppingcart`                        | The cart: lines priced at today's prices, subtotal, warnings, `IsCheckoutAllowed`           |
+| `PUT /api/v1/shoppingcart/items/:itemId`          | Sets a line's quantity (`{ "Data": { "Quantity": 3 } }`) and returns the cart               |
+| `DELETE /api/v1/shoppingcart/items/:itemId`       | Removes a line and returns the cart                                                         |
+| `DELETE /api/v1/shoppingcart`                     | Empties the cart                                                                            |
 
 - Attributes are sent as `{ "AttributeId": 1, "ValueIds": [12] }`; only `Checkboxes` attributes take
   several values.
@@ -779,57 +769,12 @@ guest's belongs to the `deviceId` (and expires 30 days after its last change, li
 - The product page's `IsInWishlist` is true when the caller's wishlist has the product with any
   values.
 
-### Discounts and coupon codes
+### Discounts and coupons
 
-Discounts (`discounts`) follow nopCommerce's. Each has a type, which says what it reduces:
-
-| Type                                                                | Reduces                                                                                                                                       |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AssignedToSkus`, `AssignedToCategories`, `AssignedToManufacturers` | The unit price of the products it targets (`productIds`, `categoryIds`, `manufacturerIds`; a category's own products, not its subcategories') |
-| `AssignedToOrderSubTotal`                                           | The subtotal                                                                                                                                  |
-| `AssignedToShipping`                                                | The shipping charge                                                                                                                           |
-| `AssignedToOrderTotal`                                              | The order total                                                                                                                               |
-
-- **Amount:** a percentage (`usePercentage`, `discountPercentage`, at most `maximumDiscountAmount`)
-  or a fixed `discountAmount`, never more than what it reduces.
-- **Who and when:** `active`, `startDate` and `endDate` (a date alone starts at midnight or ends at
-  the day's last moment, in Dhaka time; see _Dates_); `customerRoles` (signed-in customers with
-  one of the roles; empty for everyone); `minimumSubTotal` (the subtotal after product discounts,
-  and for shipping and order total discounts after subtotal discounts too; not for product
-  discounts).
-- **Coupon codes:** a discount with `requiresCouponCode` applies only to carts its `couponCode` was
-  applied to (`POST /api/v1/shoppingcart/applycoupon`). Codes are 1 to 50 letters, digits, `-` or `_`,
-  unique and not case-sensitive; a cart has at most 5. Applying refuses a code that does not exist
-  or that the shopper cannot use now, but not a cart below the minimum subtotal: the cart's
-  `AppliedCoupons` then says how much more to add. A code that does not exist, is inactive, has not
-  started or has expired gets the same `<CODE>: The coupon code is not valid`, so trying codes does
-  not reveal one before its sale starts; a code the shopper could use if signed in, with another
-  account, or before it was used up, says so. A guest's codes expire with their cart and move to
-  the account on sign-in, like the cart. Placing an order forgets the codes it used.
-- **Limits:** `Unlimited`, `NTimesOnly` (`limitationTimes` orders in all) or `NTimesPerCustomer`
-  (`limitationTimes` orders per signed-in customer; guests cannot use it). Uses are counted when the
-  order is placed, in its transaction: an order that would go over the limit is a 409 and nothing is
-  ordered. Cancelling or returning an order gives its uses back, once: each usage row records
-  whether it took a use (`counted`), so a limit added or removed after the order does not make the
-  count drift.
-- **Best discount:** at each level (each product's unit price, then the subtotal, shipping and the
-  total) the shopper gets the single best discount, or the sum of the `isCumulative` ones if that is
-  more.
-- Product pages, the cart, the wishlist and checkout price with every discount the shopper gets.
-  Category, brand, search and featured product lists show only the discounts anyone gets (no coupon
-  code or role), with the price before discounts as the old price; their price filters and sorting
-  use the price before discounts.
-- Orders keep each discount's name, coupon code and amount (`Discounts`), so they read the same after
-  the discount changes or is deleted. `discount_usage_history` lists the orders that used each
-  discount.
-- Discounts are read from PostgreSQL on every request (no in-memory cache), so an administrator's change
-  applies at once. Admin rules: a percentage needs `discountPercentage` above 0 and a fixed discount
-  `discountAmount` above 0; `maximumDiscountAmount` only with a percentage; `startDate` not after
-  `endDate`; `couponCode` exactly when `requiresCouponCode`; a product discount needs its own target
-  list naming products, categories or brands that exist, and no other; known roles only. A coupon
-  code another discount has is a 409.
-- Deleting a product, category or brand takes it off every discount's target list. A discount saved
-  before that, which still names a deleted one, saves without it; naming a deleted one anew is a 400.
+Signed-in customers can send a coupon code at checkout (`CouponCode`); the order keeps a copy of it,
+and paying or cancelling the order spends or frees the use ([data model](docs/data-model.md#coupons)).
+Admins create and manage them under `/api/v1/admin/coupons` (permission `ManageCoupons`;
+[admin app guide](docs/admin-coupon-api.md)).
 
 ### Shipping
 
@@ -841,9 +786,7 @@ chooses a method. API details: [admin](docs/admin-shipping-api.md),
 - A district with no method, or with an inactive one, cannot check out.
 - A charge change keeps the old charge in `shipping_price_history` and raises `priceVersion`.
 - A method is archived, never deleted, and only once it has no districts.
-- Shipping is free when every product in the cart ships free (`isFreeShipping`), or when the subtotal
-  after discounts reaches the `freeShippingOverAmount` store setting (off while null). Shipping
-  discounts come off the charge.
+- Shipping is free when every product in the cart ships free (`isFreeShipping`), or when the subtotal reaches the `freeShippingOverAmount` store setting (off while null).
 - Checkout gives a signed quote, valid 15 minutes, that confirm requires. A changed charge or method
   is a 409, and the order is checked again inside its transaction.
 - Orders keep their own method name, charge, price version and address.
@@ -856,7 +799,7 @@ and nothing is kept between the summary and the order.
 | Route                                                | Purpose                                                                                                                               |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /api/v1/checkout/shipping-quote`               | The delivery charge of an address, with a quote                                                                                       |
-| `POST /api/v1/checkout/summary`                      | Price the caller's cart for the form: lines, addresses, shipping, payment fee, discounts and total. Changes nothing                   |
+| `POST /api/v1/checkout/summary`                      | Price the caller's cart for the form: lines, addresses, shipping, payment fee and total. Changes nothing                              |
 | `POST /api/v1/checkout/confirm`                      | Place the order (same body, plus the `Idempotency-Key` header); returns the order                                                     |
 | `GET /api/v1/order/history?PageNumber=1&PageSize=10` | The customer's orders, newest first                                                                                                   |
 | `GET /api/v1/order/:orderId`                         | One of the customer's orders, with the notes the store wrote for them                                                                 |
@@ -898,29 +841,27 @@ The body of both checkout routes:
   when the customer changes the form. Orders placed before this was kept match any body. 8 to 100
   letters, digits, `-`, `_`, `:` or `.`.
 - **ExpectedTotal** (optional): the `OrderTotal` the customer saw. When the total is different now
-  (a price, discount or shipping charge changed), confirm places nothing and answers 409 with the new
+  (a price or shipping charge changed), confirm places nothing and answers 409 with the new
   summary in `Data`; show it and confirm again with its total.
 - `CustomerNote` is at most 1,000 characters.
-- Totals: `SubTotal` (the lines after product discounts) − `SubTotalDiscount` + `Shipping` (after
-  shipping discounts) + `PaymentMethodAdditionalFee` − `Discount` (order total discounts) =
-  `OrderTotal`. `Discounts` lists each discount and what it took off.
+- Totals: `SubTotal` − `SubTotalDiscount` + `Shipping` + `PaymentMethodAdditionalFee` − `Discount` =
+  `OrderTotal`. With no discount system, `SubTotalDiscount` and `Discount` are 0 and `Discounts` is
+  empty.
 - Placing an order is one PostgreSQL transaction: each line's stock is taken (a 409 names a product that
-  sold out meanwhile), the checked-out cart lines are removed (a 409 if the cart changed during
-  checkout), the discount uses are counted (a 409 names a discount used up meanwhile), the coupon
-  codes are forgotten, and the order is saved with every price, name, SKU, value, discount and
-  address as they were. Order numbers look like `RS-000123`.
+  sold out meanwhile), the checked-out cart lines are removed (a 409 if the cart changed during checkout), and the order is saved with every price, name, SKU, value and address as they
+  were. Order numbers look like `RS-000123`.
 
 Orders follow nopCommerce's three statuses. An administrator moves them on:
 
-| Action     | From                                    | Result                                                                                                         |
-| ---------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `confirm`  | Pending                                 | Confirmed, `confirmedAt` set; the customer can no longer cancel                                                |
-| `process`  | Confirmed                               | Processing, `processingAt` set                                                                                 |
-| `ship`     | Processing, not yet shipped             | Shipped                                                                                                        |
-| `deliver`  | Shipped                                 | Delivered; cash on delivery is Paid too                                                                        |
-| `markpaid` | Payment pending                         | Paid (e.g. paid in advance)                                                                                    |
-| `cancel`   | Not shipped and not paid                | Cancelled, payment Voided, stock and discount uses put back                                                    |
-| `return`   | Shipped, not delivered, payment pending | The customer refused the parcel: Cancelled, payment Voided, `returnedAt` set, stock and discount uses put back |
+| Action     | From                                    | Result                                                                                       |
+| ---------- | --------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `confirm`  | Pending                                 | Confirmed, `confirmedAt` set; the customer can no longer cancel                              |
+| `process`  | Confirmed                               | Processing, `processingAt` set                                                               |
+| `ship`     | Processing, not yet shipped             | Shipped                                                                                      |
+| `deliver`  | Shipped                                 | Delivered; cash on delivery is Paid too                                                      |
+| `markpaid` | Payment pending                         | Paid (e.g. paid in advance)                                                                  |
+| `cancel`   | Not shipped and not paid                | Cancelled, payment Voided, stock put back                                                    |
+| `return`   | Shipped, not delivered, payment pending | The customer refused the parcel: Cancelled, payment Voided, `returnedAt` set, stock put back |
 
 A delivered and paid order is Complete. Complete and cancelled orders do not change. Every change is
 noted in the order's history; customers see only notes written with `displayToCustomer`. Changes are
@@ -960,9 +901,8 @@ Pending, Confirmed or Processing, not shipped and not paid (`editable` on the ad
   someone changed since is refused (409) and changes nothing.
 - `items` lists every line the order keeps or gets. A line with the product and attribute values of
   an item keeps that item at the new quantity, with its unit price and discount per unit; items left
-  out are removed. Other lines are new: priced now with the customer's product discounts (coupon
-  codes, and discounts limited to a number of uses, do not apply, since an edit records no use).
-  `unitPrice` sets a line's price after discounts instead; the line then has no discount.
+  out are removed. Other lines are new: priced now.
+  `unitPrice` sets a line's price instead; the line then has no discount.
 - The subtotal and order discounts the order was placed with are kept, never more than what they
   come off; the payment fee is kept. Shipping stays as it is unless `recalculateShipping` (the
   method of the address's district, priced now) or `orderShipping` (an amount) says
@@ -972,8 +912,7 @@ Pending, Confirmed or Processing, not shipped and not paid (`editable` on the ad
 - `PUT .../addresses` takes `shippingAddress`, `billingAddress` or both, with the address book's
   rules, and the same `updatedAt`, shipping and note fields.
 - A note says what changed, followed by the administrator's `note` (shown to the customer with
-  `displayNoteToCustomer`). The customer is not emailed. The order's `discounts` and the discount
-  usage history keep their placed values.
+  `displayNoteToCustomer`). The customer is not emailed. The order's `discounts` keep their placed values.
 
 ### Email
 
@@ -1033,7 +972,6 @@ limit; records expire by themselves.
 | `POST /customer/passwordrecovery`                 | 5 in 15 minutes per IP address                                                                                    |
 | `POST /customer/passwordrecovery/{check,confirm}` | 10 in 15 minutes per IP address, each                                                                             |
 | `POST /customer/changepassword`                   | 10 in 15 minutes per customer                                                                                     |
-| `POST /shoppingcart/applycoupon`                  | 10 a minute per customer, or per IP address for guests                                                            |
 | `POST /checkout/confirm`                          | 10 a minute per customer                                                                                          |
 
 Past the limit, the route answers 429 with a `Retry-After` header (seconds) until the window ends.
@@ -1124,7 +1062,6 @@ src/
 │   ├── catalog/                # /api/v1/catalog/*, /api/v1/admin/{categories,manufacturers,products}; products, manufacturers, categories collections; price/stock resolver
 │   ├── customer/               # /api/v1/customer/{login,register,info,changepassword,passwordrecovery,logout,addresses} (mobile app, legacy envelope), /api/v1/admin/customers; customers collection
 │   ├── directory/              # /api/v1/directory/{districts[/:districtId/cities],addressform}, /api/v1/district/getareasbydistrictid; districts + cities collections
-│   ├── discount/               # /api/v1/admin/discounts; discounts, discount_usage_history and cart_states collections; discount engine (best discount per level) and coupon codes
 │   ├── email/                  # Email outbox (queued_emails), SMTP sender, the send-emails job, /api/v1/admin/emails; message templates (templates/, message_templates), /api/v1/admin/message-templates
 │   ├── health/                 # GET /api/v1/health
 │   ├── home/                   # GET /api/v1/home/{applandingsettings,featuredproducts,sliders} (mobile app, legacy envelope); /api/v1/admin/home-sliders
@@ -1138,7 +1075,7 @@ src/
 │   ├── shipping/               # /api/v1/admin/shipping; methods, district mappings, price history, ShippingResolverService
 │   ├── pricing/                # Order totals (line and order subtotals) shared by cart and checkout
 │   ├── rate-limit/             # @RateLimit() policies, RateLimitGuard and its PostgreSQL storage (rate_limits)
-│   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]], /api/v1/shoppingcart/{applycoupon,coupon/:couponCode}, /api/v1/admin/shopping-carts, /api/v1/admin/customers/:id/{cart,wishlist}; shopping_cart_items collection (carts and wishlists)
+│   ├── shopping-cart/          # /api/v1/shoppingcart[/items[/:itemId]],  /api/v1/admin/shopping-carts, /api/v1/admin/customers/:id/{cart,wishlist}; shopping_cart_items collection (carts and wishlists)
 │   ├── maintenance/            # /api/v1/admin/maintenance/{delete-guest-carts,system-info}
 │   ├── report/                 # /api/v1/admin/reports/*: the dashboard and reports (aggregations over orders, customers and products)
 │   ├── topic/                  # /api/v1/topics/*, /api/v1/admin/topics: content pages; topics collection; default system topics
@@ -1147,7 +1084,7 @@ src/
     └── constants/              # App-wide constants (messages, Swagger tags, the store currency)
 test/
 ├── app.e2e-spec.ts             # HTTP-level tests with a in-process PostgreSQL (PGlite)
-├── fixtures/                   # Products, discounts and orders as stored, shared by the tests; fakes/ holds e2e fakes
+├── fixtures/                   # Products and orders as stored, shared by the tests; fakes/ holds e2e fakes
 └── integration/                # *.int-spec.ts: the real app against a real PostgreSQL server
 ```
 
@@ -1288,7 +1225,7 @@ storage are replaced by in-memory fakes too.
 
 The integration suite (`test/integration/`) runs the real `AppModule` against a real PostgreSQL, for
 what fakes cannot show: transactions, unique indexes, and requests that race (checkouts
-for the last items, a repeated `Idempotency-Key` with the same or another body, a limited coupon, a guest cart merged by two sign-ins, a wishlist line moved twice, overlapping email runs, wrong
+for the last items, a repeated `Idempotency-Key` with the same or another body, a guest cart merged by two sign-ins, a wishlist line moved twice, overlapping email runs, wrong
 passwords sent at once, two administrators demoting each other, an email run whose claim ran out).
 It also checks with `EXPLAIN` that customer email and phone lookups use
 their partial indexes and that order lists sort from an index. Only the SMTP sender is replaced,

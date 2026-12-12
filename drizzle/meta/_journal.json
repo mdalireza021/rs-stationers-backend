@@ -113,6 +113,41 @@
       "when": 1796920117636,
       "tag": "0015_cart_variants",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797002871184,
+      "tag": "0016_remove_discounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797004965302,
+      "tag": "0017_coupons",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797004966853,
+      "tag": "0018_coupon_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797008095294,
+      "tag": "0019_order_coupon",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797010241924,
+      "tag": "0020_storefront_coupons",
+      "breakpoints": true
     }
   ]
 }

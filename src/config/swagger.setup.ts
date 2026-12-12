@@ -67,7 +67,7 @@ export function setupSwagger(app: INestApplication, path: string): void {
   );
   builder.addTag(
     API_TAGS.SHOPPING_CART,
-    'Shopping cart of a customer or guest: coupon codes',
+    'Shopping cart of a customer or guest',
   );
   builder.addTag(
     API_TAGS.WISHLIST,
@@ -151,10 +151,6 @@ export function setupSwagger(app: INestApplication, path: string): void {
     'Orders: find them, process, ship, deliver, mark paid, cancel and add notes. Requires the ManageOrders permission.',
   );
   builder.addTag(
-    API_TAGS.ADMIN_DISCOUNTS,
-    'Discounts and coupon codes, and the orders that used them. Requires the ManageDiscounts permission.',
-  );
-  builder.addTag(
     API_TAGS.ADMIN_SETTINGS,
     'Store settings. Requires the ManageSettings permission.',
   );
@@ -201,6 +197,10 @@ export function setupSwagger(app: INestApplication, path: string): void {
   builder.addTag(
     API_TAGS.ADMIN_MOBILE_API,
     "The mobile app's configuration (ManageMobileApiConfiguration), registered devices (ManageMobileDevices) and the Firebase service account (ManageFirebaseServiceAccount).",
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_COUPONS,
+    'Discount coupons: create, change, switch on and off, archive, and see their use. Requires the ManageCoupons permission.',
   );
   builder.addTag(
     API_TAGS.ADMIN_PUSH,

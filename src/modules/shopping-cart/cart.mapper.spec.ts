@@ -1,18 +1,10 @@
 import { notebook, sneaker } from '../../../test/fixtures/catalog.fixtures.js';
-import {
-  discountOf,
-  welcomeCoupon,
-} from '../../../test/fixtures/discount.fixtures.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
 import type { Product } from '../catalog/schemas/product.schema.js';
-import { DiscountCalculator } from '../discount/discount-engine.js';
-import { DiscountType } from '../discount/discount-type.js';
 import {
   attributeInfo,
   CART_DISABLED_WARNING,
   type CartContext,
-  COUPON_DISCOUNTS_NOTHING,
-  toAppliedCouponDto,
   toCartDto,
   toCartItemDto,
 } from './cart.mapper.js';
@@ -114,8 +106,6 @@ describe('toCartItemDto', () => {
       FormattedUnitPrice: 'tk 1,350.00',
       SubTotal: 4050,
       FormattedSubTotal: 'tk 4,050.00',
-      Discount: 0,
-      FormattedDiscount: null,
       Quantity: 3,
       OrderMinimumQuantity: 1,
       OrderMaximumQuantity: 10,
@@ -147,8 +137,6 @@ describe('toCartItemDto', () => {
       FormattedUnitPrice: null,
       SubTotal: null,
       FormattedSubTotal: null,
-      Discount: 0,
-      FormattedDiscount: null,
       Quantity: 2,
       OrderMinimumQuantity: null,
       OrderMaximumQuantity: null,
@@ -184,9 +172,6 @@ describe('toCartDto', () => {
       Items: [sneakers, book],
       SubTotal: 4290,
       FormattedSubTotal: 'tk 4,290.00',
-      SubTotalDiscount: 0,
-      FormattedSubTotalDiscount: null,
-      AppliedCoupons: [],
       ...noOffers,
       TotalBeforeShipping: 4290,
       FormattedTotalBeforeShipping: 'tk 4,290.00',
@@ -226,9 +211,6 @@ describe('toCartDto', () => {
         Items: [],
         SubTotal: 0,
         FormattedSubTotal: 'tk 0.00',
-        SubTotalDiscount: 0,
-        FormattedSubTotalDiscount: null,
-        AppliedCoupons: [],
         ...noOffers,
         OrderMinimumSubTotal: 500,
         FormattedOrderMinimumSubTotal: 'tk 500.00',
@@ -304,166 +286,9 @@ describe('toCartDto: minimum order and free delivery', () => {
     });
   });
 
-  it('counts the subtotal discount against free delivery, not the minimum', () => {
-    const calculator = new DiscountCalculator([
-      discountOf({
-        discountType: DiscountType.AssignedToOrderSubTotal,
-        requiresCouponCode: false,
-      }),
-    ]);
-
-    expect(
-      toCartDto(
-        [book],
-        { ...open, orderMinimumSubtotal: 240, freeShippingOverAmount: 240 },
-        { calculator, coupons: [], products: [] },
-      ),
-    ).toMatchObject({
-      TotalBeforeShipping: 216,
-      AmountToOrderMinimum: 0,
-      AmountToFreeShipping: 24,
-      IsFreeShipping: false,
-    });
-  });
-
   it('promises an empty cart nothing', () => {
     expect(
       toCartDto([], { ...open, freeShippingOverAmount: 1000 }),
     ).toMatchObject({ AmountToFreeShipping: 1000, IsFreeShipping: false });
-  });
-});
-
-describe('discounts in the cart', () => {
-  const tenPercentNotebooks = discountOf({ categoryIds: [4] });
-  const calculator = new DiscountCalculator([
-    tenPercentNotebooks,
-    welcomeCoupon(),
-  ]);
-
-  it("takes the product's discount off its unit price", () => {
-    const item = toCartItemDto(
-      notebooks,
-      notebook(),
-      resolver.resolve(notebook(), notebooks.attributes),
-      { discounts: calculator },
-    );
-    expect(item).toMatchObject({
-      UnitPrice: 108,
-      FormattedUnitPrice: 'tk 108.00',
-      SubTotal: 216,
-      Discount: 24,
-      FormattedDiscount: 'tk 24.00',
-    });
-  });
-
-  it('takes the subtotal discount and lists the coupon codes', () => {
-    const item = toCartItemDto(
-      { ...largeRedGiftWrapped, quantity: 1 },
-      sneaker(),
-      resolver.resolve(sneaker(), largeRedGiftWrapped.attributes),
-    );
-    const coupon = {
-      couponCode: 'WELCOME100',
-      discount: welcomeCoupon(),
-      problem: null,
-    };
-    expect(
-      toCartDto([item], open, {
-        calculator,
-        coupons: [coupon],
-        products: [sneaker()],
-      }),
-    ).toMatchObject({
-      SubTotal: 1350,
-      SubTotalDiscount: 100,
-      FormattedSubTotalDiscount: 'tk 100.00',
-      AppliedCoupons: [
-        {
-          CouponCode: 'WELCOME100',
-          DiscountName: 'Welcome tk 100 off',
-          IsValid: true,
-          Message: null,
-        },
-      ],
-      IsCheckoutAllowed: true,
-    });
-  });
-
-  it('says why a coupon code does not count', () => {
-    const coupon = {
-      couponCode: 'WELCOME100',
-      discount: welcomeCoupon(),
-      problem: null,
-    };
-    expect(toAppliedCouponDto(coupon, 850, [])).toEqual({
-      CouponCode: 'WELCOME100',
-      DiscountName: 'Welcome tk 100 off',
-      IsValid: false,
-      Message: 'Add tk 150.00 more to your cart to use this discount',
-    });
-    expect(
-      toAppliedCouponDto(
-        { ...coupon, problem: 'The discount has expired' },
-        2000,
-        [],
-      ),
-    ).toMatchObject({ IsValid: false, Message: 'The discount has expired' });
-    expect(
-      toAppliedCouponDto(
-        { couponCode: 'GONE', discount: null, problem: 'Gone' },
-        2000,
-        [],
-      ),
-    ).toEqual({
-      CouponCode: 'GONE',
-      DiscountName: null,
-      IsValid: false,
-      Message: 'Gone',
-    });
-
-    const notebookCoupon = {
-      couponCode: 'BOOKS',
-      discount: discountOf({ categoryIds: [4], couponCode: 'BOOKS' }),
-      problem: null,
-    };
-    expect(toAppliedCouponDto(notebookCoupon, 2000, [sneaker()])).toEqual({
-      CouponCode: 'BOOKS',
-      DiscountName: '10% off notebooks',
-      IsValid: true,
-      Message: COUPON_DISCOUNTS_NOTHING,
-    });
-    expect(
-      toAppliedCouponDto(notebookCoupon, 2000, [notebook()]).Message,
-    ).toBeNull();
-  });
-
-  it("measures a shipping or total coupon's minimum after the subtotal discount", () => {
-    const freeShipping = {
-      couponCode: 'FREESHIP',
-      discount: discountOf({
-        discountType: DiscountType.AssignedToShipping,
-        couponCode: 'FREESHIP',
-        minimumSubTotal: 1000,
-      }),
-      problem: null,
-    };
-    // tk 1,050 less tk 100 off the subtotal is tk 950.
-    expect(toAppliedCouponDto(freeShipping, 1050, [], 100)).toMatchObject({
-      IsValid: false,
-      Message: 'Add tk 50.00 more to your cart to use this discount',
-    });
-    // A subtotal coupon's own minimum is measured before it.
-    expect(
-      toAppliedCouponDto(
-        {
-          couponCode: 'WELCOME100',
-          discount: welcomeCoupon(),
-          problem: null,
-        },
-        1050,
-        [],
-        100,
-      ).IsValid,
-    ).toBe(true);
   });
 });
