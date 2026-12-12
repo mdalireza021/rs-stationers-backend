@@ -148,6 +148,13 @@
       "when": 1797010241924,
       "tag": "0020_storefront_coupons",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797089998858,
+      "tag": "0021_widget_zones",
+      "breakpoints": true
     }
   ]
 }
