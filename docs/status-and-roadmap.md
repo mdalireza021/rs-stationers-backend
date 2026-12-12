@@ -16,6 +16,10 @@ update it when something here changes. Last verified against commit `3be726a` (2
 - Push notifications (Android, FCM): order updates, admin campaigns (all devices, one device, one
   customer), campaign templates, editable order wording, an on/off setting, history
   ([admin guide](admin-push-notifications-api.md)). Live since 2026-12-09; off until an admin turns it on.
+- Widget zones: shop-owner hand-picked, ordered product lists (Featured, Trending, Special offers...),
+  15 admin routes under `/admin/widget-zones` and customer routes under `/storefront/widget-zones`. Live since
+  2026-12-12 ([admin guide](WIDGET_ZONE_ADMIN_API_DOCUMENTATION.md)). No zones exist until an admin creates them or runs
+  `npm run db:seed:widget-zones`.
 - Roles and permissions, rate limiting, activity log, email outbox and retry job.
 - Test suites (unit, e2e, integration) and CI.
 - **Deployed:** https://rs-stationers-api.vercel.app on Vercel with PostgreSQL on Neon, Swagger public
