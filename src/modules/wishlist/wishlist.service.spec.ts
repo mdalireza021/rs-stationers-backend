@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Transaction } from '../../database/transaction-runner.js';
@@ -254,7 +255,7 @@ describe('WishlistService', () => {
         TotalWishlistProducts: 3,
         TotalShoppingCartProducts: 4,
       },
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
     });
   });
 
@@ -376,7 +377,11 @@ describe('WishlistService', () => {
   });
 
   describe('moveFromCart', () => {
-    const emptyCart = { Data: { Items: [] }, Message: '', ErrorList: [''] };
+    const emptyCart = {
+      Data: { Items: [] },
+      Message: DEFAULT_SUCCESS_MESSAGE,
+      ErrorList: [''],
+    };
 
     beforeEach(() => {
       lists.findLine.mockResolvedValue(xlGreen);

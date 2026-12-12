@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import {
   BadRequestException,
   Injectable,
@@ -108,7 +109,7 @@ export class ShoppingCartService {
 
   /** The shopper's cart, priced against today's products. */
   async getCart(shopper: Shopper): Promise<CartResponseDto> {
-    return this.respond(await this.buildCart(shopper), '');
+    return this.respond(await this.buildCart(shopper), DEFAULT_SUCCESS_MESSAGE);
   }
 
   /**
@@ -230,7 +231,7 @@ export class ShoppingCartService {
           0,
         ),
       },
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }

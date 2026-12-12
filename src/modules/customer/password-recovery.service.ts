@@ -4,7 +4,10 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
+import {
+  DEFAULT_SUCCESS_MESSAGE,
+  VALIDATION_ERROR_MESSAGE,
+} from '../../shared/constants/app.constants.js';
 import { EmailOutbox } from '../email/email-outbox.service.js';
 import { DeviceAssociationService } from '../mobile-api/device-association.service.js';
 import {
@@ -135,7 +138,7 @@ export class PasswordRecoveryService {
     const customer = await this.findByToken(token, now);
     return {
       Data: { Email: customer.email ?? '' },
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }

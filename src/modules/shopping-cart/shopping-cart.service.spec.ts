@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Transaction } from '../../database/transaction-runner.js';
@@ -380,7 +381,7 @@ describe('ShoppingCartService', () => {
 
       expect(cart.findByOwner).toHaveBeenCalledWith(guest, CART);
       expect(products.findPublishedByIds).toHaveBeenCalledWith([1001, 1002]);
-      expect(result.Message).toBe('');
+      expect(result.Message).toBe(DEFAULT_SUCCESS_MESSAGE);
       expect(result.ErrorList).toEqual(['']);
       expect(
         result.Data.Items.map((item) => [

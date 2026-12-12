@@ -9,6 +9,7 @@ import { Test } from '@nestjs/testing';
 import { IsNotEmpty, IsString } from 'class-validator';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { DEFAULT_SUCCESS_MESSAGE } from '../src/shared/constants/app.constants.js';
 import { AppModule } from '../src/app.module.js';
 import {
   Client,
@@ -2690,7 +2691,7 @@ describe('Rs Stationers API (e2e)', () => {
       const body = res.body as Record<string, unknown>;
       expect(Object.keys(body)).toEqual(['Data', 'Message', 'ErrorList']);
       expect(body).toMatchObject({
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
         Data: {
           AndriodForceUpdate: false,
@@ -2816,7 +2817,7 @@ describe('Rs Stationers API (e2e)', () => {
             Password: null,
             RememberMe: false,
           },
-          Message: '',
+          Message: DEFAULT_SUCCESS_MESSAGE,
           ErrorList: [''],
         }),
       );
@@ -2844,7 +2845,10 @@ describe('Rs Stationers API (e2e)', () => {
       expect(JSON.stringify(body.Data.CustomerInfo)).toBe(
         JSON.stringify(janeStored),
       );
-      expect(body).toMatchObject({ Message: '', ErrorList: [''] });
+      expect(body).toMatchObject({
+        Message: DEFAULT_SUCCESS_MESSAGE,
+        ErrorList: [''],
+      });
       expect(jwt.verify<{ CustomerId: number }>(body.Data.Token)).toMatchObject(
         { CustomerId: 1 },
       );
@@ -2969,7 +2973,7 @@ describe('Rs Stationers API (e2e)', () => {
       expect(JSON.stringify(res.body)).toBe(
         JSON.stringify({
           Data: { Email, Password: null, ...rest },
-          Message: '',
+          Message: DEFAULT_SUCCESS_MESSAGE,
           ErrorList: [''],
         }),
       );
@@ -2996,7 +3000,10 @@ describe('Rs Stationers API (e2e)', () => {
         JSON.stringify(janeStored),
       );
       expect(JSON.stringify(body)).not.toContain(JANE_PASSWORD);
-      expect(body).toMatchObject({ Message: '', ErrorList: [''] });
+      expect(body).toMatchObject({
+        Message: DEFAULT_SUCCESS_MESSAGE,
+        ErrorList: [''],
+      });
       expect(jwt.verify<{ CustomerId: number }>(body.Data.Token)).toMatchObject(
         { CustomerId: 1 },
       );
@@ -3192,7 +3199,11 @@ describe('Rs Stationers API (e2e)', () => {
 
       const res = await getInfo(token).expect(200);
       expect(JSON.stringify(res.body)).toBe(
-        JSON.stringify({ Data: janeStored, Message: '', ErrorList: [''] }),
+        JSON.stringify({
+          Data: janeStored,
+          Message: DEFAULT_SUCCESS_MESSAGE,
+          ErrorList: [''],
+        }),
       );
     });
 
@@ -3455,7 +3466,10 @@ describe('Rs Stationers API (e2e)', () => {
       const token = await registerCustomer();
 
       const res = await logout(token).expect(200);
-      expect(res.body).toStrictEqual({ Message: '', ErrorList: [''] });
+      expect(res.body).toStrictEqual({
+        Message: DEFAULT_SUCCESS_MESSAGE,
+        ErrorList: [''],
+      });
 
       const info = await getInfo(token).expect(401);
       expectAppError(info.body, 'Invalid or expired token');
@@ -3473,7 +3487,10 @@ describe('Rs Stationers API (e2e)', () => {
     it('succeeds without a token, or with an invalid or expired one', async () => {
       for (const token of [undefined, 'not-a-jwt', signToken(1, -60)]) {
         const res = await logout(token).expect(200);
-        expect(res.body).toStrictEqual({ Message: '', ErrorList: [''] });
+        expect(res.body).toStrictEqual({
+          Message: DEFAULT_SUCCESS_MESSAGE,
+          ErrorList: [''],
+        });
       }
       expect(await database().select().from(revokedTokens)).toHaveLength(0);
     });
@@ -3639,7 +3656,7 @@ describe('Rs Stationers API (e2e)', () => {
       StreetAddress: 'Agrabad 4',
       ZipPostalCode: null,
     };
-    const book = (Addresses: object[], Message = '') => ({
+    const book = (Addresses: object[], Message = DEFAULT_SUCCESS_MESSAGE) => ({
       Data: { Addresses, MaxAddresses: 10 },
       Message,
       ErrorList: [''],
@@ -3690,7 +3707,7 @@ describe('Rs Stationers API (e2e)', () => {
       res = await addressBook('get', '/1', token).expect(200);
       expect(res.body).toMatchObject({
         Data: homeSaved,
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
 
@@ -4138,7 +4155,7 @@ describe('Rs Stationers API (e2e)', () => {
       res = await recovery('/check', { Token: token }).expect(200);
       expect(res.body).toStrictEqual({
         Data: { Email: 'jane@example.com' },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
 
@@ -4331,7 +4348,7 @@ describe('Rs Stationers API (e2e)', () => {
       const body = res.body as Record<string, unknown>;
       expect(Object.keys(body)).toEqual(['Data', 'Message', 'ErrorList']);
       expect(body).toMatchObject({
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
         Data: {
           Id: 1001,
@@ -4406,7 +4423,7 @@ describe('Rs Stationers API (e2e)', () => {
       }).expect(200);
 
       expect(res.body).toMatchObject({
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
         Data: {
           ProductId: 1001,
@@ -4672,7 +4689,7 @@ describe('Rs Stationers API (e2e)', () => {
       const res = await getCart().expect(200);
       expect(res.body).toStrictEqual({
         Data: emptyCart,
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
     });
@@ -4747,7 +4764,7 @@ describe('Rs Stationers API (e2e)', () => {
           SignInRequiredToCheckOut: true,
           IsCheckoutAllowed: true,
         },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
     });
@@ -5110,7 +5127,7 @@ describe('Rs Stationers API (e2e)', () => {
           TotalWishlistProducts: 1,
           TotalShoppingCartProducts: 2,
         },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
       expect(typeof body.Data.Items[0].Id).toBe('number');
@@ -5308,7 +5325,7 @@ describe('Rs Stationers API (e2e)', () => {
           { Id: 10, Name: 'Chattogram' },
           { Id: 14, Name: 'Dhaka' },
         ],
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
     });
@@ -5321,7 +5338,7 @@ describe('Rs Stationers API (e2e)', () => {
           { Id: 4, Name: 'Gulshan' },
           { Id: 6, Name: 'Mirpur' },
         ],
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
     });
@@ -6937,7 +6954,7 @@ describe('Rs Stationers API (e2e)', () => {
           expect.objectContaining({ SystemName: 'PrivacyInfo' }),
           expect.objectContaining({ SystemName: 'ConditionsOfUse' }),
         ],
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
       expect((res.body as { Data: unknown[] }).Data[0]).toEqual({
@@ -6962,7 +6979,7 @@ describe('Rs Stationers API (e2e)', () => {
           MetaDescription: null,
           MetaKeywords: null,
         },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
       res = await topics('/sename/about-us').expect(200);
@@ -7176,7 +7193,7 @@ describe('Rs Stationers API (e2e)', () => {
             }),
           ],
         },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
 
@@ -8045,7 +8062,10 @@ describe('Rs Stationers API (e2e)', () => {
           token,
         },
       ).expect(200);
-      expect(res.body).toMatchObject({ Message: '', ErrorList: [''] });
+      expect(res.body).toMatchObject({
+        Message: DEFAULT_SUCCESS_MESSAGE,
+        ErrorList: [''],
+      });
       expect(data(res)).toMatchObject({
         Items: [
           {
@@ -9259,7 +9279,7 @@ describe('Rs Stationers API (e2e)', () => {
             PictureUrl: null,
           }),
         ],
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
     });
@@ -9289,7 +9309,7 @@ describe('Rs Stationers API (e2e)', () => {
             Specifications: [{ Name: 'Material', Values: ['Rubber'] }],
           },
         },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
     });
@@ -9413,7 +9433,7 @@ describe('Rs Stationers API (e2e)', () => {
             PictureUrl: 'https://cdn.test/matador.png',
           },
         ],
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
     });
@@ -9441,7 +9461,7 @@ describe('Rs Stationers API (e2e)', () => {
             Specifications: [{ Name: 'Material', Values: ['Rubber'] }],
           },
         },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
 
@@ -9476,7 +9496,7 @@ describe('Rs Stationers API (e2e)', () => {
           },
           Filters: { Manufacturers: [{ Id: 5, Name: 'Bata' }] },
         },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
       });
 
       // The sneaker is tagged "Back to School".
@@ -9498,7 +9518,7 @@ describe('Rs Stationers API (e2e)', () => {
 
       expect(res.body).toMatchObject({
         Data: [notebookOverview, { Id: 1001, PriceFrom: true }],
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
       expect((res.body as { Data: unknown[] }).Data).toHaveLength(2);

@@ -30,7 +30,7 @@ Base URL: `https://rs-stationers-api.vercel.app/api/v1`. All paths below are rel
 Every response, success or error, has the same three properties:
 
 ```json
-{ "Data": {}, "Message": "", "ErrorList": [] }
+{ "Data": {}, "Message": "Request completed successfully", "ErrorList": [""] }
 ```
 
 On an error `Data` is usually null and `ErrorList` holds one message per problem (a field-level

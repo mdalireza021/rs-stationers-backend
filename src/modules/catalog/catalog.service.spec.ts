@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
@@ -149,7 +150,7 @@ describe('CatalogService', () => {
             ],
           },
         },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
     });
@@ -253,7 +254,7 @@ describe('CatalogService', () => {
           PictureUrl: null,
         },
       ],
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     });
   });

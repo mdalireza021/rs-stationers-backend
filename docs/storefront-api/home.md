@@ -75,7 +75,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
     },
     "CountryCode": ""
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -131,7 +131,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       "RequiresAttributes": true
     }
   ],
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -172,7 +172,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       }
     ]
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import type { SettingsService } from '../settings/settings.service.js';
 import { SliderLinkType } from './home-slider-link.js';
 import type { HomeSliderRepository } from './home-slider.repository.js';
@@ -59,7 +60,7 @@ describe('HomeSliderService', () => {
         AutoPlayTimeout: 8,
         Sliders: [],
       },
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     });
     expect(sliders.findShowing).not.toHaveBeenCalled();

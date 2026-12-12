@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { DeviceAssociationService } from '../mobile-api/device-association.service.js';
 import {
   BadRequestException,
@@ -180,7 +181,7 @@ describe('CustomerService', () => {
           Password: null,
           RememberMe: false,
         },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
     });
@@ -207,7 +208,7 @@ describe('CustomerService', () => {
       expect(tokens.sign).toHaveBeenCalledWith(7, 0);
       expect(result).toEqual({
         Data: { CustomerInfo: janeInfo, Token: 'signed-token' },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
     });
@@ -346,7 +347,7 @@ describe('CustomerService', () => {
 
       expect(result).toEqual({
         Data: { Email, Password: null, ...rest },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
       expect(Object.keys(result.Data ?? {}).slice(0, 2)).toEqual([
@@ -369,7 +370,7 @@ describe('CustomerService', () => {
       expect(tokens.sign).toHaveBeenCalledWith(7, 0);
       expect(result).toEqual({
         Data: { CustomerInfo: janeInfo, Token: 'signed-token' },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
     });
@@ -434,7 +435,7 @@ describe('CustomerService', () => {
     it("returns the customer's saved profile", async () => {
       await expect(service.getInfo(session)).resolves.toEqual({
         Data: janeInfo,
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
       expect(repository.findByCustomerId).toHaveBeenCalledWith(7);
@@ -809,7 +810,10 @@ describe('CustomerService', () => {
       const result = await service.logout(' the-token ');
 
       expect(tokens.revoke).toHaveBeenCalledWith('the-token');
-      expect(result).toEqual({ Message: '', ErrorList: [''] });
+      expect(result).toEqual({
+        Message: DEFAULT_SUCCESS_MESSAGE,
+        ErrorList: [''],
+      });
       expect(result).not.toHaveProperty('Data');
     });
 
@@ -817,7 +821,7 @@ describe('CustomerService', () => {
       'succeeds without a token (%j)',
       async (token) => {
         await expect(service.logout(token)).resolves.toEqual({
-          Message: '',
+          Message: DEFAULT_SUCCESS_MESSAGE,
           ErrorList: [''],
         });
         expect(tokens.revoke).not.toHaveBeenCalled();

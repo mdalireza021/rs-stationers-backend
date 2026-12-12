@@ -46,7 +46,7 @@ Requires the `deviceId` header; no `Token` is needed. Returns the login form and
     "Password": null,
     "RememberMe": false
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -153,7 +153,7 @@ Example:
     },
     "Token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJDdXN0b21lcklkIjo2MDM5NzU0LCJleHAiOjE4MTE5MzQ0NzIuMH0.OeIxj7icfL6fZcgU7F_t40oJLrquBdeSvkjZPF9VuHM"
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -232,7 +232,7 @@ Requires the `deviceId` header; no `Token` is needed. Returns the empty registra
     "Newsletter": true,
     "Password": null
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -421,7 +421,7 @@ Example:
     },
     "Token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJDdXN0b21lcklkIjo2MDM5NzU0LCJleHAiOjE4MTE5MzQ0NzIuMH0.OeIxj7icfL6fZcgU7F_t40oJLrquBdeSvkjZPF9VuHM"
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -498,7 +498,7 @@ Requires the `deviceId` header and a valid customer `Token`. Returns the signed-
     "NewsletterEnabled": true,
     "Newsletter": true
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -685,7 +685,7 @@ Example:
     "NewsletterEnabled": true,
     "Newsletter": true
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -760,7 +760,7 @@ Requires the `deviceId` header. Signs out the `Token` sent with it: from now on 
 
 ```json
 {
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -839,7 +839,7 @@ Requires the `deviceId` header and a valid customer `Token`; addresses belong to
     ],
     "MaxAddresses": 10
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -1234,7 +1234,7 @@ Requires the `deviceId` header and a valid customer `Token`; addresses belong to
     ],
     "MaxAddresses": 10
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -1321,7 +1321,7 @@ Example:
   "Data": {
     "Email": "customer@example.com"
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

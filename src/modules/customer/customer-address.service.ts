@@ -4,7 +4,10 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
+import {
+  DEFAULT_SUCCESS_MESSAGE,
+  VALIDATION_ERROR_MESSAGE,
+} from '../../shared/constants/app.constants.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
 import { AddressModelService } from '../directory/address-model.service.js';
 import { DirectoryService } from '../directory/directory.service.js';
@@ -58,7 +61,7 @@ export class CustomerAddressService {
     session: CustomerTokenClaims,
   ): Promise<CustomerAddressListResponseDto> {
     const customer = await this.sessions.load(session);
-    return this.listResponse(customer, '');
+    return this.listResponse(customer, DEFAULT_SUCCESS_MESSAGE);
   }
 
   /**
@@ -71,7 +74,7 @@ export class CustomerAddressService {
   ): Promise<CustomerAddressResponseDto> {
     const customer = await this.sessions.load(session);
     const address = findAddress(customer.addresses, addressId);
-    return this.addressResponse(customer, address, '');
+    return this.addressResponse(customer, address, DEFAULT_SUCCESS_MESSAGE);
   }
 
   /**

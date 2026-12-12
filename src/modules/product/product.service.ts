@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import {
   BadRequestException,
   Injectable,
@@ -70,7 +71,7 @@ export class ProductService {
         isInWishlist: storefront.wishlistEnabled && inWishlist,
         storefront,
       }),
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }
@@ -100,7 +101,7 @@ export class ProductService {
 
     return {
       Data: toProductVariantDto(product, resolution.variant),
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }

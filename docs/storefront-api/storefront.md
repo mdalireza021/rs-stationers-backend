@@ -852,7 +852,7 @@ Example:
       "Message": "Add Tk 100.00 more to reach the minimum"
     }
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -928,7 +928,7 @@ Example:
       "Message": "Add Tk 100.00 more to reach the minimum"
     }
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -991,7 +991,7 @@ Requires the `deviceId` header and the `Token` of a signed-in customer. Every am
       "Message": "Add Tk 100.00 more to reach the minimum"
     }
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -1053,7 +1053,7 @@ Requires the `deviceId` header and the `Token` of a signed-in customer. Returns 
       "Message": "Add Tk 100.00 more to reach the minimum"
     }
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -1093,7 +1093,7 @@ Requires the `deviceId` header and the `Token` of a signed-in customer. Public c
       }
     ]
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

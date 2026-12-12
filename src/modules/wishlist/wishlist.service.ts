@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import {
   BadRequestException,
   Injectable,
@@ -88,7 +89,10 @@ export class WishlistService {
    * The shopper's wishlist, priced and checked against today's products.
    */
   async getWishlist(shopper: Shopper): Promise<WishlistResponseDto> {
-    return this.respond(await this.buildWishlist(shopper), '');
+    return this.respond(
+      await this.buildWishlist(shopper),
+      DEFAULT_SUCCESS_MESSAGE,
+    );
   }
 
   /**

@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { Injectable } from '@nestjs/common';
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
@@ -29,7 +30,7 @@ export class HomeService {
       Data: appLanding.showFeaturedProducts
         ? await this.catalog.featuredProducts()
         : [],
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }
@@ -58,7 +59,7 @@ export class HomeService {
         shoppingCart,
         wishlist,
       }),
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }

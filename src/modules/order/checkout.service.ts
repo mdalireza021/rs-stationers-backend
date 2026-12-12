@@ -13,7 +13,10 @@ import {
   CouponValidationService,
 } from '../coupon/coupon-validation.service.js';
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
-import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
+import {
+  DEFAULT_SUCCESS_MESSAGE,
+  VALIDATION_ERROR_MESSAGE,
+} from '../../shared/constants/app.constants.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
 import { formatPrice, roundMoney } from '../catalog/price.formatter.js';
 import { ProductVariantResolver } from '../catalog/product-variant.resolver.js';
@@ -186,7 +189,11 @@ export class CheckoutService {
       request.Data,
       now,
     );
-    return { Data: this.summaryOf(plan, now), Message: '', ErrorList: [''] };
+    return {
+      Data: this.summaryOf(plan, now),
+      Message: DEFAULT_SUCCESS_MESSAGE,
+      ErrorList: [''],
+    };
   }
 
   /**
@@ -225,7 +232,7 @@ export class CheckoutService {
         ShippingCharge: shipping.charge,
         FormattedShippingCharge: formatPrice(shipping.charge),
       },
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }

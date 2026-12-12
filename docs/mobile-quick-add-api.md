@@ -39,7 +39,7 @@ Each product card (home, category, brand, search) has a cart control:
     ],
     "TotalShoppingCartProducts": 5
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

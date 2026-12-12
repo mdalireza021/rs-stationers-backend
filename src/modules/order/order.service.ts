@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import {
   BadRequestException,
   Injectable,
@@ -81,7 +82,7 @@ export class OrderService {
         TotalItems: page.totalCount,
         TotalPages: totalPages(page.totalCount, query.PageSize),
       },
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }
@@ -92,7 +93,11 @@ export class OrderService {
     orderId: number,
   ): Promise<OrderDetailsResponseDto> {
     const { order } = await this.ownOrder(session, orderId);
-    return { Data: toOrderDetailsDto(order), Message: '', ErrorList: [''] };
+    return {
+      Data: toOrderDetailsDto(order),
+      Message: DEFAULT_SUCCESS_MESSAGE,
+      ErrorList: [''],
+    };
   }
 
   /**

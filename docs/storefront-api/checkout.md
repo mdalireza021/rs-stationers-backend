@@ -73,7 +73,7 @@ Example:
     "ShippingCharge": 80,
     "FormattedShippingCharge": "Tk 80.00"
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -267,7 +267,7 @@ Example:
     "ShippingQuote": "string",
     "ShippingQuoteExpiresAt": "2026-01-01T00:00:00.000Z"
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -487,7 +487,7 @@ Example:
     "IsCancellable": true,
     "IsInvoiceAvailable": true
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

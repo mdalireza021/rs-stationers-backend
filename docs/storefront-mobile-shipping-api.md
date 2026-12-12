@@ -68,7 +68,7 @@ checkout calls answer 401.
     { "Id": 1, "Name": "Bagerhat" },
     { "Id": 14, "Name": "Dhaka" }
   ],
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -81,7 +81,7 @@ checkout calls answer 401.
     { "Id": 1, "Name": "Badda" },
     { "Id": 3, "Name": "Dhanmondi" }
   ],
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -112,7 +112,7 @@ The same areas in dropdown shape. `Value` is a string; send ids as numbers.
       }
     ]
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -210,7 +210,7 @@ Success (200):
     "ShippingCharge": 80,
     "FormattedShippingCharge": "tk 80.00"
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -316,7 +316,7 @@ Success (200):
     "ShippingQuote": "eyJvIjoiY3VzdG9tZXI6MSIs...",
     "ShippingQuoteExpiresAt": "2026-12-10T04:37:06.000Z"
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

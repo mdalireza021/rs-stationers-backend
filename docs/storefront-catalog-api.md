@@ -12,7 +12,7 @@ header, and a `Token` header, if sent, must be valid.
 The envelope the app already reads. `Data` holds what is described below.
 
 ```json
-{ "Data": {}, "Message": "", "ErrorList": [""] }
+{ "Data": {}, "Message": "Request completed successfully", "ErrorList": [""] }
 ```
 
 An error keeps its HTTP status:

@@ -119,7 +119,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
     "DisableBuyButton": false,
     "TotalShoppingCartProducts": 3
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -199,7 +199,7 @@ Example:
     "MissingAttributeIds": [],
     "CustomProperties": {}
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

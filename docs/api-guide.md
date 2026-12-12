@@ -83,7 +83,7 @@ Two shapes, chosen by path:
 **Storefront routes** (everything else), PascalCase, same shape for success and error:
 
 ```json
-{ "Data": {}, "Message": "", "ErrorList": [] }
+{ "Data": {}, "Message": "Request completed successfully", "ErrorList": [""] }
 ```
 
 Rules that apply to both:

@@ -35,7 +35,7 @@ Requires the `deviceId` header; no `Token` is needed. The published topics in th
       "DisplayOrder": 1
     }
   ],
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -74,7 +74,7 @@ Requires the `deviceId` header; no `Token` is needed. For the site's `/page/<seN
     "MetaDescription": "string",
     "MetaKeywords": "string"
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -114,7 +114,7 @@ Requires the `deviceId` header; no `Token` is needed. For pages the apps link by
     "MetaDescription": "string",
     "MetaKeywords": "string"
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

@@ -37,7 +37,7 @@ the stored token, go back to guest mode and let the customer sign in again.
 Every response, success or error, has the same shape:
 
 ```json
-{ "Data": {}, "Message": "", "ErrorList": [] }
+{ "Data": {}, "Message": "Request completed successfully", "ErrorList": [""] }
 ```
 
 Request bodies are wrapped the same way: `{ "Data": { ... } }`. Query strings are PascalCase too

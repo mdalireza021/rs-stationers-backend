@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { DeviceAssociationService } from '../mobile-api/device-association.service.js';
 import {
   BadRequestException,
@@ -151,7 +152,7 @@ describe('PasswordRecoveryService', () => {
 
       await expect(service.check(TOKEN, now)).resolves.toEqual({
         Data: { Email: 'jane@example.com' },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
       expect(customers.findByPasswordRecoveryToken).toHaveBeenCalledWith(

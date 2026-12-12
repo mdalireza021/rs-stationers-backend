@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DirectoryRepository } from './directory.repository.js';
 import type {
@@ -88,6 +89,6 @@ const listResponse = (
   entries: DirectoryEntryDto[],
 ): DirectoryListResponseDto => ({
   Data: entries,
-  Message: '',
+  Message: DEFAULT_SUCCESS_MESSAGE,
   ErrorList: [''],
 });

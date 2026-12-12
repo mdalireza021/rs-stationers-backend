@@ -50,7 +50,7 @@ HTTP status is real: do not rely on the body alone.
 Success:
 
 ```json
-{ "Data": {}, "Message": "", "ErrorList": [""] }
+{ "Data": {}, "Message": "Request completed successfully", "ErrorList": [""] }
 ```
 
 Error:
@@ -144,7 +144,7 @@ are no query parameters.
       }
     ]
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -239,7 +239,7 @@ Response `200` (cart: 2 × tk 200 pen and 1 × tk 250 pen; 25% coupon; delivery 
     ],
     "CouponError": null
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -303,7 +303,7 @@ Three outcomes, all `200`:
       "Message": "Add tk 50.00 more to reach the tk 300.00 minimum"
     }
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -351,7 +351,7 @@ Query parameter: `ShippingAddressId` (optional, as in 7.4).
     ],
     "CouponError": null
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

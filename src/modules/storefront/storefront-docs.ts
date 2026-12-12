@@ -10,7 +10,10 @@ import { ApiClientHeaders } from '../../common/decorators/client-headers.decorat
 import { SkipResponseWrap } from '../../common/decorators/response.decorators.js';
 import { MobileErrorResponseDto } from '../../common/dto/api-response.dto.js';
 import { MobileEnvelopeExceptionFilter } from '../../common/filters/mobile-envelope-exception.filter.js';
-import { API_TAGS } from '../../shared/constants/app.constants.js';
+import {
+  API_TAGS,
+  DEFAULT_SUCCESS_MESSAGE,
+} from '../../shared/constants/app.constants.js';
 
 export const OPEN_TO_ALL =
   'Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid.';
@@ -36,6 +39,6 @@ export const notFound = (description: string) =>
 
 export const respond = <T>(data: T) => ({
   Data: data,
-  Message: '',
+  Message: DEFAULT_SUCCESS_MESSAGE,
   ErrorList: [''],
 });

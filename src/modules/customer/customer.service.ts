@@ -11,7 +11,10 @@ import { CustomerTokenService } from '../auth/customer-token.service.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import { redactCredentials } from '../../common/utils/redact.util.js';
-import { VALIDATION_ERROR_MESSAGE } from '../../shared/constants/app.constants.js';
+import {
+  DEFAULT_SUCCESS_MESSAGE,
+  VALIDATION_ERROR_MESSAGE,
+} from '../../shared/constants/app.constants.js';
 import { CartMigrationService } from '../shopping-cart/cart-migration.service.js';
 import { DeviceAssociationService } from '../mobile-api/device-association.service.js';
 import { cartOwner } from '../shopping-cart/cart-owner.js';
@@ -87,7 +90,7 @@ export class CustomerService {
   getLogin(): Promise<CustomerLoginFormResponseDto> {
     return Promise.resolve({
       Data: structuredClone(DEFAULT_CUSTOMER_LOGIN_FORM),
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     });
   }
@@ -158,7 +161,7 @@ export class CustomerService {
   async getRegister(): Promise<CustomerRegisterFormResponseDto> {
     const { Email, ...rest } = await this.infoDto(null);
     const form: CustomerRegisterFormDto = { Email, Password: null, ...rest };
-    return { Data: form, Message: '', ErrorList: [''] };
+    return { Data: form, Message: DEFAULT_SUCCESS_MESSAGE, ErrorList: [''] };
   }
 
   /**
@@ -195,7 +198,7 @@ export class CustomerService {
     const customer = await this.sessions.load(session);
     return {
       Data: await this.infoDto(customer),
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }
@@ -328,7 +331,7 @@ export class CustomerService {
     const trimmed = token?.trim();
     if (trimmed) await this.tokens.revoke(trimmed);
     await this.devices.signedOut(deviceId);
-    return { Message: '', ErrorList: [''] };
+    return { Message: DEFAULT_SUCCESS_MESSAGE, ErrorList: [''] };
   }
 
   /**
@@ -369,7 +372,7 @@ export class CustomerService {
           customer.tokenVersion ?? 0,
         ),
       },
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }

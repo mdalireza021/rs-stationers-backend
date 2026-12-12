@@ -57,7 +57,7 @@ Requires the `deviceId` header and a valid customer `Token`: the signed-in custo
     "TotalItems": 42,
     "TotalPages": 3
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -198,7 +198,7 @@ Requires the `deviceId` header and a valid customer `Token`: the signed-in custo
     "IsCancellable": true,
     "IsInvoiceAvailable": true
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -363,7 +363,7 @@ Requires the `deviceId` header and a valid customer `Token`: the signed-in custo
     "IsCancellable": true,
     "IsInvoiceAvailable": true
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

@@ -37,7 +37,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       "SubCategories": [null]
     }
   ],
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -153,7 +153,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       ]
     }
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -187,7 +187,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       "PictureUrl": null
     }
   ],
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -287,7 +287,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       ]
     }
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -384,7 +384,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
       ]
     }
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

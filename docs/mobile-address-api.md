@@ -149,7 +149,7 @@ You may post back a model you received; the read-only fields are ignored. Any fi
     "ZipPostalCodeEnabled": true,
     "ZipPostalCodeRequired": false
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -183,7 +183,7 @@ You may post back a model you received; the read-only fields are ignored. Any fi
       }
     ]
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -411,7 +411,7 @@ Oldest first. `MaxAddresses` is the most a customer can keep; hide "Add" when th
     ],
     "MaxAddresses": 10
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

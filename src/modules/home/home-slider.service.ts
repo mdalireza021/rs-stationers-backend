@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { Injectable } from '@nestjs/common';
 import { SettingsService } from '../settings/settings.service.js';
 import type {
@@ -36,7 +37,7 @@ export class HomeSliderService {
         AutoPlayTimeout: appLanding.sliderAutoPlayTimeout,
         Sliders: enabled ? await this.slides(now) : [],
       },
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }

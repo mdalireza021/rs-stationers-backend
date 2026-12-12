@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import {
   BadRequestException,
   NotFoundException,
@@ -119,7 +120,7 @@ describe('CustomerAddressService', () => {
 
     expect(result).toMatchObject({
       Data: { Addresses: [homeDto], MaxAddresses: 10 },
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     });
     const [model] = result.Data.Addresses;

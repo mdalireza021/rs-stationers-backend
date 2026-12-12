@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { Injectable } from '@nestjs/common';
 import type { AddressSettings } from '../settings/setting-groups.js';
 import { SettingsService } from '../settings/settings.service.js';
@@ -62,7 +63,7 @@ export class AddressModelService {
     const [model] = await this.models([
       { id: 0, isDefault: false, values: BLANK_ADDRESS },
     ]);
-    return { Data: model, Message: '', ErrorList: [''] };
+    return { Data: model, Message: DEFAULT_SUCCESS_MESSAGE, ErrorList: [''] };
   }
 
   /**
@@ -80,7 +81,7 @@ export class AddressModelService {
           }));
     return {
       Data: { AvailableAreas: areaList(areas, null) },
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }

@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { Test } from '@nestjs/testing';
 import { CatalogService } from '../catalog/catalog.service.js';
 import {
@@ -55,7 +56,7 @@ describe('HomeService', () => {
   it('returns the default settings in the Data/Message/ErrorList envelope', async () => {
     await expect(landing()).resolves.toEqual({
       Data: DEFAULT_APP_LANDING_SETTINGS,
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     });
   });
@@ -143,7 +144,7 @@ describe('HomeService', () => {
 
     await expect(service.getFeaturedProducts()).resolves.toEqual({
       Data: [{ Id: 1001 }],
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     });
   });
@@ -156,7 +157,7 @@ describe('HomeService', () => {
 
     await expect(service.getFeaturedProducts()).resolves.toEqual({
       Data: [],
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     });
     expect(catalog.featuredProducts).not.toHaveBeenCalled();

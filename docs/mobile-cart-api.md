@@ -48,7 +48,7 @@ the cart, and moving a line to the wishlist.
     "SignInRequiredToCheckOut": false,
     "IsCheckoutAllowed": true
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

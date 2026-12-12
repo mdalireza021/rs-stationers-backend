@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -179,7 +180,7 @@ describe('ProductService', () => {
           TotalShoppingCartProducts: 3,
           CustomProperties: {},
         },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
 
@@ -323,7 +324,7 @@ describe('ProductService', () => {
           MissingAttributeIds: [],
           CustomProperties: {},
         },
-        Message: '',
+        Message: DEFAULT_SUCCESS_MESSAGE,
         ErrorList: [''],
       });
     });

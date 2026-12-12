@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { PageRequest } from '../../common/paging.js';
 import {
@@ -214,6 +215,6 @@ export class CatalogService {
     Message: string;
     ErrorList: string[];
   } {
-    return { Data: data, Message: '', ErrorList: [''] };
+    return { Data: data, Message: DEFAULT_SUCCESS_MESSAGE, ErrorList: [''] };
   }
 }

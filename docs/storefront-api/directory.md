@@ -76,7 +76,7 @@ Requires the `deviceId` header; no `Token` is needed, so guests can check out. R
     "ZipPostalCodeEnabled": true,
     "ZipPostalCodeRequired": false
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -105,7 +105,7 @@ Requires the `deviceId` header; no `Token` is needed. Returns every district cus
       "Name": "Dhaka"
     }
   ],
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -140,7 +140,7 @@ Requires the `deviceId` header; no `Token` is needed. Returns the cities and are
       "Name": "Dhaka"
     }
   ],
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -181,7 +181,7 @@ Requires the `deviceId` header; no `Token` is needed. Returns `AvailableAreas` f
       }
     ]
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```

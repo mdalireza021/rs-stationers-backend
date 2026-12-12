@@ -1,3 +1,4 @@
+import { DEFAULT_SUCCESS_MESSAGE } from '../../shared/constants/app.constants.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type {
   TopicDetailsResponseDto,
@@ -26,7 +27,7 @@ export class TopicService {
     const topics = await this.topics.findMenu();
     return {
       Data: topics.map(toTopicMenuItemDto),
-      Message: '',
+      Message: DEFAULT_SUCCESS_MESSAGE,
       ErrorList: [''],
     };
   }
@@ -52,5 +53,9 @@ export class TopicService {
 
 function page(topic: Topic | null, what: string): TopicDetailsResponseDto {
   if (!topic) throw notFound(what);
-  return { Data: toTopicDetailsDto(topic), Message: '', ErrorList: [''] };
+  return {
+    Data: toTopicDetailsDto(topic),
+    Message: DEFAULT_SUCCESS_MESSAGE,
+    ErrorList: [''],
+  };
 }

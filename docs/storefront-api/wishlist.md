@@ -65,7 +65,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
     "TotalWishlistProducts": 3,
     "TotalShoppingCartProducts": 2
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -193,7 +193,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
     "TotalWishlistProducts": 3,
     "TotalShoppingCartProducts": 2
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
@@ -264,7 +264,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
     "TotalWishlistProducts": 3,
     "TotalShoppingCartProducts": 2
   },
-  "Message": "",
+  "Message": "Request completed successfully",
   "ErrorList": [""]
 }
 ```
