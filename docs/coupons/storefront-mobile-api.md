@@ -9,9 +9,7 @@ Machine-readable versions: [`coupon-openapi.json`](coupon-openapi.json) and
 [`rs-stationers-coupons.postman_collection.json`](rs-stationers-coupons.postman_collection.json). The
 general storefront reference is [`../storefront-api/`](../storefront-api/README.md).
 
-> **Availability.** The coupon routes are implemented on branch `feature/coupon-system-rebuild` and
-> have not been deployed yet. The production base URL below serves them only after the deployment
-> that follows the merge.
+> **Availability.** The coupon routes are live on production since 2026-12-12 (`deploy-2026-12-12`).
 
 ## 1. Base URL and version
 

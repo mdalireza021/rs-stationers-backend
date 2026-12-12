@@ -22,6 +22,32 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Result: succeeded, failed or rolled back, with follow-ups
 ```
 
+## 2026-12-12: coupon system rebuild
+
+- Tag / commit: `deploy-2026-12-12` (`18e015c`, the merge of `feature/coupon-system-rebuild` into `dev`)
+- Previous: `deploy-2026-12-10-3` (`4c4eb42`)
+- Changes: the old discount system is removed. New coupons: admin API (`/admin/coupons`, 8 routes) and
+  storefront API (available coupons, apply, validate, read, remove); coupons are reserved, redeemed and
+  released with the order, snapshotted on it, and usage limits are enforced by a database trigger
+- Client impact: **breaking for old app builds.** The discount admin routes, the cart's coupon codes and
+  the discount fields are gone (`/admin/discounts` now answers 404). The apps must be the coupon builds
+  (admin app and storefront `dev` after the merge)
+- Environment: no changes
+- Database: `pg_dump` backup taken first (custom format, kept locally, outside the repository), then
+  migrations `0016` to `0020` applied with the direct connection (21 recorded; the six coupon tables exist).
+  `0016` dropped the old `discounts` and `discount_usage_history` tables and the cart's old coupon codes
+  column; the two tables were empty before (checked), and the store had no orders. The migrations ran
+  a few minutes before the new code went live; the previous code was running meanwhile
+- Checks: local before the deploy: format, lint, build, unit (1261), e2e (287), integration (310) on a
+  scratch PostgreSQL 17, migrations on an empty database, no schema drift. Live: health 200 with the
+  database connected; admin coupons, storefront coupon list, applied coupon and apply routes answer 401 without a
+  token; `/admin/discounts` 404; storefront categories 200; Swagger JSON holds 200 paths, 9 of them coupon
+  paths; Swagger UI answers 200; no error lines in the production logs of the first minutes
+- Not verified: creating or applying a coupon, or placing an order, on production (they would write
+  data); Swagger UI was not opened in a browser; deployed from a copy without `.git` (commit author is
+  not a Vercel team member)
+- Result: succeeded
+
 ## 2026-12-10 (third): variant catalog, inventory and checkout
 
 - Tag / commit: `deploy-2026-12-10-2` (`3fb8b83`), then `deploy-2026-12-10-3` (`4c4eb42`)

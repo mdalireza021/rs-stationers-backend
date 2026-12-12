@@ -146,8 +146,8 @@ Be aware of these limits when reading the results above.
 - **No live API run.** The apps were not run against the real server, and no real order was placed.
   The backend was exercised over HTTP in integration and e2e tests, and a built instance was started
   against the scratch database only to export its OpenAPI document.
-- **Not deployed.** The coupon routes are not on the production deployment yet, so the production
-  base URL in the handover documents does not serve them until the post-merge deployment.
+- **Deployment.** This report was written before the production deployment of 2026-12-12; the
+  live checks of that deployment are in [`../deployment-log.md`](../deployment-log.md).
 - **Production database.** Migrations were validated on a fresh scratch database. They were **not**
   applied to, or tested against, the production database.
 - **Payment webhook idempotency:** not applicable, see section 3.

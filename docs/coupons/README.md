@@ -1,7 +1,7 @@
 # Coupon system: handover documents
 
-Everything an external team needs to use, run and verify the coupon system. The coupon routes are on
-branch `feature/coupon-system-rebuild` and are not deployed yet.
+Everything an external team needs to use, run and verify the coupon system. The coupon routes are live on
+production since 2026-12-12 (`deploy-2026-12-12`).
 
 | Document                                                                                       | For                              | Content                                                                                   |
 | ---------------------------------------------------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------- |
