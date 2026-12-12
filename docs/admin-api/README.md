@@ -3,7 +3,7 @@
 # Admin API reference
 
 For the mobile app team. Every admin endpoint with its HTTP method, path, permission, parameters,
-request body and response JSON. 206 endpoints in 27 areas.
+request body and response JSON. 221 endpoints in 28 areas.
 
 Also available:
 
@@ -97,6 +97,7 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 - [Catalog brands](catalog-brands.md): 6 endpoints
 - [Catalog categories](catalog-categories.md): 6 endpoints
 - [Catalog products](catalog-products.md): 10 endpoints
+- [Widget zones](widget-zones.md): 15 endpoints
 - [Shipping](shipping.md): 11 endpoints
 - [Orders](orders.md): 14 endpoints
 - [Coupons](coupons.md): 8 endpoints
@@ -254,6 +255,21 @@ Error (any non-2xx status; `errors` lists field-level problems when there are an
 | `POST`   | [`/admin/catalog/products/{productId}/images`](catalog-products.md#post-admincatalogproductsproductidimages)                                                  | Add a product image                             | `ManageCatalog`                |
 | `PUT`    | [`/admin/catalog/products/{productId}/images/{imageId}`](catalog-products.md#put-admincatalogproductsproductidimagesimageid)                                  | Replace a product image                         | `ManageCatalog`                |
 | `DELETE` | [`/admin/catalog/products/{productId}/images/{imageId}`](catalog-products.md#delete-admincatalogproductsproductidimagesimageid)                               | Remove a product image                          | `ManageCatalog`                |
+| `GET`    | [`/admin/widget-zones`](widget-zones.md#get-adminwidget-zones)                                                                                                | List widget zones                               | `ManageContent`                |
+| `POST`   | [`/admin/widget-zones`](widget-zones.md#post-adminwidget-zones)                                                                                               | Create a widget zone                            | `ManageContent`                |
+| `PUT`    | [`/admin/widget-zones/order`](widget-zones.md#put-adminwidget-zonesorder)                                                                                     | Reorder the widget zones                        | `ManageContent`                |
+| `GET`    | [`/admin/widget-zones/{zoneId}`](widget-zones.md#get-adminwidget-zoneszoneid)                                                                                 | Get a widget zone                               | `ManageContent`                |
+| `PATCH`  | [`/admin/widget-zones/{zoneId}`](widget-zones.md#patch-adminwidget-zoneszoneid)                                                                               | Update a widget zone                            | `ManageContent`                |
+| `DELETE` | [`/admin/widget-zones/{zoneId}`](widget-zones.md#delete-adminwidget-zoneszoneid)                                                                              | Delete a widget zone                            | `ManageContent`                |
+| `PATCH`  | [`/admin/widget-zones/{zoneId}/status`](widget-zones.md#patch-adminwidget-zoneszoneidstatus)                                                                  | Activate or deactivate a widget zone            | `ManageContent`                |
+| `GET`    | [`/admin/widget-zones/{zoneId}/products`](widget-zones.md#get-adminwidget-zoneszoneidproducts)                                                                | List a zone's products                          | `ManageContent`                |
+| `POST`   | [`/admin/widget-zones/{zoneId}/products`](widget-zones.md#post-adminwidget-zoneszoneidproducts)                                                               | Assign products to a zone                       | `ManageContent`                |
+| `PUT`    | [`/admin/widget-zones/{zoneId}/products`](widget-zones.md#put-adminwidget-zoneszoneidproducts)                                                                | Replace a zone's products                       | `ManageContent`                |
+| `DELETE` | [`/admin/widget-zones/{zoneId}/products`](widget-zones.md#delete-adminwidget-zoneszoneidproducts)                                                             | Remove products from a zone                     | `ManageContent`                |
+| `PUT`    | [`/admin/widget-zones/{zoneId}/products/order`](widget-zones.md#put-adminwidget-zoneszoneidproductsorder)                                                     | Reorder a zone's products                       | `ManageContent`                |
+| `GET`    | [`/admin/widget-zones/{zoneId}/product-candidates`](widget-zones.md#get-adminwidget-zoneszoneidproduct-candidates)                                            | Search products to assign                       | `ManageContent`                |
+| `DELETE` | [`/admin/widget-zones/{zoneId}/products/{productId}`](widget-zones.md#delete-adminwidget-zoneszoneidproductsproductid)                                        | Remove one product from a zone                  | `ManageContent`                |
+| `PATCH`  | [`/admin/widget-zones/{zoneId}/products/{productId}/position`](widget-zones.md#patch-adminwidget-zoneszoneidproductsproductidposition)                        | Move one product within a zone                  | `ManageContent`                |
 | `GET`    | [`/admin/shipping/methods`](shipping.md#get-adminshippingmethods)                                                                                             | List shipping methods                           | `ManageShipping`               |
 | `POST`   | [`/admin/shipping/methods`](shipping.md#post-adminshippingmethods)                                                                                            | Create a shipping method                        | `ManageShipping`               |
 | `GET`    | [`/admin/shipping/methods/{shippingMethodId}`](shipping.md#get-adminshippingmethodsshippingmethodid)                                                          | Get a shipping method                           | `ManageShipping`               |

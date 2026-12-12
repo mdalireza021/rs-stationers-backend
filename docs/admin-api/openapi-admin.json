@@ -72,6 +72,9 @@
       "name": "Admin - Catalog products"
     },
     {
+      "name": "Admin - Widget zones"
+    },
+    {
       "name": "Admin - Shipping"
     },
     {
@@ -12097,6 +12100,1474 @@
         "summary": "Remove a product image",
         "tags": [
           "Admin - Catalog products"
+        ]
+      }
+    },
+    "/api/v1/admin/widget-zones": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. In display order unless sorted otherwise.",
+        "operationId": "AdminWidgetZonesController_list",
+        "parameters": [
+          {
+            "name": "pageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Part of the name or the system name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "isActive",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "displayOrder",
+              "type": "string",
+              "enum": [
+                "displayOrder",
+                "name",
+                "createdAt"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZonePageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "List widget zones",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      },
+      "post": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. Names and system names are unique (names ignoring case).",
+        "operationId": "AdminWidgetZonesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWidgetZoneDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`WIDGET_ZONE_NAME_IN_USE`, `WIDGET_ZONE_KEY_IN_USE` or `WIDGET_ZONE_LIMIT`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Create a widget zone",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      }
+    },
+    "/api/v1/admin/widget-zones/order": {
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. `zoneIds` must list every zone once; the zones are returned in the new order.",
+        "operationId": "AdminWidgetZonesController_reorderZones",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZoneOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneListResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Reorder the widget zones",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      }
+    },
+    "/api/v1/admin/widget-zones/{zoneId}": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission.",
+        "operationId": "AdminWidgetZonesController_get",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`WIDGET_ZONE_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Get a widget zone",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      },
+      "patch": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. Send only what changes; `null` clears the description and the dates.",
+        "operationId": "AdminWidgetZonesController_update",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWidgetZoneDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`WIDGET_ZONE_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`WIDGET_ZONE_NAME_IN_USE` or `WIDGET_ZONE_KEY_IN_USE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Update a widget zone",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      },
+      "delete": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. Its product list goes with it; the products stay.",
+        "operationId": "AdminWidgetZonesController_delete",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEmptyResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`WIDGET_ZONE_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Delete a widget zone",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      }
+    },
+    "/api/v1/admin/widget-zones/{zoneId}/status": {
+      "patch": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. An inactive zone keeps its products and is not shown to customers.",
+        "operationId": "AdminWidgetZonesController_setStatus",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WidgetZoneStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`WIDGET_ZONE_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Activate or deactivate a widget zone",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      }
+    },
+    "/api/v1/admin/widget-zones/{zoneId}/products": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. In display order. Deleted products are left out; products that are not `ACTIVE` are listed with `isAvailable: false`.",
+        "operationId": "AdminWidgetZonesController_products",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          },
+          {
+            "name": "pageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneProductPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`WIDGET_ZONE_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "List a zone's products",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      },
+      "post": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. Adds them at the end, in the order given. Nothing is added if any product is unknown, deleted or already in the zone. Returns the zone with all its products.",
+        "operationId": "AdminWidgetZonesController_addProducts",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductIdsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneContentResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`WIDGET_ZONE_NOT_FOUND` or `WIDGET_ZONE_PRODUCT_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`WIDGET_ZONE_PRODUCT_ALREADY_ASSIGNED` or `WIDGET_ZONE_FULL`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Assign products to a zone",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      },
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. The zone holds exactly `productIds`, in that order; an empty list empties it. Returns the zone with all its products.",
+        "operationId": "AdminWidgetZonesController_replaceProducts",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceProductsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneContentResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`WIDGET_ZONE_NOT_FOUND` or `WIDGET_ZONE_PRODUCT_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Replace a zone's products",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      },
+      "delete": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. The ids go in the body. Nothing is removed if any is not in the zone. The rest close up. Returns the zone with its remaining products.",
+        "operationId": "AdminWidgetZonesController_removeProducts",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductIdsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneContentResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`WIDGET_ZONE_NOT_FOUND` or `WIDGET_ZONE_PRODUCT_NOT_ASSIGNED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Remove products from a zone",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      }
+    },
+    "/api/v1/admin/widget-zones/{zoneId}/products/order": {
+      "put": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. `productIds` must be exactly the products the zone holds, in the new order.",
+        "operationId": "AdminWidgetZonesController_reorderProducts",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceProductsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneContentResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`WIDGET_ZONE_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Reorder a zone's products",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      }
+    },
+    "/api/v1/admin/widget-zones/{zoneId}/product-candidates": {
+      "get": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. The same search and filters as `GET /admin/catalog/products`, each product marked with `assigned`.",
+        "operationId": "AdminWidgetZonesController_candidates",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          },
+          {
+            "name": "pageNumber",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Part of the product name, or of a variant SKU or barcode.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "ACTIVE",
+                "ARCHIVED"
+              ]
+            }
+          },
+          {
+            "name": "productType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SIMPLE",
+                "VARIABLE"
+              ]
+            }
+          },
+          {
+            "name": "brandId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "description": "Subcategories included.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "updatedAt",
+                "name",
+                "displayOrder"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneCandidatePageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`WIDGET_ZONE_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Search products to assign",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      }
+    },
+    "/api/v1/admin/widget-zones/{zoneId}/products/{productId}": {
+      "delete": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission.",
+        "operationId": "AdminWidgetZonesController_removeProduct",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          },
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneContentResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`WIDGET_ZONE_NOT_FOUND` or `WIDGET_ZONE_PRODUCT_NOT_ASSIGNED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Remove one product from a zone",
+        "tags": [
+          "Admin - Widget zones"
+        ]
+      }
+    },
+    "/api/v1/admin/widget-zones/{zoneId}/products/{productId}/position": {
+      "patch": {
+        "description": "Requires the `deviceId` header and the `Token` of a customer with the `ManageContent` permission. The product goes to `position` (from 0); the others shift. A position past the end puts it last.",
+        "operationId": "AdminWidgetZonesController_moveProduct",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          },
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveProductDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetZoneContentResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid headers, parameters or body. `errors` lists every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Token` header is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The customer's roles do not grant the `ManageContent` permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`WIDGET_ZONE_NOT_FOUND` or `WIDGET_ZONE_PRODUCT_NOT_ASSIGNED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceId": [],
+            "token": []
+          }
+        ],
+        "summary": "Move one product within a zone",
+        "tags": [
+          "Admin - Widget zones"
         ]
       }
     },
@@ -26381,6 +27852,55 @@
           "discountType"
         ]
       },
+      "CreateWidgetZoneDto": {
+        "type": "object",
+        "properties": {
+          "systemName": {
+            "type": "string",
+            "example": "featured-products",
+            "description": "Lower-case letters and digits, with single hyphens between them. Unique. Made from the name when left out."
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "example": "Hand-picked by the shop owner.",
+            "maxLength": 1000
+          },
+          "displayOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "default": 0,
+            "description": "Lowest first."
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-20T00:00:00+06:00",
+            "description": "Shown to customers from then. Null: from when active."
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-31T00:00:00+06:00",
+            "description": "Shown to customers until then. Null: until switched off. After `startsAt`."
+          },
+          "name": {
+            "type": "string",
+            "example": "Featured products",
+            "maxLength": 100
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
       "CustomerActiveFormDto": {
         "type": "object",
         "properties": {
@@ -27163,6 +28683,20 @@
           "example",
           "bodyOnly",
           "required"
+        ]
+      },
+      "MoveProductDto": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "number",
+            "minimum": 0,
+            "example": 0,
+            "description": "Where the product goes, counting from 0. Past the end puts it last."
+          }
+        },
+        "required": [
+          "position"
         ]
       },
       "MovementDto": {
@@ -28143,6 +29677,25 @@
         "required": [
           "name",
           "price"
+        ]
+      },
+      "ProductIdsDto": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "example": [
+              1001,
+              1002
+            ],
+            "description": "From 1 to 100 `productId`s, none twice.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "productIds"
         ]
       },
       "ProductListItemDto": {
@@ -29198,6 +30751,25 @@
           "message",
           "timestamp",
           "data"
+        ]
+      },
+      "ReplaceProductsDto": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "example": [
+              1001,
+              1002
+            ],
+            "description": "Up to 100 `productId`s, none twice.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "productIds"
         ]
       },
       "ReportPeriod": {
@@ -30301,6 +31873,47 @@
           }
         }
       },
+      "UpdateWidgetZoneDto": {
+        "type": "object",
+        "properties": {
+          "systemName": {
+            "type": "string",
+            "example": "featured-products",
+            "description": "Lower-case letters and digits, with single hyphens between them. Unique. Made from the name when left out."
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "example": "Hand-picked by the shop owner.",
+            "maxLength": 1000
+          },
+          "displayOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "default": 0,
+            "description": "Lowest first."
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-20T00:00:00+06:00",
+            "description": "Shown to customers from then. Null: from when active."
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-31T00:00:00+06:00",
+            "description": "Shown to customers until then. Null: until switched off. After `startsAt`."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      },
       "VariantAxesFormDto": {
         "type": "object",
         "properties": {
@@ -30927,6 +32540,577 @@
           "optionId",
           "value",
           "swatchHex"
+        ]
+      },
+      "WidgetZoneCandidateDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "ARCHIVED"
+            ]
+          },
+          "productType": {
+            "type": "string",
+            "enum": [
+              "SIMPLE",
+              "VARIABLE"
+            ]
+          },
+          "brand": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductBrandDto"
+              }
+            ]
+          },
+          "primaryCategory": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductCategoryDto"
+              }
+            ]
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "variantCount": {
+            "type": "number"
+          },
+          "minPrice": {
+            "type": "string",
+            "nullable": true,
+            "example": "100.00"
+          },
+          "maxPrice": {
+            "type": "string",
+            "nullable": true,
+            "example": "150.00"
+          },
+          "availableQty": {
+            "type": "number",
+            "description": "Available units of all variants."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "assigned": {
+            "type": "boolean",
+            "description": "Whether the zone already holds it."
+          }
+        },
+        "required": [
+          "productId",
+          "name",
+          "slug",
+          "status",
+          "productType",
+          "brand",
+          "primaryCategory",
+          "imageUrl",
+          "variantCount",
+          "minPrice",
+          "maxPrice",
+          "availableQty",
+          "createdAt",
+          "updatedAt",
+          "assigned"
+        ]
+      },
+      "WidgetZoneCandidatePageDto": {
+        "type": "object",
+        "properties": {
+          "pageNumber": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totalCount": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WidgetZoneCandidateDto"
+            }
+          }
+        },
+        "required": [
+          "pageNumber",
+          "pageSize",
+          "totalCount",
+          "totalPages",
+          "items"
+        ]
+      },
+      "WidgetZoneCandidatePageResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Request completed successfully"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WidgetZoneCandidatePageDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "WidgetZoneContentDto": {
+        "type": "object",
+        "properties": {
+          "zone": {
+            "$ref": "#/components/schemas/WidgetZoneDto"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WidgetZoneProductDto"
+            }
+          }
+        },
+        "required": [
+          "zone",
+          "products"
+        ]
+      },
+      "WidgetZoneContentResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Request completed successfully"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WidgetZoneContentDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "WidgetZoneDto": {
+        "type": "object",
+        "properties": {
+          "zoneId": {
+            "type": "number",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "Featured products"
+          },
+          "systemName": {
+            "type": "string",
+            "example": "featured-products"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isLive": {
+            "type": "boolean",
+            "description": "Active and inside its `startsAt`/`endsAt` window now: what customers see."
+          },
+          "displayOrder": {
+            "type": "number"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "productCount": {
+            "type": "number",
+            "description": "Products in the zone, deleted ones not counted."
+          },
+          "unavailableCount": {
+            "type": "number",
+            "description": "Of those, how many are not `ACTIVE` and so hidden from customers."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "zoneId",
+          "name",
+          "systemName",
+          "description",
+          "isActive",
+          "isLive",
+          "displayOrder",
+          "startsAt",
+          "endsAt",
+          "productCount",
+          "unavailableCount",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "WidgetZoneListResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Request completed successfully"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WidgetZoneDto"
+            }
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "WidgetZonePageDto": {
+        "type": "object",
+        "properties": {
+          "pageNumber": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totalCount": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WidgetZoneDto"
+            }
+          }
+        },
+        "required": [
+          "pageNumber",
+          "pageSize",
+          "totalCount",
+          "totalPages",
+          "items"
+        ]
+      },
+      "WidgetZonePageResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Request completed successfully"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WidgetZonePageDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "WidgetZoneProductDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "ARCHIVED"
+            ]
+          },
+          "productType": {
+            "type": "string",
+            "enum": [
+              "SIMPLE",
+              "VARIABLE"
+            ]
+          },
+          "brand": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductBrandDto"
+              }
+            ]
+          },
+          "primaryCategory": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductCategoryDto"
+              }
+            ]
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "variantCount": {
+            "type": "number"
+          },
+          "minPrice": {
+            "type": "string",
+            "nullable": true,
+            "example": "100.00"
+          },
+          "maxPrice": {
+            "type": "string",
+            "nullable": true,
+            "example": "150.00"
+          },
+          "availableQty": {
+            "type": "number",
+            "description": "Available units of all variants."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "position": {
+            "type": "number",
+            "description": "Place in the zone, from 0."
+          },
+          "isAvailable": {
+            "type": "boolean",
+            "description": "Whether customers can see it (its status is `ACTIVE`)."
+          },
+          "assignedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "productId",
+          "name",
+          "slug",
+          "status",
+          "productType",
+          "brand",
+          "primaryCategory",
+          "imageUrl",
+          "variantCount",
+          "minPrice",
+          "maxPrice",
+          "availableQty",
+          "createdAt",
+          "updatedAt",
+          "position",
+          "isAvailable",
+          "assignedAt"
+        ]
+      },
+      "WidgetZoneProductPageDto": {
+        "type": "object",
+        "properties": {
+          "pageNumber": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totalCount": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WidgetZoneProductDto"
+            }
+          }
+        },
+        "required": [
+          "pageNumber",
+          "pageSize",
+          "totalCount",
+          "totalPages",
+          "items"
+        ]
+      },
+      "WidgetZoneProductPageResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Request completed successfully"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WidgetZoneProductPageDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "WidgetZoneResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Request completed successfully"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WidgetZoneDto"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "timestamp",
+          "data"
+        ]
+      },
+      "WidgetZoneStatusDto": {
+        "type": "object",
+        "properties": {
+          "isActive": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "required": [
+          "isActive"
+        ]
+      },
+      "ZoneOrderDto": {
+        "type": "object",
+        "properties": {
+          "zoneIds": {
+            "example": [
+              3,
+              1,
+              2
+            ],
+            "description": "Every zone's `zoneId` (at most 50), none twice, in the new order.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "zoneIds"
         ]
       }
     }
