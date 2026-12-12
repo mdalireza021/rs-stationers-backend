@@ -22,6 +22,25 @@ Copy this above the newest entry. Write what happened, including failures and an
 - Result: succeeded, failed or rolled back, with follow-ups
 ```
 
+## 2026-12-12 (3): widget zones
+
+- Tag / commit: `deploy-2026-12-12-3` (`987a1e3`, merge of `feature/widget-zone-management`)
+- Previous: `deploy-2026-12-12-2` (`3bba9b6`)
+- Changes: widget zones: 15 admin routes under `/admin/widget-zones` (`ManageContent`), customer routes
+  `GET /storefront/widget-zones` and `/:systemName/products`, seed script `db:seed:widget-zones`.
+  Handover: [WIDGET_ZONE_ADMIN_API_DOCUMENTATION.md](WIDGET_ZONE_ADMIN_API_DOCUMENTATION.md)
+- Client impact: additive only; no existing route changed
+- Environment: no changes
+- Database: backup taken first; migration `0021_widget_zones` applied (two new tables, existing tables
+  untouched); 22 migrations recorded, `widget_zones` empty. Starter zones not seeded
+- Checks: local: format, lint, build, unit (1278), e2e (287), integration (345); rehearsal on a fresh
+  database (migrate twice, boot with `--no-experimental-require-module`). Live: health 200 with the
+  database connected; `GET /storefront/widget-zones` 200 with an empty list; `/admin/widget-zones` 401
+  without a token; 11 widget zone paths in `/api/docs-json`; `/api/docs` 200
+- Not verified: admin writes on production (need an administrator session); Swagger UI not opened in a
+  browser; deployed from a copy without `.git`
+- Result: succeeded
+
 ## 2026-12-12 (2): mobile envelope and storefront hardening
 
 - Tag / commit: `deploy-2026-12-12-2` (`3bba9b6`)
