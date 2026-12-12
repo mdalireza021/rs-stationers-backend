@@ -1,0 +1,76 @@
+name: Database restore
+
+# Started only by the API (workflow_dispatch). Restores a verified,
+# system-generated .dump into the DEVELOPMENT Neon branch with pg_restore, in
+# one transaction, after re-checking its SHA-256. The script refuses any host
+# but DEV_DB_HOST. The API has already made a Neon recovery point.
+#
+# Needs, in the `database-ops` environment: the secrets and variables of
+# db-backup.yml plus the variable
+#   DEV_DB_HOST   host name of the dev branch's direct endpoint (the only
+#                 database this workflow may write to)
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: Job id (set by the API)
+        required: true
+      backup_id:
+        description: Backup id (set by the API)
+        required: true
+      object_key:
+        description: Object key in the bucket (set by the API)
+        required: true
+      expected_sha256:
+        description: SHA-256 the file must have (set by the API)
+        required: true
+      callback_url:
+        description: Where to report (set by the API)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-restore
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: pg_restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: database-ops
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install the PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsS -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Restore
+        # Inputs reach the script only as environment variables, never inside the command text.
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          BACKUP_ID: ${{ inputs.backup_id }}
+          OBJECT_KEY: ${{ inputs.object_key }}
+          CALLBACK_URL: ${{ inputs.callback_url }}
+          EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+          DEV_DB_HOST: ${{ vars.DEV_DB_HOST }}
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          SYSTEM_WORKER_SECRET: ${{ secrets.SYSTEM_WORKER_SECRET }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_REGION: ${{ vars.S3_REGION }}
+        run: bash scripts/system-db/restore.sh

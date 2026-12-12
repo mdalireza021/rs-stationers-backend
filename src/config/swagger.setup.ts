@@ -207,6 +207,26 @@ export function setupSwagger(app: INestApplication, path: string): void {
     'Widget zones: named, hand-picked and ordered product lists (Featured, Trending, Special offers...). Create and schedule zones, switch them on and off, assign, remove and reorder their products, and search products to assign. Requires the ManageContent permission.',
   );
   builder.addTag(
+    API_TAGS.ADMIN_SYSTEM_BACKUPS,
+    'Portable PostgreSQL backups (.dump, pg_dump custom format) of the DEVELOPMENT database, made by a worker and kept in private storage. Development and preview deployments only; 503 while SYSTEM_MANAGEMENT_ENABLED is off. Requires the system.database.backup permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_SYSTEM_RECOVERY,
+    'Neon recovery points: branch copies of the development database. Deleting one needs the system.database.recovery.manage permission (super administrators).',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_SYSTEM_RESTORE,
+    'Restore the development database from an uploaded .dump, a recovery point or a Neon point in time. Super administrators only (system.database.restore); needs typed confirmation and the password.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_SYSTEM_JOBS,
+    'History of backup, restore, recovery point and redeploy jobs, and which system integrations are set up. Requires the system.jobs.read permission.',
+  );
+  builder.addTag(
+    API_TAGS.ADMIN_SYSTEM_APPLICATION,
+    'Redeploy the development application on Vercel and watch the deployment. Redeploy is for super administrators (system.application.redeploy); it is a redeploy, not an operating system restart.',
+  );
+  builder.addTag(
     API_TAGS.ADMIN_PUSH,
     'Android push notifications over Firebase: campaigns to all devices, one device or one customer, campaign templates, the wording of order pushes, and the send history. Whether push is on at all is a push setting. Requires the ManagePush permission.',
   );

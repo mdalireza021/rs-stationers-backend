@@ -1,0 +1,73 @@
+name: Database backup
+
+# Started only by the API (workflow_dispatch). Dumps the DEVELOPMENT Neon
+# branch with pg_dump -Fc, uploads the file to private storage and reports the
+# checksum back. Never run it by hand with production values.
+#
+# Needs, in the `database-ops` environment (Settings -> Environments):
+#   secrets:   DATABASE_URL_UNPOOLED  Neon DIRECT (non -pooler) URL of the dev branch
+#              S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY
+#              SYSTEM_WORKER_SECRET   same value as on the API
+#              VERCEL_AUTOMATION_BYPASS_SECRET  optional: lets the report through
+#                                     Vercel Authentication on a preview deployment
+#   variables: S3_ENDPOINT, S3_BUCKET, S3_REGION
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: Job id (set by the API)
+        required: true
+      backup_id:
+        description: Backup id (set by the API)
+        required: true
+      object_key:
+        description: Object key in the bucket (set by the API)
+        required: true
+      callback_url:
+        description: Where to report (set by the API)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: pg_dump
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: database-ops
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install the PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsS -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Back up
+        # Inputs reach the script only as environment variables, never inside the command text.
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          BACKUP_ID: ${{ inputs.backup_id }}
+          OBJECT_KEY: ${{ inputs.object_key }}
+          CALLBACK_URL: ${{ inputs.callback_url }}
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          SYSTEM_WORKER_SECRET: ${{ secrets.SYSTEM_WORKER_SECRET }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_REGION: ${{ vars.S3_REGION }}
+        run: bash scripts/system-db/backup.sh
