@@ -25,6 +25,7 @@ import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
 import { DirectoryModule } from './modules/directory/directory.module.js';
 import { EmailModule } from './modules/email/email.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { WidgetZoneModule } from './modules/widget-zone/widget-zone.module.js';
 import { HomeModule } from './modules/home/home.module.js';
 import { ProductModule } from './modules/product/product.module.js';
 import { RateLimitModule } from './modules/rate-limit/rate-limit.module.js';
@@ -72,6 +73,7 @@ import { TopicModule } from './modules/topic/topic.module.js';
     ShippingModule,
     OrderModule,
     CouponModule,
+    WidgetZoneModule,
     EmailModule,
     PicturesModule,
     DirectoryAdminModule,

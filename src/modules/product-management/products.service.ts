@@ -74,6 +74,11 @@ export class ProductsService {
 
   async list(query: ProductQueryDto): Promise<Page<ProductListItemDto>> {
     const { rows, total } = await this.products.page(query);
+    return { totalCount: total, items: await this.toListItems(rows) };
+  }
+
+  /** List rows (name, brand, category, picture, price range, stock) of products, in the order given. */
+  async toListItems(rows: ProductRow[]): Promise<ProductListItemDto[]> {
     const ids = rows.map((row) => row.id);
     const [brandRows, categoryRows, images, totals] = await Promise.all([
       this.products.brandsById(
@@ -83,40 +88,37 @@ export class ProductsService {
       this.products.images(ids),
       this.products.totals(ids),
     ]);
-    return {
-      totalCount: total,
-      items: rows.map((row) => {
-        const brand = brandRows.find((b) => b.id === row.brandId);
-        const primary = categoryRows.find(
-          (c) => c.productId === row.id && c.isPrimary,
-        );
-        const own = images.filter((i) => i.productId === row.id);
-        const image = own.find((i) => i.isPrimary) ?? own[0];
-        const figures = totals.find((t) => t.productId === row.id);
-        return {
-          productId: row.code,
-          name: row.name,
-          slug: row.slug,
-          status: row.status,
-          productType: row.productType,
-          brand: brand ? { brandId: brand.code, name: brand.name } : null,
-          primaryCategory: primary
-            ? {
-                categoryId: primary.categoryId,
-                name: primary.name,
-                isPrimary: true,
-              }
-            : null,
-          imageUrl: image ? (image.thumbUrl ?? image.url) : null,
-          variantCount: figures?.variantCount ?? 0,
-          minPrice: figures?.minPrice ?? null,
-          maxPrice: figures?.maxPrice ?? null,
-          availableQty: figures?.availableQty ?? 0,
-          createdAt: row.createdAt.toISOString(),
-          updatedAt: row.updatedAt.toISOString(),
-        };
-      }),
-    };
+    return rows.map((row) => {
+      const brand = brandRows.find((b) => b.id === row.brandId);
+      const primary = categoryRows.find(
+        (c) => c.productId === row.id && c.isPrimary,
+      );
+      const own = images.filter((i) => i.productId === row.id);
+      const image = own.find((i) => i.isPrimary) ?? own[0];
+      const figures = totals.find((t) => t.productId === row.id);
+      return {
+        productId: row.code,
+        name: row.name,
+        slug: row.slug,
+        status: row.status,
+        productType: row.productType,
+        brand: brand ? { brandId: brand.code, name: brand.name } : null,
+        primaryCategory: primary
+          ? {
+              categoryId: primary.categoryId,
+              name: primary.name,
+              isPrimary: true,
+            }
+          : null,
+        imageUrl: image ? (image.thumbUrl ?? image.url) : null,
+        variantCount: figures?.variantCount ?? 0,
+        minPrice: figures?.minPrice ?? null,
+        maxPrice: figures?.maxPrice ?? null,
+        availableQty: figures?.availableQty ?? 0,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      };
+    });
   }
 
   async get(code: number): Promise<ProductDto> {
