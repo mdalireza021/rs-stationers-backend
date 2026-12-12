@@ -91,7 +91,7 @@ Open to guests and signed-in customers. Requires the `deviceId` header; a `Token
 
 Token: optional (guest or signed-in customer; one that is sent must be valid).
 
-Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Returns the products marked to show on the home page, in the store's order, each at its lowest price.
+Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Returns the products marked to show on the home page, in the store's order, each at its lowest price; an empty list while `ShowFeaturedProducts` is off. Cacheable for 60 seconds.
 
 **Responses**
 

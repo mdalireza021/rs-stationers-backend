@@ -432,6 +432,19 @@ describe('WishlistService', () => {
       expect(lists.takeLine).not.toHaveBeenCalled();
     });
 
+    it('refuses a variant line with a clear reason, keeping it', async () => {
+      lists.findLine.mockResolvedValue({
+        ...xlGreen,
+        productId: 0,
+        variantRowId: '7f0c1a52-3a56-4b8e-9c3e-1d2f4a6b8c10',
+      });
+
+      await expectRefused(service.moveFromCart(shopper, xlGreen.id), [
+        'This item cannot be moved to or from the wishlist',
+      ]);
+      expect(lists.takeLine).not.toHaveBeenCalled();
+    });
+
     it('keeps a line whose product is no longer sold', async () => {
       products.findPublished.mockResolvedValue(null);
 

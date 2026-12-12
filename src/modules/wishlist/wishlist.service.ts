@@ -70,6 +70,9 @@ const wishlistItemNotFound = (itemId: number): NotFoundException =>
  * keeps products that are out of stock; moving a line to the cart runs every
  * check of the cart.
  */
+export const VARIANT_NOT_IN_WISHLIST_WARNING =
+  'This item cannot be moved to or from the wishlist';
+
 @Injectable()
 export class WishlistService {
   constructor(
@@ -171,6 +174,9 @@ export class WishlistService {
     // race, each holding a connection and waiting for a second.
     const preview = await this.lists.findLine(owner, WISHLIST, itemId);
     if (!preview) throw wishlistItemNotFound(itemId);
+    if (preview.variantRowId) {
+      throw cannotAddToCart(VARIANT_NOT_IN_WISHLIST_WARNING);
+    }
     const product = await this.products.findPublished(preview.productId);
     if (!product) throw cannotAddToCart(PRODUCT_UNAVAILABLE_WARNING);
     await this.shoppingCart.assertCartEnabled();
@@ -220,6 +226,8 @@ export class WishlistService {
     // Read before the transaction, as in `moveToCart`.
     const preview = await this.lists.findLine(owner, CART, itemId);
     if (!preview) throw cartItemNotFound(itemId);
+    // A variant line has no product of the old catalog to keep in a wishlist.
+    if (preview.variantRowId) throw cannotAdd(VARIANT_NOT_IN_WISHLIST_WARNING);
     const product = await this.products.findPublished(preview.productId);
     if (!product) throw cannotAdd(PRODUCT_UNAVAILABLE_WARNING);
     await this.transactions.run(async (session) => {

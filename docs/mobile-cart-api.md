@@ -45,6 +45,7 @@ the cart, and moving a line to the wishlist.
     "IsFreeShipping": false,
     "TotalShoppingCartProducts": 2,
     "Warnings": [],
+    "SignInRequiredToCheckOut": false,
     "IsCheckoutAllowed": true
   },
   "Message": "",
@@ -84,6 +85,11 @@ it when `FreeShippingOverAmount` is greater than 0.
 **Minimum order:** when `AmountToOrderMinimum` is greater than 0, show "Add
 {FormattedAmountToOrderMinimum} more to place an order". `Warnings` still carries the existing
 minimum order message and `IsCheckoutAllowed` is false, so show one of the two messages, not both.
+
+**Store closed and guests:** while the store is closed, `Warnings` says so and `IsCheckoutAllowed` is
+false (checkout answers 503). `SignInRequiredToCheckOut` is true for a guest cart while the store
+requires signing in to check out: keep the checkout button on and send the guest to sign in first
+(checkout answers 401 for a guest). It does not change `IsCheckoutAllowed`.
 
 **Totals card:** Subtotal, then **Total** =
 `FormattedTotalBeforeShipping`, with the note that delivery is added at checkout. The bottom bar

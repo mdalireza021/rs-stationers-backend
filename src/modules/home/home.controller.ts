@@ -1,4 +1,4 @@
-import { Controller, Get, UseFilters } from '@nestjs/common';
+import { Controller, Get, Header, UseFilters } from '@nestjs/common';
 import { Authenticate, CurrentSession } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -17,6 +17,9 @@ import { AppLandingSettingsResponseDto } from './dto/app-landing-settings.dto.js
 import { HomeSlidersResponseDto } from './dto/home-slider.dto.js';
 import { HomeSliderService } from './home-slider.service.js';
 import { HomeService } from './home.service.js';
+
+/** Same for every caller, so a phone or the CDN may reuse it for a minute. Landing settings are per caller and not cached. */
+const PUBLIC_HOME_CACHE = 'public, max-age=60, stale-while-revalidate=300';
 
 @ApiTags(API_TAGS.HOME)
 // Guests and signed-in customers alike; a Token that is sent must be valid.
@@ -53,10 +56,11 @@ export class HomeController {
 
   @Get('featuredproducts')
   @SkipResponseWrap()
+  @Header('Cache-Control', PUBLIC_HOME_CACHE)
   @ApiOperation({
     summary: 'Get the featured products',
     description:
-      "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Returns the products marked to show on the home page, in the store's order, each at its lowest price.",
+      "Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Returns the products marked to show on the home page, in the store's order, each at its lowest price; an empty list while `ShowFeaturedProducts` is off. Cacheable for 60 seconds.",
   })
   @ApiOkResponse({
     description: 'The featured products.',
@@ -68,10 +72,11 @@ export class HomeController {
 
   @Get('sliders')
   @SkipResponseWrap()
+  @Header('Cache-Control', PUBLIC_HOME_CACHE)
   @ApiOperation({
     summary: 'Get the home page slider',
     description:
-      'Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Returns whether the slider shows and how fast (app landing settings), and at most 20 published slides showing now, in display order, each with where it leads. A slide leading to a hidden product, category, brand or topic is left out.',
+      'Open to guests and signed-in customers. Requires the `deviceId` header; a `Token` header, if sent, must be valid. Returns whether the slider shows and how fast (app landing settings), and at most 20 published slides showing now, in display order, each with where it leads. A slide leading to a hidden product, category, brand or topic is left out. Cacheable for 60 seconds.',
   })
   @ApiOkResponse({
     description: 'The slider and its slides.',

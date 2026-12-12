@@ -653,6 +653,46 @@ describe('ShoppingCartService', () => {
       );
     });
 
+    describe('for a product with a minimum quantity of 5', () => {
+      beforeEach(() => {
+        products.findPublished.mockResolvedValue(
+          eraser({ orderMinimumQuantity: 5 }),
+        );
+      });
+
+      it('adds the minimum at the first +', async () => {
+        cart.findProductLines
+          .mockResolvedValueOnce([])
+          .mockResolvedValue([otherLine(1003, [], 5)]);
+
+        await expect(set(1)).resolves.toMatchObject({
+          Data: { Quantity: 5 },
+        });
+        expect(cart.setProductQuantity).toHaveBeenCalledWith(
+          guest,
+          CART,
+          1003,
+          5,
+          now,
+        );
+      });
+
+      it('removes the product when stepping down from the minimum', async () => {
+        cart.findProductLines
+          .mockResolvedValueOnce([otherLine(1003, [], 5)])
+          .mockResolvedValue([]);
+
+        await expect(set(4)).resolves.toMatchObject({ Data: { Quantity: 0 } });
+        expect(cart.deleteProductLine).toHaveBeenCalledWith(
+          guest,
+          CART,
+          1003,
+          now,
+        );
+        expect(cart.setProductQuantity).not.toHaveBeenCalled();
+      });
+    });
+
     it('removes the product at 0, also one that is no longer sold', async () => {
       products.findPublished.mockResolvedValue(null);
 
@@ -702,11 +742,6 @@ describe('ShoppingCartService', () => {
 
     it.each([
       [eraser(), 51, 'You can buy at most 50 of this product'],
-      [
-        eraser({ orderMinimumQuantity: 3 }),
-        1,
-        'The minimum quantity for this product is 3',
-      ],
       [eraser({ stockQuantity: 4 }), 5, 'Only 4 left in stock'],
       [
         eraser({ disableBuyButton: true }),

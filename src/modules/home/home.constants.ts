@@ -7,6 +7,9 @@ import {
 } from '../settings/setting-groups.js';
 import type { AppLandingSettingsDto } from './dto/app-landing-settings.dto.js';
 
+/** The only language the store offers; the available list and the current one share it. */
+const STORE_LANGUAGE_ID = 2;
+
 /** How many items the caller has in each list. */
 export interface ListCounts {
   shoppingCart: number;
@@ -67,11 +70,11 @@ export function toAppLandingSettings(
         {
           Name: 'English',
           FlagImageFileName: 'en.png',
-          Id: 0,
+          Id: STORE_LANGUAGE_ID,
           CustomProperties: {},
         },
       ],
-      CurrentLanguageId: 2,
+      CurrentLanguageId: STORE_LANGUAGE_ID,
       UseImages: false,
       CustomProperties: {},
     },

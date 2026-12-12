@@ -226,9 +226,16 @@ export class CartDto {
     type: [String],
     example: [],
     description:
-      'Problems with the cart as a whole, e.g. a subtotal below the minimum order.',
+      'Problems with the cart as a whole: a subtotal below the minimum order, or the store closed. Any of them makes `IsCheckoutAllowed` false.',
   })
   Warnings: string[];
+
+  @ApiProperty({
+    example: false,
+    description:
+      'True for a guest cart while the store requires signing in to check out: send the customer to sign in first. It does not change `IsCheckoutAllowed`, which stays about the cart itself.',
+  })
+  SignInRequiredToCheckOut: boolean;
 
   @ApiProperty({
     example: true,

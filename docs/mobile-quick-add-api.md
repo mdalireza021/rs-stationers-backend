@@ -61,6 +61,12 @@ the cart elsewhere (cart page, product page, wishlist "move to cart", reorder).
 `Quantity` is the **new total**, not an amount to add. `0` removes the product. Sending the same
 request twice is harmless, so it is safe to retry.
 
+A product with a **minimum quantity** above 1 steps in jumps: **+** from less than the minimum
+adds the minimum (send `Quantity: 1`, read the returned `Quantity`), and **−** from the minimum
+removes the product. Always show the returned `Quantity`, not the one you sent. This route and
+`POST /shoppingcart/items` are limited to 240 requests a minute per customer, or per IP address for
+guests (429 with `Retry-After`).
+
 ```json
 {
   "Data": {

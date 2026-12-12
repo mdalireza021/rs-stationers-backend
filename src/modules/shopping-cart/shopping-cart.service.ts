@@ -237,7 +237,9 @@ export class ShoppingCartService {
 
   /**
    * Sets how many of a product without attributes the owner's cart holds;
-   * 0 removes it. For a product with attributes nothing changes and the
+   * 0 removes it. A quantity below the product's minimum steps to the
+   * minimum when it raises the quantity and removes the product when it
+   * lowers it. For a product with attributes nothing changes and the
    * result says to open the product details page.
    * @throws NotFoundException when adding a product that does not exist or
    *   is hidden. Removing one always succeeds.
@@ -262,7 +264,19 @@ export class ShoppingCartService {
       });
     }
 
-    if (quantity === 0) {
+    // A card's stepper moves by one, below the product's minimum: stepping up
+    // from less than the minimum adds the minimum, and stepping down from it
+    // removes the product.
+    const held = lines.reduce((sum, line) => sum + line.quantity, 0);
+    const minimum = product?.orderMinimumQuantity ?? 1;
+    const target =
+      quantity > 0 && quantity < minimum
+        ? quantity >= held
+          ? minimum
+          : 0
+        : quantity;
+
+    if (target === 0) {
       await this.cart.deleteProductLine(owner, CART, productId, now);
       return this.productResult(owner, productId, {
         message: CART_ITEM_REMOVED_MESSAGE,
@@ -272,10 +286,10 @@ export class ShoppingCartService {
     if (!product) throw this.productNotFound(productId);
     await this.assertCartEnabled();
     const resolution = this.variants.resolve(product, []);
-    const [problem] = cartLineWarnings(product, resolution, quantity);
+    const [problem] = cartLineWarnings(product, resolution, target);
     if (problem) throw this.cannotUpdate(problem);
 
-    await this.cart.setProductQuantity(owner, CART, productId, quantity, now);
+    await this.cart.setProductQuantity(owner, CART, productId, target, now);
     return this.productResult(owner, productId, {
       message: CART_UPDATED_MESSAGE,
     });
@@ -532,6 +546,9 @@ export class ShoppingCartService {
       lines.map((line) => line.item),
       {
         shoppingCartEnabled: storefront.shoppingCartEnabled,
+        storeClosed: storefront.storeClosed,
+        signInRequired:
+          shopper.owner.customerId === null && !store.anonymousCheckoutAllowed,
         orderMinimumSubtotal: store.orderMinimumSubtotal,
         freeShippingOverAmount: store.freeShippingOverAmount,
         freeShippingProductIds: new Set(

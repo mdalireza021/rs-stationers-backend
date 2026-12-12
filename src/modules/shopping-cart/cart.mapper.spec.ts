@@ -4,6 +4,7 @@ import type { Product } from '../catalog/schemas/product.schema.js';
 import {
   attributeInfo,
   CART_DISABLED_WARNING,
+  STORE_CLOSED_WARNING,
   type CartContext,
   toCartDto,
   toCartItemDto,
@@ -177,6 +178,7 @@ describe('toCartDto', () => {
       FormattedTotalBeforeShipping: 'tk 4,290.00',
       TotalShoppingCartProducts: 5,
       Warnings: [],
+      SignInRequiredToCheckOut: false,
       IsCheckoutAllowed: true,
     });
   });
@@ -220,6 +222,7 @@ describe('toCartDto', () => {
         FormattedTotalBeforeShipping: 'tk 0.00',
         TotalShoppingCartProducts: 0,
         Warnings: [],
+        SignInRequiredToCheckOut: false,
         IsCheckoutAllowed: false,
       },
     );
@@ -232,6 +235,26 @@ describe('toCartDto', () => {
       Warnings: [CART_DISABLED_WARNING],
       IsCheckoutAllowed: false,
     });
+  });
+});
+
+describe('toCartDto: store state', () => {
+  const book = itemOf(notebooks, notebook());
+
+  it('blocks checkout while the store is closed', () => {
+    expect(toCartDto([book], { ...open, storeClosed: true })).toMatchObject({
+      Warnings: [STORE_CLOSED_WARNING],
+      IsCheckoutAllowed: false,
+    });
+  });
+
+  it('tells a guest to sign in without blocking the cart itself', () => {
+    expect(toCartDto([book], { ...open, signInRequired: true })).toMatchObject({
+      SignInRequiredToCheckOut: true,
+      Warnings: [],
+      IsCheckoutAllowed: true,
+    });
+    expect(toCartDto([book], open).SignInRequiredToCheckOut).toBe(false);
   });
 });
 

@@ -4664,6 +4664,7 @@ describe('Rs Stationers API (e2e)', () => {
       IsFreeShipping: false,
       TotalShoppingCartProducts: 0,
       Warnings: [],
+      SignInRequiredToCheckOut: true,
       IsCheckoutAllowed: false,
     };
 
@@ -4743,6 +4744,7 @@ describe('Rs Stationers API (e2e)', () => {
           IsFreeShipping: false,
           TotalShoppingCartProducts: 5,
           Warnings: [],
+          SignInRequiredToCheckOut: true,
           IsCheckoutAllowed: true,
         },
         Message: '',

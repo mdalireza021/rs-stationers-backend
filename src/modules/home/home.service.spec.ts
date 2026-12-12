@@ -147,4 +147,27 @@ describe('HomeService', () => {
       ErrorList: [''],
     });
   });
+
+  it('returns no featured products while the setting is off', async () => {
+    settings.getSettings.mockResolvedValue(
+      stored({}, { showFeaturedProducts: false }),
+    );
+    catalog.featuredProducts.mockResolvedValue([{ Id: 1001 }]);
+
+    await expect(service.getFeaturedProducts()).resolves.toEqual({
+      Data: [],
+      Message: '',
+      ErrorList: [''],
+    });
+    expect(catalog.featuredProducts).not.toHaveBeenCalled();
+  });
+
+  it('offers the language it says is current', async () => {
+    const { Data } = await landing();
+    const selector = Data?.LanguageNavSelector;
+
+    expect(selector?.AvailableLanguages?.map((l) => l.Id)).toContain(
+      selector?.CurrentLanguageId,
+    );
+  });
 });

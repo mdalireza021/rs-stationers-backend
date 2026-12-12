@@ -21,6 +21,10 @@ import type { StoredCartLine } from './shopping-cart.repository.js';
 /** Store rules for the cart as a whole. */
 export interface CartContext {
   shoppingCartEnabled: boolean;
+  /** The store is closed: checkout refuses every order. Default: open. */
+  storeClosed?: boolean;
+  /** A guest cannot check out: the store requires signing in. Default: no. */
+  signInRequired?: boolean;
   /** Orders below this subtotal cannot be placed; 0 means no minimum. */
   orderMinimumSubtotal: number;
   /** Delivery is free from this discounted subtotal on; null turns it off. */
@@ -43,6 +47,7 @@ export interface CartItemOptions {
 }
 
 export const CART_DISABLED_WARNING = 'The shopping cart is disabled';
+export const STORE_CLOSED_WARNING = 'The store is closed for now';
 
 /**
  * The selected values for display, e.g. `Size: L; Extras: Gift wrap, Card`,
@@ -194,6 +199,9 @@ export function toCartDto(items: CartItemDto[], context: CartContext): CartDto {
   if (!context.shoppingCartEnabled) {
     warnings.push(CART_DISABLED_WARNING);
   }
+  if (context.storeClosed) {
+    warnings.push(STORE_CLOSED_WARNING);
+  }
   if (items.length > 0 && subTotal < context.orderMinimumSubtotal) {
     warnings.push(
       `Minimum order sub-total amount is ${formatPrice(context.orderMinimumSubtotal)}`,
@@ -224,6 +232,7 @@ export function toCartDto(items: CartItemDto[], context: CartContext): CartDto {
       0,
     ),
     Warnings: warnings,
+    SignInRequiredToCheckOut: context.signInRequired ?? false,
     IsCheckoutAllowed:
       items.length > 0 &&
       warnings.length === 0 &&

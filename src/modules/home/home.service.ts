@@ -19,10 +19,16 @@ export class HomeService {
     private readonly carts: ShoppingCartRepository,
   ) {}
 
-  /** The featured products, as nopCommerce's home page products. */
+  /**
+   * The featured products, as nopCommerce's home page products. Empty while
+   * the app landing setting `showFeaturedProducts` is off.
+   */
   async getFeaturedProducts(): Promise<ProductOverviewListResponseDto> {
+    const { appLanding } = await this.settings.getSettings();
     return {
-      Data: await this.catalog.featuredProducts(),
+      Data: appLanding.showFeaturedProducts
+        ? await this.catalog.featuredProducts()
+        : [],
       Message: '',
       ErrorList: [''],
     };

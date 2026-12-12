@@ -35,6 +35,7 @@ import {
 import type { ClientInfo } from '../../common/interfaces/client-info.interface.js';
 import { API_TAGS } from '../../shared/constants/app.constants.js';
 import type { CustomerTokenClaims } from '../auth/interfaces/authenticated-customer.interface.js';
+import { RATE_LIMITS, RateLimit } from '../rate-limit/rate-limit.decorator.js';
 import { CartOwnerService } from './cart-owner.service.js';
 import {
   AddToCartRequestDto,
@@ -113,6 +114,7 @@ export class ShoppingCartController {
 
   @Put('products/:productId')
   @SkipResponseWrap()
+  @RateLimit(RATE_LIMITS.cartWrite, { errorType: MobileErrorResponseDto })
   @ApiOperation({
     summary: 'Set the quantity of a product from its card',
     description: `${CART_OWNER_NOTE} Sets how many of the product the cart holds: adds it, raises or lowers the quantity, or removes it with 0. Sending the same request again changes nothing. A product with attributes is not changed: \`RedirectToProductDetails\` is true, so open its details page and add it with \`POST /shoppingcart/items\`.`,
@@ -233,6 +235,7 @@ export class ShoppingCartController {
 
   @Post('items')
   @HttpCode(HttpStatus.OK)
+  @RateLimit(RATE_LIMITS.cartWrite, { errorType: MobileErrorResponseDto })
   // The mobile app expects its own Data/Message/ErrorList envelope.
   @SkipResponseWrap()
   @ApiOperation({

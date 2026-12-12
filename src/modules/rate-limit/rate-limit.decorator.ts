@@ -41,6 +41,12 @@ export const RATE_LIMITS = {
     windowMs: MINUTE_MS,
     per: 'customer, or IP address for guests',
   },
+  /** Adding to the cart and the card steppers: a person taps a few times a minute. Generous, as many phones share a mobile network's address. */
+  cartWrite: {
+    limit: 240,
+    windowMs: MINUTE_MS,
+    per: 'customer, or IP address for guests',
+  },
   placeOrder: { limit: 10, windowMs: MINUTE_MS, per: 'customer' },
   /** Against guessing codes. */
   couponCode: { limit: 20, windowMs: MINUTE_MS, per: 'customer' },
